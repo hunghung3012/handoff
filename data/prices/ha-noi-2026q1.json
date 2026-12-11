@@ -1,0 +1,21 @@
+{
+  "region": "ha-noi",
+  "period": "2026Q1",
+  "as_of": "2026-03-31",
+  "source": "MẪU MINH HOẠ, chưa lấy từ công bố giá Sở XD. Thay bằng số thật.",
+  "verified": false,
+  "currency": "VND",
+  "prices": {
+    "tile":             {"unit": "m2",   "min": "180000", "median": "260000", "max": "450000"},
+    "mortar_bed":       {"unit": "m3",   "min": "950000", "median": "1100000", "max": "1300000"},
+    "cement_pc40":      {"unit": "kg",   "min": "1500",   "median": "1700",   "max": "1900"},
+    "cement_white":     {"unit": "kg",   "min": "3500",   "median": "4200",   "max": "5000"},
+    "putty":            {"unit": "kg",   "min": "9000",   "median": "12000",  "max": "16000"},
+    "sandpaper":        {"unit": "to",   "min": "3000",   "median": "4000",   "max": "6000"},
+    "primer":           {"unit": "lit",  "min": "60000",  "median": "85000",  "max": "120000"},
+    "paint":            {"unit": "lit",  "min": "70000",  "median": "110000", "max": "180000"},
+    "labor_finish_4_0": {"unit": "cong", "min": "350000", "median": "420000", "max": "500000"},
+    "labor_finish_3_5": {"unit": "cong", "min": "320000", "median": "380000", "max": "450000"},
+    "tile_cutter":      {"unit": "ca",   "min": "150000", "median": "200000", "max": "250000"}
+  }
+}

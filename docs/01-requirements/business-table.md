@@ -1,0 +1,51 @@
+# Bảng nghiệp vụ
+
+P1 = bắt buộc để bảo vệ, P2 = nên có, P3 = có thời gian thì làm.
+T = thợ, KH = khách, HT = hệ thống, AD = admin. N = gateway Node, PY = Python.
+Cột **Trạng thái code**: `todo` / `wip` / `done` / `stub`. Cập nhật khi làm xong.
+
+| Mã | Nghiệp vụ | Ai | Xử lý | Ưu tiên | Nguồn | Trạng thái code |
+|---|---|---|---|---|---|---|
+| A1 | Đăng ký/đăng nhập thợ | T | Firebase Auth + N gán role | P1 | App cũ | stub (dev auth) |
+| A2 | Hồ sơ thợ: khu vực giá, chuyên môn | T | N | P1 | App cũ | todo |
+| A3 | Thêm khách hàng (tên, SĐT, email), chuẩn hoá, chống trùng | T | N | P1 | App cũ + Mới | done |
+| A4 | Khách đăng nhập OTP SĐT / email đã xác thực | KH | Firebase Auth | P1 | Mới | stub (dev auth) |
+| A5 | Tạo + khớp lời mời | HT | N | P1 | Mới, OCE portal | done |
+| A6 | Chấp nhận / từ chối lời mời | KH | N ghi clientUid | P1 | Mới | done |
+| A7 | Thu hồi / mời lại | T | N | P2 | Mới | done |
+| A8 | Báo khách tải app (SMS/email) | HT | N | P3 | OCE magic link | todo |
+| B1 | Tạo dự án gắn khách + phòng | T | N | P1 | App cũ | done |
+| B2 | Chụp 2 ảnh + marker | T | Storage | P1 | Đo phòng | todo |
+| B3 | Đo kích thước phòng | HT | PY vision /measure | P1 | Đo phòng | stub |
+| B4 | Xác nhận/sửa số đo | T | N | P1 | CAC2 | todo |
+| B5 | Trừ cửa/cửa sổ | T | N/PY | P2 | Đo phòng | todo |
+| B6 | Nhận diện hiện trạng | HT | Vision LLM | P3 | Mới | todo |
+| C1 | Catalog vật liệu | AD | PY pipeline | P1 | OCE, CWICR | todo |
+| C2 | Chọn vật liệu theo bề mặt | T | N | P1 | CAC2 | todo |
+| C3 | Xem trước (retexture) | HT | PY /retexture | P1 | Đo phòng | todo |
+| C4 | So sánh phương án | T, KH | PY /quote/calc × n | P2 | CAC2 | todo |
+| C5 | AI gợi ý vật liệu | T | LLM lọc catalog | P3 | Mới | todo |
+| D1 | Mapping bề mặt → mã định mức | AD | `data/norms` | P1 | CWICR | wip (3 mã mẫu) |
+| D2 | Tính BOQ + khoảng giá | HT | PY /quote/calc | P1 | CWICR, OCE | done (bản đầu) |
+| D3 | Hao hụt theo tối ưu cắt gạch | HT | PY | P2 | OCE | todo |
+| D4 | Markup: chi phí chung, lợi nhuận, VAT | T | PY | P1 | OCE, App cũ | done |
+| D5 | Cảnh báo giá cũ | HT | PY | P2 | CAC2, OCE | done (cờ stale) |
+| E1 | Lập báo giá từ dự toán, override có lý do | T | N + PY | P1 | App cũ, CAC2 | todo |
+| E2 | AI kiểm tra báo giá | HT | PY /quote/check + LLM | P2 | Mới | todo |
+| E3 | Gửi báo giá / version mới | T | N state machine | P1 | App cũ, OCE | todo |
+| E4 | Khách xem dự án | KH | N + rules | P1 | OCE | done (API) |
+| E5 | Duyệt / từ chối / yêu cầu sửa | KH | N khoá snapshot | P1 | App cũ, OCE | todo |
+| E6 | Hợp đồng PDF + lịch thanh toán | HT | N/PY | P1 | App cũ, OCE | todo |
+| E7 | Chat theo dự án | T, KH | Firestore | P2 | App cũ | todo |
+| F1 | Cập nhật % tiến độ + ảnh | T | N | P1 | OCE | todo |
+| F2 | Nhật ký thi công (giọng nói) | T | STT + LLM | P3 | OCE | todo |
+| F3 | Phát sinh: tạo → duyệt | T → KH | PY tính chênh, N trạng thái | P1 | App cũ, OCE | todo |
+| G1 | Mở đợt thanh toán khi đạt mốc | HT | N | P1 | OCE | todo |
+| G2 | Ghi nhận đã trả / đã nhận | KH, T | N | P1 | App cũ | todo |
+| G3 | Giữ lại bảo hành | HT | PY | P2 | OCE | todo |
+| H1 | Punch list | KH → T | N | P1 | OCE | todo |
+| H2 | Biên bản nghiệm thu | KH, T | N + PDF | P2 | OCE | todo |
+| H3 | Bảo hành | KH → T | N | P2 | OCE | todo |
+| H4 | Đánh giá thợ | KH | N | P2 | Mới | todo |
+| I1 | Trợ lý chat AI cho thợ | T | LLM + tool /quote/calc | P3 | App cũ, CAC2 | todo |
+| J1 | Admin: nạp giá Sở XD | AD | PY pipeline | P2 | Mới, OCE | todo |

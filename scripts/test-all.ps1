@@ -1,0 +1,16 @@
+# Chạy toàn bộ test. ./scripts/test-all.ps1
+$ErrorActionPreference = 'Stop'
+$root = Split-Path -Parent $PSScriptRoot
+$failed = @()
+function Run($name, $dir, [scriptblock]$cmd) {
+  Write-Host "== $name ==" -ForegroundColor Cyan
+  Push-Location $dir
+  try { & $cmd; if ($LASTEXITCODE -ne 0) { $script:failed += $name } } catch { $script:failed += $name }
+  Pop-Location
+}
+Run 'estimator' "$root/services/estimator" { uv run pytest -q }
+Run 'vision'    "$root/services/vision"    { uv run pytest -q }
+Run 'gateway'   "$root/services/gateway"   { pnpm typecheck; if ($LASTEXITCODE -eq 0) { pnpm test } }
+Run 'mobile'    "$root/apps/mobile"        { flutter analyze; if ($LASTEXITCODE -eq 0) { flutter test } }
+if ($failed.Count) { Write-Host "FAIL: $($failed -join ', ')" -ForegroundColor Red; exit 1 }
+Write-Host 'Tất cả test xanh.' -ForegroundColor Green

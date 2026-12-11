@@ -1,0 +1,21 @@
+# Mô hình dữ liệu (Firestore)
+
+Tiền: số nguyên **đồng** (`int`). Khối lượng: chuỗi decimal (`"12.50"`) để không mất chính xác.
+Thời gian: ISO 8601 UTC.
+
+```
+contractors/{uid}            name, phone, email, region, createdAt
+clients/{clientId}           contractorId, name, phoneE164?, emailLower?, linkedUid?, createdAt
+projects/{projectId}         contractorId, clientId, clientUid?, name, address, region, status, createdAt
+  rooms/{roomId}             name, surfaces[], measurementId?
+  measurements/{id}          status, lengthM, widthM, heightM, errorPct, source(photo|manual), photos[], confirmedBy?
+  quotes/{quoteId}           version, status, lines[], totals{}, terms{}, sentAt?, approvedAt?, snapshotHash?
+  changeOrders/{id}          status, lines[{changeType: add|remove,...}], reason, photos[], deltaVnd
+  milestones/{id}            name, percentTrigger, amountVnd, status, proofPhotos[]
+  punchItems/{id}            status, note, photo, location
+invites/{inviteId}           projectId, contractorId, clientId, phoneE164?, emailLower?, status, createdAt, respondedAt?
+norms (data/norms/*.json)    nằm trong repo, estimator đọc
+prices (data/prices/*.json)  nằm trong repo, có region + period + source
+```
+
+Index cần: `invites(phoneE164,status)`, `invites(emailLower,status)`, `projects(contractorId)`, `projects(clientUid)`.

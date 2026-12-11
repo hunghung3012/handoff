@@ -1,0 +1,21 @@
+# Chạy 3 service backend bằng Docker (không bắt buộc khi dev).
+# docker compose -f infra/docker-compose.yml up --build
+services:
+  estimator:
+    build: { context: .., dockerfile: infra/docker/python.Dockerfile, args: { SERVICE: estimator } }
+    environment: { INTERNAL_KEY: "${INTERNAL_KEY:-dev-internal-key}", DATA_DIR: /app/data }
+    expose: ["8001"]
+  vision:
+    build: { context: .., dockerfile: infra/docker/python.Dockerfile, args: { SERVICE: vision } }
+    environment: { INTERNAL_KEY: "${INTERNAL_KEY:-dev-internal-key}" }
+    expose: ["8002"]
+  gateway:
+    build: { context: .., dockerfile: infra/docker/gateway.Dockerfile }
+    environment:
+      ESTIMATOR_URL: http://estimator:8001
+      VISION_URL: http://vision:8002
+      INTERNAL_KEY: "${INTERNAL_KEY:-dev-internal-key}"
+      AUTH_MODE: dev
+      STORAGE_MODE: memory
+    ports: ["8080:8080"]
+    depends_on: [estimator, vision]

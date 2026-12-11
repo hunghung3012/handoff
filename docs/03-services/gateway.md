@@ -1,0 +1,39 @@
+# services/gateway (Node.js + TypeScript)
+
+Chạy: `pnpm dev` (port 8080). Test: `pnpm test`. Kiểu: `pnpm typecheck`.
+
+## Cấu trúc
+```
+src/
+  main.ts                 # khởi động server
+  app.ts                  # buildApp(): đăng ký plugin + module (dùng cho test)
+  config.ts               # đọc env bằng Zod
+  shared/
+    auth.ts               # dev auth + Firebase auth, requireRole()
+    errors.ts             # AppError + error handler chuẩn
+    phone.ts              # chuẩn hoá SĐT VN về E.164
+    state-machine.ts      # assertTransition()
+  store/
+    store.ts              # interface Store (repository)
+    memory-store.ts       # STORAGE_MODE=memory
+    firestore-store.ts    # STORAGE_MODE=firestore (khung)
+  clients/                # HTTP client gọi estimator, vision
+  modules/
+    health/               # GET /health
+    clients/              # A3: khách hàng của thợ
+    projects/             # B1: dự án (tạo kèm lời mời)
+    invites/              # A5–A7: lời mời
+    estimates/            # D2: proxy sang estimator
+test/                     # vitest, gọi app.inject()
+```
+
+## Dev auth
+Header `X-Dev-User: <uid>:<role>[:<phone>][:<email>]`, role = `contractor` | `client`.
+Ví dụ khách: `X-Dev-User: kh1:client:+84901234567:an@example.com`.
+Ở dev, SĐT/email trong header coi như đã xác thực.
+
+## Thêm module
+1. Copy `src/modules/clients` → đổi tên.
+2. Khai báo schema Zod, service (logic + quyền), routes.
+3. Đăng ký trong `src/app.ts`.
+4. Thêm test trong `test/`.

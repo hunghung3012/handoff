@@ -1,0 +1,23 @@
+import 'package:get_it/get_it.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+import '../../features/clients/data/clients_repository.dart';
+import '../../features/invites/data/invites_repository.dart';
+import '../../features/projects/data/projects_repository.dart';
+import '../network/api_client.dart';
+import '../session/session_cubit.dart';
+import '../storage/key_value_store.dart';
+
+final getIt = GetIt.instance;
+
+/// Đăng ký phụ thuộc. Thêm feature mới: đăng ký repository ở đây.
+Future<void> configureDependencies() async {
+  final prefs = await SharedPreferences.getInstance();
+  getIt
+    ..registerSingleton<KeyValueStore>(PrefsKeyValueStore(prefs))
+    ..registerSingleton(SessionCubit(getIt()))
+    ..registerSingleton(ApiClient(getIt()))
+    ..registerLazySingleton(() => ClientsRepository(getIt()))
+    ..registerLazySingleton(() => ProjectsRepository(getIt()))
+    ..registerLazySingleton(() => InvitesRepository(getIt()));
+}

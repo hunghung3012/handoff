@@ -1,0 +1,130 @@
+openapi: 3.1.0
+info:
+  title: Handoff gateway API
+  version: 0.1.0
+  description: |
+    Hợp đồng API giữa app ↔ gateway. Sửa API thì sửa file này trong cùng commit.
+    Quy ước: docs/02-architecture/api-conventions.md
+servers:
+  - url: http://localhost:8080
+security:
+  - devUser: []
+  - firebase: []
+components:
+  securitySchemes:
+    devUser: { type: apiKey, in: header, name: X-Dev-User, description: "uid:role[:phone][:email], chỉ AUTH_MODE=dev" }
+    firebase: { type: http, scheme: bearer, bearerFormat: Firebase ID token }
+  schemas:
+    Error:
+      type: object
+      properties:
+        error:
+          type: object
+          required: [code, message]
+          properties:
+            code: { type: string, enum: [VALIDATION_ERROR, UNAUTHORIZED, FORBIDDEN, NOT_FOUND, CONFLICT, INVALID_TRANSITION, UPSTREAM_ERROR, INTERNAL] }
+            message: { type: string }
+            requestId: { type: string }
+    Client:
+      type: object
+      required: [id, contractorId, name, createdAt]
+      properties:
+        id: { type: string }
+        contractorId: { type: string }
+        name: { type: string }
+        phoneE164: { type: string, example: "+84901234567" }
+        emailLower: { type: string }
+        linkedUid: { type: string }
+        createdAt: { type: string, format: date-time }
+    Project:
+      type: object
+      required: [id, contractorId, clientId, name, address, region, status, rooms, createdAt]
+      properties:
+        id: { type: string }
+        contractorId: { type: string }
+        clientId: { type: string }
+        clientUid: { type: string, description: "Có sau khi khách chấp nhận lời mời" }
+        name: { type: string }
+        address: { type: string }
+        region: { type: string }
+        status: { type: string, enum: [surveying, quoted, contracted, in_progress, acceptance, warranty, closed, cancelled] }
+        rooms: { type: array, items: { type: object, properties: { id: { type: string }, name: { type: string } } } }
+        createdAt: { type: string, format: date-time }
+    Invite:
+      type: object
+      required: [id, projectId, contractorId, clientId, status, createdAt]
+      properties:
+        id: { type: string }
+        projectId: { type: string }
+        contractorId: { type: string }
+        clientId: { type: string }
+        phoneE164: { type: string }
+        emailLower: { type: string }
+        status: { type: string, enum: [pending, accepted, declined, revoked] }
+        createdAt: { type: string, format: date-time }
+        respondedAt: { type: string, format: date-time }
+paths:
+  /health:
+    get:
+      summary: Trạng thái gateway + service Python
+      security: []
+      responses: { "200": { description: OK } }
+  /v1/clients:
+    get:
+      summary: "A3: danh sách khách của thợ"
+      responses: { "200": { description: "{ items: Client[] }" } }
+    post:
+      summary: "A3: thêm khách (cần phone hoặc email)"
+      requestBody:
+        content:
+          application/json:
+            schema: { type: object, required: [name], properties: { name: { type: string }, phone: { type: string }, email: { type: string } } }
+      responses:
+        "201": { description: Đã tạo, content: { application/json: { schema: { $ref: "#/components/schemas/Client" } } } }
+        "409": { description: Trùng SĐT/email, content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+  /v1/projects:
+    get:
+      summary: "Thợ: dự án của mình. Khách: dự án đã chấp nhận lời mời"
+      responses: { "200": { description: "{ items: Project[] }" } }
+    post:
+      summary: "B1: tạo dự án + lời mời pending"
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [clientId, name, address]
+              properties:
+                clientId: { type: string }
+                name: { type: string }
+                address: { type: string }
+                region: { type: string, default: ha-noi }
+                rooms: { type: array, items: { type: object, properties: { name: { type: string } } } }
+      responses: { "201": { description: "{ project: Project, invite: Invite }" } }
+  /v1/projects/{id}:
+    get:
+      summary: "E4: chi tiết dự án (thợ chủ hoặc khách đã chấp nhận)"
+      parameters: [{ name: id, in: path, required: true, schema: { type: string } }]
+      responses: { "200": { description: OK }, "404": { description: Không có quyền hoặc không tồn tại } }
+  /v1/projects/{id}/invites:
+    get:
+      summary: Lời mời của dự án (thợ)
+      parameters: [{ name: id, in: path, required: true, schema: { type: string } }]
+      responses: { "200": { description: "{ items: Invite[] }" } }
+  /v1/invites/mine:
+    get:
+      summary: "A5: lời mời pending khớp SĐT/email đã xác thực (khách)"
+      responses: { "200": { description: "{ items: (Invite & { project })[] }" } }
+  /v1/invites/{id}/accept:
+    post: { summary: "A6: khách chấp nhận", parameters: [{ name: id, in: path, required: true, schema: { type: string } }], responses: { "200": { description: Invite } } }
+  /v1/invites/{id}/decline:
+    post: { summary: "A6: khách từ chối", parameters: [{ name: id, in: path, required: true, schema: { type: string } }], responses: { "200": { description: Invite } } }
+  /v1/invites/{id}/revoke:
+    post: { summary: "A7: thợ thu hồi", parameters: [{ name: id, in: path, required: true, schema: { type: string } }], responses: { "200": { description: Invite } } }
+  /v1/invites/{id}/reinvite:
+    post: { summary: "A7: thợ mời lại", parameters: [{ name: id, in: path, required: true, schema: { type: string } }], responses: { "200": { description: Invite } } }
+  /v1/estimates/calc:
+    post:
+      summary: "D2: dự toán theo định mức (chuyển sang estimator /quote/calc)"
+      description: Body và kết quả giống estimator. Xem services/estimator/src/estimator/models.py
+      responses: { "200": { description: CalcResponse }, "502": { description: Estimator không chạy } }

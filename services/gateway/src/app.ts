@@ -1,0 +1,41 @@
+import cors from '@fastify/cors';
+import Fastify from 'fastify';
+import { createPythonServices } from './clients/python.js';
+import { loadConfig, type Config } from './config.js';
+import type { Deps } from './deps.js';
+import { clientsRoutes } from './modules/clients/clients.routes.js';
+import { estimatesRoutes } from './modules/estimates/estimates.routes.js';
+import { healthRoutes } from './modules/health/health.routes.js';
+import { invitesRoutes } from './modules/invites/invites.routes.js';
+import { projectsRoutes } from './modules/projects/projects.routes.js';
+import { registerAuth } from './shared/auth.js';
+import { errorHandler } from './shared/errors.js';
+import { createFirestoreStore } from './store/firestore-store.js';
+import { createMemoryStore } from './store/memory-store.js';
+
+export async function buildApp(overrides: Partial<Deps> = {}, logger: boolean | object = false) {
+  const config: Config = overrides.config ?? loadConfig();
+  const deps: Deps = {
+    config,
+    store: overrides.store ?? (config.STORAGE_MODE === 'memory' ? createMemoryStore() : createFirestoreStore()),
+    python: overrides.python ?? createPythonServices(config),
+  };
+
+  const app = Fastify({ logger });
+  const allowed = config.CORS_ORIGINS.split(',').map((s) => s.trim()).filter(Boolean);
+  await app.register(cors, {
+    // Dev: mọi localhost (Flutter web đổi port mỗi lần chạy). ADR-0004
+    origin: allowed.length ? allowed : [/^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/],
+    allowedHeaders: ['content-type', 'authorization', 'x-dev-user'],
+  });
+  app.setErrorHandler(errorHandler);
+  registerAuth(app, config);
+
+  // Thêm module mới: import và đăng ký ở đây.
+  await app.register(healthRoutes, deps);
+  await app.register(clientsRoutes, deps);
+  await app.register(projectsRoutes, deps);
+  await app.register(invitesRoutes, deps);
+  await app.register(estimatesRoutes, deps);
+  return app;
+}

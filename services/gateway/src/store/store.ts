@@ -1,0 +1,29 @@
+import type { Client, Invite, Project } from './types.js';
+
+/**
+ * Repository chung. Service chỉ biết interface này, không biết là RAM hay Firestore.
+ * Thêm collection mới: thêm nhóm hàm ở đây + cài ở memory-store và firestore-store.
+ */
+export interface Store {
+  clients: {
+    create(c: Omit<Client, 'id' | 'createdAt'>): Promise<Client>;
+    get(id: string): Promise<Client | undefined>;
+    listByContractor(contractorId: string): Promise<Client[]>;
+    findByIdentity(contractorId: string, phone?: string, email?: string): Promise<Client | undefined>;
+    update(id: string, patch: Partial<Client>): Promise<Client>;
+  };
+  projects: {
+    create(p: Omit<Project, 'id' | 'createdAt'>): Promise<Project>;
+    get(id: string): Promise<Project | undefined>;
+    listByContractor(contractorId: string): Promise<Project[]>;
+    listByClientUid(uid: string): Promise<Project[]>;
+    update(id: string, patch: Partial<Project>): Promise<Project>;
+  };
+  invites: {
+    create(i: Omit<Invite, 'id' | 'createdAt'>): Promise<Invite>;
+    get(id: string): Promise<Invite | undefined>;
+    listByProject(projectId: string): Promise<Invite[]>;
+    listByIdentity(phone?: string, email?: string): Promise<Invite[]>;
+    update(id: string, patch: Partial<Invite>): Promise<Invite>;
+  };
+}

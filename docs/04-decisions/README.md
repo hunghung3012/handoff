@@ -1,0 +1,11 @@
+# ADR: quyết định kiến trúc
+
+Mỗi quyết định lớn một file `NNNN-ten-ngan.md` theo [mẫu](../templates/adr.md). Không sửa ADR cũ; đổi hướng thì viết ADR mới và ghi "Thay thế ADR-NNNN".
+
+| ADR | Quyết định | Trạng thái |
+|---|---|---|
+| [0001](0001-node-gateway-python-compute.md) | Node.js gateway + Python cho xử lý phức tạp | Đã chốt |
+| [0002](0002-money-in-estimator-integer-vnd.md) | Tiền chỉ tính ở estimator, số nguyên đồng | Đã chốt |
+| [0003](0003-contractor-creates-project-client-accepts-invite.md) | Thợ tạo dự án, khách chấp nhận lời mời | Đã chốt |
+| [0004](0004-flutter-web-for-testing.md) | Flutter cho cả web (test) và mobile | Đã chốt |
+| [0005](0005-monorepo-and-docs-as-source-of-truth.md) | Monorepo + docs/ là nguồn sự thật | Đã chốt |

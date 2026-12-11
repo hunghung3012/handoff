@@ -1,0 +1,51 @@
+{
+  "version": "2026-12-sample",
+  "source": "Mẫu theo TT 12/2021/TT-BXD Phụ lục II (qua CWICR). Cần đối chiếu văn bản gốc.",
+  "norms": [
+    {
+      "code": "AK.51240",
+      "name": "Lát nền gạch ceramic/granite (mẫu)",
+      "unit": "m2",
+      "verified": false,
+      "resources": [
+        {"id": "tile", "kind": "material", "unit": "m2", "coef": "1.01", "note": "gạch theo vật liệu được chọn"},
+        {"id": "mortar_bed", "kind": "material", "unit": "m3", "coef": "0.025"},
+        {"id": "cement_pc40", "kind": "material", "unit": "kg", "coef": "0.8"},
+        {"id": "cement_white", "kind": "material", "unit": "kg", "coef": "0.16"},
+        {"id": "labor_finish_4_0", "kind": "labor", "unit": "cong", "coef": "0.17"},
+        {"id": "tile_cutter", "kind": "machine", "unit": "ca", "coef": "0.03"}
+      ],
+      "other_material_pct": "0.5"
+    },
+    {
+      "code": "AK.82510",
+      "name": "Bả matit tường trong nhà (mẫu, hệ số chưa đối chiếu)",
+      "unit": "m2",
+      "verified": false,
+      "resources": [
+        {"id": "putty", "kind": "material", "unit": "kg", "coef": "0.4"},
+        {"id": "sandpaper", "kind": "material", "unit": "to", "coef": "0.02"},
+        {"id": "labor_finish_4_0", "kind": "labor", "unit": "cong", "coef": "0.09"}
+      ],
+      "other_material_pct": "1"
+    },
+    {
+      "code": "AK.84112",
+      "name": "Sơn tường trong nhà 1 lót 2 phủ (mẫu, hệ số chưa đối chiếu)",
+      "unit": "m2",
+      "verified": false,
+      "resources": [
+        {"id": "primer", "kind": "material", "unit": "lit", "coef": "0.12"},
+        {"id": "paint", "kind": "material", "unit": "lit", "coef": "0.22", "note": "sơn theo vật liệu được chọn"},
+        {"id": "labor_finish_3_5", "kind": "labor", "unit": "cong", "coef": "0.066"}
+      ],
+      "other_material_pct": "1"
+    }
+  ],
+  "surface_map": {
+    "floor:tile": "AK.51240",
+    "wall:putty": "AK.82510",
+    "wall:paint": "AK.84112",
+    "ceiling:paint": "AK.84112"
+  }
+}

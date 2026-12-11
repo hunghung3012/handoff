@@ -1,0 +1,51 @@
+import type { FastifyError, FastifyReply, FastifyRequest } from 'fastify';
+import { ZodError } from 'zod';
+
+export type ErrorCode =
+  | 'VALIDATION_ERROR'
+  | 'UNAUTHORIZED'
+  | 'FORBIDDEN'
+  | 'NOT_FOUND'
+  | 'CONFLICT'
+  | 'INVALID_TRANSITION'
+  | 'UPSTREAM_ERROR'
+  | 'INTERNAL';
+
+const STATUS: Record<ErrorCode, number> = {
+  VALIDATION_ERROR: 400,
+  UNAUTHORIZED: 401,
+  FORBIDDEN: 403,
+  NOT_FOUND: 404,
+  CONFLICT: 409,
+  INVALID_TRANSITION: 409,
+  UPSTREAM_ERROR: 502,
+  INTERNAL: 500,
+};
+
+export class AppError extends Error {
+  constructor(
+    public readonly code: ErrorCode,
+    message: string,
+    public readonly details?: unknown,
+  ) {
+    super(message);
+  }
+  get status() {
+    return STATUS[this.code];
+  }
+}
+
+/** Định dạng lỗi chung: docs/02-architecture/api-conventions.md */
+export function errorHandler(err: FastifyError | Error, req: FastifyRequest, reply: FastifyReply) {
+  let e: AppError;
+  if (err instanceof AppError) e = err;
+  else if (err instanceof ZodError) e = new AppError('VALIDATION_ERROR', 'Dữ liệu không hợp lệ', err.issues);
+  else if ((err as FastifyError).validation) e = new AppError('VALIDATION_ERROR', err.message);
+  else {
+    req.log.error(err);
+    e = new AppError('INTERNAL', 'Lỗi hệ thống');
+  }
+  reply.status(e.status).send({
+    error: { code: e.code, message: e.message, details: e.details, requestId: req.id },
+  });
+}

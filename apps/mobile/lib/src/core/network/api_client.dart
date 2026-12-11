@@ -1,0 +1,38 @@
+import 'package:dio/dio.dart';
+
+import '../config/app_config.dart';
+import '../result/result.dart';
+import '../session/session_cubit.dart';
+import 'api_exception.dart';
+
+/// Client duy nhất gọi gateway (AGENTS.md luật 3). Repository của feature dùng lớp này.
+class ApiClient {
+  ApiClient(this._session) : _dio = Dio(BaseOptions(baseUrl: AppConfig.apiBaseUrl)) {
+    _dio.interceptors.add(InterceptorsWrapper(onRequest: (options, handler) {
+      final user = _session.state.user;
+      if (user != null && AppConfig.authMode == 'dev') {
+        options.headers['X-Dev-User'] = user.devHeader;
+      }
+      // TODO(A1/A4): AUTH_MODE=firebase → Authorization: Bearer <ID token>
+      handler.next(options);
+    }));
+  }
+
+  final SessionCubit _session;
+  final Dio _dio;
+
+  Future<Result<T>> get<T>(String path, T Function(dynamic json) parse) =>
+      _run(() => _dio.get(path), parse);
+
+  Future<Result<T>> post<T>(String path, Object? body, T Function(dynamic json) parse) =>
+      _run(() => _dio.post(path, data: body), parse);
+
+  Future<Result<T>> _run<T>(Future<Response> Function() call, T Function(dynamic) parse) async {
+    try {
+      final res = await call();
+      return Ok(parse(res.data));
+    } on DioException catch (e) {
+      return Err(ApiException.fromDio(e));
+    }
+  }
+}

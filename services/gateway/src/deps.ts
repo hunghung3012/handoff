@@ -1,0 +1,10 @@
+import type { PythonServices } from './clients/python.js';
+import type { Config } from './config.js';
+import type { Store } from './store/store.js';
+
+/** Những gì module cần. Test truyền bản giả vào buildApp(). */
+export interface Deps {
+  config: Config;
+  store: Store;
+  python: PythonServices;
+}
