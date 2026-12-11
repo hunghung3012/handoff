@@ -157,6 +157,7 @@ class QuotesTabState extends State<QuotesTab> {
         subtitle: Text('${quoteStatusLabel[st] ?? st}'
             '${q['validUntil'] != null && st == 'sent' ? ' · hạn ${(q['validUntil'] as String).substring(0, 10)}' : ''}'),
         childrenPadding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+        expandedAlignment: Alignment.centerLeft,
         expandedCrossAxisAlignment: CrossAxisAlignment.start,
         children: [
           for (final l in q['lines'] as List)

@@ -6,6 +6,7 @@ import '../../clients/data/clients_repository.dart';
 import '../../clients/domain/client.dart';
 import '../data/projects_repository.dart';
 import '../domain/project.dart';
+import 'project_detail_screen.dart' show projectStatusLabel;
 
 /// Danh sách dự án. Thợ có nút tạo dự án (B1).
 class ProjectsScreen extends StatefulWidget {
@@ -85,7 +86,7 @@ class _ProjectsScreenState extends State<ProjectsScreen> {
                 leading: const Icon(Icons.home_work_outlined),
                 title: Text(p.name),
                 subtitle: Text(p.address),
-                trailing: Chip(label: Text(p.clientUid == null ? 'chờ khách' : p.status)),
+                trailing: Chip(label: Text(p.clientUid == null ? 'chờ khách' : projectStatusLabel[p.status] ?? p.status)),
                 onTap: () => context
                     .push('/projects/${p.id}?name=${Uri.encodeQueryComponent(p.name)}')
                     .then((_) => _load()),

@@ -34,9 +34,10 @@ const coStatusLabel = {
 
 /// F3: phát sinh sau ký. Thợ lập (thêm/bớt + lý do), estimator tính chênh, khách duyệt.
 class ChangeOrdersTab extends StatefulWidget {
-  const ChangeOrdersTab({super.key, required this.projectId, required this.isContractor, this.onChanged});
+  const ChangeOrdersTab({super.key, required this.projectId, required this.isContractor, this.canCreate = false, this.onChanged});
   final String projectId;
   final bool isContractor;
+  final bool canCreate;
   final VoidCallback? onChanged;
   @override
   State<ChangeOrdersTab> createState() => _ChangeOrdersTabState();
@@ -93,7 +94,7 @@ class _ChangeOrdersTabState extends State<ChangeOrdersTab> {
             for (final c in _items) _card(c),
           ]),
         ),
-        floatingActionButton: widget.isContractor
+        floatingActionButton: widget.canCreate
             ? FloatingActionButton.extended(onPressed: _create, icon: const Icon(Icons.add), label: const Text('Lập phát sinh'))
             : null,
       );

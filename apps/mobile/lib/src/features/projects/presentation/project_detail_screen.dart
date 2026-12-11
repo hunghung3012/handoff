@@ -61,13 +61,18 @@ class _ProjectDetailScreenState extends State<ProjectDetailScreen> {
   Widget build(BuildContext context) {
     final isContractor = context.watch<SessionCubit>().state.user?.role == UserRole.contractor;
     final id = widget.projectId;
+    final st = _project?['status'] as String?;
+    // Chỉ hiện thao tác server cho phép ở trạng thái hiện tại (server vẫn chặn nếu gọi sai).
+    final beforeContract = st == 'surveying' || st == 'quoted';
+    final building = st == 'contracted' || st == 'in_progress';
     final tabs = <(String, Widget Function(BuildContext))>[
-      ('Phòng', (_) => RoomsTab(key: ValueKey('rooms$_gen'), projectId: id, canEdit: isContractor)),
+      ('Phòng', (_) => RoomsTab(key: ValueKey('rooms$_gen$st'), projectId: id, canEdit: isContractor && beforeContract)),
       if (isContractor)
         (
           'Dự toán',
           (ctx) => EstimatesTab(
-                key: ValueKey('est$_gen'),
+                key: ValueKey('est$_gen$st'),
+                canEdit: beforeContract,
                 projectId: id,
                 onCreateQuote: (e) async {
                   final r = await getIt<QuotesRepository>().create(id, e['id'] as String);
@@ -83,9 +88,15 @@ class _ProjectDetailScreenState extends State<ProjectDetailScreen> {
               ),
         ),
       ('Báo giá', (_) => QuotesTab(key: ValueKey('quotes$_gen'), projectId: id, isContractor: isContractor, onChanged: _changed)),
-      ('Tiến độ', (_) => ProgressTab(key: ValueKey('prog$_gen'), projectId: id, isContractor: isContractor, onChanged: _changed)),
+      ('Tiến độ', (_) => ProgressTab(key: ValueKey('prog$_gen$st'), projectId: id, isContractor: isContractor && building, onChanged: _changed)),
       ('Thanh toán', (_) => PaymentsTab(key: ValueKey('pay$_gen'), projectId: id, isContractor: isContractor, onChanged: _changed)),
-      ('Phát sinh', (_) => ChangeOrdersTab(key: ValueKey('co$_gen'), projectId: id, isContractor: isContractor, onChanged: _changed)),
+      ('Phát sinh', (_) => ChangeOrdersTab(
+            key: ValueKey('co$_gen$st'),
+            projectId: id,
+            isContractor: isContractor,
+            canCreate: isContractor && (building || st == 'acceptance'),
+            onChanged: _changed,
+          )),
       (
         'Nghiệm thu',
         (_) => AcceptanceTab(

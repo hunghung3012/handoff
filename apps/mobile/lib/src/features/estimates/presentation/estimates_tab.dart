@@ -10,8 +10,11 @@ const surfaceLabel = {'floor': 'Sàn', 'wall': 'Tường', 'ceiling': 'Trần'};
 
 /// C2 + D2 (thợ): chọn công việc cho từng bề mặt của phòng đã đo → estimator tính → lưu dự toán.
 class EstimatesTab extends StatefulWidget {
-  const EstimatesTab({super.key, required this.projectId, this.onCreateQuote});
+  const EstimatesTab({super.key, required this.projectId, this.canEdit = true, this.onCreateQuote});
   final String projectId;
+
+  /// Chỉ tính dự toán mới / lập báo giá trước khi ký.
+  final bool canEdit;
 
   /// Bước báo giá: tạo báo giá nháp từ dự toán đã chọn.
   final Future<void> Function(Json estimate)? onCreateQuote;
@@ -131,7 +134,7 @@ class _EstimatesTabState extends State<EstimatesTab> {
   void _showEstimate(Json e) => showModalBottomSheet<void>(
         context: context,
         isScrollControlled: true,
-        builder: (_) => EstimateView(estimate: e, onCreateQuote: widget.onCreateQuote),
+        builder: (_) => EstimateView(estimate: e, onCreateQuote: widget.canEdit ? widget.onCreateQuote : null),
       );
 
   @override
@@ -145,10 +148,10 @@ class _EstimatesTabState extends State<EstimatesTab> {
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 ListTile(title: Text(r.name), subtitle: Text(r.measurement!.dims)),
                 for (final w in _works)
-                  _workRow(r, w),
+                  if (widget.canEdit) _workRow(r, w),
               ]),
             ),
-          if (_rooms.isNotEmpty) ...[
+          if (_rooms.isNotEmpty && widget.canEdit) ...[
             const SizedBox(height: 8),
             Row(children: [
               for (final (i, l) in const ['Chi phí chung %', 'Lợi nhuận %', 'VAT %'].indexed) ...[
