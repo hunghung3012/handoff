@@ -7,6 +7,7 @@
   { "error": { "code": "INVALID_TRANSITION", "message": "...", "requestId": "..." } }
   ```
 - Mã lỗi chung: `VALIDATION_ERROR` 400, `UNAUTHORIZED` 401, `FORBIDDEN` 403, `NOT_FOUND` 404,
-  `CONFLICT` 409, `INVALID_TRANSITION` 409, `UPSTREAM_ERROR` 502.
+  `CONFLICT` 409, `INVALID_TRANSITION` 409, `PAYLOAD_TOO_LARGE` 413, `UPSTREAM_ERROR` 502.
+  Lỗi request do Fastify chặn (sai content-type 415, JSON hỏng 400) giữ mã HTTP gốc, code `VALIDATION_ERROR`.
 - Tiền trong JSON: số nguyên đồng (`amountVnd`). Khối lượng: chuỗi decimal.
 - Phân trang: `?limit=&cursor=`, trả `{ items, nextCursor }`.

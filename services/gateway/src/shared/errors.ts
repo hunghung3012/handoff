@@ -41,7 +41,13 @@ export function errorHandler(err: FastifyError | Error, req: FastifyRequest, rep
   if (err instanceof AppError) e = err;
   else if (err instanceof ZodError) e = new AppError('VALIDATION_ERROR', 'Dữ liệu không hợp lệ', err.issues);
   else if ((err as FastifyError).validation) e = new AppError('VALIDATION_ERROR', err.message);
-  else {
+  else if ((err as FastifyError).statusCode && (err as FastifyError).statusCode! < 500) {
+    // Lỗi của Fastify do request (415 sai content-type, 413 body quá lớn, 400 JSON hỏng): giữ mã HTTP.
+    const status = (err as FastifyError).statusCode!;
+    return reply.status(status).send({
+      error: { code: status === 413 ? 'PAYLOAD_TOO_LARGE' : 'VALIDATION_ERROR', message: err.message, requestId: req.id },
+    });
+  } else {
     req.log.error(err);
     e = new AppError('INTERNAL', 'Lỗi hệ thống');
   }

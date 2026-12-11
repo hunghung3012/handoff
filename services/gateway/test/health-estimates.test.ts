@@ -8,6 +8,15 @@ describe('health + estimates', () => {
     expect(r.json().services).toEqual({ estimator: 'ok', vision: 'down' });
   });
 
+  it('lỗi request của Fastify giữ mã 4xx (không thành 500)', async () => {
+    const app = await testApp();
+    const r = await app.inject({ method: 'POST', url: '/v1/clients', headers: { ...THO, 'content-type': 'application/x-www-form-urlencoded' }, payload: 'a=1' });
+    expect(r.statusCode).toBe(415);
+    expect(r.json().error.code).toBe('VALIDATION_ERROR');
+    const bad = await app.inject({ method: 'POST', url: '/v1/clients', headers: { ...THO, 'content-type': 'application/json' }, payload: '{hỏng' });
+    expect(bad.statusCode).toBe(400);
+  });
+
   it('chưa đăng nhập → 401', async () => {
     const app = await testApp();
     expect((await app.inject({ url: '/v1/projects' })).statusCode).toBe(401);
