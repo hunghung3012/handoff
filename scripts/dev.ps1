@@ -1,4 +1,4 @@
-# Mở 3 cửa sổ backend + Flutter web. ./scripts/dev.ps1   (thêm -NoApp để không mở Flutter)
+﻿# Mở 3 cửa sổ backend + Flutter web. ./scripts/dev.ps1   (thêm -NoApp để không mở Flutter)
 param([switch]$NoApp)
 $root = Split-Path -Parent $PSScriptRoot
 $shell = if (Get-Command pwsh -ErrorAction SilentlyContinue) { 'pwsh' } else { 'powershell' }

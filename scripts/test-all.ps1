@@ -1,4 +1,4 @@
-# Chạy toàn bộ test. ./scripts/test-all.ps1
+﻿# Chạy toàn bộ test. ./scripts/test-all.ps1
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
 $failed = @()

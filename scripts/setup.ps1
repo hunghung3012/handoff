@@ -1,4 +1,4 @@
-# Cài phụ thuộc cho cả monorepo. Chạy ở thư mục gốc: ./scripts/setup.ps1
+﻿# Cài phụ thuộc cho cả monorepo. Chạy ở thư mục gốc: ./scripts/setup.ps1
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
 
