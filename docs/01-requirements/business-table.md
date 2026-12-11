@@ -30,11 +30,11 @@ Cột **Trạng thái code**: `todo` / `wip` / `done` / `stub`. Cập nhật khi
 | D3 | Hao hụt theo tối ưu cắt gạch | HT | PY | P2 | OCE | todo |
 | D4 | Markup: chi phí chung, lợi nhuận, VAT | T | PY | P1 | OCE, App cũ | done |
 | D5 | Cảnh báo giá cũ | HT | PY | P2 | CAC2, OCE | done (cờ stale) |
-| E1 | Lập báo giá từ dự toán, override có lý do | T | N + PY | P1 | App cũ, CAC2 | todo |
+| E1 | Lập báo giá từ dự toán, override có lý do | T | N + PY | P1 | App cũ, CAC2 | done |
 | E2 | AI kiểm tra báo giá | HT | PY /quote/check + LLM | P2 | Mới | todo |
-| E3 | Gửi báo giá / version mới | T | N state machine | P1 | App cũ, OCE | todo |
+| E3 | Gửi báo giá / version mới, sửa điều khoản nháp | T | N state machine | P1 | App cũ, OCE | done |
 | E4 | Khách xem dự án | KH | N + rules | P1 | OCE | done (API) |
-| E5 | Duyệt / từ chối / yêu cầu sửa | KH | N khoá snapshot | P1 | App cũ, OCE | todo |
+| E5 | Duyệt / từ chối / yêu cầu sửa | KH | N khoá snapshot (sha256) | P1 | App cũ, OCE | done |
 | E6 | Hợp đồng PDF + lịch thanh toán | HT | N/PY | P1 | App cũ, OCE | todo |
 | E7 | Chat theo dự án | T, KH | Firestore | P2 | App cũ | todo |
 | F1 | Cập nhật % tiến độ + ảnh | T | N | P1 | OCE | todo |

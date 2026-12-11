@@ -1,0 +1,209 @@
+import type { z } from 'zod';
+import type { Deps } from '../../deps.js';
+import { clientProject, ownedProject, projectForUser } from '../../shared/access.js';
+import type { AuthUser } from '../../shared/auth.js';
+import { AppError } from '../../shared/errors.js';
+import { sha256 } from '../../shared/hash.js';
+import { assertTransition, type Transitions } from '../../shared/state-machine.js';
+import type { Estimate, Project, Quote, QuoteStatus, QuoteTerms } from '../../store/types.js';
+import { moveProject } from '../projects/projects.transitions.js';
+import { CreateQuoteBody, DEFAULT_TERMS, RespondBody, Terms, UpdateQuoteBody } from './quotes.schema.js';
+
+/** docs/01-requirements/state-machines.md#báo-giá-quote */
+export const QUOTE_TRANSITIONS: Transitions<QuoteStatus> = {
+  draft: ['sent'],
+  sent: ['approved', 'rejected', 'revision_requested', 'expired'],
+  approved: ['superseded'],
+};
+
+/** Trạng thái được "sửa lại" thành version mới. */
+const REVISABLE: QuoteStatus[] = ['revision_requested', 'rejected', 'expired'];
+const OPEN: QuoteStatus[] = ['draft', 'sent'];
+
+/** Phần được khoá khi duyệt. Đổi bất cứ thứ gì trong đây = hash khác. */
+export function snapshotOf(q: Quote) {
+  const { projectId, version, estimateId, priceTier, lines, totals, terms, amountVnd, sentAt, validUntil } = q;
+  return { projectId, version, estimateId, priceTier, lines, totals, terms, amountVnd, sentAt, validUntil };
+}
+
+/** Hook sau khi duyệt (bước thanh toán gắn vào đây để sinh lịch đợt). */
+export type OnApproved = (q: Quote, p: Project) => Promise<void>;
+
+/** E1, E3, E5: lập báo giá từ dự toán, gửi, version, khách duyệt/từ chối/yêu cầu sửa, khoá snapshot. */
+export function quotesService({ store }: Deps, onApproved: OnApproved = async () => {}) {
+  function mergeTerms(base: QuoteTerms, patch: Partial<QuoteTerms> | undefined): QuoteTerms {
+    return Terms.parse({ ...base, ...(patch ?? {}) });
+  }
+
+  async function estimateFor(p: Project, estimateId: string): Promise<Estimate> {
+    const e = await store.estimates.get(estimateId);
+    if (!e || e.projectId !== p.id) throw new AppError('NOT_FOUND', 'Không tìm thấy dự toán của dự án này');
+    return e;
+  }
+
+  /** Sao chép (snapshot) dòng + tổng của dự toán vào báo giá: dự toán sau này đổi không ảnh hưởng. */
+  function fromEstimate(e: Estimate, tier: Quote['priceTier']) {
+    return {
+      estimateId: e.id,
+      lines: e.result.lines.map(({ room, surface, work, normCode, normName, quantity, unit }) => ({
+        room, surface, work, normCode, normName, quantity, unit,
+      })),
+      totals: e.result.totals,
+      warnings: e.result.warnings,
+      priceTier: tier,
+      amountVnd: e.result.totals.total[tier],
+    };
+  }
+
+  async function nextVersion(projectId: string) {
+    const all = await store.quotes.listByProject(projectId);
+    return all.reduce((m, q) => Math.max(m, q.version), 0) + 1;
+  }
+
+  /** HT: hết hạn hiệu lực → expired (kiểm tra mỗi khi đọc/thao tác). */
+  async function refresh(q: Quote): Promise<Quote> {
+    if (q.status === 'sent' && q.validUntil && q.validUntil < new Date().toISOString()) {
+      assertTransition(QUOTE_TRANSITIONS, q.status, 'expired');
+      return store.quotes.update(q.id, { status: 'expired' });
+    }
+    return q;
+  }
+
+  async function load(id: string) {
+    const q = await store.quotes.get(id);
+    if (!q) throw new AppError('NOT_FOUND', 'Không tìm thấy báo giá');
+    return refresh(q);
+  }
+
+  /** Khách không thấy bản nháp. */
+  function visible(user: AuthUser, q: Quote) {
+    return user.role === 'contractor' || q.status !== 'draft';
+  }
+
+  async function assertNoOpenOrApproved(projectId: string) {
+    const all = await Promise.all((await store.quotes.listByProject(projectId)).map(refresh));
+    if (all.some((q) => q.status === 'approved')) {
+      throw new AppError('CONFLICT', 'Dự án đã có báo giá được duyệt: thay đổi bây giờ là phát sinh');
+    }
+    const open = all.find((q) => OPEN.includes(q.status));
+    if (open) throw new AppError('CONFLICT', `Đang có báo giá v${open.version} (${open.status}) chưa xong`);
+  }
+
+  async function respond(user: AuthUser, id: string, to: QuoteStatus, body: z.infer<typeof RespondBody>) {
+    const q = await load(id);
+    const p = await clientProject(store, user, q.projectId);
+    assertTransition(QUOTE_TRANSITIONS, q.status, to);
+    const now = new Date().toISOString();
+    if (to !== 'approved') {
+      return store.quotes.update(q.id, { status: to, respondedAt: now, clientNote: body.note });
+    }
+    // Duyệt: khoá snapshot, bản duyệt trước (nếu có) → superseded, dự án → contracted.
+    for (const other of await store.quotes.listByProject(p.id)) {
+      if (other.id !== q.id && other.status === 'approved') {
+        assertTransition(QUOTE_TRANSITIONS, other.status, 'superseded');
+        await store.quotes.update(other.id, { status: 'superseded' });
+      }
+    }
+    const approved = await store.quotes.update(q.id, {
+      status: 'approved',
+      respondedAt: now,
+      approvedAt: now,
+      approvedBy: user.uid,
+      clientNote: body.note,
+      snapshotHash: sha256(snapshotOf(q)),
+    });
+    const moved = await moveProject(store, p, 'contracted');
+    const signed = await store.projects.update(moved.id, {
+      contract: { quoteId: q.id, amountVnd: q.amountVnd, signedAt: now },
+    });
+    await onApproved(approved, signed);
+    return approved;
+  }
+
+  return {
+    async create(user: AuthUser, projectId: string, body: z.infer<typeof CreateQuoteBody>) {
+      const p = await ownedProject(store, user, projectId);
+      if (!['surveying', 'quoted'].includes(p.status)) {
+        throw new AppError('CONFLICT', `Dự án đang '${p.status}', không lập báo giá mới`);
+      }
+      await assertNoOpenOrApproved(p.id);
+      const e = await estimateFor(p, body.estimateId);
+      return store.quotes.create({
+        projectId: p.id,
+        version: await nextVersion(p.id),
+        status: 'draft',
+        ...fromEstimate(e, body.priceTier),
+        terms: mergeTerms(DEFAULT_TERMS, body.terms),
+        createdBy: user.uid,
+      });
+    },
+
+    async list(user: AuthUser, projectId: string) {
+      const p = await projectForUser(store, user, projectId);
+      const all = await Promise.all((await store.quotes.listByProject(p.id)).map(refresh));
+      return all.filter((q) => visible(user, q)).sort((a, b) => b.version - a.version);
+    },
+
+    async get(user: AuthUser, id: string) {
+      const q = await load(id);
+      await projectForUser(store, user, q.projectId);
+      if (!visible(user, q)) throw new AppError('NOT_FOUND', 'Không tìm thấy báo giá');
+      return q;
+    },
+
+    /** Chỉ bản nháp sửa được. */
+    async update(user: AuthUser, id: string, body: z.infer<typeof UpdateQuoteBody>) {
+      const q = await load(id);
+      const p = await ownedProject(store, user, q.projectId);
+      if (q.status !== 'draft') {
+        throw new AppError('INVALID_TRANSITION', `Báo giá '${q.status}' không sửa được: tạo version mới`);
+      }
+      const tier = body.priceTier ?? q.priceTier;
+      const e = await estimateFor(p, body.estimateId ?? q.estimateId);
+      return store.quotes.update(q.id, { ...fromEstimate(e, tier), terms: mergeTerms(q.terms, body.terms) });
+    },
+
+    async send(user: AuthUser, id: string) {
+      const q = await load(id);
+      const p = await ownedProject(store, user, q.projectId);
+      assertTransition(QUOTE_TRANSITIONS, q.status, 'sent');
+      const now = new Date();
+      const validUntil = new Date(now.getTime() + q.terms.validDays * 86_400_000).toISOString();
+      const sent = await store.quotes.update(q.id, { status: 'sent', sentAt: now.toISOString(), validUntil });
+      if (p.status === 'surveying') await moveProject(store, p, 'quoted');
+      return sent;
+    },
+
+    /** Từ revision_requested / rejected / expired → version mới (nháp), bản cũ giữ nguyên. */
+    async revise(user: AuthUser, id: string, body: z.infer<typeof UpdateQuoteBody>) {
+      const q = await load(id);
+      const p = await ownedProject(store, user, q.projectId);
+      if (!REVISABLE.includes(q.status)) {
+        throw new AppError('INVALID_TRANSITION', `Không thể sửa lại báo giá '${q.status}'`);
+      }
+      await assertNoOpenOrApproved(p.id);
+      const e = await estimateFor(p, body.estimateId ?? q.estimateId);
+      return store.quotes.create({
+        projectId: p.id,
+        version: await nextVersion(p.id),
+        status: 'draft',
+        ...fromEstimate(e, body.priceTier ?? q.priceTier),
+        terms: mergeTerms(q.terms, body.terms),
+        previousId: q.id,
+        createdBy: user.uid,
+      });
+    },
+
+    approve: (u: AuthUser, id: string, b: z.infer<typeof RespondBody>) => respond(u, id, 'approved', b),
+    reject: (u: AuthUser, id: string, b: z.infer<typeof RespondBody>) => respond(u, id, 'rejected', b),
+    requestRevision: (u: AuthUser, id: string, b: z.infer<typeof RespondBody>) =>
+      respond(u, id, 'revision_requested', b),
+
+    /** Kiểm tra bản đã duyệt còn nguyên vẹn (hash snapshot khớp). */
+    async verify(user: AuthUser, id: string) {
+      const q = await this.get(user, id);
+      if (!q.snapshotHash) throw new AppError('CONFLICT', 'Báo giá chưa được duyệt');
+      return { snapshotHash: q.snapshotHash, intact: sha256(snapshotOf(q)) === q.snapshotHash };
+    },
+  };
+}

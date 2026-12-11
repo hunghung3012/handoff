@@ -8,6 +8,7 @@ import { estimatesRoutes } from './modules/estimates/estimates.routes.js';
 import { healthRoutes } from './modules/health/health.routes.js';
 import { invitesRoutes } from './modules/invites/invites.routes.js';
 import { projectsRoutes } from './modules/projects/projects.routes.js';
+import { quotesRoutes } from './modules/quotes/quotes.routes.js';
 import { roomsRoutes } from './modules/rooms/rooms.routes.js';
 import { registerAuth } from './shared/auth.js';
 import { errorHandler } from './shared/errors.js';
@@ -46,5 +47,6 @@ export async function buildApp(overrides: Partial<Deps> = {}, logger: boolean | 
   await app.register(invitesRoutes, deps);
   await app.register(estimatesRoutes, deps);
   await app.register(roomsRoutes, deps);
+  await app.register(quotesRoutes, deps);
   return app;
 }

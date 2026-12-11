@@ -78,3 +78,22 @@ export async function waitMeasurement(app: App, id: string) {
   }
   throw new Error('job đo chưa xong');
 }
+
+/** Dự án có 1 phòng đã xác nhận số đo + 1 dự toán. */
+export async function setupEstimate(app: App) {
+  const { project } = await setupProject(app);
+  const roomId = project.rooms[0]!.id;
+  const m = await app.inject({
+    method: 'POST', url: `/v1/projects/${project.id}/rooms/${roomId}/measurements`, headers: THO,
+    payload: { lengthM: '4', widthM: '3', heightM: '2.5' },
+  });
+  await app.inject({ method: 'POST', url: `/v1/measurements/${m.json().id}/confirm`, headers: THO, payload: {} });
+  const e = await app.inject({
+    method: 'POST', url: `/v1/projects/${project.id}/estimates`, headers: THO,
+    payload: { items: [{ roomId, surface: 'floor', work: 'tile' }] },
+  });
+  return { project, roomId, estimate: e.json() as { id: string } };
+}
+
+export const post = (app: App, url: string, headers: Record<string, string>, payload: object = {}) =>
+  app.inject({ method: 'POST', url, headers, payload });

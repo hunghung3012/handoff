@@ -6,14 +6,18 @@ Thời gian: ISO 8601 UTC.
 ```
 contractors/{uid}            name, phone, email, region, createdAt
 clients/{clientId}           contractorId, name, phoneE164?, emailLower?, linkedUid?, createdAt
-projects/{projectId}         contractorId, clientId, clientUid?, name, address, region, status, createdAt
+projects/{projectId}         contractorId, clientId, clientUid?, name, address, region, status, rooms[],
+                             contract?{quoteId, amountVnd, signedAt}, createdAt
   rooms[]                    id, name, measurementId? (số đo đã xác nhận đang dùng) — mảng trong project
   measurements/{id}          roomId, status, source(photo|manual), lengthM, widthM, heightM, aiResult{...,errorPct,mode},
                              openings[{name,widthM,heightM,count}], areas{floorM2,ceilingM2,wallNetM2,...}, notes[],
                              error?, createdBy, confirmedBy?, confirmedAt?
   estimates/{id}             items[{roomId, roomName, surface, work, quantity, measurementId, priceOverrides}],
                              markup{overheadPct,profitPct,vatPct}, result (CalcResponse camelCase), createdBy
-  quotes/{quoteId}           version, status, lines[], totals{}, terms{}, sentAt?, approvedAt?, snapshotHash?
+  quotes/{quoteId}           version, status, estimateId, priceTier(min|median|max), lines[] (snapshot từ dự toán), totals{},
+                             warnings[], amountVnd (= totals.total[priceTier]), terms{paymentPlan[{name,percent,trigger,retention?}],
+                             warrantyMonths, validDays, exclusions, notes}, sentAt?, validUntil?, respondedAt?, clientNote?,
+                             approvedAt?, approvedBy?, snapshotHash?, previousId?, createdBy
   changeOrders/{id}          status, lines[{changeType: add|remove,...}], reason, photos[], deltaVnd
   milestones/{id}            name, percentTrigger, amountVnd, status, proofPhotos[]
   punchItems/{id}            status, note, photo, location

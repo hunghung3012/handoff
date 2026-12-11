@@ -30,6 +30,8 @@ export interface Project {
   region: string;
   status: ProjectStatus;
   rooms: Room[];
+  /** Có khi báo giá được duyệt (E5). Cộng phát sinh do estimator tính (F3). */
+  contract?: { quoteId: string; amountVnd: number; signedAt: string };
   createdAt: string;
 }
 
@@ -143,6 +145,76 @@ export interface Estimate {
   items: (EstimateItem & { roomName: string; quantity: string; measurementId: string })[];
   markup: { overheadPct: number; profitPct: number; vatPct: number };
   result: CalcResult;
+  createdBy: string;
+  createdAt: string;
+}
+
+export type QuoteStatus =
+  | 'draft'
+  | 'sent'
+  | 'approved'
+  | 'rejected'
+  | 'revision_requested'
+  | 'expired'
+  | 'superseded';
+
+export type PriceTier = 'min' | 'median' | 'max';
+
+/** Mốc kích hoạt đợt thanh toán. */
+export type MilestoneTrigger =
+  | { type: 'signing' }
+  | { type: 'progress'; percent: number }
+  | { type: 'status'; status: ProjectStatus };
+
+export interface PaymentPlanItem {
+  name: string;
+  percent: number;
+  trigger: MilestoneTrigger;
+  /** Đợt giữ lại bảo hành (G3). */
+  retention?: boolean;
+}
+
+export interface QuoteTerms {
+  paymentPlan: PaymentPlanItem[];
+  warrantyMonths: number;
+  validDays: number;
+  exclusions: string;
+  notes: string;
+}
+
+export interface QuoteLine {
+  room: string;
+  surface: Surface;
+  work: string;
+  normCode: string;
+  normName: string;
+  quantity: string;
+  unit: string;
+}
+
+/** E1/E3/E5. Sau approved là BẤT BIẾN (snapshotHash), sửa = version mới, sau ký = phát sinh. */
+export interface Quote {
+  id: string;
+  projectId: string;
+  version: number;
+  status: QuoteStatus;
+  estimateId: string;
+  priceTier: PriceTier;
+  lines: QuoteLine[];
+  totals: CalcResult['totals'];
+  warnings: string[];
+  terms: QuoteTerms;
+  /** Giá trị hợp đồng = totals.total[priceTier] (chọn, không tính). */
+  amountVnd: number;
+  sentAt?: string;
+  validUntil?: string;
+  respondedAt?: string;
+  clientNote?: string;
+  approvedAt?: string;
+  approvedBy?: string;
+  snapshotHash?: string;
+  /** Bản trước (khi tạo bằng "sửa lại"). */
+  previousId?: string;
   createdBy: string;
   createdAt: string;
 }

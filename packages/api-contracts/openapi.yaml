@@ -92,6 +92,24 @@ components:
         confirmedBy: { type: string }
         confirmedAt: { type: string, format: date-time }
         createdAt: { type: string, format: date-time }
+    QuoteTerms:
+      type: object
+      properties:
+        paymentPlan:
+          type: array
+          description: Tổng percent = 100
+          items:
+            type: object
+            required: [name, percent, trigger]
+            properties:
+              name: { type: string }
+              percent: { type: number }
+              trigger: { type: object, description: "{type:signing} | {type:progress, percent} | {type:status, status: acceptance|warranty|closed}" }
+              retention: { type: boolean, description: Đợt giữ lại bảo hành }
+        warrantyMonths: { type: integer, default: 12 }
+        validDays: { type: integer, default: 15 }
+        exclusions: { type: string }
+        notes: { type: string }
     Invite:
       type: object
       required: [id, projectId, contractorId, clientId, status, createdAt]
@@ -284,3 +302,39 @@ paths:
       summary: Một dự toán (thợ chủ dự án)
       parameters: [{ name: id, in: path, required: true, schema: { type: string } }]
       responses: { "200": { description: Estimate } }
+  /v1/projects/{id}/quotes:
+    parameters: [{ name: id, in: path, required: true, schema: { type: string } }]
+    get:
+      summary: "Báo giá của dự án, version mới nhất trước. Khách không thấy draft"
+      responses: { "200": { description: "{ items: Quote[] }" } }
+    post:
+      summary: "E1: báo giá nháp từ 1 dự toán (snapshot dòng + tổng). Điều khoản mặc định: 30/40/25 + giữ 5% BH, 12 tháng, hiệu lực 15 ngày"
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [estimateId]
+              properties:
+                estimateId: { type: string }
+                priceTier: { type: string, enum: [min, median, max], default: median }
+                terms: { $ref: "#/components/schemas/QuoteTerms" }
+      responses: { "201": { description: Quote }, "409": { description: Đã có báo giá mở / đã duyệt / dự án đã ký } }
+  /v1/quotes/{id}:
+    parameters: [{ name: id, in: path, required: true, schema: { type: string } }]
+    get: { summary: Một báo giá, responses: { "200": { description: Quote } } }
+    patch:
+      summary: "Sửa nháp (priceTier, terms, estimateId). Không phải draft → 409 INVALID_TRANSITION"
+      responses: { "200": { description: Quote } }
+  /v1/quotes/{id}/send:
+    post: { summary: "E3: draft → sent (thợ), validUntil = now + validDays; dự án surveying → quoted", parameters: [{ name: id, in: path, required: true, schema: { type: string } }], responses: { "200": { description: Quote } } }
+  /v1/quotes/{id}/revise:
+    post: { summary: "E3: từ revision_requested|rejected|expired tạo version mới (draft)", parameters: [{ name: id, in: path, required: true, schema: { type: string } }], responses: { "201": { description: Quote } } }
+  /v1/quotes/{id}/approve:
+    post: { summary: "E5: khách duyệt → snapshotHash, dự án contracted, project.contract", parameters: [{ name: id, in: path, required: true, schema: { type: string } }], requestBody: { content: { application/json: { schema: { type: object, properties: { note: { type: string } } } } } }, responses: { "200": { description: Quote } } }
+  /v1/quotes/{id}/reject:
+    post: { summary: "E5: khách từ chối", parameters: [{ name: id, in: path, required: true, schema: { type: string } }], responses: { "200": { description: Quote } } }
+  /v1/quotes/{id}/request-revision:
+    post: { summary: "E5: khách yêu cầu sửa (note)", parameters: [{ name: id, in: path, required: true, schema: { type: string } }], responses: { "200": { description: Quote } } }
+  /v1/quotes/{id}/verify:
+    get: { summary: "Kiểm tra bản đã duyệt còn nguyên (hash khớp)", parameters: [{ name: id, in: path, required: true, schema: { type: string } }], responses: { "200": { description: "{ snapshotHash, intact }" } } }

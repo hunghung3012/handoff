@@ -5,6 +5,7 @@ import '../../features/clients/data/clients_repository.dart';
 import '../../features/invites/data/invites_repository.dart';
 import '../../features/estimates/data/estimates_repository.dart';
 import '../../features/projects/data/projects_repository.dart';
+import '../../features/quotes/data/quotes_repository.dart';
 import '../../features/rooms/data/rooms_repository.dart';
 import '../network/api_client.dart';
 import '../session/session_cubit.dart';
@@ -23,5 +24,6 @@ Future<void> configureDependencies() async {
     ..registerLazySingleton(() => ProjectsRepository(getIt()))
     ..registerLazySingleton(() => InvitesRepository(getIt()))
     ..registerLazySingleton(() => RoomsRepository(getIt()))
-    ..registerLazySingleton(() => EstimatesRepository(getIt()));
+    ..registerLazySingleton(() => EstimatesRepository(getIt()))
+    ..registerLazySingleton(() => QuotesRepository(getIt()));
 }

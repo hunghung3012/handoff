@@ -1,31 +1,104 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
+import '../../../core/di/injector.dart';
+import '../../../core/format/money.dart';
 import '../../../core/session/session_cubit.dart';
 import '../../estimates/presentation/estimates_tab.dart';
+import '../../quotes/data/quotes_repository.dart';
+import '../../quotes/presentation/quotes_tab.dart';
 import '../../rooms/presentation/rooms_tab.dart';
+import '../data/projects_repository.dart';
+
+const projectStatusLabel = {
+  'surveying': 'Khảo sát',
+  'quoted': 'Đã báo giá',
+  'contracted': 'Đã ký',
+  'in_progress': 'Đang thi công',
+  'acceptance': 'Nghiệm thu',
+  'warranty': 'Bảo hành',
+  'closed': 'Đóng',
+  'cancelled': 'Huỷ',
+};
 
 /// Chi tiết dự án: mỗi bước nghiệp vụ 1 tab. Thợ sửa được, khách chỉ xem / duyệt.
-class ProjectDetailScreen extends StatelessWidget {
+class ProjectDetailScreen extends StatefulWidget {
   const ProjectDetailScreen({super.key, required this.projectId, required this.title});
   final String projectId;
   final String title;
 
   @override
+  State<ProjectDetailScreen> createState() => _ProjectDetailScreenState();
+}
+
+class _ProjectDetailScreenState extends State<ProjectDetailScreen> {
+  Map<String, dynamic>? _project;
+
+  /// Đổi key → tab con dựng lại và tải lại dữ liệu (sau khi trạng thái dự án đổi).
+  int _gen = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadProject();
+  }
+
+  Future<void> _loadProject() async {
+    final r = await getIt<ProjectsRepository>().get(widget.projectId);
+    if (!mounted) return;
+    r.when(ok: (p) => setState(() => _project = p), err: (_) {});
+  }
+
+  void _changed() {
+    _loadProject();
+    setState(() => _gen++);
+  }
+
+  @override
   Widget build(BuildContext context) {
     final isContractor = context.watch<SessionCubit>().state.user?.role == UserRole.contractor;
-    final tabs = <(String, Widget)>[
-      ('Phòng', RoomsTab(projectId: projectId, canEdit: isContractor)),
-      if (isContractor) ('Dự toán', EstimatesTab(projectId: projectId)),
+    final id = widget.projectId;
+    final tabs = <(String, Widget Function(BuildContext))>[
+      ('Phòng', (_) => RoomsTab(key: ValueKey('rooms$_gen'), projectId: id, canEdit: isContractor)),
+      if (isContractor)
+        (
+          'Dự toán',
+          (ctx) => EstimatesTab(
+                key: ValueKey('est$_gen'),
+                projectId: id,
+                onCreateQuote: (e) async {
+                  final r = await getIt<QuotesRepository>().create(id, e['id'] as String);
+                  if (!ctx.mounted) return;
+                  r.when(
+                    ok: (_) {
+                      _changed();
+                      DefaultTabController.of(ctx).animateTo(2);
+                    },
+                    err: (err) => ScaffoldMessenger.of(ctx).showSnackBar(SnackBar(content: Text(err.message))),
+                  );
+                },
+              ),
+        ),
+      ('Báo giá', (_) => QuotesTab(key: ValueKey('quotes$_gen'), projectId: id, isContractor: isContractor, onChanged: _changed)),
     ];
+    final p = _project;
+    final contract = p?['contract'] as Map<String, dynamic>?;
     return DefaultTabController(
       length: tabs.length,
       child: Scaffold(
         appBar: AppBar(
-          title: Text(title),
+          title: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text(widget.title),
+            if (p != null)
+              Text(
+                '${projectStatusLabel[p['status']] ?? p['status']}'
+                '${contract != null ? ' · HĐ ${vnd(contract['amountVnd'] as num)}' : ''}',
+                style: Theme.of(context).textTheme.bodySmall,
+              ),
+          ]),
           bottom: TabBar(isScrollable: true, tabs: [for (final t in tabs) Tab(text: t.$1)]),
         ),
-        body: TabBarView(children: [for (final t in tabs) t.$2]),
+        body: Builder(builder: (ctx) => TabBarView(children: [for (final t in tabs) t.$2(ctx)])),
       ),
     );
   }

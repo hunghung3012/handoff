@@ -12,6 +12,10 @@ class ProjectsRepository {
         (j) => [for (final p in j['items'] as List) Project.fromJson(p as Map<String, dynamic>)],
       );
 
+  /// Chi tiết (trạng thái, hợp đồng). Thợ chủ hoặc khách đã chấp nhận.
+  Future<Result<Map<String, dynamic>>> get(String id) =>
+      _api.get('/v1/projects/$id', (j) => j as Map<String, dynamic>);
+
   /// B1: tạo dự án → gateway tự tạo lời mời cho khách.
   Future<Result<Project>> create({required String clientId, required String name, required String address}) =>
       _api.post(

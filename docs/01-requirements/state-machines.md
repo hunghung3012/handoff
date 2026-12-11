@@ -13,6 +13,11 @@ Code: `services/gateway/src/shared/state-machine.ts` + bảng của từng modul
 
 ## Dự án (`project`)
 `surveying → quoted → contracted → in_progress → acceptance → warranty → closed`, và `cancelled` từ mọi bước trước `contracted`.
+Code: `services/gateway/src/modules/projects/projects.transitions.ts`. Ai đổi:
+| Bước | Khi nào |
+|---|---|
+| surveying → quoted | thợ gửi báo giá đầu tiên |
+| quoted → contracted | khách duyệt báo giá (ghi `project.contract`) |
 
 ## Báo giá (`quote`)
 | Từ | Sang | Ai |
@@ -24,6 +29,13 @@ Code: `services/gateway/src/shared/state-machine.ts` + bảng của từng modul
 | approved | superseded | HT (khi bản khác được duyệt; thực tế không xảy ra sau khi đã có HĐ) |
 
 Approved là **bất biến**. *(App cũ: ProposalStatus; OCE: snapshot)*
+
+Chi tiết (code `services/gateway/src/modules/quotes/quotes.service.ts`):
+- Mỗi dự án chỉ 1 báo giá đang mở (`draft` | `sent`); có bản `approved` rồi thì không lập mới (thay đổi = phát sinh).
+- Chỉ `draft` sửa được (mức giá, điều khoản, đổi dự toán). Khách không thấy `draft`.
+- "Sửa lại" (`revise`) từ `revision_requested | rejected | expired` tạo **bản mới** version + 1 ở `draft` (`previousId` trỏ bản cũ); bản cũ giữ nguyên.
+- `expired`: kiểm tra mỗi lần đọc/thao tác, quá `validUntil` (= gửi + `validDays`) thì chuyển.
+- Duyệt: lưu `snapshotHash` = sha256 của (dòng, tổng, mức giá, điều khoản, giá trị, version, thời hạn); `GET /v1/quotes/{id}/verify` kiểm tra lại.
 
 ## Phát sinh (`change_order`)
 `draft → sent → approved | rejected`, `draft|sent → cancelled`. Chỉ approved cộng vào giá trị HĐ.
