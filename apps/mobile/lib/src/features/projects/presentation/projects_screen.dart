@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:go_router/go_router.dart';
 
 import '../../../core/di/injector.dart';
 import '../../clients/data/clients_repository.dart';
@@ -85,6 +86,9 @@ class _ProjectsScreenState extends State<ProjectsScreen> {
                 title: Text(p.name),
                 subtitle: Text(p.address),
                 trailing: Chip(label: Text(p.clientUid == null ? 'chờ khách' : p.status)),
+                onTap: () => context
+                    .push('/projects/${p.id}?name=${Uri.encodeQueryComponent(p.name)}')
+                    .then((_) => _load()),
               ),
           ]),
         ),

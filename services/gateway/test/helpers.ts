@@ -8,6 +8,19 @@ export const fakePython: PythonServices = {
     throw new Error('down');
   },
   quoteCalc: async (body) => ({ echoed: body, totals: { total: { median: 4848133 } } }),
+  geometryAreas: async (body) => {
+    // Như estimator /geometry/areas nhưng làm tròn bằng toFixed: chỉ để test luồng gateway.
+    const r = (body as { rooms: { room: string; length_m: string; width_m: string; height_m: string; openings: { width_m: string; height_m: string; count: number }[] }[] }).rooms[0]!;
+    const [l, w, h] = [r.length_m, r.width_m, r.height_m].map(Number) as [number, number, number];
+    const o = r.openings.reduce((s, x) => s + Number(x.width_m) * Number(x.height_m) * x.count, 0);
+    const f = (x: number) => x.toFixed(2);
+    return { rooms: [{ room: r.room, floor_m2: f(l * w), ceiling_m2: f(l * w), perimeter_m: f(2 * (l + w)), wall_gross_m2: f(2 * (l + w) * h), openings_m2: f(o), wall_net_m2: f(2 * (l + w) * h - o) }] };
+  },
+  measure: async (body) => {
+    const photos = (body as { photos: string[] }).photos;
+    if (photos[0] === 'hong.jpg') throw new Error('Ảnh 1: Không thấy đủ mặt sàn');
+    return { length_m: 2.73, width_m: 2.436, height_m: 2.296, error_pct: 2, mode: 'moge', scale_how: 'biết dai = 2.73 m', notes: ['n1'] };
+  },
 };
 
 export async function testApp() {
@@ -17,3 +30,30 @@ export async function testApp() {
 export const THO = { 'x-dev-user': 'tho1:contractor' };
 export const KHACH = { 'x-dev-user': 'kh1:client:0901234567:an@example.com' };
 export const NGUOI_LA = { 'x-dev-user': 'kh2:client:0987654321' };
+
+type App = Awaited<ReturnType<typeof testApp>>;
+
+/** Thợ tạo khách + dự án 1 phòng, khách chấp nhận lời mời. */
+export async function setupProject(app: App) {
+  const client = await app.inject({
+    method: 'POST', url: '/v1/clients', headers: THO, payload: { name: 'Anh An', phone: '0901234567' },
+  });
+  const created = (
+    await app.inject({
+      method: 'POST', url: '/v1/projects', headers: THO,
+      payload: { clientId: client.json().id, name: 'Nhà anh An', address: 'Cầu Giấy', rooms: [{ name: 'Phòng ngủ' }] },
+    })
+  ).json();
+  await app.inject({ method: 'POST', url: `/v1/invites/${created.invite.id}/accept`, headers: KHACH });
+  return { project: created.project as { id: string; rooms: { id: string; name: string }[] } };
+}
+
+/** Chờ job nền (đo ảnh) xong: hỏi lại tới khi hết 'processing'. */
+export async function waitMeasurement(app: App, id: string) {
+  for (let i = 0; i < 50; i++) {
+    const m = (await app.inject({ url: `/v1/measurements/${id}`, headers: THO })).json();
+    if (m.status !== 'processing') return m;
+    await new Promise((r) => setTimeout(r, 5));
+  }
+  throw new Error('job đo chưa xong');
+}

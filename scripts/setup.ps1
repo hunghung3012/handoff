@@ -12,7 +12,11 @@ if (-not (Get-Command pnpm -ErrorAction SilentlyContinue)) { corepack enable; co
 
 foreach ($svc in 'estimator', 'vision') {
   Write-Host "== services/$svc ==" -ForegroundColor Cyan
-  Push-Location "$root/services/$svc"; uv sync; Pop-Location
+  Push-Location "$root/services/$svc"
+  # vision đo thật (MEASURER=moge trong .env) cần torch + MoGe: uv sync --extra ml
+  $ml = ($svc -eq 'vision') -and (Test-Path .env) -and (Select-String -Path .env -Pattern '^MEASURER=moge' -Quiet)
+  if ($ml) { uv sync --extra ml } else { uv sync }
+  Pop-Location
 }
 Write-Host '== services/gateway ==' -ForegroundColor Cyan
 Push-Location "$root/services/gateway"; pnpm install; Pop-Location

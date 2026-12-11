@@ -14,11 +14,11 @@ Cột **Trạng thái code**: `todo` / `wip` / `done` / `stub`. Cập nhật khi
 | A6 | Chấp nhận / từ chối lời mời | KH | N ghi clientUid | P1 | Mới | done |
 | A7 | Thu hồi / mời lại | T | N | P2 | Mới | done |
 | A8 | Báo khách tải app (SMS/email) | HT | N | P3 | OCE magic link | todo |
-| B1 | Tạo dự án gắn khách + phòng | T | N | P1 | App cũ | done |
-| B2 | Chụp 2 ảnh + marker | T | Storage | P1 | Đo phòng | todo |
-| B3 | Đo kích thước phòng | HT | PY vision /measure | P1 | Đo phòng | stub |
-| B4 | Xác nhận/sửa số đo | T | N | P1 | CAC2 | todo |
-| B5 | Trừ cửa/cửa sổ | T | N/PY | P2 | Đo phòng | todo |
+| B1 | Tạo dự án gắn khách + phòng (thêm/đổi tên phòng) | T | N | P1 | App cũ | done |
+| B2 | Chụp 2 ảnh + marker | T | App gửi base64 qua N (chưa Storage) | P1 | Đo phòng | done (chưa Storage) |
+| B3 | Đo kích thước phòng | HT | PY vision /measure (MoGe-2, job nền) | P1 | Đo phòng | done (phong2 < 2%) |
+| B4 | Xác nhận/sửa số đo, nhập tay | T | N + PY /geometry/areas | P1 | CAC2 | done |
+| B5 | Trừ cửa/cửa sổ | T | N/PY | P2 | Đo phòng | done (nhập tay) |
 | B6 | Nhận diện hiện trạng | HT | Vision LLM | P3 | Mới | todo |
 | C1 | Catalog vật liệu | AD | PY pipeline | P1 | OCE, CWICR | todo |
 | C2 | Chọn vật liệu theo bề mặt | T | N | P1 | CAC2 | todo |

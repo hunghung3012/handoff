@@ -9,6 +9,7 @@ src/
   app.ts                  # buildApp(): đăng ký plugin + module (dùng cho test)
   config.ts               # đọc env bằng Zod
   shared/
+    access.ts             # projectForUser / ownedProject / clientProject
     auth.ts               # dev auth + Firebase auth, requireRole()
     errors.ts             # AppError + error handler chuẩn
     phone.ts              # chuẩn hoá SĐT VN về E.164
@@ -24,6 +25,7 @@ src/
     projects/             # B1: dự án (tạo kèm lời mời)
     invites/              # A5–A7: lời mời
     estimates/            # D2: proxy sang estimator
+    rooms/                # B1–B5: phòng, số đo (nhập tay / ảnh → vision job nền), xác nhận
 test/                     # vitest, gọi app.inject()
 ```
 

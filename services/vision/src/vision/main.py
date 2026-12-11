@@ -1,7 +1,7 @@
 from fastapi import Depends, FastAPI, Header, HTTPException
 
 from .config import get_settings
-from .measure import get_measurer
+from .measure import MeasureError, get_measurer
 from .models import MeasureRequest, MeasureResponse
 
 app = FastAPI(title="Handoff vision", version="0.1.0")
@@ -22,5 +22,7 @@ def health() -> dict:
 def measure(req: MeasureRequest) -> MeasureResponse:
     try:
         return get_measurer(get_settings().measurer).measure(req)
+    except MeasureError as e:
+        raise HTTPException(status_code=422, detail=str(e)) from e
     except NotImplementedError as e:
         raise HTTPException(status_code=501, detail=str(e)) from e

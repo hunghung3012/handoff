@@ -1,4 +1,12 @@
-import type { Client, Invite, Project } from './types.js';
+import type { Client, Invite, Measurement, Project } from './types.js';
+
+/** Collection thuộc 1 dự án (subcollection trong Firestore). */
+export interface ProjectScoped<T extends { id: string; projectId: string; createdAt: string }> {
+  create(x: Omit<T, 'id' | 'createdAt'>): Promise<T>;
+  get(id: string): Promise<T | undefined>;
+  listByProject(projectId: string): Promise<T[]>;
+  update(id: string, patch: Partial<T>): Promise<T>;
+}
 
 /**
  * Repository chung. Service chỉ biết interface này, không biết là RAM hay Firestore.
@@ -26,4 +34,5 @@ export interface Store {
     listByIdentity(phone?: string, email?: string): Promise<Invite[]>;
     update(id: string, patch: Partial<Invite>): Promise<Invite>;
   };
+  measurements: ProjectScoped<Measurement>;
 }

@@ -27,6 +27,12 @@ class ApiClient {
   Future<Result<T>> post<T>(String path, Object? body, T Function(dynamic json) parse) =>
       _run(() => _dio.post(path, data: body), parse);
 
+  Future<Result<T>> patch<T>(String path, Object? body, T Function(dynamic json) parse) =>
+      _run(() => _dio.patch(path, data: body), parse);
+
+  Future<Result<T>> put<T>(String path, Object? body, T Function(dynamic json) parse) =>
+      _run(() => _dio.put(path, data: body), parse);
+
   Future<Result<T>> _run<T>(Future<Response> Function() call, T Function(dynamic) parse) async {
     try {
       final res = await call();

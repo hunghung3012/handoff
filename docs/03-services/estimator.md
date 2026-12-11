@@ -26,4 +26,6 @@ Tất cả là `Decimal`. Test vàng (golden) trong `tests/test_calc.py` khoá k
 ## API
 - `GET /health`
 - `POST /quote/calc`: hạng mục + khu vực → BOQ chi tiết + tổng min/median/max.
+- `POST /geometry/areas`: số đo phòng (dài, rộng, cao, cửa) → diện tích sàn, trần, chu vi, tường thô, cửa, tường thực
+  (chuỗi decimal 2 số lẻ). Cửa cao hơn trần hoặc tổng cửa ≥ tường → 422.
 - (sau) `POST /quote/check`: so báo giá thợ với định mức.

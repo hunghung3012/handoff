@@ -8,6 +8,7 @@ import { estimatesRoutes } from './modules/estimates/estimates.routes.js';
 import { healthRoutes } from './modules/health/health.routes.js';
 import { invitesRoutes } from './modules/invites/invites.routes.js';
 import { projectsRoutes } from './modules/projects/projects.routes.js';
+import { roomsRoutes } from './modules/rooms/rooms.routes.js';
 import { registerAuth } from './shared/auth.js';
 import { errorHandler } from './shared/errors.js';
 import { createFirestoreStore } from './store/firestore-store.js';
@@ -33,6 +34,7 @@ export async function buildApp(overrides: Partial<Deps> = {}, logger: boolean | 
     // Dev: mọi localhost (Flutter web đổi port mỗi lần chạy). ADR-0004
     origin: allowed.length ? allowed : [/^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/],
     allowedHeaders: ['content-type', 'authorization', 'x-dev-user'],
+    methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE'],
   });
   app.setErrorHandler(errorHandler);
   registerAuth(app, config);
@@ -43,5 +45,6 @@ export async function buildApp(overrides: Partial<Deps> = {}, logger: boolean | 
   await app.register(projectsRoutes, deps);
   await app.register(invitesRoutes, deps);
   await app.register(estimatesRoutes, deps);
+  await app.register(roomsRoutes, deps);
   return app;
 }

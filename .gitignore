@@ -30,6 +30,9 @@ apps/mobile/build/
 apps/mobile/.flutter-plugins*
 apps/mobile/ios/Pods/
 
+# Cache kết quả MoGe (services/vision/.cache/moge)
+.cache/
+
 # Model weights / large data
 *.pt
 *.safetensors

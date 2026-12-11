@@ -4,6 +4,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../../features/clients/data/clients_repository.dart';
 import '../../features/invites/data/invites_repository.dart';
 import '../../features/projects/data/projects_repository.dart';
+import '../../features/rooms/data/rooms_repository.dart';
 import '../network/api_client.dart';
 import '../session/session_cubit.dart';
 import '../storage/key_value_store.dart';
@@ -19,5 +20,6 @@ Future<void> configureDependencies() async {
     ..registerSingleton(ApiClient(getIt()))
     ..registerLazySingleton(() => ClientsRepository(getIt()))
     ..registerLazySingleton(() => ProjectsRepository(getIt()))
-    ..registerLazySingleton(() => InvitesRepository(getIt()));
+    ..registerLazySingleton(() => InvitesRepository(getIt()))
+    ..registerLazySingleton(() => RoomsRepository(getIt()));
 }

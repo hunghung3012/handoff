@@ -5,6 +5,8 @@ $failed = @()
 function Run($name, $dir, [scriptblock]$cmd) {
   Write-Host "== $name ==" -ForegroundColor Cyan
   Push-Location $dir
+  # stderr của pnpm/uv (vd. dòng "$ tsc") không phải lỗi khi output bị chuyển hướng; chỉ xét exit code.
+  $ErrorActionPreference = 'Continue'
   try { & $cmd; if ($LASTEXITCODE -ne 0) { $script:failed += $name } } catch { $script:failed += $name }
   Pop-Location
 }

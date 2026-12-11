@@ -33,6 +33,8 @@ Approved là **bất biến**. *(App cũ: ProposalStatus; OCE: snapshot)*
 
 ## Số đo (`measurement`)
 `processing → awaiting_confirmation → confirmed`, `processing → failed`. Sửa sau `confirmed` = bản mới.
+Nhập tay tạo thẳng ở `awaiting_confirmation` (vẫn phải xác nhận). Chỉ sửa phòng/số đo khi dự án `surveying` | `quoted`.
+Code: `services/gateway/src/modules/rooms/rooms.service.ts`.
 
 ## Punch item
 `open → fixed → closed`, `fixed → open` (khách mở lại).

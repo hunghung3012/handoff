@@ -11,11 +11,50 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-# Cài khi port code đo thật: uv sync --extra ml
-ml = ["numpy>=1.26", "opencv-contrib-python>=4.9", "torch>=2.3", "pillow>=10", "pillow-heif>=0.16"]
+# Đo phòng thật bằng MoGe-2 (CPU được): uv sync --extra ml, rồi MEASURER=moge trong .env.
+# Khớp venv thực nghiệm D:\GraduationProject\DATN\.venv (torch 2.15 CPU, moge 3.0.0 @74fbce0).
+ml = [
+  "numpy>=2",
+  "opencv-python-headless>=4.10",  # có cv2.aruco
+  "scipy>=1.8",
+  "pillow>=10",
+  "pillow-heif>=0.16",             # ảnh .HEIC của iPhone
+  "torch>=2.4",
+  "torchvision>=0.19",
+  "huggingface-hub",
+  "moge",
+  "utils3d-moge",
+  "pipeline",
+  "python-multipart>=0.0.9",
+]
+
+[tool.uv]
+# torch bản CPU (không kéo CUDA). Muốn GPU thì đổi index sang cu128.
+[[tool.uv.index]]
+name = "pytorch-cpu"
+url = "https://download.pytorch.org/whl/cpu"
+explicit = true
+
+[tool.uv.sources]
+torch = { index = "pytorch-cpu" }
+torchvision = { index = "pytorch-cpu" }
+moge = { git = "https://github.com/microsoft/MoGe.git", rev = "74fbce054ebed49800de42d0ad0e83495065719a" }
+utils3d-moge = { git = "https://github.com/EasternJournalist/utils3d-moge.git", rev = "62f09d58509485564e24d5d9f6aac9ee9ebc0c37" }
+pipeline = { git = "https://github.com/EasternJournalist/pipeline.git", rev = "1c511390d90226c00c101f34b84df26a0f8789b4" }
+
+# MoGe 3.0.0 khai báo flex-gemm + gradio (chỉ MoGe-3 cần, flex-gemm khó build trên Windows).
+# Bỏ đi, tương đương "pip install --no-deps" trong HUONG_DAN của room_measure.
+[[tool.uv.dependency-metadata]]
+name = "moge"
+version = "3.0.0"
+requires-dist = [
+  "click>=8.3.1", "numpy>=2", "opencv-python-headless", "scipy>=1.8", "pillow", "matplotlib",
+  "trimesh>=4.11", "huggingface-hub", "requests", "tqdm", "torch>=2.4", "torchvision>=0.19",
+  "utils3d-moge", "pipeline",
+]
 
 [dependency-groups]
-dev = ["pytest>=8", "httpx>=0.27", "ruff>=0.6"]
+dev = ["pytest>=8", "httpx>=0.27", "ruff>=0.6", "numpy>=2"]  # numpy: test phần bọc MoGe không cần torch
 
 [build-system]
 requires = ["hatchling"]
@@ -27,7 +66,10 @@ packages = ["src/vision"]
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 pythonpath = ["src"]
+markers = ["slow: đo thật bằng MoGe-2 (cần MEASURER=moge + extra ml)"]
 
 [tool.ruff]
 line-length = 100
 target-version = "py311"
+# Port nguyên văn từ room_measure: giữ y thuật toán, không sửa theo lint.
+extend-exclude = ["src/vision/pipeline/room_measure.py"]

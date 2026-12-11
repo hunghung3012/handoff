@@ -7,8 +7,10 @@ Thời gian: ISO 8601 UTC.
 contractors/{uid}            name, phone, email, region, createdAt
 clients/{clientId}           contractorId, name, phoneE164?, emailLower?, linkedUid?, createdAt
 projects/{projectId}         contractorId, clientId, clientUid?, name, address, region, status, createdAt
-  rooms/{roomId}             name, surfaces[], measurementId?
-  measurements/{id}          status, lengthM, widthM, heightM, errorPct, source(photo|manual), photos[], confirmedBy?
+  rooms[]                    id, name, measurementId? (số đo đã xác nhận đang dùng) — mảng trong project
+  measurements/{id}          roomId, status, source(photo|manual), lengthM, widthM, heightM, aiResult{...,errorPct,mode},
+                             openings[{name,widthM,heightM,count}], areas{floorM2,ceilingM2,wallNetM2,...}, notes[],
+                             error?, createdBy, confirmedBy?, confirmedAt?
   quotes/{quoteId}           version, status, lines[], totals{}, terms{}, sentAt?, approvedAt?, snapshotHash?
   changeOrders/{id}          status, lines[{changeType: add|remove,...}], reason, photos[], deltaVnd
   milestones/{id}            name, percentTrigger, amountVnd, status, proofPhotos[]

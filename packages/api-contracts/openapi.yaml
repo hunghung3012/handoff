@@ -48,7 +48,49 @@ components:
         address: { type: string }
         region: { type: string }
         status: { type: string, enum: [surveying, quoted, contracted, in_progress, acceptance, warranty, closed, cancelled] }
-        rooms: { type: array, items: { type: object, properties: { id: { type: string }, name: { type: string } } } }
+        rooms: { type: array, items: { $ref: "#/components/schemas/Room" } }
+        createdAt: { type: string, format: date-time }
+    Room:
+      type: object
+      required: [id, name]
+      properties:
+        id: { type: string }
+        name: { type: string }
+        measurementId: { type: string, description: "Số đo đã xác nhận đang dùng" }
+    Opening:
+      type: object
+      required: [widthM, heightM]
+      properties:
+        name: { type: string, default: cửa }
+        widthM: { type: string, example: "0.8" }
+        heightM: { type: string, example: "2.1" }
+        count: { type: integer, default: 1 }
+    Measurement:
+      type: object
+      required: [id, projectId, roomId, status, source, notes, openings, createdBy, createdAt]
+      properties:
+        id: { type: string }
+        projectId: { type: string }
+        roomId: { type: string }
+        status: { type: string, enum: [processing, awaiting_confirmation, confirmed, failed] }
+        source: { type: string, enum: [photo, manual] }
+        lengthM: { type: string }
+        widthM: { type: string }
+        heightM: { type: string }
+        aiResult:
+          type: object
+          description: Kết quả AI gốc (giữ lại khi thợ sửa)
+          properties: { lengthM: { type: string }, widthM: { type: string }, heightM: { type: string }, errorPct: { type: number }, mode: { type: string }, scaleHow: { type: [string, "null"] } }
+        notes: { type: array, items: { type: string } }
+        openings: { type: array, items: { $ref: "#/components/schemas/Opening" } }
+        areas:
+          type: object
+          description: Do estimator /geometry/areas tính
+          properties: { floorM2: { type: string }, ceilingM2: { type: string }, perimeterM: { type: string }, wallGrossM2: { type: string }, openingsM2: { type: string }, wallNetM2: { type: string } }
+        error: { type: string }
+        createdBy: { type: string }
+        confirmedBy: { type: string }
+        confirmedAt: { type: string, format: date-time }
         createdAt: { type: string, format: date-time }
     Invite:
       type: object
@@ -128,3 +170,77 @@ paths:
       summary: "D2: dự toán theo định mức (chuyển sang estimator /quote/calc)"
       description: Body và kết quả giống estimator. Xem services/estimator/src/estimator/models.py
       responses: { "200": { description: CalcResponse }, "502": { description: Estimator không chạy } }
+  /v1/projects/{id}/rooms:
+    parameters: [{ name: id, in: path, required: true, schema: { type: string } }]
+    get:
+      summary: "B1: phòng + số đo đã xác nhận (measurement) + số đo mới nhất (latest). Thợ chủ / khách đã chấp nhận"
+      responses: { "200": { description: "{ items: (Room & { measurement: Measurement|null, latest: Measurement|null })[] }" } }
+    post:
+      summary: "B1: thêm phòng (thợ, dự án surveying|quoted)"
+      requestBody: { content: { application/json: { schema: { type: object, required: [name], properties: { name: { type: string } } } } } }
+      responses: { "201": { description: Room }, "409": { description: Dự án đã ký } }
+  /v1/projects/{id}/rooms/{roomId}:
+    parameters: [{ name: id, in: path, required: true, schema: { type: string } }, { name: roomId, in: path, required: true, schema: { type: string } }]
+    patch:
+      summary: Đổi tên phòng
+      requestBody: { content: { application/json: { schema: { type: object, required: [name], properties: { name: { type: string } } } } } }
+      responses: { "200": { description: Room } }
+  /v1/projects/{id}/rooms/{roomId}/measurements:
+    parameters: [{ name: id, in: path, required: true, schema: { type: string } }, { name: roomId, in: path, required: true, schema: { type: string } }]
+    get:
+      summary: Lịch sử số đo của phòng
+      responses: { "200": { description: "{ items: Measurement[] }" } }
+    post:
+      summary: "B4: nhập tay → awaiting_confirmation"
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [lengthM, widthM, heightM]
+              properties:
+                lengthM: { type: [string, number], description: "mét, nhận cả '2,73'" }
+                widthM: { type: [string, number] }
+                heightM: { type: [string, number] }
+                openings: { type: array, items: { $ref: "#/components/schemas/Opening" } }
+      responses: { "201": { description: Measurement } }
+  /v1/projects/{id}/rooms/{roomId}/measurements/photo:
+    parameters: [{ name: id, in: path, required: true, schema: { type: string } }, { name: roomId, in: path, required: true, schema: { type: string } }]
+    post:
+      summary: "B2+B3: 2 ảnh vuông góc → job nền gọi vision (MoGe-2). Trả ngay processing; hỏi lại GET /v1/measurements/{id}"
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [photos, scale]
+              properties:
+                photos: { type: array, minItems: 2, maxItems: 2, items: { type: string, description: "data:image/...;base64,... (tối đa 40 MB cả body)" } }
+                scale:
+                  type: object
+                  description: Cần markerMm hoặc knownLengthM
+                  properties:
+                    markerMm: { type: number, example: 150 }
+                    knownLengthM: { type: number, example: 2.73 }
+                    knownSide: { type: string, enum: [dai, rong, cao], default: dai }
+      responses: { "202": { description: "Measurement (processing)" }, "400": { description: Thiếu thang đo } }
+  /v1/measurements/{id}:
+    get:
+      summary: Một số đo (thợ chủ / khách đã chấp nhận)
+      parameters: [{ name: id, in: path, required: true, schema: { type: string } }]
+      responses: { "200": { description: Measurement } }
+  /v1/measurements/{id}/confirm:
+    post:
+      summary: "B4+B5: thợ xác nhận (có thể sửa số AI, nhập cửa) → estimator tính diện tích → confirmed, gắn vào phòng"
+      parameters: [{ name: id, in: path, required: true, schema: { type: string } }]
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                lengthM: { type: [string, number] }
+                widthM: { type: [string, number] }
+                heightM: { type: [string, number] }
+                openings: { type: array, items: { $ref: "#/components/schemas/Opening" } }
+      responses: { "200": { description: Measurement }, "409": { description: "INVALID_TRANSITION (đã xác nhận / đang đo / lỗi)" } }

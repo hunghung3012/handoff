@@ -3,7 +3,7 @@ import { dirname } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { AppError } from '../shared/errors.js';
 import type { Store } from './store.js';
-import type { Client, Invite, Project } from './types.js';
+import type { Client, Invite, Measurement, Project } from './types.js';
 
 type Row = { id: string; createdAt: string };
 type Db = Record<string, Map<string, Row>>;
@@ -69,6 +69,10 @@ export function createMemoryStore(file?: string): Store {
   const clients = table<Client>(db, 'clients', save);
   const projects = table<Project>(db, 'projects', save);
   const invites = table<Invite>(db, 'invites', save);
+  const scoped = <T extends Row & { projectId: string }>(name: string) => {
+    const t = table<T>(db, name, save);
+    return { ...t, listByProject: async (pid: string) => t.all().filter((r) => r.projectId === pid) };
+  };
   return {
     clients: {
       ...clients,
@@ -95,5 +99,6 @@ export function createMemoryStore(file?: string): Store {
           .all()
           .filter((i) => (phone && i.phoneE164 === phone) || (email && i.emailLower === email)),
     },
+    measurements: scoped<Measurement>('measurements'),
   };
 }

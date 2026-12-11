@@ -1,11 +1,16 @@
+from typing import Literal
+
 from pydantic import BaseModel, Field, model_validator
 
 
 class Scale(BaseModel):
     """Thang đo bắt buộc: marker ArUco hoặc 1 cạnh đo thước. Không có thì MoGe lệch +5–7%."""
 
-    marker_mm: float | None = Field(default=None, gt=0, description="Cạnh marker ArUco, mặc định 150")
+    marker_mm: float | None = Field(default=None, gt=0, description="Cạnh ô đen marker ArUco, thường 150")
     known_length_m: float | None = Field(default=None, gt=0, description="1 cạnh phòng đo bằng thước")
+    known_side: Literal["dai", "rong", "cao"] = Field(
+        default="dai", description="known_length_m là cạnh nào: dai (cạnh dài), rong, cao"
+    )
 
     @model_validator(mode="after")
     def need_one(self):
@@ -15,7 +20,11 @@ class Scale(BaseModel):
 
 
 class MeasureRequest(BaseModel):
-    photos: list[str] = Field(min_length=2, max_length=2, description="2 ảnh vuông góc (URL Storage)")
+    photos: list[str] = Field(
+        min_length=2,
+        max_length=2,
+        description="2 ảnh VUÔNG GÓC: đường dẫn file trên máy chạy vision, hoặc data URL base64",
+    )
     scale: Scale
 
 
@@ -25,4 +34,5 @@ class MeasureResponse(BaseModel):
     height_m: float
     error_pct: float
     mode: str
+    scale_how: str | None = None
     notes: list[str] = []
