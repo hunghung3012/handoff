@@ -23,7 +23,7 @@ class MeasureRequest(BaseModel):
     photos: list[str] = Field(
         min_length=2,
         max_length=2,
-        description="2 ảnh VUÔNG GÓC: đường dẫn file trên máy chạy vision, hoặc data URL base64",
+        description="2 ảnh VUÔNG GÓC: URL https (ký, có hạn), data URL base64 hoặc đường dẫn file",
     )
     scale: Scale
 

@@ -44,7 +44,7 @@ Test `tests/test_moge_real.py` (đánh dấu `slow`, chỉ chạy khi `MEASURER=
 - `POST /measure` (cần `X-Internal-Key` nếu đặt):
   `{ photos: [ảnh1, ảnh2], scale: { marker_mm?: 150, known_length_m?: 2.73, known_side?: "dai" } }`
   → `{ length_m, width_m, height_m, error_pct, mode, scale_how, notes[] }`.
-  Ảnh = đường dẫn file trên máy chạy vision hoặc `data:image/...;base64,...`.
+  Ảnh = URL https ký (gateway lấy từ Cloudinary, vision tự tải, ≤ 50 MB), `data:image/...;base64,...` hoặc đường dẫn file.
   `422`: không đo được (không thấy sàn/tường/trần, file không có), kèm lý do.
 - (sau) `POST /retexture`
 

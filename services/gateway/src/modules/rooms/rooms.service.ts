@@ -43,7 +43,7 @@ type AreasResult = {
 };
 
 /** B1 (phòng), B2–B5: số đo phòng. Diện tích do estimator tính, gateway chỉ lưu. */
-export function roomsService({ store, python }: Deps) {
+export function roomsService({ store, python, files }: Deps) {
   /** Job đo đang chạy (để test và tắt server chờ được). */
   const jobs = new Set<Promise<void>>();
 
@@ -68,10 +68,10 @@ export function roomsService({ store, python }: Deps) {
     return m;
   }
 
-  async function runVision(m: Measurement, body: z.infer<typeof PhotoMeasurementBody>) {
+  async function runVision(m: Measurement, urls: string[], body: z.infer<typeof PhotoMeasurementBody>) {
     try {
       const r = (await python.measure({
-        photos: body.photos,
+        photos: urls,
         scale: {
           marker_mm: body.scale.markerMm,
           known_length_m: body.scale.knownLengthM,
@@ -153,16 +153,26 @@ export function roomsService({ store, python }: Deps) {
     async addPhoto(user: AuthUser, projectId: string, roomId: string, b: z.infer<typeof PhotoMeasurementBody>) {
       const p = await editableProject(user, projectId);
       roomOf(p, roomId);
+      const photos = [];
+      for (const id of b.photoIds) {
+        const ph = await store.photos.get(id);
+        if (!ph || ph.projectId !== p.id) throw new AppError('NOT_FOUND', `Không tìm thấy ảnh ${id} trong dự án`);
+        if (ph.kind !== 'measure') throw new AppError('VALIDATION_ERROR', `Ảnh ${id} không phải ảnh đo (kind=measure)`);
+        photos.push(ph);
+      }
+      // Vision tải ảnh gốc qua URL ký có hạn (đủ cho 1 lần đo CPU ~ vài phút).
+      const urls = photos.map((ph) => files.originalUrl(ph, 30 * 60).url);
       const m = await store.measurements.create({
         projectId: p.id,
         roomId,
         status: 'processing',
         source: 'photo',
+        photoIds: b.photoIds,
         openings: [],
         notes: [],
         createdBy: user.uid,
       });
-      const job = runVision(m, b).finally(() => jobs.delete(job));
+      const job = runVision(m, urls, b).finally(() => jobs.delete(job));
       jobs.add(job);
       return m;
     },

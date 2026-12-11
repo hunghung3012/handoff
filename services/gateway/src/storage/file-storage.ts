@@ -1,0 +1,120 @@
+import { createHash, randomUUID } from 'node:crypto';
+import { v2 as cloudinary, type UploadApiResponse } from 'cloudinary';
+import { AppError } from '../shared/errors.js';
+
+/** Kết quả lưu 1 file ảnh. */
+export interface StoredFile {
+  publicId: string;
+  version: number;
+  width?: number;
+  height?: number;
+  bytes: number;
+  format: string;
+}
+
+export interface SignedUrl {
+  url: string;
+  /** null = URL ký không hết hạn (vd. ảnh thu nhỏ), chỉ ai có URL mới xem được. */
+  expiresAt: string | null;
+}
+
+/**
+ * Lưu ảnh ngoài server (ADR-0007). Service chỉ biết interface này.
+ * Metadata (dự án, phòng, loại, người chụp) nằm ở Postgres bảng photos.
+ */
+export interface FileStorage {
+  readonly kind: 'cloudinary' | 'fake';
+  upload(data: Buffer, opts: { folder: string; publicId: string }): Promise<StoredFile>;
+  /** URL ảnh gốc, có hạn (mặc định 1 giờ): cho app xem và cho vision tải về đo. */
+  originalUrl(f: { publicId: string; format: string }, expiresInSec?: number): SignedUrl;
+  /** Ảnh thu nhỏ (c_fill, 400 px, JPEG): URL ký. */
+  thumbnailUrl(f: { publicId: string; version: number }): SignedUrl;
+  delete(publicId: string): Promise<void>;
+}
+
+export const sha256Hex = (b: Buffer) => createHash('sha256').update(b).digest('hex');
+
+const ONE_HOUR = 3600;
+
+/** Cloudinary: type "authenticated" → không ai xem được nếu không có URL ký. */
+export function createCloudinaryStorage(cfg: { cloudName: string; apiKey: string; apiSecret: string }): FileStorage {
+  cloudinary.config({ cloud_name: cfg.cloudName, api_key: cfg.apiKey, api_secret: cfg.apiSecret, secure: true });
+  return {
+    kind: 'cloudinary',
+    upload(data, { folder, publicId }) {
+      return new Promise((resolve, reject) => {
+        const stream = cloudinary.uploader.upload_stream(
+          { folder, public_id: publicId, type: 'authenticated', resource_type: 'image', overwrite: false },
+          (err, res?: UploadApiResponse) => {
+            if (err || !res) {
+              reject(new AppError('UPSTREAM_ERROR', `Cloudinary từ chối ảnh: ${err?.message ?? 'không rõ'}`));
+              return;
+            }
+            resolve({
+              publicId: res.public_id,
+              version: res.version,
+              width: res.width,
+              height: res.height,
+              bytes: res.bytes,
+              format: res.format,
+            });
+          },
+        );
+        stream.end(data);
+      });
+    },
+    originalUrl({ publicId, format }, expiresInSec = ONE_HOUR) {
+      const expiresAt = Math.floor(Date.now() / 1000) + expiresInSec;
+      const url = cloudinary.utils.private_download_url(publicId, format, {
+        type: 'authenticated',
+        resource_type: 'image',
+        expires_at: expiresAt,
+      });
+      return { url, expiresAt: new Date(expiresAt * 1000).toISOString() };
+    },
+    thumbnailUrl({ publicId, version }) {
+      const url = cloudinary.url(publicId, {
+        type: 'authenticated',
+        sign_url: true,
+        secure: true,
+        version,
+        transformation: [{ crop: 'fill', width: 400, height: 400, gravity: 'auto' }],
+        format: 'jpg',
+      });
+      return { url, expiresAt: null };
+    },
+    async delete(publicId) {
+      await cloudinary.uploader.destroy(publicId, { type: 'authenticated', resource_type: 'image', invalidate: true });
+    },
+  };
+}
+
+/** Test/CI hoặc máy chưa cấu hình Cloudinary: giữ ảnh trong RAM, URL dạng fake://. */
+export function createFakeStorage(): FileStorage & { files: Map<string, Buffer> } {
+  const files = new Map<string, Buffer>();
+  return {
+    kind: 'fake',
+    files,
+    async upload(data, { folder, publicId }) {
+      const id = `${folder}/${publicId}`;
+      files.set(id, data);
+      return { publicId: id, version: 1, bytes: data.length, format: sniffFormat(data) };
+    },
+    originalUrl({ publicId }, expiresInSec = ONE_HOUR) {
+      return { url: `fake://${publicId}?sig=${randomUUID()}`, expiresAt: new Date(Date.now() + expiresInSec * 1000).toISOString() };
+    },
+    thumbnailUrl({ publicId }) {
+      return { url: `fake://${publicId}/thumb.jpg`, expiresAt: null };
+    },
+    async delete(publicId) {
+      files.delete(publicId);
+    },
+  };
+}
+
+function sniffFormat(b: Buffer): string {
+  if (b[0] === 0xff && b[1] === 0xd8) return 'jpg';
+  if (b.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]))) return 'png';
+  if (b.subarray(4, 8).toString() === 'ftyp') return 'heic';
+  return 'bin';
+}

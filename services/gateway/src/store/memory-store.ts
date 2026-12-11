@@ -9,6 +9,7 @@ import type {
   Estimate,
   Invite,
   Measurement,
+  Photo,
   Milestone,
   ProgressUpdate,
   Project,
@@ -117,6 +118,14 @@ export function createMemoryStore(file?: string): Store {
     progressUpdates: scoped<ProgressUpdate>('progressUpdates'),
     changeOrders: scoped<ChangeOrder>('changeOrders'),
     punchItems: scoped<PunchItem>('punchItems'),
+    photos: (() => {
+      const s = scoped<Photo>('photos');
+      return {
+        ...s,
+        findBySha: async (pid: string, sha: string) =>
+          (await s.listByProject(pid)).find((p) => p.sha256 === sha),
+      };
+    })(),
     transaction(fn) {
       return fn(this);
     },

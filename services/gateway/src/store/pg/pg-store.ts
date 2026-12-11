@@ -83,13 +83,14 @@ const DEFS = {
   clients: { table: 'clients' },
   projects: { table: 'projects', json: ['contract', 'progress'] },
   invites: { table: 'invites' },
-  measurements: { table: 'measurements', json: ['aiResult', 'notes', 'openings', 'areas'] },
+  measurements: { table: 'measurements', json: ['aiResult', 'notes', 'openings', 'areas', 'photoIds'] },
   estimates: { table: 'estimates', json: ['items', 'markup', 'result'] },
   quotes: { table: 'quotes', json: ['lines', 'totals', 'warnings', 'terms'] },
   milestones: { table: 'milestones', json: ['trigger', 'proofPhotos'], numbers: ['percent'] },
   progressUpdates: { table: 'progress_updates', json: ['changes', 'photos'] },
   changeOrders: { table: 'change_orders', json: ['lines', 'photos', 'delta', 'warnings'] },
   punchItems: { table: 'punch_items' },
+  photos: { table: 'photos' },
 } satisfies Record<string, TableDef>;
 
 /** Store trên 1 executor (pool hoặc transaction). */
@@ -190,6 +191,14 @@ function storeOn(db: Db, schema: string, root: Kysely<any>): Store {
     progressUpdates: scoped<any>(DEFS.progressUpdates),
     changeOrders: scoped<any>(DEFS.changeOrders),
     punchItems: scoped<any>(DEFS.punchItems),
+    photos: {
+      ...scoped<any>(DEFS.photos),
+      async findBySha(pid: string, sha: string) {
+        if (!isUuid(pid)) return undefined;
+        const row = await q().selectFrom('photos').selectAll().where('projectId', '=', pid).where('sha256', '=', sha).executeTakeFirst();
+        return fromDb(DEFS.photos, row);
+      },
+    },
     async transaction(fn) {
       // Đang trong transaction thì dùng luôn (không lồng).
       if (db !== root) return fn(this);

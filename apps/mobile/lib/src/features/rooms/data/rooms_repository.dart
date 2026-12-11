@@ -1,4 +1,3 @@
-import 'dart:convert';
 import 'dart:typed_data';
 
 import '../../../core/network/api_client.dart';
@@ -31,11 +30,30 @@ class RoomsRepository {
         (j) => Measurement.fromJson(j as Map<String, dynamic>),
       );
 
-  /// B2+B3: 2 ảnh vuông góc + thang đo → gateway → vision (MoGe-2). Trả ngay trạng thái processing.
-  Future<Result<Measurement>> addPhotos(
+  /// B2: tải ảnh lên gateway (lưu Cloudinary, ADR-0007). Trả id + URL thu nhỏ.
+  Future<Result<List<PhotoRef>>> uploadPhotos(
+    String projectId, {
+    required String kind,
+    String? roomId,
+    required List<(Uint8List, String)> files,
+  }) =>
+      _api.upload(
+        '/v1/projects/$projectId/photos',
+        fields: {'kind': kind, 'roomId': ?roomId},
+        files: [for (final (b, name) in files) (b, name)],
+        parse: (j) => [for (final p in j['items'] as List) PhotoRef.fromJson(p as Map<String, dynamic>)],
+      );
+
+  Future<Result<List<PhotoRef>>> photos(String projectId, {String? roomId, String? kind}) => _api.get(
+        '/v1/projects/$projectId/photos?${[if (roomId != null) 'roomId=$roomId', if (kind != null) 'kind=$kind'].join('&')}',
+        (j) => [for (final p in j['items'] as List) PhotoRef.fromJson(p as Map<String, dynamic>)],
+      );
+
+  /// B3: đo từ 2 ảnh đã tải (MoGe-2, job nền). Trả ngay trạng thái processing.
+  Future<Result<Measurement>> measureFromPhotos(
     String projectId,
     String roomId, {
-    required List<(Uint8List, String)> photos,
+    required List<String> photoIds,
     double? markerMm,
     double? knownLengthM,
     String knownSide = 'dai',
@@ -43,7 +61,7 @@ class RoomsRepository {
       _api.post(
         '/v1/projects/$projectId/rooms/$roomId/measurements/photo',
         {
-          'photos': [for (final (bytes, mime) in photos) 'data:$mime;base64,${base64Encode(bytes)}'],
+          'photoIds': photoIds,
           'scale': {
             'markerMm': ?markerMm,
             'knownLengthM': ?knownLengthM,

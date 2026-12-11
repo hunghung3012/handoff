@@ -46,6 +46,12 @@ Kết nối của app: biến `DATABASE_URL` trong `services/gateway/.env` và `
 Bảng do migration tạo (ADR-0006): `cd services/gateway; pnpm db:migrate`.
 Chuyển dữ liệu từ `.data/db.json` cũ: `pnpm db:import-json`.
 
+## Cloudinary (ảnh, ADR-0007)
+Tài khoản Cloudinary (gói Free), API key tên `handoff`. Ba biến `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`,
+`CLOUDINARY_API_SECRET` trong `services/gateway/.env` (giá trị ở `.secrets/LOCAL_CREDENTIALS.md`).
+Thiếu biến nào thì gateway dùng FakeStorage (ảnh trong RAM, mất khi tắt). Máy mới: Cloudinary Console →
+Settings → API Keys → tạo key, chép 3 giá trị vào `.env`.
+
 ## Kiểm tra nhanh
 
 ```powershell

@@ -12,6 +12,7 @@ import { invitesRoutes } from './modules/invites/invites.routes.js';
 import { projectsRoutes } from './modules/projects/projects.routes.js';
 import { paymentsRoutes } from './modules/payments/payments.routes.js';
 import { paymentsService } from './modules/payments/payments.service.js';
+import { photosRoutes } from './modules/photos/photos.routes.js';
 import { quotesRoutes } from './modules/quotes/quotes.routes.js';
 import { roomsRoutes } from './modules/rooms/rooms.routes.js';
 import { registerAuth } from './shared/auth.js';
@@ -20,6 +21,12 @@ import { createFirestoreStore } from './store/firestore-store.js';
 import { createMemoryStore } from './store/memory-store.js';
 import { createPgStore } from './store/pg/pg-store.js';
 import type { Store } from './store/store.js';
+import { createCloudinaryStorage, createFakeStorage, type FileStorage } from './storage/file-storage.js';
+
+function createFileStorage(config: Config): FileStorage {
+  const { CLOUDINARY_CLOUD_NAME: cloudName, CLOUDINARY_API_KEY: apiKey, CLOUDINARY_API_SECRET: apiSecret } = config;
+  return cloudName && apiKey && apiSecret ? createCloudinaryStorage({ cloudName, apiKey, apiSecret }) : createFakeStorage();
+}
 
 async function createStore(config: Config): Promise<Store & { close?: () => Promise<void> }> {
   if (config.STORAGE_MODE === 'memory') return createMemoryStore();
@@ -37,6 +44,7 @@ export async function buildApp(overrides: Partial<Deps> = {}, logger: boolean | 
     config,
     store: overrides.store ?? (await createStore(config)),
     python: overrides.python ?? createPythonServices(config),
+    files: overrides.files ?? createFileStorage(config),
   };
 
   const app = Fastify({ logger });
@@ -58,6 +66,7 @@ export async function buildApp(overrides: Partial<Deps> = {}, logger: boolean | 
   await app.register(projectsRoutes, deps);
   await app.register(invitesRoutes, deps);
   await app.register(estimatesRoutes, deps);
+  await app.register(photosRoutes, deps);
   await app.register(roomsRoutes, deps);
   // Duyệt báo giá → sinh lịch đợt thanh toán (G1).
   await app.register(quotesRoutes, {

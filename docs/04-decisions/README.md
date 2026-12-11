@@ -10,3 +10,4 @@ Mỗi quyết định lớn một file `NNNN-ten-ngan.md` theo [mẫu](../templa
 | [0004](0004-flutter-web-for-testing.md) | Flutter cho cả web (test) và mobile | Đã chốt |
 | [0005](0005-monorepo-and-docs-as-source-of-truth.md) | Monorepo + docs/ là nguồn sự thật | Đã chốt |
 | [0006](0006-postgres-for-business-data.md) | PostgreSQL cho dữ liệu nghiệp vụ + danh mục, Firebase chỉ Auth/FCM | Đã chốt |
+| [0007](0007-cloudinary-for-photos.md) | Ảnh trên Cloudinary (authenticated, URL ký), metadata ở Postgres | Đã chốt |

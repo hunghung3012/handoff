@@ -33,6 +33,24 @@ class ApiClient {
   Future<Result<T>> put<T>(String path, Object? body, T Function(dynamic json) parse) =>
       _run(() => _dio.put(path, data: body), parse);
 
+  /// multipart/form-data (ảnh). Trường file tên `file`, lặp lại cho nhiều ảnh.
+  Future<Result<T>> upload<T>(
+    String path, {
+    required Map<String, String> fields,
+    required List<(List<int> bytes, String filename)> files,
+    required T Function(dynamic json) parse,
+  }) =>
+      _run(
+        () => _dio.post(
+          path,
+          data: FormData.fromMap({
+            ...fields,
+            'file': [for (final (b, name) in files) MultipartFile.fromBytes(b, filename: name)],
+          }),
+        ),
+        parse,
+      );
+
   Future<Result<T>> _run<T>(Future<Response> Function() call, T Function(dynamic) parse) async {
     try {
       final res = await call();

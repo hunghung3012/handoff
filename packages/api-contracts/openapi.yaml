@@ -225,15 +225,15 @@ paths:
   /v1/projects/{id}/rooms/{roomId}/measurements/photo:
     parameters: [{ name: id, in: path, required: true, schema: { type: string } }, { name: roomId, in: path, required: true, schema: { type: string } }]
     post:
-      summary: "B2+B3: 2 ảnh vuông góc → job nền gọi vision (MoGe-2). Trả ngay processing; hỏi lại GET /v1/measurements/{id}"
+      summary: "B3: đo từ 2 ảnh VUÔNG GÓC đã tải (kind=measure) → job nền gọi vision (MoGe-2) với URL ký. Trả ngay processing"
       requestBody:
         content:
           application/json:
             schema:
               type: object
-              required: [photos, scale]
+              required: [photoIds, scale]
               properties:
-                photos: { type: array, minItems: 2, maxItems: 2, items: { type: string, description: "data:image/...;base64,... (tối đa 40 MB cả body)" } }
+                photoIds: { type: array, minItems: 2, maxItems: 2, items: { type: string } }
                 scale:
                   type: object
                   description: Cần markerMm hoặc knownLengthM
@@ -241,7 +241,31 @@ paths:
                     markerMm: { type: number, example: 150 }
                     knownLengthM: { type: number, example: 2.73 }
                     knownSide: { type: string, enum: [dai, rong, cao], default: dai }
-      responses: { "202": { description: "Measurement (processing)" }, "400": { description: Thiếu thang đo } }
+      responses: { "202": { description: "Measurement (processing, photoIds)" }, "400": { description: Thiếu thang đo / ảnh không phải kind=measure }, "404": { description: Ảnh không thuộc dự án } }
+  /v1/projects/{id}/photos:
+    parameters: [{ name: id, in: path, required: true, schema: { type: string } }]
+    get:
+      summary: "Ảnh dự án (lọc ?kind=&roomId=), kèm thumbUrl ký"
+      responses: { "200": { description: "{ items: (Photo & { thumbUrl })[] }" } }
+    post:
+      summary: "B2: tải 1–10 ảnh (≤ 25 MB/ảnh) lên Cloudinary (ADR-0007). Trùng nội dung → trả ảnh cũ (duplicate=true)"
+      requestBody:
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [kind, file]
+              properties:
+                kind: { type: string, enum: [measure, survey, progress, handover], description: "measure/survey/progress: chỉ thợ" }
+                roomId: { type: string }
+                takenAt: { type: string, format: date-time }
+                file: { type: array, items: { type: string, format: binary } }
+      responses: { "201": { description: "{ items: (Photo & { thumbUrl, duplicate })[] }" }, "413": { description: Ảnh quá 25 MB } }
+  /v1/photos/{id}/url:
+    get:
+      summary: "URL ảnh gốc (hết hạn 1 giờ) + thumbUrl. Thợ chủ / khách đã chấp nhận"
+      parameters: [{ name: id, in: path, required: true, schema: { type: string } }]
+      responses: { "200": { description: "{ url, expiresAt, thumbUrl }" } }
   /v1/measurements/{id}:
     get:
       summary: Một số đo (thợ chủ / khách đã chấp nhận)

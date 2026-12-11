@@ -22,9 +22,9 @@ export const ManualMeasurementBody = z.object({
   openings: z.array(OpeningBody).max(30).default([]),
 });
 
-/** Ảnh: data URL base64 (app gửi bytes) hoặc đường dẫn file trên máy chạy vision (dev/test). */
+/** 2 ảnh VUÔNG GÓC đã tải lên (POST /v1/projects/:id/photos, kind=measure) + thang đo. */
 export const PhotoMeasurementBody = z.object({
-  photos: z.array(z.string().min(1)).length(2),
+  photoIds: z.array(z.string().min(1)).length(2),
   scale: z
     .object({
       markerMm: z.number().positive().optional(),

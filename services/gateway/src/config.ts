@@ -7,6 +7,10 @@ const Env = z.object({
   STORAGE_MODE: z.enum(['memory', 'file', 'postgres', 'firestore']).default('memory'),
   DATABASE_URL: z.string().default(''),
   DB_SCHEMA: z.string().default('app'),
+  // Ảnh (ADR-0007). Thiếu 1 trong 3 → FakeStorage (RAM, chỉ cho test/dev).
+  CLOUDINARY_CLOUD_NAME: z.string().default(''),
+  CLOUDINARY_API_KEY: z.string().default(''),
+  CLOUDINARY_API_SECRET: z.string().default(''),
   DATA_FILE: z.string().default('.data/db.json'),
   ESTIMATOR_URL: z.string().default('http://localhost:8001'),
   VISION_URL: z.string().default('http://localhost:8002'),

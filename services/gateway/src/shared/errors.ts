@@ -8,6 +8,7 @@ export type ErrorCode =
   | 'NOT_FOUND'
   | 'CONFLICT'
   | 'INVALID_TRANSITION'
+  | 'PAYLOAD_TOO_LARGE'
   | 'UPSTREAM_ERROR'
   | 'INTERNAL';
 
@@ -18,6 +19,7 @@ const STATUS: Record<ErrorCode, number> = {
   NOT_FOUND: 404,
   CONFLICT: 409,
   INVALID_TRANSITION: 409,
+  PAYLOAD_TOO_LARGE: 413,
   UPSTREAM_ERROR: 502,
   INTERNAL: 500,
 };

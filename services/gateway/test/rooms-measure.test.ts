@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { KHACH, NGUOI_LA, THO, setupProject, testApp, waitMeasurement } from './helpers.js';
+import { KHACH, NGUOI_LA, THO, setupProject, testApp, uploadMeasurePhotos, waitMeasurement } from './helpers.js';
 
 describe('B1–B5: phòng + số đo', () => {
   it('nhập tay → xác nhận (có trừ cửa) → diện tích từ estimator', async () => {
@@ -41,9 +41,10 @@ describe('B1–B5: phòng + số đo', () => {
     const app = await testApp();
     const { project } = await setupProject(app);
     const roomId = project.rooms[0]!.id;
+    const photoIds = await uploadMeasurePhotos(app, project.id, roomId);
     const r = await app.inject({
       method: 'POST', url: `/v1/projects/${project.id}/rooms/${roomId}/measurements/photo`, headers: THO,
-      payload: { photos: ['a.jpg', 'b.jpg'], scale: { knownLengthM: 2.73 } },
+      payload: { photoIds, scale: { knownLengthM: 2.73 } },
     });
     expect(r.statusCode).toBe(202);
     expect(r.json().status).toBe('processing');
@@ -56,18 +57,21 @@ describe('B1–B5: phòng + số đo', () => {
     });
     expect(c.json()).toMatchObject({ status: 'confirmed', widthM: '2.42', heightM: '2.27' });
     expect(c.json().aiResult).toMatchObject({ widthM: '2.436', mode: 'moge' });
+    expect(c.json().photoIds).toEqual(photoIds);
   });
 
   it('ảnh hỏng → failed kèm lý do; thiếu thang đo → 400', async () => {
     const app = await testApp();
     const { project } = await setupProject(app);
     const url = `/v1/projects/${project.id}/rooms/${project.rooms[0]!.id}/measurements/photo`;
-    const r = await app.inject({ method: 'POST', url, headers: THO, payload: { photos: ['hong.jpg', 'b.jpg'], scale: { markerMm: 150 } } });
+    const roomId = project.rooms[0]!.id;
+    const bad = await uploadMeasurePhotos(app, project.id, roomId, ['hong', 'b2']);
+    const r = await app.inject({ method: 'POST', url, headers: THO, payload: { photoIds: bad, scale: { markerMm: 150 } } });
     const m = await waitMeasurement(app, r.json().id);
     expect(m.status).toBe('failed');
     expect(m.error).toContain('mặt sàn');
 
-    const noScale = await app.inject({ method: 'POST', url, headers: THO, payload: { photos: ['a.jpg', 'b.jpg'], scale: {} } });
+    const noScale = await app.inject({ method: 'POST', url, headers: THO, payload: { photoIds: bad, scale: {} } });
     expect(noScale.statusCode).toBe(400);
   });
 

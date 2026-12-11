@@ -22,6 +22,7 @@ class RoomsTab extends StatefulWidget {
 class _RoomsTabState extends State<RoomsTab> {
   final _repo = getIt<RoomsRepository>();
   List<Room> _rooms = [];
+  List<PhotoRef> _roomPhotos = [];
   String? _error;
   Timer? _poll;
 
@@ -39,8 +40,12 @@ class _RoomsTabState extends State<RoomsTab> {
 
   Future<void> _load() async {
     final r = await _repo.list(widget.projectId);
+    final ph = await _repo.photos(widget.projectId);
     if (!mounted) return;
-    setState(() => r.when(ok: (v) => (_rooms = v, _error = null), err: (e) => _error = e.message));
+    setState(() {
+      r.when(ok: (v) => (_rooms = v, _error = null), err: (e) => _error = e.message);
+      ph.when(ok: (v) => _roomPhotos = v, err: (_) {});
+    });
     // Còn số đo đang chạy (MoGe CPU ~1–2 phút) → hỏi lại sau 3 giây.
     _poll?.cancel();
     if (_rooms.any((x) => x.latest?.isProcessing ?? false)) {
@@ -75,15 +80,22 @@ class _RoomsTabState extends State<RoomsTab> {
   Future<void> _photos(Room room) async {
     final req = await showDialog<_PhotoRequest>(context: context, builder: (_) => const _PhotoDialog());
     if (req == null) return;
-    final r = await _repo.addPhotos(
+    final up = await _repo.uploadPhotos(widget.projectId, kind: 'measure', roomId: room.id, files: req.photos);
+    if (!mounted) return;
+    final ids = up.when(ok: (v) => [for (final p in v) p.id], err: (e) {
+      _toast('Tải ảnh lỗi: ${e.message}');
+      return <String>[];
+    });
+    if (ids.length != 2) return;
+    final r = await _repo.measureFromPhotos(
       widget.projectId,
       room.id,
-      photos: req.photos,
+      photoIds: ids,
       markerMm: req.markerMm,
       knownLengthM: req.knownLengthM,
       knownSide: req.knownSide,
     );
-    await _after(r, 'Đang đo bằng AI (khoảng 1–2 phút)…');
+    await _after(r, 'Đã tải ảnh, AI đang đo (khoảng 1–2 phút)…');
   }
 
   Future<void> _confirm(Measurement m) async {
@@ -122,6 +134,21 @@ class _RoomsTabState extends State<RoomsTab> {
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Text(r.name, style: Theme.of(context).textTheme.titleMedium),
           const SizedBox(height: 4),
+          if (_roomPhotos.any((p) => p.roomId == r.id))
+            SizedBox(
+              height: 72,
+              child: ListView(scrollDirection: Axis.horizontal, children: [
+                for (final p in _roomPhotos.where((p) => p.roomId == r.id))
+                  Padding(
+                    padding: const EdgeInsets.only(right: 6),
+                    child: ClipRRect(
+                      borderRadius: BorderRadius.circular(6),
+                      child: Image.network(p.thumbUrl, width: 72, height: 72, fit: BoxFit.cover,
+                          errorBuilder: (_, _, _) => const SizedBox(width: 72, child: Icon(Icons.broken_image_outlined))),
+                    ),
+                  ),
+              ]),
+            ),
           if (cur == null) const Text('Chưa có số đo xác nhận'),
           if (cur != null) ...[
             Text('Đã xác nhận: ${cur.dims}'),
@@ -217,6 +244,8 @@ class _DimsFields extends StatelessWidget {
 
 class _PhotoRequest {
   const _PhotoRequest(this.photos, {this.markerMm, this.knownLengthM, this.knownSide = 'dai'});
+
+  /// (bytes, tên file)
   final List<(Uint8List, String)> photos;
   final double? markerMm;
   final double? knownLengthM;
@@ -312,7 +341,7 @@ class _PhotoDialogState extends State<_PhotoDialog> {
               ? () => Navigator.pop(
                     context,
                     _PhotoRequest(
-                      [for (final p in _photos) (p.$1, p.$2)],
+                      [for (final p in _photos) (p.$1, p.$3)],
                       markerMm: _useMarker ? _num(_marker) : null,
                       knownLengthM: _useMarker ? null : _num(_known),
                       knownSide: _side,

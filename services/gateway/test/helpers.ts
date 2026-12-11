@@ -1,4 +1,4 @@
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import { afterAll } from 'vitest';
 import { buildApp } from '../src/app.js';
@@ -66,7 +66,12 @@ export const fakePython: PythonServices = {
   },
   measure: async (body) => {
     const photos = (body as { photos: string[] }).photos;
-    if (photos[0] === 'hong.jpg') throw new Error('Ảnh 1: Không thấy đủ mặt sàn');
+    // Gateway gửi URL ký của ảnh gốc (FakeStorage: fake://...).
+    if (!photos.every((u) => u.startsWith('fake://'))) throw new Error('vision cần URL ảnh');
+    // Ảnh "hỏng": publicId = sha256 nội dung (FakeStorage).
+    if (photos[0]!.includes(createHash('sha256').update(fakeJpeg('hong')).digest('hex'))) {
+      throw new Error('Ảnh 1: Không thấy đủ mặt sàn');
+    }
     return { length_m: 2.73, width_m: 2.436, height_m: 2.296, error_pct: 2, mode: 'moge', scale_how: 'biết dai = 2.73 m', notes: ['n1'] };
   },
 };
@@ -169,4 +174,29 @@ export async function setupContract(app: App) {
   await post(app, `/v1/quotes/${q.json().id}/send`, THO);
   await post(app, `/v1/quotes/${q.json().id}/approve`, KHACH);
   return { project, roomId, quote: q.json() as { id: string } };
+}
+
+/** Body multipart/form-data cho app.inject (ảnh giả là bytes JPEG). */
+export function multipart(fields: Record<string, string>, files: Buffer[]) {
+  const boundary = `----handoff${randomUUID()}`;
+  const parts: Buffer[] = [];
+  for (const [k, v] of Object.entries(fields)) {
+    parts.push(Buffer.from(`--${boundary}\r\nContent-Disposition: form-data; name="${k}"\r\n\r\n${v}\r\n`));
+  }
+  files.forEach((f, i) => {
+    parts.push(Buffer.from(`--${boundary}\r\nContent-Disposition: form-data; name="file"; filename="anh${i}.jpg"\r\nContent-Type: image/jpeg\r\n\r\n`));
+    parts.push(f, Buffer.from('\r\n'));
+  });
+  parts.push(Buffer.from(`--${boundary}--\r\n`));
+  return { payload: Buffer.concat(parts), headers: { 'content-type': `multipart/form-data; boundary=${boundary}` } };
+}
+
+/** "Ảnh" JPEG giả: chỉ cần header đúng để nhận dạng định dạng; nội dung khác nhau → sha khác. */
+export const fakeJpeg = (tag: string) => Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.from(tag)]);
+
+/** Thợ tải 2 ảnh đo của phòng, trả photoIds. */
+export async function uploadMeasurePhotos(app: App, projectId: string, roomId: string, tags = ['a', 'b']) {
+  const m = multipart({ kind: 'measure', roomId }, tags.map(fakeJpeg));
+  const r = await app.inject({ method: 'POST', url: `/v1/projects/${projectId}/photos`, headers: { ...THO, ...m.headers }, payload: m.payload });
+  return (r.json().items as { id: string }[]).map((x) => x.id);
 }

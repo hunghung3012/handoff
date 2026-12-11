@@ -9,6 +9,7 @@
 | `services/estimator` | Python 3.11+, FastAPI, Pydantic, Decimal | BOQ, định mức, đơn giá, khoảng giá, markup, chênh lệch phát sinh | Lưu trạng thái nghiệp vụ |
 | `services/vision` | Python 3.11+, FastAPI, (MoGe-2, OpenCV) | Đo phòng, retexture | Lưu trạng thái nghiệp vụ |
 | PostgreSQL 17 | schema `app` (gateway ghi), `catalog` (estimator đọc) | Dữ liệu nghiệp vụ, định mức, bảng giá (ADR-0006) | |
+| Cloudinary | ảnh `authenticated`, URL ký | Ảnh dự án (ADR-0007); chỉ gateway upload | |
 | Firebase | Auth, FCM | Danh tính, thông báo | Lưu dữ liệu nghiệp vụ |
 
 ## Luồng gọi

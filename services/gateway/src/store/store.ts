@@ -4,6 +4,7 @@ import type {
   Estimate,
   Invite,
   Measurement,
+  Photo,
   Milestone,
   ProgressUpdate,
   Project,
@@ -52,6 +53,9 @@ export interface Store {
   progressUpdates: ProjectScoped<ProgressUpdate>;
   changeOrders: ProjectScoped<ChangeOrder>;
   punchItems: ProjectScoped<PunchItem>;
+  photos: ProjectScoped<Photo> & {
+    findBySha(projectId: string, sha256: string): Promise<Photo | undefined>;
+  };
   /**
    * Chạy fn trong 1 transaction: lỗi giữa chừng thì không ghi gì (Postgres).
    * Bản memory/file chỉ chạy fn, không rollback (dùng cho test/dev).

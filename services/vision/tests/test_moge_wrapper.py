@@ -95,3 +95,33 @@ def test_data_url_photos_become_temp_files():
 def test_missing_file_is_422_error():
     with pytest.raises(MeasureError), local_photos(["/khong/co.jpg", "/khong/co2.jpg"]):
         pass
+
+
+def test_https_photos_are_downloaded(monkeypatch):
+    import io
+
+    from vision import measure as m
+
+    class Resp(io.BytesIO):
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *a):
+            return False
+
+    monkeypatch.setattr(m.urllib.request, "urlopen", lambda url, timeout: Resp(b"\xff\xd8\xff " + url.encode()))
+    with local_photos(["https://res.cloudinary.com/x/a", "https://res.cloudinary.com/x/b"]) as paths:
+        assert all(p.endswith(".jpg") for p in paths)
+        with open(paths[1], "rb") as f:
+            assert f.read().endswith(b"/x/b")
+
+
+def test_download_failure_is_measure_error(monkeypatch):
+    from vision import measure as m
+
+    def boom(url, timeout):
+        raise m.urllib.error.URLError("hết hạn")
+
+    monkeypatch.setattr(m.urllib.request, "urlopen", boom)
+    with pytest.raises(MeasureError), local_photos(["https://x/a", "https://x/b"]):
+        pass

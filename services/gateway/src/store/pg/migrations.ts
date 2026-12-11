@@ -192,6 +192,32 @@ export const MIGRATIONS: { name: string; up: (s: string) => string }[] = [
       );
     `,
   },
+  {
+    // ADR-0007: ảnh ở Cloudinary, metadata ở đây.
+    name: '0002_photos',
+    up: (s) => `
+      CREATE TABLE ${s}.photos (
+        id uuid PRIMARY KEY,
+        project_id uuid NOT NULL REFERENCES ${s}.projects(id) ON DELETE CASCADE,
+        room_id uuid REFERENCES ${s}.rooms(id) ON DELETE SET NULL,
+        kind text NOT NULL CHECK (kind IN ('measure','survey','progress','handover')),
+        public_id text NOT NULL,
+        version int NOT NULL,
+        width int,
+        height int,
+        bytes int NOT NULL,
+        format text NOT NULL,
+        sha256 text NOT NULL,
+        uploaded_by text NOT NULL,
+        taken_at timestamptz,
+        has_marker boolean,
+        created_at timestamptz NOT NULL DEFAULT now(),
+        UNIQUE (project_id, sha256)
+      );
+      CREATE INDEX photos_project ON ${s}.photos (project_id, kind);
+      ALTER TABLE ${s}.measurements ADD COLUMN photo_ids jsonb;
+    `,
+  },
 ];
 
 /** Tạo schema nếu chưa có rồi chạy các migration chưa chạy, mỗi cái trong 1 transaction. */

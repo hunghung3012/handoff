@@ -13,6 +13,10 @@ function Run($name, $dir, [scriptblock]$cmd) {
 Run 'estimator' "$root/services/estimator" { uv run pytest -q }
 Run 'vision'    "$root/services/vision"    { uv run pytest -q }
 Run 'gateway'   "$root/services/gateway"   { pnpm typecheck; if ($LASTEXITCODE -eq 0) { pnpm test } }
+# Máy có Postgres (STORAGE_MODE=postgres trong .env): chạy lại cả bộ test gateway trên Postgres.
+if (Select-String -Path "$root/services/gateway/.env" -Pattern '^STORAGE_MODE=postgres' -Quiet -ErrorAction SilentlyContinue) {
+  Run 'gateway (postgres)' "$root/services/gateway" { pnpm test:pg }
+}
 Run 'mobile'    "$root/apps/mobile"        { flutter analyze; if ($LASTEXITCODE -eq 0) { flutter test } }
 if ($failed.Count) { Write-Host "FAIL: $($failed -join ', ')" -ForegroundColor Red; exit 1 }
 Write-Host 'Tất cả test xanh.' -ForegroundColor Green

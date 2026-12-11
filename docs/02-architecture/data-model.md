@@ -15,7 +15,7 @@ projects/{projectId}         contractorId, clientId, clientUid?, name, address, 
   rooms[]                    id, name, measurementId? (số đo đã xác nhận đang dùng) — mảng trong project
   measurements/{id}          roomId, status, source(photo|manual), lengthM, widthM, heightM, aiResult{...,errorPct,mode},
                              openings[{name,widthM,heightM,count}], areas{floorM2,ceilingM2,wallNetM2,...}, notes[],
-                             error?, createdBy, confirmedBy?, confirmedAt?
+                             error?, photoIds[]?, createdBy, confirmedBy?, confirmedAt?
   estimates/{id}             items[{roomId, roomName, surface, work, quantity, measurementId, priceOverrides}],
                              markup{overheadPct,profitPct,vatPct}, result (CalcResponse camelCase), createdBy
   quotes/{quoteId}           version, status, estimateId, priceTier(min|median|max), lines[] (snapshot từ dự toán), totals{},
@@ -27,6 +27,8 @@ projects/{projectId}         contractorId, clientId, clientUid?, name, address, 
   milestones/{id}            quoteId? | changeOrderId?, seq, name, percent?, amountVnd (estimator chia), trigger{type:signing|progress|status},
                              retention?, status, dueAt?, paidAt?, paidNote?, proofPhotos[], confirmedAt?
   progressUpdates/{id}       changes[{index, percent}], overallPct, note?, photos[], createdBy   (project.progress giữ trạng thái hiện tại)
+  photos/{id}                roomId?, kind(measure|survey|progress|handover), publicId (Cloudinary), version, width?, height?,
+                             bytes, format, sha256 (UNIQUE theo dự án), uploadedBy, takenAt?, hasMarker?
   punchItems/{id}            seq, status, note, location?, photo?, fixNote?, fixPhoto?, fixedAt?, closedAt?, reopenCount, createdBy
 invites/{inviteId}           projectId, contractorId, clientId, phoneE164?, emailLower?, status, createdAt, respondedAt?
 norms (data/norms/*.json)    nằm trong repo, estimator đọc

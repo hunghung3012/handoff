@@ -7,6 +7,8 @@ import binascii
 import os
 import re
 import tempfile
+import urllib.error
+import urllib.request
 from abc import ABC, abstractmethod
 from contextlib import contextmanager
 from pathlib import Path
@@ -41,14 +43,41 @@ class MockMeasurer(Measurer):
 _DATA_URL = re.compile(r"^data:[\w/+.-]*;base64,(.*)$", re.DOTALL)
 
 
+MAX_DOWNLOAD_BYTES = 50 * 1024 * 1024
+DOWNLOAD_TIMEOUT_S = 60
+
+
+def _download(url: str) -> bytes:
+    """Tải ảnh gốc từ URL ký (Cloudinary, ADR-0007). Giới hạn dung lượng và thời gian."""
+    try:
+        with urllib.request.urlopen(url, timeout=DOWNLOAD_TIMEOUT_S) as r:
+            data = r.read(MAX_DOWNLOAD_BYTES + 1)
+    except (urllib.error.URLError, TimeoutError) as e:
+        raise MeasureError(f"Không tải được ảnh: {e}") from e
+    if len(data) > MAX_DOWNLOAD_BYTES:
+        raise MeasureError("Ảnh quá 50 MB")
+    return data
+
+
 @contextmanager
 def local_photos(photos: list[str]):
-    """Ảnh có thể là đường dẫn file hoặc data URL base64 → luôn trả đường dẫn file (detect_aruco,
-    EXIF cần file gốc). File tạm bị xoá sau khi đo."""
+    """Ảnh có thể là URL http(s) (gateway gửi URL ký), data URL base64 hoặc đường dẫn file
+    → luôn trả đường dẫn file (detect_aruco, EXIF cần file gốc). File tạm bị xoá sau khi đo."""
     tmp: list[str] = []
+
+    def save(data: bytes) -> str:
+        fd, path = tempfile.mkstemp(prefix="handoff-", suffix=_ext(data))
+        with os.fdopen(fd, "wb") as f:
+            f.write(data)
+        tmp.append(path)
+        return path
+
     try:
         paths = []
         for i, p in enumerate(photos):
+            if p.startswith(("https://", "http://")):
+                paths.append(save(_download(p)))
+                continue
             m = _DATA_URL.match(p)
             if not m:
                 if not Path(p).is_file():
@@ -59,11 +88,7 @@ def local_photos(photos: list[str]):
                 data = base64.b64decode(m.group(1), validate=True)
             except binascii.Error as e:
                 raise MeasureError(f"Ảnh {i + 1}: base64 hỏng") from e
-            fd, path = tempfile.mkstemp(prefix="handoff-", suffix=_ext(data))
-            with os.fdopen(fd, "wb") as f:
-                f.write(data)
-            tmp.append(path)
-            paths.append(path)
+            paths.append(save(data))
         yield paths
     finally:
         for t in tmp:

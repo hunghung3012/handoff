@@ -98,6 +98,8 @@ export interface Measurement {
   lengthM?: string;
   widthM?: string;
   heightM?: string;
+  /** Ảnh đã dùng để đo (bảng photos). */
+  photoIds?: string[];
   /** Kết quả AI gốc, giữ lại để so với số thợ sửa (human-in-the-loop, AGENTS.md luật 5). */
   aiResult?: { lengthM: string; widthM: string; heightM: string; errorPct: number; mode: string; scaleHow?: string | null };
   notes: string[];
@@ -321,5 +323,25 @@ export interface PunchItem {
   closedAt?: string;
   reopenCount: number;
   createdBy: string;
+  createdAt: string;
+}
+export type PhotoKind = 'measure' | 'survey' | 'progress' | 'handover';
+
+/** Ảnh lưu ở Cloudinary (ADR-0007); ở đây chỉ metadata. Trùng nội dung (sha256) trong 1 dự án = 1 ảnh. */
+export interface Photo {
+  id: string;
+  projectId: string;
+  roomId?: string;
+  kind: PhotoKind;
+  publicId: string;
+  version: number;
+  width?: number;
+  height?: number;
+  bytes: number;
+  format: string;
+  sha256: string;
+  uploadedBy: string;
+  takenAt?: string;
+  hasMarker?: boolean;
   createdAt: string;
 }

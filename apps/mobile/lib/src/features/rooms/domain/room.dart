@@ -29,6 +29,7 @@ class Measurement {
     this.openings = const [],
     this.areas,
     this.error,
+    this.photoIds = const [],
   });
 
   final String id;
@@ -44,6 +45,7 @@ class Measurement {
   final List<Opening> openings;
   final Map<String, dynamic>? areas;
   final String? error;
+  final List<String> photoIds;
 
   bool get isProcessing => status == 'processing';
   bool get awaitingConfirmation => status == 'awaiting_confirmation';
@@ -63,6 +65,7 @@ class Measurement {
         openings: [for (final o in (j['openings'] as List? ?? const [])) Opening.fromJson(o as Map<String, dynamic>)],
         areas: j['areas'] as Map<String, dynamic>?,
         error: j['error'] as String?,
+        photoIds: [for (final p in (j['photoIds'] as List? ?? const [])) p as String],
       );
 }
 
@@ -82,5 +85,21 @@ class Room {
         name: j['name'] as String,
         measurement: j['measurement'] == null ? null : Measurement.fromJson(j['measurement'] as Map<String, dynamic>),
         latest: j['latest'] == null ? null : Measurement.fromJson(j['latest'] as Map<String, dynamic>),
+      );
+}
+
+/// Ảnh đã lưu (Cloudinary). App chỉ giữ id + URL thu nhỏ ký sẵn.
+class PhotoRef {
+  const PhotoRef({required this.id, required this.kind, required this.thumbUrl, this.roomId});
+  final String id;
+  final String kind;
+  final String thumbUrl;
+  final String? roomId;
+
+  factory PhotoRef.fromJson(Map<String, dynamic> j) => PhotoRef(
+        id: j['id'] as String,
+        kind: j['kind'] as String,
+        thumbUrl: j['thumbUrl'] as String,
+        roomId: j['roomId'] as String?,
       );
 }
