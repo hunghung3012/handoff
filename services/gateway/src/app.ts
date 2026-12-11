@@ -8,6 +8,8 @@ import { estimatesRoutes } from './modules/estimates/estimates.routes.js';
 import { healthRoutes } from './modules/health/health.routes.js';
 import { invitesRoutes } from './modules/invites/invites.routes.js';
 import { projectsRoutes } from './modules/projects/projects.routes.js';
+import { paymentsRoutes } from './modules/payments/payments.routes.js';
+import { paymentsService } from './modules/payments/payments.service.js';
 import { quotesRoutes } from './modules/quotes/quotes.routes.js';
 import { roomsRoutes } from './modules/rooms/rooms.routes.js';
 import { registerAuth } from './shared/auth.js';
@@ -47,6 +49,8 @@ export async function buildApp(overrides: Partial<Deps> = {}, logger: boolean | 
   await app.register(invitesRoutes, deps);
   await app.register(estimatesRoutes, deps);
   await app.register(roomsRoutes, deps);
-  await app.register(quotesRoutes, deps);
+  // Duyệt báo giá → sinh lịch đợt thanh toán (G1).
+  await app.register(quotesRoutes, { ...deps, onApproved: paymentsService(deps).onApproved });
+  await app.register(paymentsRoutes, deps);
   return app;
 }

@@ -5,6 +5,7 @@ import '../../../core/di/injector.dart';
 import '../../../core/format/money.dart';
 import '../../../core/session/session_cubit.dart';
 import '../../estimates/presentation/estimates_tab.dart';
+import '../../payments/presentation/payments_tab.dart';
 import '../../quotes/data/quotes_repository.dart';
 import '../../quotes/presentation/quotes_tab.dart';
 import '../../rooms/presentation/rooms_tab.dart';
@@ -80,6 +81,8 @@ class _ProjectDetailScreenState extends State<ProjectDetailScreen> {
               ),
         ),
       ('Báo giá', (_) => QuotesTab(key: ValueKey('quotes$_gen'), projectId: id, isContractor: isContractor, onChanged: _changed)),
+      ('Tiến độ', (_) => ProgressTab(key: ValueKey('prog$_gen'), projectId: id, isContractor: isContractor, onChanged: _changed)),
+      ('Thanh toán', (_) => PaymentsTab(key: ValueKey('pay$_gen'), projectId: id, isContractor: isContractor, onChanged: _changed)),
     ];
     final p = _project;
     final contract = p?['contract'] as Map<String, dynamic>?;

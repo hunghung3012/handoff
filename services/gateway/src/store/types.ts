@@ -32,6 +32,7 @@ export interface Project {
   rooms: Room[];
   /** Có khi báo giá được duyệt (E5). Cộng phát sinh do estimator tính (F3). */
   contract?: { quoteId: string; amountVnd: number; signedAt: string };
+  progress?: ProgressState;
   createdAt: string;
 }
 
@@ -215,6 +216,48 @@ export interface Quote {
   snapshotHash?: string;
   /** Bản trước (khi tạo bằng "sửa lại"). */
   previousId?: string;
+  createdBy: string;
+  createdAt: string;
+}
+
+export type MilestoneStatus = 'upcoming' | 'due' | 'overdue' | 'client_paid' | 'confirmed';
+
+/** G1–G3: đợt thanh toán sinh từ điều khoản báo giá đã duyệt. Số tiền do estimator chia. */
+export interface Milestone {
+  id: string;
+  projectId: string;
+  quoteId?: string;
+  /** Đợt của phát sinh (F3) thay vì của hợp đồng gốc. */
+  changeOrderId?: string;
+  seq: number;
+  name: string;
+  percent?: number;
+  amountVnd: number;
+  trigger: MilestoneTrigger;
+  retention?: boolean;
+  status: MilestoneStatus;
+  dueAt?: string;
+  paidAt?: string;
+  paidNote?: string;
+  proofPhotos: string[];
+  confirmedAt?: string;
+  createdAt: string;
+}
+
+/** F1: % hoàn thành theo từng dòng báo giá đã duyệt (index theo quote.lines). */
+export interface ProgressState {
+  lines: { index: number; percent: number }[];
+  overallPct: string;
+  updatedAt: string;
+}
+
+export interface ProgressUpdate {
+  id: string;
+  projectId: string;
+  changes: { index: number; percent: number }[];
+  overallPct: string;
+  note?: string;
+  photos: string[];
   createdBy: string;
   createdAt: string;
 }

@@ -4,6 +4,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../../features/clients/data/clients_repository.dart';
 import '../../features/invites/data/invites_repository.dart';
 import '../../features/estimates/data/estimates_repository.dart';
+import '../../features/payments/data/payments_repository.dart';
 import '../../features/projects/data/projects_repository.dart';
 import '../../features/quotes/data/quotes_repository.dart';
 import '../../features/rooms/data/rooms_repository.dart';
@@ -25,5 +26,6 @@ Future<void> configureDependencies() async {
     ..registerLazySingleton(() => InvitesRepository(getIt()))
     ..registerLazySingleton(() => RoomsRepository(getIt()))
     ..registerLazySingleton(() => EstimatesRepository(getIt()))
-    ..registerLazySingleton(() => QuotesRepository(getIt()));
+    ..registerLazySingleton(() => QuotesRepository(getIt()))
+    ..registerLazySingleton(() => PaymentsRepository(getIt()));
 }

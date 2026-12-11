@@ -25,6 +25,20 @@ export const fakePython: PythonServices = {
       warnings: ['giả'],
     };
   },
+  // Như estimator: làm tròn từng đợt, đợt cuối nhận phần dư.
+  paymentsSchedule: async ({ total_vnd, percents }) => {
+    const a = percents.slice(0, -1).map((p) => Math.round((total_vnd * Number(p)) / 100));
+    return { amounts_vnd: [...a, total_vnd - a.reduce((s, x) => s + x, 0)] };
+  },
+  progressOverall: async ({ lines }) => {
+    const w = lines.reduce((s, l) => s + l.weight_vnd, 0);
+    const pct = lines.reduce((s, l) => s + l.weight_vnd * Number(l.percent), 0) / w;
+    return { overall_pct: pct.toFixed(2) };
+  },
+  contractValue: async ({ base_vnd, change_orders_vnd }) => {
+    const co = change_orders_vnd.reduce((s, x) => s + x, 0);
+    return { change_orders_vnd: co, total_vnd: base_vnd + co };
+  },
   catalogWorks: async (region) => ({
     region, period: '2026Q1',
     items: [{ surface: 'floor', work: 'tile', norm_code: 'AK.51240', norm_name: 'Lát nền', unit: 'm2', materials: [] }],
@@ -97,3 +111,18 @@ export async function setupEstimate(app: App) {
 
 export const post = (app: App, url: string, headers: Record<string, string>, payload: object = {}) =>
   app.inject({ method: 'POST', url, headers, payload });
+
+/** Dự án đã ký: 2 hạng mục (sàn lát gạch + trần sơn, mỗi dòng 12 m² → giả 1.200.000đ), khách duyệt báo giá. */
+export async function setupContract(app: App) {
+  const { project } = await setupProject(app);
+  const roomId = project.rooms[0]!.id;
+  const m = await post(app, `/v1/projects/${project.id}/rooms/${roomId}/measurements`, THO, { lengthM: '4', widthM: '3', heightM: '2.5' });
+  await post(app, `/v1/measurements/${m.json().id}/confirm`, THO);
+  const e = await post(app, `/v1/projects/${project.id}/estimates`, THO, {
+    items: [{ roomId, surface: 'floor', work: 'tile' }, { roomId, surface: 'ceiling', work: 'paint' }],
+  });
+  const q = await post(app, `/v1/projects/${project.id}/quotes`, THO, { estimateId: e.json().id });
+  await post(app, `/v1/quotes/${q.json().id}/send`, THO);
+  await post(app, `/v1/quotes/${q.json().id}/approve`, KHACH);
+  return { project, roomId, quote: q.json() as { id: string } };
+}

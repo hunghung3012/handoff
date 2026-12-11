@@ -1,0 +1,188 @@
+import type { Deps } from '../../deps.js';
+import { clientProject, ownedProject, projectForUser } from '../../shared/access.js';
+import type { AuthUser } from '../../shared/auth.js';
+import { AppError } from '../../shared/errors.js';
+import { assertTransition, type Transitions } from '../../shared/state-machine.js';
+import type {
+  Milestone,
+  MilestoneStatus,
+  MilestoneTrigger,
+  Project,
+  ProjectStatus,
+  Quote,
+} from '../../store/types.js';
+import { moveProject } from '../projects/projects.transitions.js';
+
+/** docs/01-requirements/state-machines.md#đợt-thanh-toán-payment_milestone */
+export const MILESTONE_TRANSITIONS: Transitions<MilestoneStatus> = {
+  upcoming: ['due'],
+  due: ['client_paid', 'overdue'],
+  overdue: ['client_paid'],
+  client_paid: ['confirmed'],
+};
+
+/** Đợt đến hạn bao lâu thì quá hạn. */
+export const PAY_WITHIN_DAYS = 7;
+
+const ORDER: ProjectStatus[] = ['surveying', 'quoted', 'contracted', 'in_progress', 'acceptance', 'warranty', 'closed'];
+
+function reached(t: MilestoneTrigger, p: Project): boolean {
+  if (t.type === 'signing') return Boolean(p.contract);
+  if (t.type === 'progress') return Number(p.progress?.overallPct ?? 0) >= t.percent;
+  return ORDER.indexOf(p.status) >= ORDER.indexOf(t.status);
+}
+
+/** G1 (mở đợt), G2 (khách báo đã trả → thợ xác nhận), G3 (giữ lại bảo hành), F1 (tiến độ). */
+export function paymentsService({ store, python }: Deps) {
+  /** Mở các đợt đã tới mốc; đợt quá hạn → overdue. Gọi sau mỗi lần dự án đổi tiến độ / trạng thái. */
+  async function evaluate(projectId: string): Promise<Milestone[]> {
+    const p = (await store.projects.get(projectId))!;
+    const now = new Date();
+    const out: Milestone[] = [];
+    for (const m of await store.milestones.listByProject(projectId)) {
+      let cur = m;
+      if (cur.status === 'upcoming' && reached(cur.trigger, p)) {
+        assertTransition(MILESTONE_TRANSITIONS, cur.status, 'due');
+        cur = await store.milestones.update(cur.id, {
+          status: 'due',
+          dueAt: new Date(now.getTime() + PAY_WITHIN_DAYS * 86_400_000).toISOString(),
+        });
+      }
+      if (cur.status === 'due' && cur.dueAt && cur.dueAt < now.toISOString()) {
+        assertTransition(MILESTONE_TRANSITIONS, cur.status, 'overdue');
+        cur = await store.milestones.update(cur.id, { status: 'overdue' });
+      }
+      out.push(cur);
+    }
+    return out.sort((a, b) => a.seq - b.seq);
+  }
+
+  /** Trọng số tiến độ = giá trị từng dòng (trực tiếp phí, cùng mức giá đã ký) lấy từ dự toán. */
+  async function lineWeights(q: Quote): Promise<number[]> {
+    const e = await store.estimates.get(q.estimateId);
+    return q.lines.map((_, i) => e?.result.lines[i]?.directCost[q.priceTier] ?? 0);
+  }
+
+  async function approvedQuote(p: Project): Promise<Quote> {
+    const q = p.contract ? await store.quotes.get(p.contract.quoteId) : undefined;
+    if (!q) throw new AppError('CONFLICT', 'Dự án chưa có hợp đồng (báo giá đã duyệt)');
+    return q;
+  }
+
+  async function loadMilestone(id: string) {
+    const m = await store.milestones.get(id);
+    if (!m) throw new AppError('NOT_FOUND', 'Không tìm thấy đợt thanh toán');
+    await evaluate(m.projectId);
+    return (await store.milestones.get(id))!;
+  }
+
+  return {
+    evaluate,
+
+    /** Hook khi báo giá được duyệt: sinh lịch đợt theo điều khoản, tiền do estimator chia. */
+    async onApproved(q: Quote, p: Project) {
+      const plan = q.terms.paymentPlan;
+      const { amounts_vnd } = await python.paymentsSchedule({
+        total_vnd: q.amountVnd,
+        percents: plan.map((x) => String(x.percent)),
+      });
+      for (const [i, x] of plan.entries()) {
+        await store.milestones.create({
+          projectId: p.id,
+          quoteId: q.id,
+          seq: i + 1,
+          name: x.name,
+          percent: x.percent,
+          amountVnd: amounts_vnd[i]!,
+          trigger: x.trigger,
+          ...(x.retention ? { retention: true } : {}),
+          status: 'upcoming',
+          proofPhotos: [],
+        });
+      }
+      await evaluate(p.id);
+    },
+
+    async list(user: AuthUser, projectId: string) {
+      const p = await projectForUser(store, user, projectId);
+      return evaluate(p.id);
+    },
+
+    /** G2: khách báo đã chuyển tiền (kèm ảnh/ghi chú). */
+    async pay(user: AuthUser, id: string, body: { note?: string; proofPhotos: string[] }) {
+      const m = await loadMilestone(id);
+      await clientProject(store, user, m.projectId);
+      assertTransition(MILESTONE_TRANSITIONS, m.status, 'client_paid');
+      return store.milestones.update(m.id, {
+        status: 'client_paid',
+        paidAt: new Date().toISOString(),
+        paidNote: body.note,
+        proofPhotos: body.proofPhotos,
+      });
+    },
+
+    /** G2: thợ xác nhận đã nhận tiền. */
+    async confirm(user: AuthUser, id: string) {
+      const m = await loadMilestone(id);
+      await ownedProject(store, user, m.projectId);
+      assertTransition(MILESTONE_TRANSITIONS, m.status, 'confirmed');
+      return store.milestones.update(m.id, { status: 'confirmed', confirmedAt: new Date().toISOString() });
+    },
+
+    async getProgress(user: AuthUser, projectId: string) {
+      const p = await projectForUser(store, user, projectId);
+      const q = await approvedQuote(p);
+      const cur = new Map((p.progress?.lines ?? []).map((l) => [l.index, l.percent]));
+      return {
+        overallPct: p.progress?.overallPct ?? '0.00',
+        updatedAt: p.progress?.updatedAt ?? null,
+        lines: q.lines.map((l, index) => ({ index, ...l, percent: cur.get(index) ?? 0 })),
+        history: (await store.progressUpdates.listByProject(p.id)).sort((a, b) =>
+          b.createdAt.localeCompare(a.createdAt),
+        ),
+      };
+    },
+
+    /** F1: thợ cập nhật % từng hạng mục → estimator tính % chung → mở đợt tới mốc; 100% → nghiệm thu. */
+    async updateProgress(
+      user: AuthUser,
+      projectId: string,
+      body: { lines: { index: number; percent: number }[]; note?: string; photos: string[] },
+    ) {
+      let p = await ownedProject(store, user, projectId);
+      if (!['contracted', 'in_progress'].includes(p.status)) {
+        throw new AppError('CONFLICT', `Dự án đang '${p.status}', không cập nhật tiến độ`);
+      }
+      const q = await approvedQuote(p);
+      const cur = new Map((p.progress?.lines ?? []).map((l) => [l.index, l.percent]));
+      for (const l of body.lines) {
+        if (l.index >= q.lines.length) throw new AppError('VALIDATION_ERROR', `Không có hạng mục số ${l.index}`);
+        cur.set(l.index, l.percent);
+      }
+      const weights = await lineWeights(q);
+      const { overall_pct } = await python.progressOverall({
+        lines: weights.map((w, i) => ({ weight_vnd: w, percent: String(cur.get(i) ?? 0) })),
+      });
+      const now = new Date().toISOString();
+      if (p.status === 'contracted') p = await moveProject(store, p, 'in_progress');
+      p = await store.projects.update(p.id, {
+        progress: {
+          lines: [...cur.entries()].map(([index, percent]) => ({ index, percent })).sort((a, b) => a.index - b.index),
+          overallPct: overall_pct,
+          updatedAt: now,
+        },
+      });
+      await store.progressUpdates.create({
+        projectId: p.id,
+        changes: body.lines,
+        overallPct: overall_pct,
+        note: body.note,
+        photos: body.photos,
+        createdBy: user.uid,
+      });
+      if (Number(overall_pct) >= 100) p = await moveProject(store, p, 'acceptance');
+      await evaluate(p.id);
+      return this.getProgress(user, p.id);
+    },
+  };
+}

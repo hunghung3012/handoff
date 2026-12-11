@@ -19,7 +19,9 @@ projects/{projectId}         contractorId, clientId, clientUid?, name, address, 
                              warrantyMonths, validDays, exclusions, notes}, sentAt?, validUntil?, respondedAt?, clientNote?,
                              approvedAt?, approvedBy?, snapshotHash?, previousId?, createdBy
   changeOrders/{id}          status, lines[{changeType: add|remove,...}], reason, photos[], deltaVnd
-  milestones/{id}            name, percentTrigger, amountVnd, status, proofPhotos[]
+  milestones/{id}            quoteId? | changeOrderId?, seq, name, percent?, amountVnd (estimator chia), trigger{type:signing|progress|status},
+                             retention?, status, dueAt?, paidAt?, paidNote?, proofPhotos[], confirmedAt?
+  progressUpdates/{id}       changes[{index, percent}], overallPct, note?, photos[], createdBy   (project.progress giữ trạng thái hiện tại)
   punchItems/{id}            status, note, photo, location
 invites/{inviteId}           projectId, contractorId, clientId, phoneE164?, emailLower?, status, createdAt, respondedAt?
 norms (data/norms/*.json)    nằm trong repo, estimator đọc

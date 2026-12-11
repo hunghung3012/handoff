@@ -37,12 +37,12 @@ Cột **Trạng thái code**: `todo` / `wip` / `done` / `stub`. Cập nhật khi
 | E5 | Duyệt / từ chối / yêu cầu sửa | KH | N khoá snapshot (sha256) | P1 | App cũ, OCE | done |
 | E6 | Hợp đồng PDF + lịch thanh toán | HT | N/PY | P1 | App cũ, OCE | todo |
 | E7 | Chat theo dự án | T, KH | Firestore | P2 | App cũ | todo |
-| F1 | Cập nhật % tiến độ + ảnh | T | N | P1 | OCE | todo |
+| F1 | Cập nhật % tiến độ + ảnh, nhật ký | T | N + PY /progress/overall | P1 | OCE | done (ảnh lưu chuỗi, chưa Storage) |
 | F2 | Nhật ký thi công (giọng nói) | T | STT + LLM | P3 | OCE | todo |
 | F3 | Phát sinh: tạo → duyệt | T → KH | PY tính chênh, N trạng thái | P1 | App cũ, OCE | todo |
-| G1 | Mở đợt thanh toán khi đạt mốc | HT | N | P1 | OCE | todo |
-| G2 | Ghi nhận đã trả / đã nhận | KH, T | N | P1 | App cũ | todo |
-| G3 | Giữ lại bảo hành | HT | PY | P2 | OCE | todo |
+| G1 | Mở đợt thanh toán khi đạt mốc (ký / % tiến độ / trạng thái) | HT | N + PY /payments/schedule | P1 | OCE | done |
+| G2 | Ghi nhận đã trả / đã nhận, quá hạn 7 ngày | KH, T | N | P1 | App cũ | done |
+| G3 | Giữ lại bảo hành (đợt 5%, đến hạn khi đóng dự án) | HT | PY | P2 | OCE | done |
 | H1 | Punch list | KH → T | N | P1 | OCE | todo |
 | H2 | Biên bản nghiệm thu | KH, T | N + PDF | P2 | OCE | todo |
 | H3 | Bảo hành | KH → T | N | P2 | OCE | todo |

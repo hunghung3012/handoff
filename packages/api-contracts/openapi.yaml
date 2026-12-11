@@ -338,3 +338,34 @@ paths:
     post: { summary: "E5: khách yêu cầu sửa (note)", parameters: [{ name: id, in: path, required: true, schema: { type: string } }], responses: { "200": { description: Quote } } }
   /v1/quotes/{id}/verify:
     get: { summary: "Kiểm tra bản đã duyệt còn nguyên (hash khớp)", parameters: [{ name: id, in: path, required: true, schema: { type: string } }], responses: { "200": { description: "{ snapshotHash, intact }" } } }
+  /v1/projects/{id}/milestones:
+    get:
+      summary: "G1: đợt thanh toán (sinh khi khách duyệt báo giá, số tiền do estimator chia). Đọc là mở đợt tới mốc / chuyển quá hạn"
+      parameters: [{ name: id, in: path, required: true, schema: { type: string } }]
+      responses: { "200": { description: "{ items: Milestone[] } (seq, name, percent, amountVnd, trigger, retention?, status, dueAt?, paidAt?, paidNote?, confirmedAt?)" } }
+  /v1/milestones/{id}/pay:
+    post:
+      summary: "G2: khách báo đã trả (due|overdue → client_paid)"
+      parameters: [{ name: id, in: path, required: true, schema: { type: string } }]
+      requestBody: { content: { application/json: { schema: { type: object, properties: { note: { type: string }, proofPhotos: { type: array, items: { type: string } } } } } } }
+      responses: { "200": { description: Milestone } }
+  /v1/milestones/{id}/confirm:
+    post: { summary: "G2: thợ xác nhận đã nhận (client_paid → confirmed)", parameters: [{ name: id, in: path, required: true, schema: { type: string } }], responses: { "200": { description: Milestone } } }
+  /v1/projects/{id}/progress:
+    parameters: [{ name: id, in: path, required: true, schema: { type: string } }]
+    get:
+      summary: "F1: tiến độ theo dòng báo giá đã duyệt + % chung + nhật ký"
+      responses: { "200": { description: "{ overallPct, updatedAt, lines: [{ index, room, surface, normName, quantity, unit, percent }], history: ProgressUpdate[] }" }, "409": { description: Chưa có hợp đồng } }
+    put:
+      summary: "F1: thợ cập nhật % từng dòng → estimator tính % chung (trọng số giá trị) → mở đợt tới mốc; lần đầu → in_progress; 100% → acceptance"
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [lines]
+              properties:
+                lines: { type: array, items: { type: object, required: [index, percent], properties: { index: { type: integer }, percent: { type: number } } } }
+                note: { type: string }
+                photos: { type: array, items: { type: string } }
+      responses: { "200": { description: như GET }, "409": { description: Dự án không ở contracted|in_progress } }

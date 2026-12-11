@@ -12,6 +12,12 @@ export interface PythonServices {
   measure(body: unknown): Promise<unknown>;
   /** estimator: công việc theo bề mặt + giá vật liệu chính. */
   catalogWorks(region: string): Promise<unknown>;
+  /** estimator: chia giá trị HĐ theo % đợt. */
+  paymentsSchedule(body: { total_vnd: number; percents: string[] }): Promise<{ amounts_vnd: number[] }>;
+  /** estimator: % hoàn thành chung theo trọng số giá trị. */
+  progressOverall(body: { lines: { weight_vnd: number; percent: string }[] }): Promise<{ overall_pct: string }>;
+  /** estimator: giá trị HĐ + phát sinh. */
+  contractValue(body: { base_vnd: number; change_orders_vnd: number[] }): Promise<{ change_orders_vnd: number; total_vnd: number }>;
 }
 
 export function createPythonServices(config: Config, fetchImpl: typeof fetch = fetch): PythonServices {
@@ -44,6 +50,12 @@ export function createPythonServices(config: Config, fetchImpl: typeof fetch = f
     quoteCalc: (body) => call(config.ESTIMATOR_URL, '/quote/calc', { method: 'POST', body: JSON.stringify(body) }),
     geometryAreas: (body) =>
       call(config.ESTIMATOR_URL, '/geometry/areas', { method: 'POST', body: JSON.stringify(body) }),
+    paymentsSchedule: (body) =>
+      call(config.ESTIMATOR_URL, '/payments/schedule', { method: 'POST', body: JSON.stringify(body) }) as Promise<{ amounts_vnd: number[] }>,
+    progressOverall: (body) =>
+      call(config.ESTIMATOR_URL, '/progress/overall', { method: 'POST', body: JSON.stringify(body) }) as Promise<{ overall_pct: string }>,
+    contractValue: (body) =>
+      call(config.ESTIMATOR_URL, '/contract/value', { method: 'POST', body: JSON.stringify(body) }) as Promise<{ change_orders_vnd: number; total_vnd: number }>,
     catalogWorks: (region) => call(config.ESTIMATOR_URL, `/catalog/works?region=${encodeURIComponent(region)}`),
     measure: (body) =>
       call(config.VISION_URL, '/measure', { method: 'POST', body: JSON.stringify(body) }, 15 * 60_000),

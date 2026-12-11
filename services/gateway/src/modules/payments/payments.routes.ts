@@ -1,0 +1,42 @@
+import type { FastifyInstance } from 'fastify';
+import { z } from 'zod';
+import type { Deps } from '../../deps.js';
+import { requireUser } from '../../shared/auth.js';
+import { paymentsService } from './payments.service.js';
+
+type P = { Params: { id: string } };
+
+const PayBody = z.object({
+  note: z.string().trim().max(1000).optional(),
+  /** Ảnh chuyển khoản: URL / data URL. Chưa có Storage nên chỉ lưu chuỗi. */
+  proofPhotos: z.array(z.string().max(8_000_000)).max(5).default([]),
+});
+
+const ProgressBody = z.object({
+  lines: z
+    .array(z.object({ index: z.number().int().min(0), percent: z.number().min(0).max(100) }))
+    .min(1),
+  note: z.string().trim().max(1000).optional(),
+  photos: z.array(z.string().max(8_000_000)).max(10).default([]),
+});
+
+export async function paymentsRoutes(app: FastifyInstance, deps: Deps) {
+  const svc = paymentsService(deps);
+
+  app.get<P>('/v1/projects/:id/milestones', async (req) => ({
+    items: await svc.list(requireUser(req, 'contractor', 'client'), req.params.id),
+  }));
+  app.post<P>('/v1/milestones/:id/pay', { bodyLimit: 40 * 1024 * 1024 }, async (req) =>
+    svc.pay(requireUser(req, 'client'), req.params.id, PayBody.parse(req.body ?? {})),
+  );
+  app.post<P>('/v1/milestones/:id/confirm', async (req) =>
+    svc.confirm(requireUser(req, 'contractor'), req.params.id),
+  );
+
+  app.get<P>('/v1/projects/:id/progress', async (req) =>
+    svc.getProgress(requireUser(req, 'contractor', 'client'), req.params.id),
+  );
+  app.put<P>('/v1/projects/:id/progress', { bodyLimit: 40 * 1024 * 1024 }, async (req) =>
+    svc.updateProgress(requireUser(req, 'contractor'), req.params.id, ProgressBody.parse(req.body)),
+  );
+}

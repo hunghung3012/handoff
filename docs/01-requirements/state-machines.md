@@ -17,7 +17,9 @@ Code: `services/gateway/src/modules/projects/projects.transitions.ts`. Ai đổi
 | Bước | Khi nào |
 |---|---|
 | surveying → quoted | thợ gửi báo giá đầu tiên |
-| quoted → contracted | khách duyệt báo giá (ghi `project.contract`) |
+| quoted → contracted | khách duyệt báo giá (ghi `project.contract`, sinh lịch đợt thanh toán) |
+| contracted → in_progress | thợ cập nhật tiến độ lần đầu |
+| in_progress → acceptance | tiến độ chung đạt 100% |
 
 ## Báo giá (`quote`)
 | Từ | Sang | Ai |
@@ -42,6 +44,9 @@ Chi tiết (code `services/gateway/src/modules/quotes/quotes.service.ts`):
 
 ## Đợt thanh toán (`payment_milestone`)
 `upcoming → due → client_paid → confirmed`, `due → overdue → client_paid`.
+`upcoming → due` khi tới mốc: `signing` (ký), `progress` (% chung ≥ mốc), `status` (dự án tới trạng thái, vd. `closed` cho đợt giữ bảo hành).
+`due → overdue` sau 7 ngày (kiểm tra mỗi lần đọc). Khách `client_paid`, thợ `confirmed`.
+Code: `services/gateway/src/modules/payments/payments.service.ts`.
 
 ## Số đo (`measurement`)
 `processing → awaiting_confirmation → confirmed`, `processing → failed`. Sửa sau `confirmed` = bản mới.

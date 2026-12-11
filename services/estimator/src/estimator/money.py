@@ -1,0 +1,78 @@
+"""G1/F1/F3: các phép tính tiền ngoài dự toán. Decimal, ra ngoài là số nguyên đồng.
+
+- Chia giá trị hợp đồng theo % đợt thanh toán: làm tròn từng đợt, ĐỢT CUỐI nhận phần dư
+  → tổng các đợt luôn đúng bằng giá trị hợp đồng (không lệch 1 đồng).
+- % hoàn thành chung = trung bình % từng hạng mục, trọng số = giá trị hạng mục.
+- Giá trị hợp đồng hiện tại = giá trị ký + Σ phát sinh đã duyệt.
+"""
+
+from decimal import ROUND_HALF_UP, Decimal
+
+from pydantic import BaseModel, Field
+
+HUNDRED = Decimal(100)
+
+
+def to_vnd(x: Decimal) -> int:
+    return int(x.quantize(Decimal(1), rounding=ROUND_HALF_UP))
+
+
+class ScheduleRequest(BaseModel):
+    total_vnd: int = Field(ge=0)
+    percents: list[Decimal] = Field(min_length=1)
+
+
+class ScheduleResponse(BaseModel):
+    amounts_vnd: list[int]
+
+
+class ScheduleError(ValueError):
+    pass
+
+
+def schedule(req: ScheduleRequest) -> ScheduleResponse:
+    if any(p <= 0 for p in req.percents):
+        raise ScheduleError("Mỗi đợt phải > 0%")
+    if sum(req.percents) != HUNDRED:
+        raise ScheduleError(f"Tổng % các đợt = {sum(req.percents)}, phải bằng 100")
+    total = Decimal(req.total_vnd)
+    amounts = [to_vnd(total * p / HUNDRED) for p in req.percents[:-1]]
+    amounts.append(req.total_vnd - sum(amounts))
+    return ScheduleResponse(amounts_vnd=amounts)
+
+
+class ProgressLine(BaseModel):
+    weight_vnd: int = Field(ge=0)
+    percent: Decimal = Field(ge=0, le=100)
+
+
+class ProgressRequest(BaseModel):
+    lines: list[ProgressLine] = Field(min_length=1)
+
+
+class ProgressResponse(BaseModel):
+    overall_pct: str
+
+
+def overall_progress(req: ProgressRequest) -> ProgressResponse:
+    w = sum(Decimal(x.weight_vnd) for x in req.lines)
+    if w == 0:
+        pct = sum(x.percent for x in req.lines) / len(req.lines)
+    else:
+        pct = sum(Decimal(x.weight_vnd) * x.percent for x in req.lines) / w
+    return ProgressResponse(overall_pct=str(pct.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)))
+
+
+class ContractValueRequest(BaseModel):
+    base_vnd: int = Field(ge=0)
+    change_orders_vnd: list[int] = []
+
+
+class ContractValueResponse(BaseModel):
+    change_orders_vnd: int
+    total_vnd: int
+
+
+def contract_value(req: ContractValueRequest) -> ContractValueResponse:
+    co = sum(req.change_orders_vnd)
+    return ContractValueResponse(change_orders_vnd=co, total_vnd=req.base_vnd + co)

@@ -25,6 +25,7 @@ src/
     projects/             # B1: dự án (tạo kèm lời mời)
     invites/              # A5–A7: lời mời
     estimates/            # C2 + D2: chọn công việc theo bề mặt → estimator → lưu dự toán (nội bộ thợ)
+    payments/             # G1–G3 + F1: đợt thanh toán (sinh khi duyệt báo giá), tiến độ, mở đợt theo mốc
     quotes/               # E1, E3, E5: báo giá từ dự toán, gửi, version, khách duyệt, khoá snapshot
     rooms/                # B1–B5: phòng, số đo (nhập tay / ảnh → vision job nền), xác nhận
 test/                     # vitest, gọi app.inject()

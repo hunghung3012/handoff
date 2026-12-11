@@ -8,6 +8,18 @@ from .config import get_settings
 from .engine import EstimateError, calculate
 from .geometry import AreasRequest, AreasResponse, GeometryError, areas
 from .models import CalcRequest, CalcResponse
+from .money import (
+    ContractValueRequest,
+    ContractValueResponse,
+    ProgressRequest,
+    ProgressResponse,
+    ScheduleError,
+    ScheduleRequest,
+    ScheduleResponse,
+    contract_value,
+    overall_progress,
+    schedule,
+)
 from .security import require_internal_key
 
 app = FastAPI(title="Handoff estimator", version="0.1.0")
@@ -75,3 +87,24 @@ def catalog_works(region: str = "ha-noi") -> dict:
              "unit": norm.unit, "materials": materials}
         )
     return {"region": region, "period": table.period if table else None, "items": items}
+
+
+@app.post("/payments/schedule", response_model=ScheduleResponse, dependencies=[Depends(require_internal_key)])
+def payments_schedule(req: ScheduleRequest) -> ScheduleResponse:
+    """G1: chia giá trị hợp đồng theo % các đợt (đợt cuối nhận phần dư)."""
+    try:
+        return schedule(req)
+    except ScheduleError as e:
+        raise HTTPException(status_code=422, detail=str(e)) from e
+
+
+@app.post("/progress/overall", response_model=ProgressResponse, dependencies=[Depends(require_internal_key)])
+def progress_overall(req: ProgressRequest) -> ProgressResponse:
+    """F1: % hoàn thành chung, trọng số theo giá trị hạng mục."""
+    return overall_progress(req)
+
+
+@app.post("/contract/value", response_model=ContractValueResponse, dependencies=[Depends(require_internal_key)])
+def contract_value_endpoint(req: ContractValueRequest) -> ContractValueResponse:
+    """F3: giá trị hợp đồng = giá trị ký + Σ phát sinh đã duyệt."""
+    return contract_value(req)

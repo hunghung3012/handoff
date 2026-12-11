@@ -3,7 +3,16 @@ import { dirname } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { AppError } from '../shared/errors.js';
 import type { Store } from './store.js';
-import type { Client, Estimate, Invite, Measurement, Project, Quote } from './types.js';
+import type {
+  Client,
+  Estimate,
+  Invite,
+  Measurement,
+  Milestone,
+  ProgressUpdate,
+  Project,
+  Quote,
+} from './types.js';
 
 type Row = { id: string; createdAt: string };
 type Db = Record<string, Map<string, Row>>;
@@ -102,5 +111,7 @@ export function createMemoryStore(file?: string): Store {
     measurements: scoped<Measurement>('measurements'),
     estimates: scoped<Estimate>('estimates'),
     quotes: scoped<Quote>('quotes'),
+    milestones: scoped<Milestone>('milestones'),
+    progressUpdates: scoped<ProgressUpdate>('progressUpdates'),
   };
 }
