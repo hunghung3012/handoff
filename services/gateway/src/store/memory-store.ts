@@ -1,36 +1,74 @@
+import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { dirname } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { AppError } from '../shared/errors.js';
 import type { Store } from './store.js';
 import type { Client, Invite, Project } from './types.js';
 
-function table<T extends { id: string; createdAt: string }>() {
-  const rows = new Map<string, T>();
+type Row = { id: string; createdAt: string };
+type Db = Record<string, Map<string, Row>>;
+
+function table<T extends Row>(db: Db, name: string, save: () => void) {
+  const rows = (db[name] ??= new Map()) as Map<string, T>;
   return {
-    rows,
     async create(data: Omit<T, 'id' | 'createdAt'>): Promise<T> {
       const row = { ...data, id: randomUUID(), createdAt: new Date().toISOString() } as T;
       rows.set(row.id, row);
-      return row;
+      save();
+      return structuredClone(row);
     },
     async get(id: string) {
-      return rows.get(id);
+      const r = rows.get(id);
+      return r && structuredClone(r);
     },
     async update(id: string, patch: Partial<T>): Promise<T> {
       const cur = rows.get(id);
       if (!cur) throw new AppError('NOT_FOUND', 'Không tìm thấy');
       const next = { ...cur, ...patch, id };
       rows.set(id, next);
-      return next;
+      save();
+      return structuredClone(next);
     },
-    all: () => [...rows.values()],
+    all: () => [...rows.values()].map((r) => structuredClone(r)),
   };
 }
 
-/** STORAGE_MODE=memory: chạy không cần Firebase. Dữ liệu mất khi tắt server. */
-export function createMemoryStore(): Store {
-  const clients = table<Client>();
-  const projects = table<Project>();
-  const invites = table<Invite>();
+function loadDb(file: string | undefined): Db {
+  const db: Db = {};
+  if (!file) return db;
+  let raw: string;
+  try {
+    raw = readFileSync(file, 'utf8');
+  } catch {
+    return db; // chưa có file: bắt đầu rỗng
+  }
+  const json = JSON.parse(raw) as Record<string, Row[]>;
+  for (const [name, rows] of Object.entries(json)) db[name] = new Map(rows.map((r) => [r.id, r]));
+  return db;
+}
+
+/** Ghi cả DB ra JSON. Ghi file tạm rồi rename để tắt ngang không làm hỏng file. */
+function saver(db: Db, file: string | undefined) {
+  if (!file) return () => {};
+  mkdirSync(dirname(file), { recursive: true });
+  return () => {
+    const json = Object.fromEntries(Object.entries(db).map(([k, m]) => [k, [...m.values()]]));
+    const tmp = `${file}.tmp`;
+    writeFileSync(tmp, JSON.stringify(json, null, 1), 'utf8');
+    renameSync(tmp, file);
+  };
+}
+
+/**
+ * STORAGE_MODE=memory: dữ liệu trong RAM, mất khi tắt server (dùng cho test).
+ * STORAGE_MODE=file: như memory nhưng ghi ra JSON (DATA_FILE) sau mỗi lần sửa, mở lại server vẫn còn.
+ */
+export function createMemoryStore(file?: string): Store {
+  const db = loadDb(file);
+  const save = saver(db, file);
+  const clients = table<Client>(db, 'clients', save);
+  const projects = table<Project>(db, 'projects', save);
+  const invites = table<Invite>(db, 'invites', save);
   return {
     clients: {
       ...clients,

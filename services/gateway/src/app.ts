@@ -13,11 +13,17 @@ import { errorHandler } from './shared/errors.js';
 import { createFirestoreStore } from './store/firestore-store.js';
 import { createMemoryStore } from './store/memory-store.js';
 
+function createStore(config: Config) {
+  if (config.STORAGE_MODE === 'memory') return createMemoryStore();
+  if (config.STORAGE_MODE === 'file') return createMemoryStore(config.DATA_FILE);
+  return createFirestoreStore();
+}
+
 export async function buildApp(overrides: Partial<Deps> = {}, logger: boolean | object = false) {
   const config: Config = overrides.config ?? loadConfig();
   const deps: Deps = {
     config,
-    store: overrides.store ?? (config.STORAGE_MODE === 'memory' ? createMemoryStore() : createFirestoreStore()),
+    store: overrides.store ?? createStore(config),
     python: overrides.python ?? createPythonServices(config),
   };
 

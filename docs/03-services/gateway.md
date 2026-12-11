@@ -15,7 +15,7 @@ src/
     state-machine.ts      # assertTransition()
   store/
     store.ts              # interface Store (repository)
-    memory-store.ts       # STORAGE_MODE=memory
+    memory-store.ts       # STORAGE_MODE=memory (RAM) | file (RAM + ghi .data/db.json)
     firestore-store.ts    # STORAGE_MODE=firestore (khung)
   clients/                # HTTP client gọi estimator, vision
   modules/
@@ -26,6 +26,9 @@ src/
     estimates/            # D2: proxy sang estimator
 test/                     # vitest, gọi app.inject()
 ```
+
+## Lưu dữ liệu
+`STORAGE_MODE=file` (mặc định trong `.env.example`): dữ liệu ghi ra `services/gateway/.data/db.json` (đã gitignore) sau mỗi lần sửa, tắt server không mất. Xoá file để làm lại từ đầu. Test dùng `memory`.
 
 ## Dev auth
 Header `X-Dev-User: <uid>:<role>[:<phone>][:<email>]`, role = `contractor` | `client`.

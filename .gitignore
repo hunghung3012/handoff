@@ -12,6 +12,7 @@ Thumbs.db
 **/service-account*.json
 
 # Node
+.data/
 node_modules/
 dist/
 coverage/
