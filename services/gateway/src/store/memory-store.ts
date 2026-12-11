@@ -117,5 +117,8 @@ export function createMemoryStore(file?: string): Store {
     progressUpdates: scoped<ProgressUpdate>('progressUpdates'),
     changeOrders: scoped<ChangeOrder>('changeOrders'),
     punchItems: scoped<PunchItem>('punchItems'),
+    transaction(fn) {
+      return fn(this);
+    },
   };
 }

@@ -1,0 +1,245 @@
+import { randomUUID } from 'node:crypto';
+import { CamelCasePlugin, Kysely, PostgresDialect, sql, type Transaction } from 'kysely';
+import pg from 'pg';
+import { AppError } from '../../shared/errors.js';
+import type { Store } from '../store.js';
+import type { Project, Room } from '../types.js';
+import { migrate } from './migrations.js';
+
+// bigint (tiền, số nguyên đồng) → number (an toàn tới 9 triệu tỉ đồng).
+pg.types.setTypeParser(20, (v) => Number(v));
+// timestamptz → ISO 8601 UTC như bản memory/Firestore.
+pg.types.setTypeParser(1184, (v) => new Date(v).toISOString());
+// numeric (khối lượng, %) giữ chuỗi decimal: không mất chính xác. Cột nào cần number thì đổi ở TableDef.
+
+/** Mô tả 1 bảng: cột JSONB phải stringify khi ghi; cột numeric muốn đọc ra number. */
+interface TableDef {
+  table: string;
+  json?: string[];
+  numbers?: string[];
+}
+
+type Row = Record<string, unknown> & { id: string };
+type Db = Kysely<any> | Transaction<any>;
+
+function toDb(def: TableDef, data: Record<string, unknown>) {
+  const out: Record<string, unknown> = {};
+  for (const [k, v] of Object.entries(data)) {
+    if (v === undefined) continue;
+    out[k] = def.json?.includes(k) && v !== null ? JSON.stringify(v) : v;
+  }
+  return out;
+}
+
+/** NULL → bỏ khoá (domain dùng field optional), numeric cần number → Number. */
+function fromDb<T>(def: TableDef, row: Record<string, unknown> | undefined): T | undefined {
+  if (!row) return undefined;
+  const out: Record<string, unknown> = {};
+  for (const [k, v] of Object.entries(row)) {
+    if (v === null) continue;
+    out[k] = def.numbers?.includes(k) ? Number(v) : v;
+  }
+  return out as T;
+}
+
+function table<T extends Row>(db: Db, schema: string, def: TableDef) {
+  const q = () => db.withSchema(schema);
+  return {
+    async create(data: Omit<T, 'id' | 'createdAt'>): Promise<T> {
+      const row = await q()
+        .insertInto(def.table)
+        .values(toDb(def, { ...data, id: randomUUID() }))
+        .returningAll()
+        .executeTakeFirstOrThrow();
+      return fromDb<T>(def, row)!;
+    },
+    async get(id: string): Promise<T | undefined> {
+      if (!isUuid(id)) return undefined;
+      return fromDb<T>(def, await q().selectFrom(def.table).selectAll().where('id', '=', id).executeTakeFirst());
+    },
+    async update(id: string, patch: Partial<T>): Promise<T> {
+      const { id: _id, createdAt: _c, ...rest } = patch as Record<string, unknown>;
+      const values = toDb(def, rest);
+      const row = Object.keys(values).length
+        ? await q().updateTable(def.table).set(values).where('id', '=', id).returningAll().executeTakeFirst()
+        : await q().selectFrom(def.table).selectAll().where('id', '=', id).executeTakeFirst();
+      if (!row) throw new AppError('NOT_FOUND', 'Không tìm thấy');
+      return fromDb<T>(def, row)!;
+    },
+    async where(col: string, val: unknown): Promise<T[]> {
+      const rows = await q().selectFrom(def.table).selectAll().where(col, '=', val).orderBy('createdAt').execute();
+      return rows.map((r) => fromDb<T>(def, r)!);
+    },
+    /** Nhập dữ liệu có sẵn id (chuyển từ db.json). */
+    async importRow(data: Record<string, unknown>) {
+      await q().insertInto(def.table).values(toDb(def, data)).onConflict((oc) => oc.column('id').doNothing()).execute();
+    },
+  };
+}
+
+const isUuid = (s: string) => /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(s);
+
+const DEFS = {
+  clients: { table: 'clients' },
+  projects: { table: 'projects', json: ['contract', 'progress'] },
+  invites: { table: 'invites' },
+  measurements: { table: 'measurements', json: ['aiResult', 'notes', 'openings', 'areas'] },
+  estimates: { table: 'estimates', json: ['items', 'markup', 'result'] },
+  quotes: { table: 'quotes', json: ['lines', 'totals', 'warnings', 'terms'] },
+  milestones: { table: 'milestones', json: ['trigger', 'proofPhotos'], numbers: ['percent'] },
+  progressUpdates: { table: 'progress_updates', json: ['changes', 'photos'] },
+  changeOrders: { table: 'change_orders', json: ['lines', 'photos', 'delta', 'warnings'] },
+  punchItems: { table: 'punch_items' },
+} satisfies Record<string, TableDef>;
+
+/** Store trên 1 executor (pool hoặc transaction). */
+function storeOn(db: Db, schema: string, root: Kysely<any>): Store {
+  const t = <T extends Row>(def: TableDef) => table<T>(db, schema, def);
+  const scoped = <T extends Row & { projectId: string; createdAt: string }>(def: TableDef) => {
+    const x = t<T>(def);
+    return { ...x, listByProject: (pid: string) => (isUuid(pid) ? x.where('projectId', pid) : Promise.resolve([])) };
+  };
+  const clients = t<any>(DEFS.clients);
+  const invites = t<any>(DEFS.invites);
+  const projectsT = t<any>(DEFS.projects);
+  const q = () => db.withSchema(schema);
+
+  /** Project.rooms nằm ở bảng rooms (theo position), ghép lại khi đọc. */
+  async function withRooms(p: Record<string, unknown> | undefined): Promise<Project | undefined> {
+    if (!p) return undefined;
+    const rooms = await q()
+      .selectFrom('rooms')
+      .select(['id', 'name', 'measurementId'])
+      .where('projectId', '=', p.id as string)
+      .orderBy('position')
+      .execute();
+    return { ...p, rooms: rooms.map((r) => fromDb<Room>({ table: 'rooms' }, r)!) } as Project;
+  }
+
+  async function saveRooms(projectId: string, rooms: Room[]) {
+    const ids = rooms.map((r) => r.id);
+    let del = q().deleteFrom('rooms').where('projectId', '=', projectId);
+    if (ids.length) del = del.where('id', 'not in', ids);
+    await del.execute();
+    for (const [position, r] of rooms.entries()) {
+      await q()
+        .insertInto('rooms')
+        .values({ id: r.id, projectId, position, name: r.name, measurementId: r.measurementId ?? null })
+        .onConflict((oc) =>
+          oc.column('id').doUpdateSet({ position, name: r.name, measurementId: r.measurementId ?? null }),
+        )
+        .execute();
+    }
+  }
+
+  async function listProjects(col: string, val: string) {
+    const rows = await q().selectFrom('projects').selectAll().where(col, '=', val).orderBy('createdAt').execute();
+    return Promise.all(rows.map((r) => withRooms(fromDb(DEFS.projects, r)) as Promise<Project>));
+  }
+
+  return {
+    clients: {
+      ...clients,
+      listByContractor: (cid) => clients.where('contractorId', cid),
+      async findByIdentity(cid, phone, email) {
+        if (!phone && !email) return undefined;
+        const row = await q()
+          .selectFrom('clients')
+          .selectAll()
+          .where('contractorId', '=', cid)
+          .where((eb) => eb.or([...(phone ? [eb('phoneE164', '=', phone)] : []), ...(email ? [eb('emailLower', '=', email)] : [])]))
+          .executeTakeFirst();
+        return fromDb(DEFS.clients, row);
+      },
+    },
+    projects: {
+      async create(data) {
+        const { rooms, ...rest } = data;
+        const p = await projectsT.create(rest);
+        await saveRooms(p.id, rooms);
+        return (await withRooms(p))!;
+      },
+      get: async (id) => withRooms(await projectsT.get(id)),
+      async update(id, patch) {
+        const { rooms, ...rest } = patch;
+        const p = await projectsT.update(id, rest);
+        if (rooms) await saveRooms(id, rooms);
+        return (await withRooms(p))!;
+      },
+      listByContractor: (cid) => listProjects('contractorId', cid),
+      listByClientUid: (uid) => listProjects('clientUid', uid),
+    },
+    invites: {
+      ...invites,
+      listByProject: (pid) => (isUuid(pid) ? invites.where('projectId', pid) : Promise.resolve([])),
+      async listByIdentity(phone, email) {
+        if (!phone && !email) return [];
+        const rows = await q()
+          .selectFrom('invites')
+          .selectAll()
+          .where((eb) => eb.or([...(phone ? [eb('phoneE164', '=', phone)] : []), ...(email ? [eb('emailLower', '=', email)] : [])]))
+          .orderBy('createdAt')
+          .execute();
+        return rows.map((r) => fromDb(DEFS.invites, r)!);
+      },
+    },
+    measurements: scoped<any>(DEFS.measurements),
+    estimates: scoped<any>(DEFS.estimates),
+    quotes: scoped<any>(DEFS.quotes),
+    milestones: scoped<any>(DEFS.milestones),
+    progressUpdates: scoped<any>(DEFS.progressUpdates),
+    changeOrders: scoped<any>(DEFS.changeOrders),
+    punchItems: scoped<any>(DEFS.punchItems),
+    async transaction(fn) {
+      // Đang trong transaction thì dùng luôn (không lồng).
+      if (db !== root) return fn(this);
+      return root.transaction().execute((trx) => fn(storeOn(trx, schema, root)));
+    },
+  } as Store;
+}
+
+export interface PgStore extends Store {
+  close(): Promise<void>;
+  /** Nhập dữ liệu có sẵn id (script chuyển db.json → Postgres). */
+  importRows(collection: keyof typeof DEFS, rows: Record<string, unknown>[]): Promise<void>;
+  db: Kysely<any>;
+}
+
+/** STORAGE_MODE=postgres. Tự chạy migration khi mở. */
+export async function createPgStore(url: string, schema = 'app'): Promise<PgStore> {
+  const db = new Kysely<any>({
+    dialect: new PostgresDialect({ pool: new pg.Pool({ connectionString: url, max: 10 }) }),
+    plugins: [new CamelCasePlugin({ maintainNestedObjectKeys: true })],
+  });
+  await migrate(db, schema);
+  const store = storeOn(db, schema, db);
+  return Object.assign(store, {
+    db,
+    close: () => db.destroy(),
+    async importRows(collection: keyof typeof DEFS, rows: Record<string, unknown>[]) {
+      const def = DEFS[collection] as TableDef;
+      for (const r of rows) {
+        if (collection === 'projects') {
+          const { rooms, ...rest } = r as unknown as Project;
+          await table(db, schema, def).importRow(rest as unknown as Record<string, unknown>);
+          // Phòng: chèn sau khi có dự án.
+          for (const [position, room] of (rooms ?? []).entries()) {
+            await db
+              .withSchema(schema)
+              .insertInto('rooms')
+              .values({ id: room.id, projectId: (rest as { id: string }).id, position, name: room.name, measurementId: room.measurementId ?? null })
+              .onConflict((oc) => oc.column('id').doNothing())
+              .execute();
+          }
+        } else {
+          await table(db, schema, def).importRow(r);
+        }
+      }
+    },
+  });
+}
+
+/** Xoá schema (test). */
+export async function dropSchema(db: Kysely<any>, schema: string) {
+  await sql.raw(`DROP SCHEMA IF EXISTS ${schema} CASCADE`).execute(db);
+}

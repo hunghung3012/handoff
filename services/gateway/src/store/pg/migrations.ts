@@ -1,0 +1,217 @@
+import { sql, type Kysely } from 'kysely';
+
+/**
+ * Migration của schema nghiệp vụ (mặc định `app`). Thêm bảng/cột: THÊM migration mới vào cuối mảng,
+ * không sửa migration đã chạy. Chạy tự động khi gateway khởi động với STORAGE_MODE=postgres,
+ * hoặc tay: pnpm db:migrate. Bảng `_migrations` ghi migration đã chạy.
+ */
+export const MIGRATIONS: { name: string; up: (s: string) => string }[] = [
+  {
+    name: '0001_core',
+    up: (s) => `
+      CREATE TABLE ${s}.clients (
+        id uuid PRIMARY KEY,
+        contractor_id text NOT NULL,
+        name text NOT NULL,
+        phone_e164 text,
+        email_lower text,
+        linked_uid text,
+        created_at timestamptz NOT NULL DEFAULT now()
+      );
+      CREATE UNIQUE INDEX clients_contractor_phone ON ${s}.clients (contractor_id, phone_e164) WHERE phone_e164 IS NOT NULL;
+      CREATE UNIQUE INDEX clients_contractor_email ON ${s}.clients (contractor_id, email_lower) WHERE email_lower IS NOT NULL;
+
+      CREATE TABLE ${s}.projects (
+        id uuid PRIMARY KEY,
+        contractor_id text NOT NULL,
+        client_id uuid NOT NULL REFERENCES ${s}.clients(id),
+        client_uid text,
+        name text NOT NULL,
+        address text NOT NULL,
+        region text NOT NULL,
+        status text NOT NULL CHECK (status IN ('surveying','quoted','contracted','in_progress','acceptance','warranty','closed','cancelled')),
+        contract jsonb,
+        progress jsonb,
+        handed_over_at timestamptz,
+        warranty_until timestamptz,
+        closed_at timestamptz,
+        created_at timestamptz NOT NULL DEFAULT now()
+      );
+      CREATE INDEX projects_contractor ON ${s}.projects (contractor_id);
+      CREATE INDEX projects_client_uid ON ${s}.projects (client_uid);
+
+      CREATE TABLE ${s}.rooms (
+        id uuid PRIMARY KEY,
+        project_id uuid NOT NULL REFERENCES ${s}.projects(id) ON DELETE CASCADE,
+        position int NOT NULL,
+        name text NOT NULL,
+        measurement_id uuid
+      );
+      CREATE INDEX rooms_project ON ${s}.rooms (project_id, position);
+
+      CREATE TABLE ${s}.invites (
+        id uuid PRIMARY KEY,
+        project_id uuid NOT NULL REFERENCES ${s}.projects(id) ON DELETE CASCADE,
+        contractor_id text NOT NULL,
+        client_id uuid NOT NULL REFERENCES ${s}.clients(id),
+        phone_e164 text,
+        email_lower text,
+        status text NOT NULL CHECK (status IN ('pending','accepted','declined','revoked')),
+        responded_at timestamptz,
+        created_at timestamptz NOT NULL DEFAULT now()
+      );
+      CREATE INDEX invites_phone ON ${s}.invites (phone_e164, status);
+      CREATE INDEX invites_email ON ${s}.invites (email_lower, status);
+      CREATE INDEX invites_project ON ${s}.invites (project_id);
+
+      CREATE TABLE ${s}.measurements (
+        id uuid PRIMARY KEY,
+        project_id uuid NOT NULL REFERENCES ${s}.projects(id) ON DELETE CASCADE,
+        room_id uuid NOT NULL REFERENCES ${s}.rooms(id) ON DELETE CASCADE,
+        status text NOT NULL CHECK (status IN ('processing','awaiting_confirmation','confirmed','failed')),
+        source text NOT NULL CHECK (source IN ('photo','manual')),
+        length_m numeric CHECK (length_m > 0),
+        width_m numeric CHECK (width_m > 0),
+        height_m numeric CHECK (height_m > 0),
+        ai_result jsonb,
+        notes jsonb NOT NULL DEFAULT '[]',
+        openings jsonb NOT NULL DEFAULT '[]',
+        areas jsonb,
+        error text,
+        created_by text NOT NULL,
+        confirmed_by text,
+        confirmed_at timestamptz,
+        created_at timestamptz NOT NULL DEFAULT now()
+      );
+      CREATE INDEX measurements_project ON ${s}.measurements (project_id);
+
+      CREATE TABLE ${s}.estimates (
+        id uuid PRIMARY KEY,
+        project_id uuid NOT NULL REFERENCES ${s}.projects(id) ON DELETE CASCADE,
+        items jsonb NOT NULL,
+        markup jsonb NOT NULL,
+        result jsonb NOT NULL,
+        created_by text NOT NULL,
+        created_at timestamptz NOT NULL DEFAULT now()
+      );
+      CREATE INDEX estimates_project ON ${s}.estimates (project_id);
+
+      CREATE TABLE ${s}.quotes (
+        id uuid PRIMARY KEY,
+        project_id uuid NOT NULL REFERENCES ${s}.projects(id) ON DELETE CASCADE,
+        version int NOT NULL,
+        status text NOT NULL CHECK (status IN ('draft','sent','approved','rejected','revision_requested','expired','superseded')),
+        estimate_id uuid NOT NULL REFERENCES ${s}.estimates(id),
+        price_tier text NOT NULL CHECK (price_tier IN ('min','median','max')),
+        lines jsonb NOT NULL,
+        totals jsonb NOT NULL,
+        warnings jsonb NOT NULL DEFAULT '[]',
+        terms jsonb NOT NULL,
+        amount_vnd bigint NOT NULL CHECK (amount_vnd >= 0),
+        sent_at timestamptz,
+        valid_until timestamptz,
+        responded_at timestamptz,
+        client_note text,
+        approved_at timestamptz,
+        approved_by text,
+        snapshot_hash text,
+        previous_id uuid REFERENCES ${s}.quotes(id),
+        created_by text NOT NULL,
+        created_at timestamptz NOT NULL DEFAULT now(),
+        UNIQUE (project_id, version)
+      );
+
+      CREATE TABLE ${s}.change_orders (
+        id uuid PRIMARY KEY,
+        project_id uuid NOT NULL REFERENCES ${s}.projects(id) ON DELETE CASCADE,
+        seq int NOT NULL,
+        status text NOT NULL CHECK (status IN ('draft','sent','approved','rejected','cancelled')),
+        reason text NOT NULL,
+        lines jsonb NOT NULL,
+        photos jsonb NOT NULL DEFAULT '[]',
+        delta jsonb NOT NULL,
+        delta_vnd bigint NOT NULL,
+        warnings jsonb NOT NULL DEFAULT '[]',
+        sent_at timestamptz,
+        responded_at timestamptz,
+        client_note text,
+        created_by text NOT NULL,
+        created_at timestamptz NOT NULL DEFAULT now(),
+        UNIQUE (project_id, seq)
+      );
+
+      CREATE TABLE ${s}.milestones (
+        id uuid PRIMARY KEY,
+        project_id uuid NOT NULL REFERENCES ${s}.projects(id) ON DELETE CASCADE,
+        quote_id uuid REFERENCES ${s}.quotes(id),
+        change_order_id uuid REFERENCES ${s}.change_orders(id),
+        seq int NOT NULL,
+        name text NOT NULL,
+        percent numeric,
+        amount_vnd bigint NOT NULL,
+        trigger jsonb NOT NULL,
+        retention boolean,
+        status text NOT NULL CHECK (status IN ('upcoming','due','overdue','client_paid','confirmed')),
+        due_at timestamptz,
+        paid_at timestamptz,
+        paid_note text,
+        proof_photos jsonb NOT NULL DEFAULT '[]',
+        confirmed_at timestamptz,
+        created_at timestamptz NOT NULL DEFAULT now()
+      );
+      CREATE INDEX milestones_project ON ${s}.milestones (project_id, seq);
+
+      CREATE TABLE ${s}.progress_updates (
+        id uuid PRIMARY KEY,
+        project_id uuid NOT NULL REFERENCES ${s}.projects(id) ON DELETE CASCADE,
+        changes jsonb NOT NULL,
+        overall_pct numeric NOT NULL,
+        note text,
+        photos jsonb NOT NULL DEFAULT '[]',
+        created_by text NOT NULL,
+        created_at timestamptz NOT NULL DEFAULT now()
+      );
+      CREATE INDEX progress_updates_project ON ${s}.progress_updates (project_id);
+
+      CREATE TABLE ${s}.punch_items (
+        id uuid PRIMARY KEY,
+        project_id uuid NOT NULL REFERENCES ${s}.projects(id) ON DELETE CASCADE,
+        seq int NOT NULL,
+        status text NOT NULL CHECK (status IN ('open','fixed','closed')),
+        note text NOT NULL,
+        location text,
+        photo text,
+        fix_note text,
+        fix_photo text,
+        fixed_at timestamptz,
+        closed_at timestamptz,
+        reopen_count int NOT NULL DEFAULT 0,
+        created_by text NOT NULL,
+        created_at timestamptz NOT NULL DEFAULT now(),
+        UNIQUE (project_id, seq)
+      );
+    `,
+  },
+];
+
+/** Tạo schema nếu chưa có rồi chạy các migration chưa chạy, mỗi cái trong 1 transaction. */
+export async function migrate(db: Kysely<unknown>, schema: string): Promise<string[]> {
+  if (!/^[a-z_][a-z0-9_]*$/.test(schema)) throw new Error(`Tên schema không hợp lệ: ${schema}`);
+  await sql.raw(`CREATE SCHEMA IF NOT EXISTS ${schema}`).execute(db);
+  await sql
+    .raw(`CREATE TABLE IF NOT EXISTS ${schema}._migrations (name text PRIMARY KEY, run_at timestamptz NOT NULL DEFAULT now())`)
+    .execute(db);
+  const done = new Set(
+    (await sql.raw<{ name: string }>(`SELECT name FROM ${schema}._migrations`).execute(db)).rows.map((r) => r.name),
+  );
+  const ran: string[] = [];
+  for (const m of MIGRATIONS) {
+    if (done.has(m.name)) continue;
+    await db.transaction().execute(async (trx) => {
+      await sql.raw(m.up(schema)).execute(trx);
+      await sql`INSERT INTO ${sql.table(`${schema}._migrations`)} (name) VALUES (${m.name})`.execute(trx);
+    });
+    ran.push(m.name);
+  }
+  return ran;
+}

@@ -1,6 +1,8 @@
 ﻿# Mở 3 cửa sổ backend + Flutter web. ./scripts/dev.ps1   (thêm -NoApp để không mở Flutter)
 param([switch]$NoApp)
 $root = Split-Path -Parent $PSScriptRoot
+# Postgres (STORAGE_MODE=postgres): bật nếu chưa chạy.
+try { & "$PSScriptRoot/db.ps1" start } catch { Write-Warning "Không bật được PostgreSQL: $_ (STORAGE_MODE=postgres sẽ lỗi)" }
 $shell = if (Get-Command pwsh -ErrorAction SilentlyContinue) { 'pwsh' } else { 'powershell' }
 
 function Open($title, $dir, $cmd) {

@@ -1,0 +1,6 @@
+# pnpm 12 chặn build script mặc định. Duyệt rõ từng gói (pnpm approve-builds):
+# esbuild: tải binary cho tsx/vitest; firebase/protobufjs: script không cần cho gateway.
+allowBuilds:
+  esbuild: true
+  '@firebase/util': false
+  protobufjs: false

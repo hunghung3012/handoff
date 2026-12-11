@@ -1,0 +1,54 @@
+# Môi trường máy dev (Windows)
+
+Những gì đã cài trên máy dev chính và cách cài lại trên máy mới. **Không có mật khẩu ở đây**:
+mật khẩu, key nằm ở `.secrets/LOCAL_CREDENTIALS.md` (đã gitignore, chỉ có trên máy) và trong các file `.env`.
+
+## Công cụ
+
+| Công cụ | Phiên bản | Cài thế nào |
+|---|---|---|
+| Node.js | 22.14 (firebase-admin muốn ≥ 24.12, nên nâng) | nodejs.org |
+| pnpm | 12.x | `npm i -g pnpm` (corepack đi kèm Node 22.14 không chạy được pnpm 12, `corepack enable` cần admin) |
+| Python | 3.11 | python.org |
+| uv | 0.13 | `python -m pip install --user uv`, thêm `%APPDATA%\Python\Python311\Scripts` vào PATH của user |
+| Flutter | 3.41 | docs.flutter.dev |
+| PostgreSQL | 17.9 | bản zip chính thức (xem dưới), không cần quyền admin |
+| Git | 2.41 | git-scm.com |
+
+## PostgreSQL
+
+Cài bằng **bản zip binaries** của EDB (bản chính thức cho Windows), không dùng installer vì installer cần
+quyền admin và tạo dịch vụ Windows. Mặc định theo hướng dẫn chính thức: cổng `5432`, superuser `postgres`,
+mã hoá `UTF8`, xác thực `scram-sha-256`.
+
+```powershell
+# 1. Tải + giải nén (≈ 330 MB) vào D:\GraduationProject\DATN\tools\pgsql
+Invoke-WebRequest https://get.enterprisedb.com/postgresql/postgresql-17.9-1-windows-x64-binaries.zip -OutFile pg.zip
+Expand-Archive pg.zip -DestinationPath D:\GraduationProject\DATN\tools
+# 2. Khởi tạo dữ liệu (pw.txt chứa mật khẩu superuser, xoá sau khi chạy)
+D:\GraduationProject\DATN\tools\pgsql\bin\initdb.exe -D D:\GraduationProject\DATN\tools\pgdata -U postgres --pwfile=pw.txt -E UTF8 --locale=C --auth=scram-sha-256
+# 3. Bật
+./scripts/db.ps1 start
+# 4. Tạo user + database của app (psql với user postgres)
+#    CREATE ROLE handoff LOGIN PASSWORD '...'; CREATE DATABASE handoff OWNER handoff ENCODING 'UTF8';
+```
+
+- Bật/tắt: `./scripts/db.ps1 start | stop | status`. Đường dẫn của máy ghi trong `.secrets/local.env`:
+  `PG_HOME=...\tools\pgsql`, `PG_DATA=...\tools\pgdata` (hoặc đặt biến môi trường cùng tên).
+  `./scripts/dev.ps1` tự bật nếu chưa chạy.
+- Tự bật khi đăng nhập Windows: `%APPDATA%\Microsoft\Windows\Start Menu\Programs\Startup\handoff-postgres.vbs`
+  (chạy `pg_ctl start` ẩn).
+- pgAdmin 4 có sẵn trong bản zip: `tools\pgsql\pgAdmin 4\runtime\pgAdmin4.exe`.
+- Log: `tools\pgdata\postgresql.log`.
+
+Kết nối của app: biến `DATABASE_URL` trong `services/gateway/.env` và `services/estimator/.env`
+(`postgresql://handoff:<mật khẩu>@localhost:5432/handoff`), `STORAGE_MODE=postgres` trong `services/gateway/.env`.
+Bảng do migration tạo (ADR-0006): `cd services/gateway; pnpm db:migrate`.
+Chuyển dữ liệu từ `.data/db.json` cũ: `pnpm db:import-json`.
+
+## Kiểm tra nhanh
+
+```powershell
+./scripts/db.ps1 status
+cd services/gateway; pnpm test:pg     # cả bộ test gateway trên Postgres (schema tạm, tự xoá)
+```

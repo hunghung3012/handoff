@@ -8,17 +8,18 @@
 | `services/gateway` | Node 20+, TypeScript, Fastify, Zod, firebase-admin | Auth, phân quyền, CRUD, máy trạng thái, lời mời, gọi service Python, FCM | Tính tiền, chạy model AI |
 | `services/estimator` | Python 3.11+, FastAPI, Pydantic, Decimal | BOQ, định mức, đơn giá, khoảng giá, markup, chênh lệch phát sinh | Lưu trạng thái nghiệp vụ |
 | `services/vision` | Python 3.11+, FastAPI, (MoGe-2, OpenCV) | Đo phòng, retexture | Lưu trạng thái nghiệp vụ |
-| Firebase | Auth, Firestore, Storage, FCM | Danh tính, dữ liệu, ảnh, thông báo | |
+| PostgreSQL 17 | schema `app` (gateway ghi), `catalog` (estimator đọc) | Dữ liệu nghiệp vụ, định mức, bảng giá (ADR-0006) | |
+| Firebase | Auth, FCM | Danh tính, thông báo | Lưu dữ liệu nghiệp vụ |
 
 ## Luồng gọi
 
 ```
 Flutter ──(Bearer Firebase ID token)──► gateway ──(X-Internal-Key)──► estimator / vision
                                           │
-                                          └──► Firestore (qua repository)
+                                          └──► PostgreSQL (qua interface Store, transaction)
 ```
 
-- Job dài (đo phòng, retexture): gateway tạo job, gọi vision, vision trả kết quả; gateway ghi Firestore với trạng thái `processing → awaiting_confirmation`. App nghe Firestore hoặc poll.
+- Job dài (đo phòng, retexture): gateway tạo job, gọi vision, vision trả kết quả; gateway ghi DB với trạng thái `processing → awaiting_confirmation`. App hỏi lại định kỳ (poll).
 - Lỗi service Python không làm sập gateway: trả `502 UPSTREAM_ERROR` có `requestId`.
 
 ## Chế độ chạy
@@ -26,9 +27,9 @@ Flutter ──(Bearer Firebase ID token)──► gateway ──(X-Internal-Key)
 | Biến | Giá trị | Ý nghĩa |
 |---|---|---|
 | `AUTH_MODE` | `dev` / `firebase` | `dev`: đọc header `X-Dev-User: uid:role[:phone][:email]` |
-| `STORAGE_MODE` | `memory` / `firestore` | `memory`: dữ liệu trong RAM, mất khi tắt |
+| `STORAGE_MODE` | `postgres` / `file` / `memory` | `postgres`: CSDL chính; `file`: JSON `.data/db.json`; `memory`: RAM (test) |
 
-Dev mặc định `dev` + `memory` nên **không cần Firebase vẫn chạy được**.
+Không cần Firebase vẫn chạy được (`AUTH_MODE=dev`). Cài Postgres: `docs/setup/local-environment.md`.
 
 ## Mở rộng
 - Thêm service Python mới: copy `services/estimator` làm mẫu, thêm URL vào `services/gateway/src/config.ts`, thêm client trong `src/clients/`.

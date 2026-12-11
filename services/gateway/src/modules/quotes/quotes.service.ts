@@ -27,7 +27,7 @@ export function snapshotOf(q: Quote) {
 }
 
 /** Hook sau khi duyệt (bước thanh toán gắn vào đây để sinh lịch đợt). */
-export type OnApproved = (q: Quote, p: Project) => Promise<void>;
+export type OnApproved = (q: Quote, p: Project, s: Deps['store']) => Promise<void>;
 
 /** E1, E3, E5: lập báo giá từ dự toán, gửi, version, khách duyệt/từ chối/yêu cầu sửa, khoá snapshot. */
 export function quotesService({ store }: Deps, onApproved: OnApproved = async () => {}) {
@@ -97,27 +97,30 @@ export function quotesService({ store }: Deps, onApproved: OnApproved = async ()
     if (to !== 'approved') {
       return store.quotes.update(q.id, { status: to, respondedAt: now, clientNote: body.note });
     }
-    // Duyệt: khoá snapshot, bản duyệt trước (nếu có) → superseded, dự án → contracted.
-    for (const other of await store.quotes.listByProject(p.id)) {
-      if (other.id !== q.id && other.status === 'approved') {
-        assertTransition(QUOTE_TRANSITIONS, other.status, 'superseded');
-        await store.quotes.update(other.id, { status: 'superseded' });
+    // Duyệt: khoá snapshot, bản duyệt trước (nếu có) → superseded, dự án → contracted, sinh đợt thanh toán.
+    // Tất cả trong 1 transaction: lỗi ở bước nào (vd. estimator không chạy) thì không ghi gì.
+    return store.transaction(async (s) => {
+      for (const other of await s.quotes.listByProject(p.id)) {
+        if (other.id !== q.id && other.status === 'approved') {
+          assertTransition(QUOTE_TRANSITIONS, other.status, 'superseded');
+          await s.quotes.update(other.id, { status: 'superseded' });
+        }
       }
-    }
-    const approved = await store.quotes.update(q.id, {
-      status: 'approved',
-      respondedAt: now,
-      approvedAt: now,
-      approvedBy: user.uid,
-      clientNote: body.note,
-      snapshotHash: sha256(snapshotOf(q)),
+      const approved = await s.quotes.update(q.id, {
+        status: 'approved',
+        respondedAt: now,
+        approvedAt: now,
+        approvedBy: user.uid,
+        clientNote: body.note,
+        snapshotHash: sha256(snapshotOf(q)),
+      });
+      const moved = await moveProject(s, p, 'contracted');
+      const signed = await s.projects.update(moved.id, {
+        contract: { quoteId: q.id, amountVnd: q.amountVnd, signedAt: now },
+      });
+      await onApproved(approved, signed, s);
+      return approved;
     });
-    const moved = await moveProject(store, p, 'contracted');
-    const signed = await store.projects.update(moved.id, {
-      contract: { quoteId: q.id, amountVnd: q.amountVnd, signedAt: now },
-    });
-    await onApproved(approved, signed);
-    return approved;
   }
 
   return {

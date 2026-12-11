@@ -52,4 +52,9 @@ export interface Store {
   progressUpdates: ProjectScoped<ProgressUpdate>;
   changeOrders: ProjectScoped<ChangeOrder>;
   punchItems: ProjectScoped<PunchItem>;
+  /**
+   * Chạy fn trong 1 transaction: lỗi giữa chừng thì không ghi gì (Postgres).
+   * Bản memory/file chỉ chạy fn, không rollback (dùng cho test/dev).
+   */
+  transaction<T>(fn: (s: Store) => Promise<T>): Promise<T>;
 }

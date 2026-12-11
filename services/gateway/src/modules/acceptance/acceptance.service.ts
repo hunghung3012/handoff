@@ -35,7 +35,6 @@ function addMonths(iso: string, months: number) {
 /** H1 (punch list), bàn giao → bảo hành, đóng dự án (đợt giữ bảo hành đến hạn). */
 export function acceptanceService(deps: Deps) {
   const { store } = deps;
-  const payments = paymentsService(deps);
 
   async function load(id: string) {
     const it = await store.punchItems.get(id);
@@ -90,24 +89,28 @@ export function acceptanceService(deps: Deps) {
       if (pending.length) {
         throw new AppError('CONFLICT', `Còn ${pending.length} mục lỗi chưa đóng`, { items: pending.map((i) => i.seq) });
       }
-      const moved = await moveProject(store, p, 'warranty');
-      const q = p.contract ? await store.quotes.get(p.contract.quoteId) : undefined;
-      const now = new Date().toISOString();
-      const done = await store.projects.update(moved.id, {
-        handedOverAt: now,
-        warrantyUntil: addMonths(now, q?.terms.warrantyMonths ?? 12),
+      return store.transaction(async (s) => {
+        const moved = await moveProject(s, p, 'warranty');
+        const q = p.contract ? await s.quotes.get(p.contract.quoteId) : undefined;
+        const now = new Date().toISOString();
+        const done = await s.projects.update(moved.id, {
+          handedOverAt: now,
+          warrantyUntil: addMonths(now, q?.terms.warrantyMonths ?? 12),
+        });
+        await paymentsService({ ...deps, store: s }).evaluate(p.id);
+        return done;
       });
-      await payments.evaluate(p.id);
-      return done;
     },
 
     /** Thợ đóng dự án (hết bảo hành): đợt giữ lại bảo hành đến hạn. */
     async closeProject(user: AuthUser, projectId: string) {
       const p = await ownedProject(store, user, projectId);
-      const moved = await moveProject(store, p, 'closed');
-      const done = await store.projects.update(moved.id, { closedAt: new Date().toISOString() });
-      await payments.evaluate(p.id);
-      return done;
+      return store.transaction(async (s) => {
+        const moved = await moveProject(s, p, 'closed');
+        const done = await s.projects.update(moved.id, { closedAt: new Date().toISOString() });
+        await paymentsService({ ...deps, store: s }).evaluate(p.id);
+        return done;
+      });
     },
 
     /** Huỷ dự án trước khi ký. */

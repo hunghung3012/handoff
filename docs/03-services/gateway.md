@@ -17,7 +17,8 @@ src/
   store/
     store.ts              # interface Store (repository)
     memory-store.ts       # STORAGE_MODE=memory (RAM) | file (RAM + ghi .data/db.json)
-    firestore-store.ts    # STORAGE_MODE=firestore (khung)
+    pg/                   # STORAGE_MODE=postgres: pg-store.ts, migrations.ts, migrate-cli, import-json-cli
+    firestore-store.ts    # bỏ (ADR-0006), giữ tới khi xoá
   clients/                # HTTP client gọi estimator, vision
   modules/
     health/               # GET /health

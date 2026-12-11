@@ -18,10 +18,16 @@ import { registerAuth } from './shared/auth.js';
 import { errorHandler } from './shared/errors.js';
 import { createFirestoreStore } from './store/firestore-store.js';
 import { createMemoryStore } from './store/memory-store.js';
+import { createPgStore } from './store/pg/pg-store.js';
+import type { Store } from './store/store.js';
 
-function createStore(config: Config) {
+async function createStore(config: Config): Promise<Store & { close?: () => Promise<void> }> {
   if (config.STORAGE_MODE === 'memory') return createMemoryStore();
   if (config.STORAGE_MODE === 'file') return createMemoryStore(config.DATA_FILE);
+  if (config.STORAGE_MODE === 'postgres') {
+    if (!config.DATABASE_URL) throw new Error('STORAGE_MODE=postgres cần DATABASE_URL (xem docs/setup/local-environment.md)');
+    return createPgStore(config.DATABASE_URL, config.DB_SCHEMA);
+  }
   return createFirestoreStore();
 }
 
@@ -29,7 +35,7 @@ export async function buildApp(overrides: Partial<Deps> = {}, logger: boolean | 
   const config: Config = overrides.config ?? loadConfig();
   const deps: Deps = {
     config,
-    store: overrides.store ?? createStore(config),
+    store: overrides.store ?? (await createStore(config)),
     python: overrides.python ?? createPythonServices(config),
   };
 
@@ -42,6 +48,8 @@ export async function buildApp(overrides: Partial<Deps> = {}, logger: boolean | 
     methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE'],
   });
   app.setErrorHandler(errorHandler);
+  const store = deps.store as Store & { close?: () => Promise<void> };
+  if (!overrides.store && store.close) app.addHook('onClose', () => store.close!());
   registerAuth(app, config);
 
   // Thêm module mới: import và đăng ký ở đây.
@@ -52,7 +60,10 @@ export async function buildApp(overrides: Partial<Deps> = {}, logger: boolean | 
   await app.register(estimatesRoutes, deps);
   await app.register(roomsRoutes, deps);
   // Duyệt báo giá → sinh lịch đợt thanh toán (G1).
-  await app.register(quotesRoutes, { ...deps, onApproved: paymentsService(deps).onApproved });
+  await app.register(quotesRoutes, {
+    ...deps,
+    onApproved: (q, p, s) => paymentsService({ ...deps, store: s }).onApproved(q, p),
+  });
   await app.register(paymentsRoutes, deps);
   await app.register(changeOrdersRoutes, deps);
   await app.register(acceptanceRoutes, deps);

@@ -33,7 +33,8 @@ function reached(t: MilestoneTrigger, p: Project): boolean {
 }
 
 /** G1 (mở đợt), G2 (khách báo đã trả → thợ xác nhận), G3 (giữ lại bảo hành), F1 (tiến độ). */
-export function paymentsService({ store, python }: Deps) {
+export function paymentsService(deps: Deps) {
+  const { store, python } = deps;
   /** Mở các đợt đã tới mốc; đợt quá hạn → overdue. Gọi sau mỗi lần dự án đổi tiến độ / trạng thái. */
   async function evaluate(projectId: string): Promise<Milestone[]> {
     const p = (await store.projects.get(projectId))!;
@@ -164,24 +165,27 @@ export function paymentsService({ store, python }: Deps) {
         lines: weights.map((w, i) => ({ weight_vnd: w, percent: String(cur.get(i) ?? 0) })),
       });
       const now = new Date().toISOString();
-      if (p.status === 'contracted') p = await moveProject(store, p, 'in_progress');
-      p = await store.projects.update(p.id, {
-        progress: {
-          lines: [...cur.entries()].map(([index, percent]) => ({ index, percent })).sort((a, b) => a.index - b.index),
+      // Tiến độ + nhật ký + trạng thái dự án + mở đợt: 1 transaction.
+      await store.transaction(async (s) => {
+        if (p.status === 'contracted') p = await moveProject(s, p, 'in_progress');
+        p = await s.projects.update(p.id, {
+          progress: {
+            lines: [...cur.entries()].map(([index, percent]) => ({ index, percent })).sort((a, b) => a.index - b.index),
+            overallPct: overall_pct,
+            updatedAt: now,
+          },
+        });
+        await s.progressUpdates.create({
+          projectId: p.id,
+          changes: body.lines,
           overallPct: overall_pct,
-          updatedAt: now,
-        },
+          note: body.note,
+          photos: body.photos,
+          createdBy: user.uid,
+        });
+        if (Number(overall_pct) >= 100) p = await moveProject(s, p, 'acceptance');
+        await paymentsService({ ...deps, store: s }).evaluate(p.id);
       });
-      await store.progressUpdates.create({
-        projectId: p.id,
-        changes: body.lines,
-        overallPct: overall_pct,
-        note: body.note,
-        photos: body.photos,
-        createdBy: user.uid,
-      });
-      if (Number(overall_pct) >= 100) p = await moveProject(store, p, 'acceptance');
-      await evaluate(p.id);
       return this.getProgress(user, p.id);
     },
   };

@@ -1,4 +1,7 @@
-# Mô hình dữ liệu (Firestore)
+# Mô hình dữ liệu (PostgreSQL, schema `app`)
+
+ADR-0006. Bảng thật + ràng buộc: `services/gateway/src/store/pg/migrations.ts`. Danh sách dưới là tên trường
+ở API (camelCase); cột trong DB là snake_case, mỗi collection = 1 bảng, `rooms` là bảng riêng.
 
 Tiền: số nguyên **đồng** (`int`). Khối lượng: chuỗi decimal (`"12.50"`) để không mất chính xác.
 Thời gian: ISO 8601 UTC.

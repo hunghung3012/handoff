@@ -49,6 +49,8 @@ handoff/
 
 ## Cài đặt lần đầu
 
+Máy dev cần thêm PostgreSQL: xem [`docs/setup/local-environment.md`](docs/setup/local-environment.md).
+
 Cần: Node 20+ (có pnpm qua `corepack enable`), Python 3.11+ với [uv](https://docs.astral.sh/uv/), Flutter 3.41+.
 
 ```powershell

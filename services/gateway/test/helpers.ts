@@ -1,4 +1,10 @@
+import { randomUUID } from 'node:crypto';
+import { existsSync } from 'node:fs';
+import { afterAll } from 'vitest';
 import { buildApp } from '../src/app.js';
+import { createMemoryStore } from '../src/store/memory-store.js';
+import { createPgStore, dropSchema, type PgStore } from '../src/store/pg/pg-store.js';
+import type { Store } from '../src/store/store.js';
 import type { PythonServices } from '../src/clients/python.js';
 import { loadConfig } from '../src/config.js';
 
@@ -65,8 +71,39 @@ export const fakePython: PythonServices = {
   },
 };
 
-export async function testApp() {
-  return buildApp({ config: loadConfig({}), python: fakePython });
+/**
+ * pnpm test       → store RAM.
+ * pnpm test:pg    → cùng bộ test trên Postgres (DATABASE_URL trong .env), mỗi app 1 schema tạm, xoá khi xong.
+ */
+const PG = process.env.TEST_STORE === 'postgres';
+const pgStores: { store: PgStore; schema: string }[] = [];
+if (PG) {
+  if (existsSync('.env')) process.loadEnvFile('.env');
+  afterAll(async () => {
+    for (const { store, schema } of pgStores.splice(0)) {
+      await dropSchema(store.db, schema);
+      await store.close();
+    }
+  });
+}
+
+/** Store cho test: Postgres (schema tạm) khi TEST_STORE=postgres, còn lại RAM. */
+export async function testStore(): Promise<Store> {
+  if (!PG) return createMemoryStore();
+  const url = process.env.TEST_DATABASE_URL || process.env.DATABASE_URL;
+  if (!url) throw new Error('TEST_STORE=postgres cần DATABASE_URL');
+  const schema = `t_${randomUUID().replace(/-/g, '').slice(0, 12)}`;
+  const store = await createPgStore(url, schema);
+  pgStores.push({ store, schema });
+  return store;
+}
+
+export async function testApp(opts: { store?: Store; python?: Partial<PythonServices> } = {}) {
+  return buildApp({
+    config: loadConfig({}),
+    python: { ...fakePython, ...opts.python },
+    store: opts.store ?? (await testStore()),
+  });
 }
 
 export const THO = { 'x-dev-user': 'tho1:contractor' };

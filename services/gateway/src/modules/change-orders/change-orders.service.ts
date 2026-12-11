@@ -43,7 +43,6 @@ export const RespondBody = z.object({ note: z.string().trim().max(2000).optional
 /** F3: thợ lập phát sinh (thêm/bớt + lý do) → estimator tính chênh → khách duyệt → cộng vào HĐ. */
 export function changeOrdersService(deps: Deps) {
   const { store, python } = deps;
-  const payments = paymentsService(deps);
 
   async function contractOf(p: Project): Promise<Quote> {
     const q = p.contract ? await store.quotes.get(p.contract.quoteId) : undefined;
@@ -141,25 +140,27 @@ export function changeOrdersService(deps: Deps) {
       if (to === 'approved' && !ACTIVE.includes(p.status)) {
         throw new AppError('CONFLICT', `Dự án đang '${p.status}', không duyệt phát sinh`);
       }
-      const done = await store.changeOrders.update(co.id, {
-        status: to,
-        respondedAt: new Date().toISOString(),
-        clientNote: body.note,
-      });
-      if (to === 'approved') {
+      // Trạng thái + giá trị HĐ + đợt thu ghi trong 1 transaction.
+      return store.transaction(async (s) => {
+        const done = await s.changeOrders.update(co.id, {
+          status: to,
+          respondedAt: new Date().toISOString(),
+          clientNote: body.note,
+        });
+        if (to !== 'approved') return done;
         // Giá trị HĐ = ký + Σ phát sinh đã duyệt (estimator cộng).
-        const approved = (await store.changeOrders.listByProject(p.id)).filter((c) => c.status === 'approved');
+        const approved = (await s.changeOrders.listByProject(p.id)).filter((c) => c.status === 'approved');
         const v = await python.contractValue({
           base_vnd: p.contract!.amountVnd,
           change_orders_vnd: approved.map((c) => c.deltaVnd),
         });
-        await store.projects.update(p.id, {
+        await s.projects.update(p.id, {
           contract: { ...p.contract!, changeOrdersVnd: v.change_orders_vnd, totalVnd: v.total_vnd },
         });
         // Phát sinh tăng → 1 đợt thu riêng, đến hạn ngay. Giảm → chỉ giảm giá trị HĐ (trừ tay ở đợt cuối).
         if (co.deltaVnd > 0) {
-          const seq = (await store.milestones.listByProject(p.id)).length + 1;
-          await store.milestones.create({
+          const seq = (await s.milestones.listByProject(p.id)).length + 1;
+          await s.milestones.create({
             projectId: p.id,
             changeOrderId: co.id,
             seq,
@@ -169,10 +170,10 @@ export function changeOrdersService(deps: Deps) {
             status: 'upcoming',
             proofPhotos: [],
           });
-          await payments.evaluate(p.id);
+          await paymentsService({ ...deps, store: s }).evaluate(p.id);
         }
-      }
-      return done;
+        return done;
+      });
     },
   };
 }
