@@ -3,6 +3,7 @@ import Fastify from 'fastify';
 import { createPythonServices } from './clients/python.js';
 import { loadConfig, type Config } from './config.js';
 import type { Deps } from './deps.js';
+import { changeOrdersRoutes } from './modules/change-orders/change-orders.routes.js';
 import { clientsRoutes } from './modules/clients/clients.routes.js';
 import { estimatesRoutes } from './modules/estimates/estimates.routes.js';
 import { healthRoutes } from './modules/health/health.routes.js';
@@ -52,5 +53,6 @@ export async function buildApp(overrides: Partial<Deps> = {}, logger: boolean | 
   // Duyệt báo giá → sinh lịch đợt thanh toán (G1).
   await app.register(quotesRoutes, { ...deps, onApproved: paymentsService(deps).onApproved });
   await app.register(paymentsRoutes, deps);
+  await app.register(changeOrdersRoutes, deps);
   return app;
 }

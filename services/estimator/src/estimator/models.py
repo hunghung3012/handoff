@@ -86,3 +86,20 @@ class CalcResponse(BaseModel):
     markup: Markup
     stale_prices: bool
     warnings: list[str]
+
+
+class DeltaRequest(BaseModel):
+    """F3: phát sinh = thêm hạng mục (add) và/hoặc bớt hạng mục (remove), cùng khu vực + markup của HĐ."""
+
+    region: str = "ha-noi"
+    period: str | None = None
+    add_items: list[CalcItem] = []
+    remove_items: list[CalcItem] = []
+    markup: Markup = Markup()
+
+
+class DeltaResponse(BaseModel):
+    add: CalcResponse | None
+    remove: CalcResponse | None
+    delta: Money3
+    warnings: list[str]

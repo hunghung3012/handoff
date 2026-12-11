@@ -41,6 +41,10 @@ Chi tiết (code `services/gateway/src/modules/quotes/quotes.service.ts`):
 
 ## Phát sinh (`change_order`)
 `draft → sent → approved | rejected`, `draft|sent → cancelled`. Chỉ approved cộng vào giá trị HĐ.
+Chỉ lập khi dự án `contracted | in_progress | acceptance`; chỉ `draft` sửa được; khách không thấy `draft`.
+Duyệt: `project.contract.totalVnd` = ký + Σ phát sinh đã duyệt (estimator `/contract/value`); phát sinh **tăng** sinh 1 đợt thu riêng đến hạn ngay,
+phát sinh **giảm** chỉ giảm giá trị HĐ (chưa tự trừ vào đợt còn lại). Hạng mục phát sinh chưa tính vào % tiến độ.
+Code: `services/gateway/src/modules/change-orders/change-orders.service.ts`.
 
 ## Đợt thanh toán (`payment_milestone`)
 `upcoming → due → client_paid → confirmed`, `due → overdue → client_paid`.

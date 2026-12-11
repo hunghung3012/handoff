@@ -8,6 +8,8 @@ from .models import (
     CalcLine,
     CalcRequest,
     CalcResponse,
+    DeltaRequest,
+    DeltaResponse,
     Money3,
     ResourceLine,
     Totals,
@@ -138,3 +140,27 @@ def calculate(req: CalcRequest, catalog: Catalog, today: date, stale_after_days:
         stale_prices=stale,
         warnings=list(dict.fromkeys(warnings)),
     )
+
+
+ZERO = Money3(min=0, median=0, max=0)
+
+
+def calculate_delta(req: DeltaRequest, catalog: Catalog, today: date, stale_after_days: int) -> DeltaResponse:
+    """Chênh lệch = tổng (đã gồm chung, lãi, VAT) phần thêm − tổng phần bớt, từng mức min/median/max."""
+    if not req.add_items and not req.remove_items:
+        raise EstimateError("Phát sinh phải có ít nhất 1 hạng mục thêm hoặc bớt")
+
+    def calc(items):
+        if not items:
+            return None
+        return calculate(
+            CalcRequest(region=req.region, period=req.period, items=items, markup=req.markup),
+            catalog, today, stale_after_days,
+        )
+
+    add, remove = calc(req.add_items), calc(req.remove_items)
+    a = add.totals.total if add else ZERO
+    r = remove.totals.total if remove else ZERO
+    delta = Money3(**{t: getattr(a, t) - getattr(r, t) for t in TIERS})
+    warnings = list(dict.fromkeys((add.warnings if add else []) + (remove.warnings if remove else [])))
+    return DeltaResponse(add=add, remove=remove, delta=delta, warnings=warnings)

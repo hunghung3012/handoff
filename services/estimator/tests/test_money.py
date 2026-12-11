@@ -32,3 +32,16 @@ def test_overall_progress_weighted_by_value():
 def test_contract_value_adds_change_orders():
     r = client.post("/contract/value", json={"base_vnd": 4848133, "change_orders_vnd": [500000, -120000]})
     assert r.json() == {"change_orders_vnd": 380000, "total_vnd": 5228133}
+
+def test_quote_delta_add_minus_remove():
+    item = {"room": "P", "surface": "floor", "work": "tile", "quantity": "10"}
+    only_add = client.post("/quote/delta", json={"add_items": [item]}).json()
+    assert only_add["delta"]["median"] == 4848133  # = /quote/calc cùng hạng mục
+    both = client.post("/quote/delta", json={"add_items": [item], "remove_items": [item]}).json()
+    assert both["delta"] == {"min": 0, "median": 0, "max": 0}
+    rm = client.post("/quote/delta", json={"remove_items": [{**item, "quantity": "5"}]}).json()
+    assert rm["delta"]["median"] < 0 and rm["add"] is None
+
+
+def test_quote_delta_empty_422():
+    assert client.post("/quote/delta", json={}).status_code == 422

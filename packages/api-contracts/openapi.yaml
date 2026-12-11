@@ -369,3 +369,43 @@ paths:
                 note: { type: string }
                 photos: { type: array, items: { type: string } }
       responses: { "200": { description: như GET }, "409": { description: Dự án không ở contracted|in_progress } }
+  /v1/projects/{id}/change-orders:
+    parameters: [{ name: id, in: path, required: true, schema: { type: string } }]
+    get:
+      summary: "F3: phát sinh của dự án (khách không thấy draft)"
+      responses: { "200": { description: "{ items: ChangeOrder[] }" } }
+    post:
+      summary: "F3: thợ lập phát sinh nháp; estimator /quote/delta tính chênh (khu vực + markup của HĐ)"
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [reason, lines]
+              properties:
+                reason: { type: string }
+                lines:
+                  type: array
+                  items:
+                    type: object
+                    required: [changeType, surface, work, quantity]
+                    properties:
+                      changeType: { type: string, enum: [add, remove] }
+                      roomId: { type: string }
+                      room: { type: string, description: Tên khu vực khi không gắn phòng }
+                      surface: { type: string, enum: [floor, wall, ceiling] }
+                      work: { type: string }
+                      quantity: { type: [string, number] }
+                      priceOverrides: { type: object }
+                photos: { type: array, items: { type: string } }
+      responses: { "201": { description: "ChangeOrder { seq, status: draft, delta{min,median,max}, deltaVnd, ... }" }, "409": { description: Dự án chưa ký / đã bàn giao } }
+  /v1/change-orders/{id}:
+    put: { summary: "Sửa nháp (tính lại chênh)", parameters: [{ name: id, in: path, required: true, schema: { type: string } }], responses: { "200": { description: ChangeOrder } } }
+  /v1/change-orders/{id}/send:
+    post: { summary: "draft → sent (thợ)", parameters: [{ name: id, in: path, required: true, schema: { type: string } }], responses: { "200": { description: ChangeOrder } } }
+  /v1/change-orders/{id}/cancel:
+    post: { summary: "draft|sent → cancelled (thợ)", parameters: [{ name: id, in: path, required: true, schema: { type: string } }], responses: { "200": { description: ChangeOrder } } }
+  /v1/change-orders/{id}/approve:
+    post: { summary: "sent → approved (khách): cập nhật project.contract.totalVnd; tăng → sinh đợt thu riêng", parameters: [{ name: id, in: path, required: true, schema: { type: string } }], responses: { "200": { description: ChangeOrder } } }
+  /v1/change-orders/{id}/reject:
+    post: { summary: "sent → rejected (khách)", parameters: [{ name: id, in: path, required: true, schema: { type: string } }], responses: { "200": { description: ChangeOrder } } }

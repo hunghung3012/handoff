@@ -1,4 +1,5 @@
 import type {
+  ChangeOrder,
   Client,
   Estimate,
   Invite,
@@ -48,4 +49,5 @@ export interface Store {
   quotes: ProjectScoped<Quote>;
   milestones: ProjectScoped<Milestone>;
   progressUpdates: ProjectScoped<ProgressUpdate>;
+  changeOrders: ProjectScoped<ChangeOrder>;
 }

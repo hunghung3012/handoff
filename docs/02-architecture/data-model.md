@@ -7,7 +7,7 @@ Thời gian: ISO 8601 UTC.
 contractors/{uid}            name, phone, email, region, createdAt
 clients/{clientId}           contractorId, name, phoneE164?, emailLower?, linkedUid?, createdAt
 projects/{projectId}         contractorId, clientId, clientUid?, name, address, region, status, rooms[],
-                             contract?{quoteId, amountVnd, signedAt}, createdAt
+                             contract?{quoteId, amountVnd, signedAt, changeOrdersVnd?, totalVnd?}, progress?{lines[], overallPct}, createdAt
   rooms[]                    id, name, measurementId? (số đo đã xác nhận đang dùng) — mảng trong project
   measurements/{id}          roomId, status, source(photo|manual), lengthM, widthM, heightM, aiResult{...,errorPct,mode},
                              openings[{name,widthM,heightM,count}], areas{floorM2,ceilingM2,wallNetM2,...}, notes[],
@@ -18,7 +18,8 @@ projects/{projectId}         contractorId, clientId, clientUid?, name, address, 
                              warnings[], amountVnd (= totals.total[priceTier]), terms{paymentPlan[{name,percent,trigger,retention?}],
                              warrantyMonths, validDays, exclusions, notes}, sentAt?, validUntil?, respondedAt?, clientNote?,
                              approvedAt?, approvedBy?, snapshotHash?, previousId?, createdBy
-  changeOrders/{id}          status, lines[{changeType: add|remove,...}], reason, photos[], deltaVnd
+  changeOrders/{id}          seq, status, reason, lines[{changeType: add|remove, roomId?, room, surface, work, quantity, priceOverrides}],
+                             photos[], delta{min,median,max}, deltaVnd (mức giá HĐ), warnings[], sentAt?, respondedAt?, clientNote?
   milestones/{id}            quoteId? | changeOrderId?, seq, name, percent?, amountVnd (estimator chia), trigger{type:signing|progress|status},
                              retention?, status, dueAt?, paidAt?, paidNote?, proofPhotos[], confirmedAt?
   progressUpdates/{id}       changes[{index, percent}], overallPct, note?, photos[], createdBy   (project.progress giữ trạng thái hiện tại)

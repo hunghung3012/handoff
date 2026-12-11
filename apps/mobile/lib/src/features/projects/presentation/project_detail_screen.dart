@@ -4,6 +4,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import '../../../core/di/injector.dart';
 import '../../../core/format/money.dart';
 import '../../../core/session/session_cubit.dart';
+import '../../change_orders/change_orders_tab.dart';
 import '../../estimates/presentation/estimates_tab.dart';
 import '../../payments/presentation/payments_tab.dart';
 import '../../quotes/data/quotes_repository.dart';
@@ -83,6 +84,7 @@ class _ProjectDetailScreenState extends State<ProjectDetailScreen> {
       ('Báo giá', (_) => QuotesTab(key: ValueKey('quotes$_gen'), projectId: id, isContractor: isContractor, onChanged: _changed)),
       ('Tiến độ', (_) => ProgressTab(key: ValueKey('prog$_gen'), projectId: id, isContractor: isContractor, onChanged: _changed)),
       ('Thanh toán', (_) => PaymentsTab(key: ValueKey('pay$_gen'), projectId: id, isContractor: isContractor, onChanged: _changed)),
+      ('Phát sinh', (_) => ChangeOrdersTab(key: ValueKey('co$_gen'), projectId: id, isContractor: isContractor, onChanged: _changed)),
     ];
     final p = _project;
     final contract = p?['contract'] as Map<String, dynamic>?;
@@ -95,7 +97,7 @@ class _ProjectDetailScreenState extends State<ProjectDetailScreen> {
             if (p != null)
               Text(
                 '${projectStatusLabel[p['status']] ?? p['status']}'
-                '${contract != null ? ' · HĐ ${vnd(contract['amountVnd'] as num)}' : ''}',
+                '${contract != null ? ' · HĐ ${vnd((contract['totalVnd'] ?? contract['amountVnd']) as num)}' : ''}',
                 style: Theme.of(context).textTheme.bodySmall,
               ),
           ]),

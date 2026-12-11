@@ -12,6 +12,8 @@ export interface PythonServices {
   measure(body: unknown): Promise<unknown>;
   /** estimator: công việc theo bề mặt + giá vật liệu chính. */
   catalogWorks(region: string): Promise<unknown>;
+  /** estimator: chênh lệch tiền phát sinh (thêm − bớt). */
+  quoteDelta(body: unknown): Promise<unknown>;
   /** estimator: chia giá trị HĐ theo % đợt. */
   paymentsSchedule(body: { total_vnd: number; percents: string[] }): Promise<{ amounts_vnd: number[] }>;
   /** estimator: % hoàn thành chung theo trọng số giá trị. */
@@ -56,6 +58,7 @@ export function createPythonServices(config: Config, fetchImpl: typeof fetch = f
       call(config.ESTIMATOR_URL, '/progress/overall', { method: 'POST', body: JSON.stringify(body) }) as Promise<{ overall_pct: string }>,
     contractValue: (body) =>
       call(config.ESTIMATOR_URL, '/contract/value', { method: 'POST', body: JSON.stringify(body) }) as Promise<{ change_orders_vnd: number; total_vnd: number }>,
+    quoteDelta: (body) => call(config.ESTIMATOR_URL, '/quote/delta', { method: 'POST', body: JSON.stringify(body) }),
     catalogWorks: (region) => call(config.ESTIMATOR_URL, `/catalog/works?region=${encodeURIComponent(region)}`),
     measure: (body) =>
       call(config.VISION_URL, '/measure', { method: 'POST', body: JSON.stringify(body) }, 15 * 60_000),

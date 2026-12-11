@@ -31,7 +31,15 @@ export interface Project {
   status: ProjectStatus;
   rooms: Room[];
   /** Có khi báo giá được duyệt (E5). Cộng phát sinh do estimator tính (F3). */
-  contract?: { quoteId: string; amountVnd: number; signedAt: string };
+  contract?: {
+    quoteId: string;
+    /** Giá trị lúc ký. */
+    amountVnd: number;
+    signedAt: string;
+    /** Σ phát sinh đã duyệt và giá trị hiện tại, do estimator /contract/value tính. */
+    changeOrdersVnd?: number;
+    totalVnd?: number;
+  };
   progress?: ProgressState;
   createdAt: string;
 }
@@ -258,6 +266,37 @@ export interface ProgressUpdate {
   overallPct: string;
   note?: string;
   photos: string[];
+  createdBy: string;
+  createdAt: string;
+}
+export type ChangeOrderStatus = 'draft' | 'sent' | 'approved' | 'rejected' | 'cancelled';
+
+export interface ChangeOrderLine {
+  changeType: 'add' | 'remove';
+  roomId?: string;
+  room: string;
+  surface: Surface;
+  work: string;
+  quantity: string;
+  priceOverrides: Record<string, PriceOverride>;
+}
+
+/** F3: phát sinh sau ký. Tiền chênh do estimator tính (/quote/delta). Chỉ approved cộng vào HĐ. */
+export interface ChangeOrder {
+  id: string;
+  projectId: string;
+  seq: number;
+  status: ChangeOrderStatus;
+  reason: string;
+  lines: ChangeOrderLine[];
+  photos: string[];
+  delta: Money3;
+  /** delta ở mức giá của hợp đồng (priceTier của báo giá đã duyệt). */
+  deltaVnd: number;
+  warnings: string[];
+  sentAt?: string;
+  respondedAt?: string;
+  clientNote?: string;
   createdBy: string;
   createdAt: string;
 }

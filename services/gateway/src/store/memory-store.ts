@@ -4,6 +4,7 @@ import { randomUUID } from 'node:crypto';
 import { AppError } from '../shared/errors.js';
 import type { Store } from './store.js';
 import type {
+  ChangeOrder,
   Client,
   Estimate,
   Invite,
@@ -113,5 +114,6 @@ export function createMemoryStore(file?: string): Store {
     quotes: scoped<Quote>('quotes'),
     milestones: scoped<Milestone>('milestones'),
     progressUpdates: scoped<ProgressUpdate>('progressUpdates'),
+    changeOrders: scoped<ChangeOrder>('changeOrders'),
   };
 }

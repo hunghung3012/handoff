@@ -39,6 +39,13 @@ export const fakePython: PythonServices = {
     const co = change_orders_vnd.reduce((s, x) => s + x, 0);
     return { change_orders_vnd: co, total_vnd: base_vnd + co };
   },
+  // Giả estimator: mỗi đơn vị khối lượng thêm +100.000đ, bớt −100.000đ (chỉ test luồng).
+  quoteDelta: async (body) => {
+    const b = body as { add_items: { quantity: string }[]; remove_items: { quantity: string }[] };
+    const sum = (xs: { quantity: string }[]) => xs.reduce((s, x) => s + Number(x.quantity) * 100000, 0);
+    const d = Math.round(sum(b.add_items) - sum(b.remove_items));
+    return { add: null, remove: null, delta: { min: d, median: d, max: d }, warnings: [] };
+  },
   catalogWorks: async (region) => ({
     region, period: '2026Q1',
     items: [{ surface: 'floor', work: 'tile', norm_code: 'AK.51240', norm_name: 'Lát nền', unit: 'm2', materials: [] }],

@@ -5,9 +5,9 @@ from fastapi import Depends, FastAPI, HTTPException
 
 from .catalog import Catalog
 from .config import get_settings
-from .engine import EstimateError, calculate
+from .engine import EstimateError, calculate, calculate_delta
 from .geometry import AreasRequest, AreasResponse, GeometryError, areas
-from .models import CalcRequest, CalcResponse
+from .models import CalcRequest, CalcResponse, DeltaRequest, DeltaResponse
 from .money import (
     ContractValueRequest,
     ContractValueResponse,
@@ -108,3 +108,11 @@ def progress_overall(req: ProgressRequest) -> ProgressResponse:
 def contract_value_endpoint(req: ContractValueRequest) -> ContractValueResponse:
     """F3: giá trị hợp đồng = giá trị ký + Σ phát sinh đã duyệt."""
     return contract_value(req)
+
+@app.post("/quote/delta", response_model=DeltaResponse, dependencies=[Depends(require_internal_key)])
+def quote_delta(req: DeltaRequest) -> DeltaResponse:
+    """F3: chênh lệch tiền của phát sinh (thêm − bớt), cùng công thức /quote/calc."""
+    try:
+        return calculate_delta(req, get_catalog(), date.today(), get_settings().stale_after_days)
+    except EstimateError as e:
+        raise HTTPException(status_code=422, detail=str(e)) from e
