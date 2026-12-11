@@ -1,0 +1,74 @@
+import { describe, expect, it } from 'vitest';
+import { KHACH, THO, setupProject, testApp } from './helpers.js';
+
+async function confirmedRoom(app: Awaited<ReturnType<typeof testApp>>) {
+  const { project } = await setupProject(app);
+  const roomId = project.rooms[0]!.id;
+  const m = await app.inject({
+    method: 'POST', url: `/v1/projects/${project.id}/rooms/${roomId}/measurements`, headers: THO,
+    payload: { lengthM: '4', widthM: '3', heightM: '2.5', openings: [{ widthM: '1', heightM: '2' }] },
+  });
+  await app.inject({ method: 'POST', url: `/v1/measurements/${m.json().id}/confirm`, headers: THO, payload: {} });
+  return { project, roomId };
+}
+
+describe('C2 + D2: chọn hạng mục → dự toán', () => {
+  it('khối lượng lấy từ số đo đã xác nhận (tường đã trừ cửa), kết quả camelCase được lưu', async () => {
+    const app = await testApp();
+    const { project, roomId } = await confirmedRoom(app);
+    const r = await app.inject({
+      method: 'POST', url: `/v1/projects/${project.id}/estimates`, headers: THO,
+      payload: {
+        items: [
+          { roomId, surface: 'floor', work: 'tile', priceOverrides: { tile: { min: 300000, median: 350000, max: 400000, reason: 'Khách chọn gạch 60x60' } } },
+          { roomId, surface: 'wall', work: 'paint' },
+          { roomId, surface: 'ceiling', work: 'paint' },
+        ],
+      },
+    });
+    expect(r.statusCode).toBe(201);
+    const e = r.json();
+    // sàn 4×3 = 12; tường (2×7×2.5) − 2 = 33; trần 12
+    expect(e.items.map((i: { quantity: string }) => i.quantity)).toEqual(['12.00', '33.00', '12.00']);
+    // Body đã gửi estimator (fake trả lại nguyên văn; khi lưu bị đổi khoá sang camelCase).
+    const sent = e.result.echoed;
+    expect(sent.items[0].priceOverrides.tile.reason).toBe('Khách chọn gạch 60x60');
+    expect(sent.markup).toEqual({ overheadPct: 10, profitPct: 8, vatPct: 10 });
+    expect(e.result.lines[0].directCost.median).toBe(1200000);
+    expect(e.result.totals.total.median).toBe(4848133);
+    expect(e.result.stalePrices).toBe(true);
+
+    const list = await app.inject({ url: `/v1/projects/${project.id}/estimates`, headers: THO });
+    expect(list.json().items).toHaveLength(1);
+    // Dự toán là nội bộ của thợ.
+    expect((await app.inject({ url: `/v1/estimates/${e.id}`, headers: KHACH })).statusCode).toBe(403);
+  });
+
+  it('phòng chưa xác nhận số đo → 409; ghi đè giá thiếu lý do → 400; trùng hạng mục → 400', async () => {
+    const app = await testApp();
+    const { project } = await setupProject(app);
+    const roomId = project.rooms[0]!.id;
+    const url = `/v1/projects/${project.id}/estimates`;
+    const noMeasure = await app.inject({ method: 'POST', url, headers: THO, payload: { items: [{ roomId, surface: 'floor', work: 'tile' }] } });
+    expect(noMeasure.statusCode).toBe(409);
+    const noReason = await app.inject({
+      method: 'POST', url, headers: THO,
+      payload: { items: [{ roomId, surface: 'floor', work: 'tile', priceOverrides: { tile: { min: 1, median: 2, max: 3, reason: '' } } }] },
+    });
+    expect(noReason.statusCode).toBe(400);
+    const app2 = await testApp();
+    const r2 = await confirmedRoom(app2);
+    const dup = await app2.inject({
+      method: 'POST', url: `/v1/projects/${r2.project.id}/estimates`, headers: THO,
+      payload: { items: [{ roomId: r2.roomId, surface: 'floor', work: 'tile' }, { roomId: r2.roomId, surface: 'floor', work: 'tile' }] },
+    });
+    expect(dup.statusCode).toBe(400);
+  });
+
+  it('catalog công việc theo khu vực dự án', async () => {
+    const app = await testApp();
+    const { project } = await setupProject(app);
+    const r = await app.inject({ url: `/v1/projects/${project.id}/catalog/works`, headers: THO });
+    expect(r.json().items[0]).toMatchObject({ surface: 'floor', work: 'tile', normCode: 'AK.51240' });
+  });
+});

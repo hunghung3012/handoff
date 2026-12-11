@@ -7,7 +7,28 @@ export const fakePython: PythonServices = {
   visionHealth: async () => {
     throw new Error('down');
   },
-  quoteCalc: async (body) => ({ echoed: body, totals: { total: { median: 4848133 } } }),
+  // Giả estimator: mỗi dòng 100.000đ/đơn vị khối lượng; tổng cố định để test luồng, không test công thức.
+  quoteCalc: async (body) => {
+    const b = body as { region?: string; items: { room: string; surface: string; work: string; quantity: string; price_overrides?: object }[]; markup?: object };
+    const m3 = (x: number) => ({ min: Math.round(x * 0.8), median: Math.round(x), max: Math.round(x * 1.5) });
+    return {
+      echoed: body,
+      region: b.region ?? 'ha-noi',
+      period: '2026Q1',
+      lines: b.items.map((it) => ({
+        room: it.room, surface: it.surface, work: it.work, norm_code: 'AK.TEST', norm_name: 'test',
+        quantity: it.quantity, unit: 'm2', resources: [], direct_cost: m3(Number(it.quantity) * 100000),
+      })),
+      totals: { direct: m3(1), overhead: m3(1), profit: m3(1), pre_tax: m3(1), vat: m3(1), total: { min: 4000000, median: 4848133, max: 7000000 } },
+      markup: { overhead_pct: '10', profit_pct: '8', vat_pct: '10' },
+      stale_prices: true,
+      warnings: ['giả'],
+    };
+  },
+  catalogWorks: async (region) => ({
+    region, period: '2026Q1',
+    items: [{ surface: 'floor', work: 'tile', norm_code: 'AK.51240', norm_name: 'Lát nền', unit: 'm2', materials: [] }],
+  }),
   geometryAreas: async (body) => {
     // Như estimator /geometry/areas nhưng làm tròn bằng toFixed: chỉ để test luồng gateway.
     const r = (body as { rooms: { room: string; length_m: string; width_m: string; height_m: string; openings: { width_m: string; height_m: string; count: number }[] }[] }).rooms[0]!;

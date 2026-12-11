@@ -21,12 +21,12 @@ Cột **Trạng thái code**: `todo` / `wip` / `done` / `stub`. Cập nhật khi
 | B5 | Trừ cửa/cửa sổ | T | N/PY | P2 | Đo phòng | done (nhập tay) |
 | B6 | Nhận diện hiện trạng | HT | Vision LLM | P3 | Mới | todo |
 | C1 | Catalog vật liệu | AD | PY pipeline | P1 | OCE, CWICR | todo |
-| C2 | Chọn vật liệu theo bề mặt | T | N | P1 | CAC2 | todo |
+| C2 | Chọn công việc theo bề mặt (+ ghi đè giá vật liệu có lý do) | T | N + PY /catalog/works | P1 | CAC2 | done (bản đơn giản, chưa catalog ảnh) |
 | C3 | Xem trước (retexture) | HT | PY /retexture | P1 | Đo phòng | todo |
 | C4 | So sánh phương án | T, KH | PY /quote/calc × n | P2 | CAC2 | todo |
 | C5 | AI gợi ý vật liệu | T | LLM lọc catalog | P3 | Mới | todo |
 | D1 | Mapping bề mặt → mã định mức | AD | `data/norms` | P1 | CWICR | wip (3 mã mẫu) |
-| D2 | Tính BOQ + khoảng giá | HT | PY /quote/calc | P1 | CWICR, OCE | done (bản đầu) |
+| D2 | Tính BOQ + khoảng giá, lưu dự toán theo dự án | HT | PY /quote/calc, N lưu | P1 | CWICR, OCE | done |
 | D3 | Hao hụt theo tối ưu cắt gạch | HT | PY | P2 | OCE | todo |
 | D4 | Markup: chi phí chung, lợi nhuận, VAT | T | PY | P1 | OCE, App cũ | done |
 | D5 | Cảnh báo giá cũ | HT | PY | P2 | CAC2, OCE | done (cờ stale) |

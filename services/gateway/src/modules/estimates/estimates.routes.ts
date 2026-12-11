@@ -1,11 +1,33 @@
 import type { FastifyInstance } from 'fastify';
 import type { Deps } from '../../deps.js';
 import { requireUser } from '../../shared/auth.js';
+import { CreateEstimateBody } from './estimates.schema.js';
+import { estimatesService } from './estimates.service.js';
 
-/** D2: dự toán. Gateway KHÔNG tính tiền, chỉ chuyển sang estimator (ADR-0002). */
-export async function estimatesRoutes(app: FastifyInstance, { python }: Deps) {
+type P = { Params: { id: string } };
+
+/** D2: dự toán. Gateway KHÔNG tính tiền, chỉ chuyển sang estimator (ADR-0002). Dự toán là nội bộ của thợ. */
+export async function estimatesRoutes(app: FastifyInstance, deps: Deps) {
+  const svc = estimatesService(deps);
+
+  /** Tính thử nhanh (không lưu), body giống estimator /quote/calc. */
   app.post('/v1/estimates/calc', async (req) => {
     requireUser(req, 'contractor');
-    return python.quoteCalc(req.body);
+    return deps.python.quoteCalc(req.body);
   });
+
+  app.get<P>('/v1/projects/:id/catalog/works', async (req) =>
+    svc.catalog(requireUser(req, 'contractor'), req.params.id),
+  );
+
+  app.post<P>('/v1/projects/:id/estimates', async (req, reply) => {
+    reply.status(201);
+    return svc.create(requireUser(req, 'contractor'), req.params.id, CreateEstimateBody.parse(req.body));
+  });
+
+  app.get<P>('/v1/projects/:id/estimates', async (req) => ({
+    items: await svc.list(requireUser(req, 'contractor'), req.params.id),
+  }));
+
+  app.get<P>('/v1/estimates/:id', async (req) => svc.get(requireUser(req, 'contractor'), req.params.id));
 }

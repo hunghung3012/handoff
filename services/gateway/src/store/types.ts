@@ -94,3 +94,55 @@ export interface Measurement {
   confirmedAt?: string;
   createdAt: string;
 }
+
+export type Surface = 'floor' | 'wall' | 'ceiling';
+
+export interface Money3 {
+  min: number;
+  median: number;
+  max: number;
+}
+
+/** Thợ ghi đè đơn giá 1 tài nguyên (vd. gạch khách chọn), bắt buộc có lý do. */
+export interface PriceOverride extends Money3 {
+  reason: string;
+}
+
+export interface EstimateItem {
+  roomId: string;
+  surface: Surface;
+  work: string;
+  priceOverrides: Record<string, PriceOverride>;
+}
+
+/** Kết quả /quote/calc (đã camelCase). Tiền: số nguyên đồng, do estimator tính. */
+export interface CalcResult {
+  region: string;
+  period: string;
+  lines: {
+    room: string;
+    surface: Surface;
+    work: string;
+    normCode: string;
+    normName: string;
+    quantity: string;
+    unit: string;
+    resources: unknown[];
+    directCost: Money3;
+  }[];
+  totals: { direct: Money3; overhead: Money3; profit: Money3; preTax: Money3; vat: Money3; total: Money3 };
+  markup: { overheadPct: string; profitPct: string; vatPct: string };
+  stalePrices: boolean;
+  warnings: string[];
+}
+
+/** C2 + D2: dự toán = lựa chọn công việc theo phòng/bề mặt + kết quả estimator tại thời điểm tính. */
+export interface Estimate {
+  id: string;
+  projectId: string;
+  items: (EstimateItem & { roomName: string; quantity: string; measurementId: string })[];
+  markup: { overheadPct: number; profitPct: number; vatPct: number };
+  result: CalcResult;
+  createdBy: string;
+  createdAt: string;
+}

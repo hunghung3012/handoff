@@ -44,3 +44,34 @@ def geometry_areas(req: AreasRequest) -> AreasResponse:
         return areas(req)
     except GeometryError as e:
         raise HTTPException(status_code=422, detail=str(e)) from e
+
+
+@app.get("/catalog/works", dependencies=[Depends(require_internal_key)])
+def catalog_works(region: str = "ha-noi") -> dict:
+    """C2: công việc chọn được cho từng bề mặt (surface_map) + vật liệu chính và giá hiện hành để ghi đè."""
+    catalog = get_catalog()
+    table = catalog.price_table(region, None)
+    items = []
+    for key, code in catalog.surface_map.items():
+        surface, work = key.split(":", 1)
+        norm = catalog.norms.get(code)
+        if norm is None:
+            continue
+        materials = [
+            {
+                "id": r.id,
+                "unit": r.unit,
+                "price": (
+                    {t: int(table.prices[r.id][t]) for t in ("min", "median", "max")}
+                    if table and r.id in table.prices
+                    else None
+                ),
+            }
+            for r in norm.resources
+            if r.kind == "material"
+        ]
+        items.append(
+            {"surface": surface, "work": work, "norm_code": code, "norm_name": norm.name,
+             "unit": norm.unit, "materials": materials}
+        )
+    return {"region": region, "period": table.period if table else None, "items": items}

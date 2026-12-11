@@ -11,6 +11,8 @@ projects/{projectId}         contractorId, clientId, clientUid?, name, address, 
   measurements/{id}          roomId, status, source(photo|manual), lengthM, widthM, heightM, aiResult{...,errorPct,mode},
                              openings[{name,widthM,heightM,count}], areas{floorM2,ceilingM2,wallNetM2,...}, notes[],
                              error?, createdBy, confirmedBy?, confirmedAt?
+  estimates/{id}             items[{roomId, roomName, surface, work, quantity, measurementId, priceOverrides}],
+                             markup{overheadPct,profitPct,vatPct}, result (CalcResponse camelCase), createdBy
   quotes/{quoteId}           version, status, lines[], totals{}, terms{}, sentAt?, approvedAt?, snapshotHash?
   changeOrders/{id}          status, lines[{changeType: add|remove,...}], reason, photos[], deltaVnd
   milestones/{id}            name, percentTrigger, amountVnd, status, proofPhotos[]

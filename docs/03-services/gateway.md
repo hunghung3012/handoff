@@ -24,7 +24,7 @@ src/
     clients/              # A3: khách hàng của thợ
     projects/             # B1: dự án (tạo kèm lời mời)
     invites/              # A5–A7: lời mời
-    estimates/            # D2: proxy sang estimator
+    estimates/            # C2 + D2: chọn công việc theo bề mặt → estimator → lưu dự toán (nội bộ thợ)
     rooms/                # B1–B5: phòng, số đo (nhập tay / ảnh → vision job nền), xác nhận
 test/                     # vitest, gọi app.inject()
 ```

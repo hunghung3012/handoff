@@ -1,4 +1,4 @@
-import type { Client, Invite, Measurement, Project } from './types.js';
+import type { Client, Estimate, Invite, Measurement, Project } from './types.js';
 
 /** Collection thuộc 1 dự án (subcollection trong Firestore). */
 export interface ProjectScoped<T extends { id: string; projectId: string; createdAt: string }> {
@@ -35,4 +35,5 @@ export interface Store {
     update(id: string, patch: Partial<Invite>): Promise<Invite>;
   };
   measurements: ProjectScoped<Measurement>;
+  estimates: ProjectScoped<Estimate>;
 }

@@ -10,6 +10,8 @@ export interface PythonServices {
   geometryAreas(body: unknown): Promise<unknown>;
   /** vision: đo phòng từ 2 ảnh. Chậm (MoGe CPU ~1–3 phút) → gọi trong job nền. */
   measure(body: unknown): Promise<unknown>;
+  /** estimator: công việc theo bề mặt + giá vật liệu chính. */
+  catalogWorks(region: string): Promise<unknown>;
 }
 
 export function createPythonServices(config: Config, fetchImpl: typeof fetch = fetch): PythonServices {
@@ -42,6 +44,7 @@ export function createPythonServices(config: Config, fetchImpl: typeof fetch = f
     quoteCalc: (body) => call(config.ESTIMATOR_URL, '/quote/calc', { method: 'POST', body: JSON.stringify(body) }),
     geometryAreas: (body) =>
       call(config.ESTIMATOR_URL, '/geometry/areas', { method: 'POST', body: JSON.stringify(body) }),
+    catalogWorks: (region) => call(config.ESTIMATOR_URL, `/catalog/works?region=${encodeURIComponent(region)}`),
     measure: (body) =>
       call(config.VISION_URL, '/measure', { method: 'POST', body: JSON.stringify(body) }, 15 * 60_000),
   };

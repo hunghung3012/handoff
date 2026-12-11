@@ -26,3 +26,12 @@ def test_calc_unknown_region_422():
         json={"region": "mars", "items": [{"room": "P", "surface": "floor", "work": "tile", "quantity": "1"}]},
     )
     assert r.status_code == 422
+
+
+def test_catalog_works_lists_surface_map_with_prices():
+    r = client.get("/catalog/works")
+    assert r.status_code == 200
+    works = {(i["surface"], i["work"]): i for i in r.json()["items"]}
+    assert ("floor", "tile") in works and ("ceiling", "paint") in works
+    tile = next(m for m in works[("floor", "tile")]["materials"] if m["id"] == "tile")
+    assert tile["price"] == {"min": 180000, "median": 260000, "max": 450000}

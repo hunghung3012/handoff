@@ -1,0 +1,82 @@
+import type { Deps } from '../../deps.js';
+import { ownedProject } from '../../shared/access.js';
+import type { AuthUser } from '../../shared/auth.js';
+import { camelize } from '../../shared/case.js';
+import { AppError } from '../../shared/errors.js';
+import type { CalcResult, Estimate, RoomAreas, Surface } from '../../store/types.js';
+import type { CreateEstimateBody } from './estimates.schema.js';
+
+/** Bề mặt → diện tích nào của số đo đã xác nhận (tường = đã trừ cửa). */
+const AREA_OF: Record<Surface, keyof RoomAreas> = {
+  floor: 'floorM2',
+  ceiling: 'ceilingM2',
+  wall: 'wallNetM2',
+};
+
+/**
+ * C2 + D2: thợ chọn công việc cho từng bề mặt của phòng → khối lượng lấy từ số đo ĐÃ XÁC NHẬN →
+ * estimator /quote/calc tính tiền → lưu thành dự toán. Gateway không cộng/nhân tiền (ADR-0002).
+ */
+export function estimatesService({ store, python }: Deps) {
+  return {
+    async catalog(user: AuthUser, projectId: string) {
+      const p = await ownedProject(store, user, projectId);
+      return camelize(await python.catalogWorks(p.region));
+    },
+
+    async create(user: AuthUser, projectId: string, body: CreateEstimateBody): Promise<Estimate> {
+      const p = await ownedProject(store, user, projectId);
+      if (!['surveying', 'quoted'].includes(p.status)) {
+        throw new AppError('CONFLICT', `Dự án đang '${p.status}': thay đổi sau khi ký là phát sinh`);
+      }
+      const seen = new Set<string>();
+      const items = [];
+      for (const it of body.items) {
+        const key = `${it.roomId}:${it.surface}:${it.work}`;
+        if (seen.has(key)) throw new AppError('VALIDATION_ERROR', `Trùng hạng mục ${key}`);
+        seen.add(key);
+        const room = p.rooms.find((r) => r.id === it.roomId);
+        if (!room) throw new AppError('NOT_FOUND', `Không tìm thấy phòng ${it.roomId}`);
+        const m = room.measurementId ? await store.measurements.get(room.measurementId) : undefined;
+        if (!m?.areas) {
+          throw new AppError('CONFLICT', `Phòng '${room.name}' chưa có số đo đã xác nhận`);
+        }
+        items.push({ ...it, roomName: room.name, quantity: m.areas[AREA_OF[it.surface]], measurementId: m.id });
+      }
+      const raw = await python.quoteCalc({
+        region: p.region,
+        items: items.map((it) => ({
+          room: it.roomName,
+          surface: it.surface,
+          work: it.work,
+          quantity: it.quantity,
+          price_overrides: it.priceOverrides,
+        })),
+        markup: {
+          overhead_pct: body.markup.overheadPct,
+          profit_pct: body.markup.profitPct,
+          vat_pct: body.markup.vatPct,
+        },
+      });
+      return store.estimates.create({
+        projectId: p.id,
+        items,
+        markup: body.markup,
+        result: camelize<CalcResult>(raw),
+        createdBy: user.uid,
+      });
+    },
+
+    async list(user: AuthUser, projectId: string) {
+      const p = await ownedProject(store, user, projectId);
+      return (await store.estimates.listByProject(p.id)).sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+    },
+
+    async get(user: AuthUser, id: string) {
+      const e = await store.estimates.get(id);
+      if (!e) throw new AppError('NOT_FOUND', 'Không tìm thấy dự toán');
+      await ownedProject(store, user, e.projectId);
+      return e;
+    },
+  };
+}
