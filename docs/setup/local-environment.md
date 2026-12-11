@@ -51,6 +51,7 @@ Tài khoản Cloudinary (gói Free), API key tên `handoff`. Ba biến `CLOUDINA
 `CLOUDINARY_API_SECRET` trong `services/gateway/.env` (giá trị ở `.secrets/LOCAL_CREDENTIALS.md`).
 Thiếu biến nào thì gateway dùng FakeStorage (ảnh trong RAM, mất khi tắt). Máy mới: Cloudinary Console →
 Settings → API Keys → tạo key, chép 3 giá trị vào `.env`.
+Kiểm tra: `cd services/gateway; pnpm smoke:cloudinary <ảnh>` (tải vào thư mục `handoff/test`, in URL ký 1 giờ).
 
 ## Kiểm tra nhanh
 
