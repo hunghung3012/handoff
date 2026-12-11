@@ -43,7 +43,7 @@ Cột **Trạng thái code**: `todo` / `wip` / `done` / `stub`. Cập nhật khi
 | G1 | Mở đợt thanh toán khi đạt mốc (ký / % tiến độ / trạng thái) | HT | N + PY /payments/schedule | P1 | OCE | done |
 | G2 | Ghi nhận đã trả / đã nhận, quá hạn 7 ngày | KH, T | N | P1 | App cũ | done |
 | G3 | Giữ lại bảo hành (đợt 5%, đến hạn khi đóng dự án) | HT | PY | P2 | OCE | done |
-| H1 | Punch list | KH → T | N | P1 | OCE | todo |
+| H1 | Punch list + nhận bàn giao (→ bảo hành), đóng dự án | KH → T | N | P1 | OCE | done (ảnh lưu chuỗi) |
 | H2 | Biên bản nghiệm thu | KH, T | N + PDF | P2 | OCE | todo |
 | H3 | Bảo hành | KH → T | N | P2 | OCE | todo |
 | H4 | Đánh giá thợ | KH | N | P2 | Mới | todo |

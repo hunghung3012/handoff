@@ -20,6 +20,9 @@ Code: `services/gateway/src/modules/projects/projects.transitions.ts`. Ai đổi
 | quoted → contracted | khách duyệt báo giá (ghi `project.contract`, sinh lịch đợt thanh toán) |
 | contracted → in_progress | thợ cập nhật tiến độ lần đầu |
 | in_progress → acceptance | tiến độ chung đạt 100% |
+| acceptance → warranty | khách nhận bàn giao, mọi punch item `closed` (ghi `handedOverAt`, `warrantyUntil` = + `warrantyMonths`) |
+| warranty → closed | thợ đóng dự án → đợt giữ lại bảo hành đến hạn |
+| surveying, quoted → cancelled | thợ huỷ |
 
 ## Báo giá (`quote`)
 | Từ | Sang | Ai |
@@ -58,4 +61,5 @@ Nhập tay tạo thẳng ở `awaiting_confirmation` (vẫn phải xác nhận).
 Code: `services/gateway/src/modules/rooms/rooms.service.ts`.
 
 ## Punch item
-`open → fixed → closed`, `fixed → open` (khách mở lại).
+`open → fixed → closed`, `fixed → open` (khách mở lại). Khách ghi khi dự án `in_progress | acceptance`; thợ `fixed`, khách `closed` / mở lại.
+Code: `services/gateway/src/modules/acceptance/acceptance.service.ts`.

@@ -25,6 +25,7 @@ src/
     projects/             # B1: dự án (tạo kèm lời mời)
     invites/              # A5–A7: lời mời
     estimates/            # C2 + D2: chọn công việc theo bề mặt → estimator → lưu dự toán (nội bộ thợ)
+    acceptance/           # H1: punch list, nhận bàn giao → bảo hành, đóng / huỷ dự án
     change-orders/        # F3: phát sinh thêm/bớt, estimator tính chênh, khách duyệt → giá trị HĐ
     payments/             # G1–G3 + F1: đợt thanh toán (sinh khi duyệt báo giá), tiến độ, mở đợt theo mốc
     quotes/               # E1, E3, E5: báo giá từ dự toán, gửi, version, khách duyệt, khoá snapshot

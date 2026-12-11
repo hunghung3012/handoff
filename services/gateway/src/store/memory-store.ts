@@ -12,6 +12,7 @@ import type {
   Milestone,
   ProgressUpdate,
   Project,
+  PunchItem,
   Quote,
 } from './types.js';
 
@@ -115,5 +116,6 @@ export function createMemoryStore(file?: string): Store {
     milestones: scoped<Milestone>('milestones'),
     progressUpdates: scoped<ProgressUpdate>('progressUpdates'),
     changeOrders: scoped<ChangeOrder>('changeOrders'),
+    punchItems: scoped<PunchItem>('punchItems'),
   };
 }

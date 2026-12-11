@@ -409,3 +409,22 @@ paths:
     post: { summary: "sent → approved (khách): cập nhật project.contract.totalVnd; tăng → sinh đợt thu riêng", parameters: [{ name: id, in: path, required: true, schema: { type: string } }], responses: { "200": { description: ChangeOrder } } }
   /v1/change-orders/{id}/reject:
     post: { summary: "sent → rejected (khách)", parameters: [{ name: id, in: path, required: true, schema: { type: string } }], responses: { "200": { description: ChangeOrder } } }
+  /v1/projects/{id}/punch-items:
+    parameters: [{ name: id, in: path, required: true, schema: { type: string } }]
+    get: { summary: "H1: punch list của dự án", responses: { "200": { description: "{ items: PunchItem[] }" } } }
+    post:
+      summary: "H1: khách ghi lỗi (dự án in_progress | acceptance)"
+      requestBody: { content: { application/json: { schema: { type: object, required: [note], properties: { note: { type: string }, location: { type: string }, photo: { type: string } } } } } }
+      responses: { "201": { description: "PunchItem (open)" } }
+  /v1/punch-items/{id}/fix:
+    post: { summary: "open → fixed (thợ, note?, photo?)", parameters: [{ name: id, in: path, required: true, schema: { type: string } }], responses: { "200": { description: PunchItem } } }
+  /v1/punch-items/{id}/close:
+    post: { summary: "fixed → closed (khách)", parameters: [{ name: id, in: path, required: true, schema: { type: string } }], responses: { "200": { description: PunchItem } } }
+  /v1/punch-items/{id}/reopen:
+    post: { summary: "fixed → open (khách, reopenCount + 1)", parameters: [{ name: id, in: path, required: true, schema: { type: string } }], responses: { "200": { description: PunchItem } } }
+  /v1/projects/{id}/handover:
+    post: { summary: "Khách nhận bàn giao: acceptance → warranty khi mọi lỗi đã đóng (409 kèm details.items nếu còn)", parameters: [{ name: id, in: path, required: true, schema: { type: string } }], responses: { "200": { description: Project } } }
+  /v1/projects/{id}/close:
+    post: { summary: "Thợ đóng dự án: warranty → closed, đợt giữ lại bảo hành đến hạn", parameters: [{ name: id, in: path, required: true, schema: { type: string } }], responses: { "200": { description: Project } } }
+  /v1/projects/{id}/cancel:
+    post: { summary: "Thợ huỷ dự án (surveying | quoted)", parameters: [{ name: id, in: path, required: true, schema: { type: string } }], responses: { "200": { description: Project } } }

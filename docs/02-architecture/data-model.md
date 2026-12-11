@@ -7,7 +7,8 @@ Thời gian: ISO 8601 UTC.
 contractors/{uid}            name, phone, email, region, createdAt
 clients/{clientId}           contractorId, name, phoneE164?, emailLower?, linkedUid?, createdAt
 projects/{projectId}         contractorId, clientId, clientUid?, name, address, region, status, rooms[],
-                             contract?{quoteId, amountVnd, signedAt, changeOrdersVnd?, totalVnd?}, progress?{lines[], overallPct}, createdAt
+                             contract?{quoteId, amountVnd, signedAt, changeOrdersVnd?, totalVnd?}, progress?{lines[], overallPct},
+                             handedOverAt?, warrantyUntil?, closedAt?, createdAt
   rooms[]                    id, name, measurementId? (số đo đã xác nhận đang dùng) — mảng trong project
   measurements/{id}          roomId, status, source(photo|manual), lengthM, widthM, heightM, aiResult{...,errorPct,mode},
                              openings[{name,widthM,heightM,count}], areas{floorM2,ceilingM2,wallNetM2,...}, notes[],
@@ -23,7 +24,7 @@ projects/{projectId}         contractorId, clientId, clientUid?, name, address, 
   milestones/{id}            quoteId? | changeOrderId?, seq, name, percent?, amountVnd (estimator chia), trigger{type:signing|progress|status},
                              retention?, status, dueAt?, paidAt?, paidNote?, proofPhotos[], confirmedAt?
   progressUpdates/{id}       changes[{index, percent}], overallPct, note?, photos[], createdBy   (project.progress giữ trạng thái hiện tại)
-  punchItems/{id}            status, note, photo, location
+  punchItems/{id}            seq, status, note, location?, photo?, fixNote?, fixPhoto?, fixedAt?, closedAt?, reopenCount, createdBy
 invites/{inviteId}           projectId, contractorId, clientId, phoneE164?, emailLower?, status, createdAt, respondedAt?
 norms (data/norms/*.json)    nằm trong repo, estimator đọc
 prices (data/prices/*.json)  nằm trong repo, có region + period + source

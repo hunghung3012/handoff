@@ -41,6 +41,10 @@ export interface Project {
     totalVnd?: number;
   };
   progress?: ProgressState;
+  /** H1/H3: khách nhận bàn giao → bảo hành tới warrantyUntil. */
+  handedOverAt?: string;
+  warrantyUntil?: string;
+  closedAt?: string;
   createdAt: string;
 }
 
@@ -297,6 +301,25 @@ export interface ChangeOrder {
   sentAt?: string;
   respondedAt?: string;
   clientNote?: string;
+  createdBy: string;
+  createdAt: string;
+}
+export type PunchStatus = 'open' | 'fixed' | 'closed';
+
+/** H1: lỗi khách ghi khi nghiệm thu; thợ sửa; khách đóng hoặc mở lại. */
+export interface PunchItem {
+  id: string;
+  projectId: string;
+  seq: number;
+  status: PunchStatus;
+  note: string;
+  location?: string;
+  photo?: string;
+  fixNote?: string;
+  fixPhoto?: string;
+  fixedAt?: string;
+  closedAt?: string;
+  reopenCount: number;
   createdBy: string;
   createdAt: string;
 }

@@ -7,6 +7,7 @@ import type {
   Milestone,
   ProgressUpdate,
   Project,
+  PunchItem,
   Quote,
 } from './types.js';
 
@@ -50,4 +51,5 @@ export interface Store {
   milestones: ProjectScoped<Milestone>;
   progressUpdates: ProjectScoped<ProgressUpdate>;
   changeOrders: ProjectScoped<ChangeOrder>;
+  punchItems: ProjectScoped<PunchItem>;
 }

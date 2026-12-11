@@ -4,6 +4,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import '../../../core/di/injector.dart';
 import '../../../core/format/money.dart';
 import '../../../core/session/session_cubit.dart';
+import '../../acceptance/acceptance_tab.dart';
 import '../../change_orders/change_orders_tab.dart';
 import '../../estimates/presentation/estimates_tab.dart';
 import '../../payments/presentation/payments_tab.dart';
@@ -85,6 +86,16 @@ class _ProjectDetailScreenState extends State<ProjectDetailScreen> {
       ('Tiến độ', (_) => ProgressTab(key: ValueKey('prog$_gen'), projectId: id, isContractor: isContractor, onChanged: _changed)),
       ('Thanh toán', (_) => PaymentsTab(key: ValueKey('pay$_gen'), projectId: id, isContractor: isContractor, onChanged: _changed)),
       ('Phát sinh', (_) => ChangeOrdersTab(key: ValueKey('co$_gen'), projectId: id, isContractor: isContractor, onChanged: _changed)),
+      (
+        'Nghiệm thu',
+        (_) => AcceptanceTab(
+              key: ValueKey('acc$_gen${_project?['status']}'),
+              projectId: id,
+              isContractor: isContractor,
+              project: _project,
+              onChanged: _changed,
+            ),
+      ),
     ];
     final p = _project;
     final contract = p?['contract'] as Map<String, dynamic>?;
