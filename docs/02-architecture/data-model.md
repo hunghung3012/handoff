@@ -7,7 +7,8 @@ Tiền: số nguyên **đồng** (`int`). Khối lượng: chuỗi decimal (`"12
 Thời gian: ISO 8601 UTC.
 
 ```
-contractors/{uid}            name, phone, email, region, createdAt
+contractors/{uid}            displayName, phoneE164?, emailLower?, companyName?, address?, taxCode?, logo?{publicId,version,format},
+                             createdAt, updatedAt
 clients/{clientId}           contractorId, name, phoneE164?, emailLower?, linkedUid?, createdAt
 projects/{projectId}         contractorId, clientId, clientUid?, name, address, region, status, rooms[],
                              contract?{quoteId, amountVnd, signedAt, changeOrdersVnd?, totalVnd?}, progress?{lines[], overallPct},

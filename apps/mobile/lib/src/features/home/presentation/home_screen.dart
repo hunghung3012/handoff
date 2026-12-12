@@ -4,6 +4,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import '../../../core/session/session_cubit.dart';
 import '../../clients/presentation/clients_screen.dart';
 import '../../invites/presentation/invites_screen.dart';
+import '../../profile/profile_screen.dart';
 import '../../projects/presentation/projects_screen.dart';
 
 /// Màn chính theo vai: thợ (Dự án, Khách hàng), khách (Lời mời, Dự án).
@@ -24,6 +25,7 @@ class _HomeScreenState extends State<HomeScreen> {
         ? const [
             (Icons.home_work_outlined, 'Dự án', ProjectsScreen(canCreate: true)),
             (Icons.people_outline, 'Khách hàng', ClientsScreen()),
+            (Icons.badge_outlined, 'Hồ sơ', ProfileScreen()),
           ]
         : const [
             (Icons.mail_outline, 'Lời mời', InvitesScreen()),

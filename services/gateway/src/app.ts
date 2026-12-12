@@ -1,4 +1,5 @@
 import cors from '@fastify/cors';
+import multipart from '@fastify/multipart';
 import Fastify from 'fastify';
 import { createPythonServices } from './clients/python.js';
 import { loadConfig, type Config } from './config.js';
@@ -14,6 +15,7 @@ import { projectsRoutes } from './modules/projects/projects.routes.js';
 import { paymentsRoutes } from './modules/payments/payments.routes.js';
 import { paymentsService } from './modules/payments/payments.service.js';
 import { photosRoutes } from './modules/photos/photos.routes.js';
+import { profilesRoutes } from './modules/profiles/profiles.routes.js';
 import { quotesRoutes } from './modules/quotes/quotes.routes.js';
 import { roomsRoutes } from './modules/rooms/rooms.routes.js';
 import { registerAuth } from './shared/auth.js';
@@ -57,6 +59,8 @@ export async function buildApp(overrides: Partial<Deps> = {}, logger: boolean | 
     methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE'],
   });
   app.setErrorHandler(errorHandler);
+  // Ảnh (ảnh dự án, logo): HEIC/JPG điện thoại thường 1–8 MB, tối đa 10 ảnh/lần.
+  await app.register(multipart, { limits: { fileSize: 25 * 1024 * 1024, files: 10 } });
   const store = deps.store as Store & { close?: () => Promise<void> };
   if (!overrides.store && store.close) app.addHook('onClose', () => store.close!());
   registerAuth(app, config);
@@ -68,6 +72,7 @@ export async function buildApp(overrides: Partial<Deps> = {}, logger: boolean | 
   await app.register(invitesRoutes, deps);
   await app.register(estimatesRoutes, deps);
   await app.register(photosRoutes, deps);
+  await app.register(profilesRoutes, deps);
   await app.register(roomsRoutes, deps);
   // Duyệt báo giá → sinh lịch đợt thanh toán (G1).
   await app.register(quotesRoutes, {

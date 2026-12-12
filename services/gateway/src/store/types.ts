@@ -348,3 +348,18 @@ export interface Photo {
   hasMarker?: boolean;
   createdAt: string;
 }
+
+/** A2: hồ sơ thợ (in lên báo giá, hợp đồng). id = uid tài khoản thợ. */
+export interface ContractorProfile {
+  id: string;
+  displayName: string;
+  phoneE164?: string;
+  emailLower?: string;
+  companyName?: string;
+  address?: string;
+  taxCode?: string;
+  /** Logo trên Cloudinary (ADR-0007). */
+  logo?: { publicId: string; version: number; format: string };
+  createdAt: string;
+  updatedAt: string;
+}

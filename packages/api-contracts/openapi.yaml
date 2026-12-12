@@ -467,3 +467,31 @@ paths:
       summary: "H2: PDF biên bản nghiệm thu, bàn giao (punch list, hạn bảo hành)"
       parameters: [{ name: id, in: path, required: true, schema: { type: string } }]
       responses: { "200": { description: application/pdf, content: { application/pdf: { schema: { type: string, format: binary } } } }, "409": { description: Chưa có hợp đồng } }
+  /v1/me/profile:
+    get: { summary: "A2: hồ sơ thợ đang đăng nhập (404 nếu chưa có)", responses: { "200": { description: "ContractorProfile & { logoUrl? }" } } }
+    put:
+      summary: "A2: lưu hồ sơ (thay toàn bộ, giữ logo)"
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [displayName]
+              properties:
+                displayName: { type: string }
+                phone: { type: string }
+                email: { type: string }
+                companyName: { type: string }
+                address: { type: string }
+                taxCode: { type: string, description: "10 số hoặc 10 số-3 số" }
+      responses: { "200": { description: ContractorProfile } }
+  /v1/me/profile/logo:
+    post:
+      summary: "A2: logo PNG/JPG/WebP lên Cloudinary (handoff/contractors/<uid>); cần có hồ sơ trước"
+      requestBody: { content: { multipart/form-data: { schema: { type: object, properties: { file: { type: string, format: binary } } } } } }
+      responses: { "200": { description: "ContractorProfile & { logoUrl }" }, "409": { description: Chưa có hồ sơ } }
+  /v1/projects/{id}/contractor:
+    get:
+      summary: "Thẻ thông tin thợ của dự án (thợ chủ / khách đã chấp nhận)"
+      parameters: [{ name: id, in: path, required: true, schema: { type: string } }]
+      responses: { "200": { description: "ContractorProfile & { logoUrl? } | { id, displayName, missing: true }" } }

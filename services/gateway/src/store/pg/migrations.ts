@@ -218,6 +218,24 @@ export const MIGRATIONS: { name: string; up: (s: string) => string }[] = [
       ALTER TABLE ${s}.measurements ADD COLUMN photo_ids jsonb;
     `,
   },
+  {
+    // A2: hồ sơ thợ; id = uid tài khoản (Firebase sau này), logo ở Cloudinary.
+    name: '0003_contractors',
+    up: (s) => `
+      CREATE TABLE ${s}.contractors (
+        id text PRIMARY KEY,
+        display_name text NOT NULL,
+        phone_e164 text,
+        email_lower text,
+        company_name text,
+        address text,
+        tax_code text,
+        logo jsonb,
+        created_at timestamptz NOT NULL DEFAULT now(),
+        updated_at timestamptz NOT NULL DEFAULT now()
+      );
+    `,
+  },
 ];
 
 /** Tạo schema nếu chưa có rồi chạy các migration chưa chạy, mỗi cái trong 1 transaction. */

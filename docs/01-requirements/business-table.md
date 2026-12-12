@@ -7,7 +7,7 @@ Cột **Trạng thái code**: `todo` / `wip` / `done` / `stub`. Cập nhật khi
 | Mã | Nghiệp vụ | Ai | Xử lý | Ưu tiên | Nguồn | Trạng thái code |
 |---|---|---|---|---|---|---|
 | A1 | Đăng ký/đăng nhập thợ | T | Firebase Auth + N gán role | P1 | App cũ | stub (dev auth) |
-| A2 | Hồ sơ thợ: khu vực giá, chuyên môn | T | N | P1 | App cũ | todo |
+| A2 | Hồ sơ thợ: tên, đơn vị, liên hệ, MST, logo (in lên PDF) | T | N + Cloudinary | P1 | App cũ | done (chưa khu vực giá, chuyên môn) |
 | A3 | Thêm khách hàng (tên, SĐT, email), chuẩn hoá, chống trùng | T | N | P1 | App cũ + Mới | done |
 | A4 | Khách đăng nhập OTP SĐT / email đã xác thực | KH | Firebase Auth | P1 | Mới | stub (dev auth) |
 | A5 | Tạo + khớp lời mời | HT | N | P1 | Mới, OCE portal | done |

@@ -25,6 +25,7 @@ src/
   modules/
     health/               # GET /health
     clients/              # A3: khách hàng của thợ
+    profiles/             # A2: hồ sơ thợ (/v1/me/profile, logo), thẻ thợ cho khách của dự án
     projects/             # B1: dự án (tạo kèm lời mời)
     invites/              # A5–A7: lời mời
     documents/            # E6, H2: tải PDF báo giá / hợp đồng / biên bản (estimator dựng)

@@ -15,16 +15,27 @@ type P = { Params: { id: string } };
  * Thợ chủ hoặc khách đã chấp nhận lời mời; khách không tải được báo giá nháp.
  */
 export async function documentsRoutes(app: FastifyInstance, deps: Deps) {
-  const { store, python } = deps;
+  const { store, python, files } = deps;
   const quotes = quotesService(deps);
   const payments = paymentsService(deps);
 
   async function parties(p: Project) {
     const c = await store.clients.get(p.clientId);
+    const t = await store.contractors.get(p.contractorId);
     return {
       project: { name: p.name, address: p.address },
-      // A2 (hồ sơ thợ) chưa có: tạm dùng uid.
-      contractor: { name: p.contractorId },
+      // A2: hồ sơ thợ; chưa có hồ sơ thì in uid. Logo: URL gốc ký 10 phút cho estimator tải.
+      contractor: t
+        ? {
+            name: t.companyName ?? t.displayName,
+            representative: t.companyName ? t.displayName : undefined,
+            phone: t.phoneE164,
+            email: t.emailLower,
+            address: t.address,
+            taxCode: t.taxCode,
+            logoUrl: t.logo ? files.originalUrl(t.logo, 600).url : undefined,
+          }
+        : { name: p.contractorId },
       client: { name: c?.name ?? 'Khách hàng', phone: c?.phoneE164, email: c?.emailLower },
     };
   }

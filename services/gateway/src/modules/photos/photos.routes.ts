@@ -1,4 +1,3 @@
-import multipart from '@fastify/multipart';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import type { Deps } from '../../deps.js';
@@ -8,9 +7,6 @@ import { PHOTO_KINDS, photosService } from './photos.service.js';
 
 type P = { Params: { id: string } };
 
-/** Ảnh điện thoại: HEIC/JPG thường 1–8 MB. */
-const MAX_FILE_BYTES = 25 * 1024 * 1024;
-const MAX_FILES = 10;
 
 const Fields = z.object({
   kind: z.enum(PHOTO_KINDS as [string, ...string[]]),
@@ -20,7 +16,6 @@ const Fields = z.object({
 
 export async function photosRoutes(app: FastifyInstance, deps: Deps) {
   const svc = photosService(deps);
-  await app.register(multipart, { limits: { fileSize: MAX_FILE_BYTES, files: MAX_FILES } });
 
   /** multipart/form-data: kind, roomId?, takenAt?, file (1..10 ảnh). Trả ảnh đã lưu (trùng → bản cũ, duplicate=true). */
   app.post<P>('/v1/projects/:id/photos', async (req, reply) => {

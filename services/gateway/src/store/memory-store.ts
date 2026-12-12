@@ -6,6 +6,7 @@ import type { Store } from './store.js';
 import type {
   ChangeOrder,
   Client,
+  ContractorProfile,
   Estimate,
   Invite,
   Measurement,
@@ -124,6 +125,22 @@ export function createMemoryStore(file?: string): Store {
         ...s,
         findBySha: async (pid: string, sha: string) =>
           (await s.listByProject(pid)).find((p) => p.sha256 === sha),
+      };
+    })(),
+    contractors: (() => {
+      const rows = (db.contractors ??= new Map()) as Map<string, ContractorProfile>;
+      return {
+        async get(uid: string) {
+          const r = rows.get(uid);
+          return r && structuredClone(r);
+        },
+        async upsert(uid: string, data: Omit<ContractorProfile, 'id' | 'createdAt' | 'updatedAt'>) {
+          const now = new Date().toISOString();
+          const row: ContractorProfile = { ...data, id: uid, createdAt: rows.get(uid)?.createdAt ?? now, updatedAt: now };
+          rows.set(uid, row);
+          save();
+          return structuredClone(row);
+        },
       };
     })(),
     transaction(fn) {

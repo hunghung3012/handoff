@@ -7,6 +7,8 @@ mọi số tiền đã do estimator tính từ trước và gateway lưu snapsho
 from __future__ import annotations
 
 import io
+import logging
+import urllib.request
 from datetime import datetime
 from functools import lru_cache
 from pathlib import Path
@@ -20,8 +22,9 @@ from reportlab.lib.styles import ParagraphStyle
 from reportlab.lib.units import mm
 from reportlab.pdfbase import pdfmetrics
 from reportlab.pdfbase.ttfonts import TTFont
-from reportlab.platypus import Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
+from reportlab.platypus import Image, Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
 
+log = logging.getLogger(__name__)
 FONT_DIR = Path(__file__).resolve().parents[2] / "assets" / "fonts"
 SURFACE = {"floor": "Sàn", "wall": "Tường", "ceiling": "Trần"}
 TIER = {"min": "thấp", "median": "trung bình", "max": "cao"}
@@ -40,6 +43,10 @@ class Party(BaseModel):
     name: str
     phone: str | None = None
     email: str | None = None
+    representative: str | None = None
+    address: str | None = None
+    tax_code: str | None = None
+    logo_url: str | None = None
 
 
 class ProjectInfo(BaseModel):
@@ -200,13 +207,40 @@ def _table(rows: list[list], widths: list[float], header: bool = True) -> Table:
     return t
 
 
+def _logo(url: str | None) -> list:
+    """Logo thợ (Cloudinary, URL ký ngắn hạn). Không tải được thì bỏ logo, ghi log, PDF vẫn xuất."""
+    if not url:
+        return []
+    try:
+        with urllib.request.urlopen(url, timeout=10) as r:  # gateway đưa URL https ký
+            data = r.read(5 * 1024 * 1024)
+        img = Image(io.BytesIO(data))
+        ratio = img.imageWidth / img.imageHeight
+        img.drawHeight = 14 * mm
+        img.drawWidth = min(14 * mm * ratio, 60 * mm)
+        img.hAlign = "LEFT"
+        return [img, Spacer(1, 2 * mm)]
+    except Exception as e:  # noqa: BLE001  (mạng/định dạng ảnh: không chặn việc xuất hợp đồng)
+        log.warning("Bỏ logo trong PDF: %s", e)
+        return []
+
+
 def _parties(st, doc: QuoteDoc | AcceptanceDoc) -> list:
     def who(label: str, p: Party) -> Paragraph:
         extra = " · ".join(x for x in (p.phone, p.email) if x)
         return Paragraph(f"<b>{label}:</b> {_esc(p.name)}" + (f" ({_esc(extra)})" if extra else ""), st["p"])
 
+    c = doc.contractor
+    detail = " · ".join(
+        x for x in (
+            f"Đại diện: {_esc(c.representative)}" if c.representative else None,
+            f"MST: {_esc(c.tax_code)}" if c.tax_code else None,
+            f"Địa chỉ: {_esc(c.address)}" if c.address else None,
+        ) if x
+    )
     return [
-        who("Bên nhận thi công (thợ)", doc.contractor),
+        who("Bên nhận thi công (thợ)", c),
+        *([Paragraph(detail, st["small"])] if detail else []),
         who("Chủ nhà (khách)", doc.client),
         Paragraph(f"<b>Công trình:</b> {_esc(doc.project.name)}, {_esc(doc.project.address)}", st["p"]),
     ]
@@ -285,6 +319,7 @@ def render_quote(d: QuoteDoc) -> bytes:
     st = _styles()
     q = d.quote
     story = [
+        *_logo(d.contractor.logo_url),
         Paragraph(f"BÁO GIÁ THI CÔNG HOÀN THIỆN (phiên bản {q.version})", st["title"]),
         Paragraph(f"Ngày gửi: {day(q.sent_at)} · Hiệu lực đến: {day(q.valid_until)}", st["sub"]),
         Spacer(1, 4 * mm), *_parties(st, d),
@@ -303,6 +338,7 @@ def render_contract(d: ContractDoc) -> bytes:
     st = _styles()
     q, c = d.quote, d.contract
     story = [
+        *_logo(d.contractor.logo_url),
         Paragraph("HỢP ĐỒNG THI CÔNG HOÀN THIỆN", st["title"]),
         Paragraph(f"Ký ngày {day(c.signed_at)} trên cơ sở báo giá phiên bản {q.version} đã được chủ nhà duyệt",
                   st["sub"]),
@@ -337,6 +373,7 @@ def render_contract(d: ContractDoc) -> bytes:
 def render_acceptance(d: AcceptanceDoc) -> bytes:
     st = _styles()
     story = [
+        *_logo(d.contractor.logo_url),
         Paragraph("BIÊN BẢN NGHIỆM THU, BÀN GIAO", st["title"]),
         Paragraph(f"Ngày bàn giao: {day(d.handed_over_at)} · Bảo hành đến: {day(d.warranty_until)}", st["sub"]),
         Spacer(1, 4 * mm), *_parties(st, d),

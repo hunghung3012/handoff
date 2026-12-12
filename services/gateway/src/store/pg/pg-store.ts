@@ -91,6 +91,7 @@ const DEFS = {
   changeOrders: { table: 'change_orders', json: ['lines', 'photos', 'delta', 'warnings'] },
   punchItems: { table: 'punch_items' },
   photos: { table: 'photos' },
+  contractors: { table: 'contractors', json: ['logo'] },
 } satisfies Record<string, TableDef>;
 
 /** Store trên 1 executor (pool hoặc transaction). */
@@ -197,6 +198,24 @@ function storeOn(db: Db, schema: string, root: Kysely<any>): Store {
         if (!isUuid(pid)) return undefined;
         const row = await q().selectFrom('photos').selectAll().where('projectId', '=', pid).where('sha256', '=', sha).executeTakeFirst();
         return fromDb(DEFS.photos, row);
+      },
+    },
+    contractors: {
+      async get(uid: string) {
+        return fromDb(DEFS.contractors, await q().selectFrom('contractors').selectAll().where('id', '=', uid).executeTakeFirst());
+      },
+      async upsert(uid: string, data: Record<string, unknown>) {
+        const values = toDb(DEFS.contractors, { ...data, id: uid, updatedAt: new Date().toISOString() });
+        // Trường bị xoá (undefined) phải ghi NULL khi cập nhật.
+        const cols = ['displayName', 'phoneE164', 'emailLower', 'companyName', 'address', 'taxCode', 'logo'];
+        const set = Object.fromEntries(cols.map((c) => [c, values[c] ?? null]));
+        const row = await q()
+          .insertInto('contractors')
+          .values(values)
+          .onConflict((oc) => oc.column('id').doUpdateSet({ ...set, updatedAt: values.updatedAt }))
+          .returningAll()
+          .executeTakeFirstOrThrow();
+        return fromDb(DEFS.contractors, row);
       },
     },
     async transaction(fn) {

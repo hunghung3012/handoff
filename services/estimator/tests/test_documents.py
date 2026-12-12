@@ -11,7 +11,8 @@ client = TestClient(app)
 
 PARTIES = {
     "project": {"name": "Nhà anh An – phòng ngủ", "address": "Cầu Giấy, Hà Nội"},
-    "contractor": {"name": "tho1"},
+    "contractor": {"name": "Hoàn thiện Thợ Giỏi", "representative": "Nguyễn Văn Thợ", "tax_code": "0101234567",
+                   "address": "Hà Đông, Hà Nội"},
     "client": {"name": "Anh An", "phone": "+84901234567"},
 }
 M3 = {"min": 1, "median": 2, "max": 3}
@@ -49,6 +50,7 @@ def test_quote_pdf():
     t = text_of(r.content)
     assert "BÁO GIÁ THI CÔNG HOÀN THIỆN" in t and "6.629.521 đ" in t and "AK.51280" in t
     assert "Đơn giá tạm" in t and "27/12/2026" in t
+    assert "Hoàn thiện Thợ Giỏi" in t and "MST: 0101234567" in t
     assert any("BeVietnamPro" in f for f in fonts_of(r.content))  # font tiếng Việt được nhúng
 
 
@@ -70,3 +72,9 @@ def test_acceptance_pdf():
             "punch_items": [{"seq": 1, "note": "Sơn loang góc trần", "status": "closed", "fix_note": "Sơn lại"}]}
     t = text_of(client.post("/documents/acceptance", json=body).content)
     assert "BIÊN BẢN NGHIỆM THU" in t and "Sơn loang góc trần" in t and "12/12/2027" in t
+
+def test_logo_download_failure_does_not_block_pdf():
+    body = {**PARTIES, "contractor": {**PARTIES["contractor"], "logo_url": "https://127.0.0.1:9/khong-co.png"},
+            "quote": QUOTE}
+    r = client.post("/documents/quote", json=body)
+    assert r.status_code == 200 and "BÁO GIÁ" in text_of(r.content)
