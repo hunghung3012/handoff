@@ -53,6 +53,10 @@ Thiếu biến nào thì gateway dùng FakeStorage (ảnh trong RAM, mất khi t
 Settings → API Keys → tạo key, chép 3 giá trị vào `.env`.
 Kiểm tra: `cd services/gateway; pnpm smoke:cloudinary <ảnh>` (tải vào thư mục `handoff/test`, in URL ký 1 giờ).
 
+## Catalog định mức + giá (estimator)
+`CATALOG_SOURCE=db` trong `services/estimator/.env`. Nhập lại: xem `docs/03-services/estimator.md#catalog`.
+File nguồn (không lên git): `data/raw/prices/ha-noi-2026q3/*.pdf`, parquet CWICR ở `D:\GraduationProject\DATN\tham_khao\cwicr`.
+
 ## Kiểm tra nhanh
 
 ```powershell

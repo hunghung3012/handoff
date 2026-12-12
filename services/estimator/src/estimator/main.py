@@ -27,7 +27,13 @@ app = FastAPI(title="Handoff estimator", version="0.1.0")
 
 @lru_cache
 def get_catalog() -> Catalog:
-    return Catalog(get_settings().data_dir)
+    s = get_settings()
+    if s.catalog_source == "db":
+        from .db import connect
+
+        with connect(s.database_url) as conn:
+            return Catalog.from_db(conn, s.catalog_schema)
+    return Catalog(s.data_dir)
 
 
 @app.get("/health")
@@ -36,6 +42,7 @@ def health() -> dict:
     return {
         "status": "ok",
         "service": "estimator",
+        "catalog": catalog.source,
         "norms": len(catalog.norms),
         "price_tables": len(catalog.price_tables),
     }
@@ -83,8 +90,9 @@ def catalog_works(region: str = "ha-noi") -> dict:
             if r.kind == "material"
         ]
         items.append(
-            {"surface": surface, "work": work, "norm_code": code, "norm_name": norm.name,
-             "unit": norm.unit, "materials": materials}
+            {"surface": surface, "work": work, "norm_code": code,
+             "norm_name": catalog.work_labels.get(key, norm.name), "unit": norm.unit,
+             "verified": norm.verified, "materials": materials}
         )
     return {"region": region, "period": table.period if table else None, "items": items}
 

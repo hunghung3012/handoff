@@ -20,12 +20,12 @@ Cột **Trạng thái code**: `todo` / `wip` / `done` / `stub`. Cập nhật khi
 | B4 | Xác nhận/sửa số đo, nhập tay | T | N + PY /geometry/areas | P1 | CAC2 | done |
 | B5 | Trừ cửa/cửa sổ | T | N/PY | P2 | Đo phòng | done (nhập tay) |
 | B6 | Nhận diện hiện trạng | HT | Vision LLM | P3 | Mới | todo |
-| C1 | Catalog vật liệu | AD | PY pipeline | P1 | OCE, CWICR | todo |
+| C1 | Catalog vật liệu | AD | PY catalog_import → catalog.published_prices | P1 | OCE, CWICR | wip (6.150 dòng công bố giá HN, chưa có màn chọn) |
 | C2 | Chọn công việc theo bề mặt (+ ghi đè giá vật liệu có lý do) | T | N + PY /catalog/works | P1 | CAC2 | done (bản đơn giản, chưa catalog ảnh) |
 | C3 | Xem trước (retexture) | HT | PY /retexture | P1 | Đo phòng | todo |
 | C4 | So sánh phương án | T, KH | PY /quote/calc × n | P2 | CAC2 | todo |
 | C5 | AI gợi ý vật liệu | T | LLM lọc catalog | P3 | Mới | todo |
-| D1 | Mapping bề mặt → mã định mức | AD | `data/norms` | P1 | CWICR | wip (3 mã mẫu) |
+| D1 | Mapping bề mặt → mã định mức | AD | catalog.works + norms (TT 12/2021) | P1 | CWICR | done (58 mã AK, chưa đối chiếu gốc) |
 | D2 | Tính BOQ + khoảng giá, lưu dự toán theo dự án | HT | PY /quote/calc, N lưu | P1 | CWICR, OCE | done |
 | D3 | Hao hụt theo tối ưu cắt gạch | HT | PY | P2 | OCE | todo |
 | D4 | Markup: chi phí chung, lợi nhuận, VAT | T | PY | P1 | OCE, App cũ | done |
@@ -48,4 +48,4 @@ Cột **Trạng thái code**: `todo` / `wip` / `done` / `stub`. Cập nhật khi
 | H3 | Bảo hành | KH → T | N | P2 | OCE | todo |
 | H4 | Đánh giá thợ | KH | N | P2 | Mới | todo |
 | I1 | Trợ lý chat AI cho thợ | T | LLM + tool /quote/calc | P3 | App cũ, CAC2 | todo |
-| J1 | Admin: nạp giá Sở XD | AD | PY pipeline | P2 | Mới, OCE | todo |
+| J1 | Admin: nạp giá Sở XD | AD | PY catalog_import prices (PDF → bảng) | P2 | Mới, OCE | done (script, chưa màn admin) |

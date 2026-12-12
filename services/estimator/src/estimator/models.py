@@ -48,7 +48,7 @@ class Money3(BaseModel):
 
 class ResourceLine(BaseModel):
     id: str
-    kind: Literal["material", "labor", "machine", "other_material"]
+    kind: Literal["material", "labor", "machine", "other_material", "other_machine"]
     unit: str
     quantity: str
     unit_price: Money3

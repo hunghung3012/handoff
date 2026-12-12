@@ -56,11 +56,17 @@ def calculate(req: CalcRequest, catalog: Catalog, today: date, stale_after_days:
         norm = catalog.find_norm(item.surface, item.work, item.norm_code)
         if norm is None:
             raise EstimateError(f"Không tìm thấy định mức cho {item.surface}:{item.work}")
+        if not norm.complete:
+            raise EstimateError(
+                f"Định mức {norm.code} có tài nguyên chưa ánh xạ được (thiếu tiền), chưa dùng được: "
+                + "; ".join(i for i in norm.issues if i.startswith("chưa ánh xạ"))
+            )
         if not norm.verified:
-            warnings.append(f"Định mức {norm.code} là số mẫu, chưa đối chiếu văn bản gốc")
+            warnings.append(f"Định mức {norm.code} chưa đối chiếu văn bản gốc")
 
         resources: list[ResourceLine] = []
         material_cost = {t: Decimal(0) for t in TIERS}
+        machine_cost = {t: Decimal(0) for t in TIERS}
         for r in norm.resources:
             qty = item.quantity * r.coef
             override = item.price_overrides.get(r.id)
@@ -70,12 +76,18 @@ def calculate(req: CalcRequest, catalog: Catalog, today: date, stale_after_days:
             elif r.id in table.prices:
                 unit_price = table.prices[r.id]
                 source = f"{table.region} {table.period}"
+                if r.id in table.provisional:
+                    source = f"Giá tạm: {table.provisional[r.id]}"
+                    warnings.append(f"Đơn giá tạm '{r.id}' (chưa có văn bản công bố): {table.provisional[r.id]}")
             else:
                 raise EstimateError(f"Thiếu giá cho tài nguyên '{r.id}' ({norm.code})")
             cost = _m3({t: qty * unit_price[t] for t in TIERS})
             if r.kind == "material":
                 for t in TIERS:
                     material_cost[t] += getattr(cost, t)
+            elif r.kind == "machine":
+                for t in TIERS:
+                    machine_cost[t] += getattr(cost, t)
             resources.append(
                 ResourceLine(
                     id=r.id,
@@ -100,6 +112,20 @@ def calculate(req: CalcRequest, catalog: Catalog, today: date, stale_after_days:
                     unit_price=Money3(min=0, median=0, max=0),
                     cost=other,
                     price_source=f"{norm.other_material_pct}% vật liệu chính ({norm.code})",
+                )
+            )
+
+        if norm.other_machine_pct:
+            other_m = _m3({t: machine_cost[t] * norm.other_machine_pct / HUNDRED for t in TIERS})
+            resources.append(
+                ResourceLine(
+                    id="other_machine",
+                    kind="other_machine",
+                    unit="%",
+                    quantity=str(norm.other_machine_pct),
+                    unit_price=Money3(min=0, median=0, max=0),
+                    cost=other_m,
+                    price_source=f"{norm.other_machine_pct}% máy chính ({norm.code})",
                 )
             )
 
