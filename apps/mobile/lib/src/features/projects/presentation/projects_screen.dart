@@ -1,9 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
+import 'package:latlong2/latlong.dart';
 
 import '../../../core/di/injector.dart';
 import '../../clients/data/clients_repository.dart';
 import '../../clients/domain/client.dart';
+import '../../map/map_picker.dart';
 import '../data/projects_repository.dart';
 import '../domain/project.dart';
 import 'project_detail_screen.dart' show projectStatusLabel;
@@ -43,6 +45,7 @@ class _ProjectsScreenState extends State<ProjectsScreen> {
     }
     Client selected = list.first;
     final name = TextEditingController(), address = TextEditingController();
+    PickedPlace? place;
     final ok = await showDialog<bool>(
       context: context,
       builder: (ctx) => StatefulBuilder(
@@ -57,6 +60,32 @@ class _ProjectsScreenState extends State<ProjectsScreen> {
             ),
             TextField(controller: name, decoration: const InputDecoration(labelText: 'Tên dự án')),
             TextField(controller: address, decoration: const InputDecoration(labelText: 'Địa chỉ')),
+            Align(
+              alignment: Alignment.centerLeft,
+              child: Wrap(spacing: 4, children: [
+                for (final (gps, icon, text) in const [
+                  (false, Icons.map_outlined, 'Chọn trên bản đồ'),
+                  (true, Icons.my_location, 'Lấy vị trí hiện tại'),
+                ])
+                  TextButton.icon(
+                    style: TextButton.styleFrom(visualDensity: VisualDensity.compact, textStyle: Theme.of(ctx).textTheme.bodySmall),
+                    icon: Icon(icon, size: 16),
+                    label: Text(text),
+                    onPressed: () async {
+                      final p = await pickPlace(ctx,
+                          initial: place == null ? null : LatLng(place!.lat, place!.lng), startWithGps: gps);
+                      if (p == null) return;
+                      set(() {
+                        place = p;
+                        address.text = p.address;
+                      });
+                    },
+                  ),
+              ]),
+            ),
+            if (place != null)
+              Text('📍 ${place!.lat.toStringAsFixed(5)}, ${place!.lng.toStringAsFixed(5)}',
+                  style: Theme.of(ctx).textTheme.bodySmall),
           ]),
           actions: [
             TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Huỷ')),
@@ -66,7 +95,14 @@ class _ProjectsScreenState extends State<ProjectsScreen> {
       ),
     );
     if (ok != true) return;
-    final r = await _repo.create(clientId: selected.id, name: name.text, address: address.text);
+    final r = await _repo.create(
+      clientId: selected.id,
+      name: name.text,
+      address: address.text,
+      lat: place?.lat,
+      lng: place?.lng,
+      placeSource: place?.source,
+    );
     if (!mounted) return;
     r.when(
       ok: (_) => _load(),

@@ -81,7 +81,7 @@ const isUuid = (s: string) => /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-
 
 const DEFS = {
   clients: { table: 'clients' },
-  projects: { table: 'projects', json: ['contract', 'progress'] },
+  projects: { table: 'projects', json: ['contract', 'progress'], numbers: ['lat', 'lng'] },
   invites: { table: 'invites' },
   measurements: { table: 'measurements', json: ['aiResult', 'notes', 'openings', 'areas', 'photoIds'] },
   estimates: { table: 'estimates', json: ['items', 'markup', 'result'] },

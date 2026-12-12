@@ -57,6 +57,12 @@ Kiểm tra: `cd services/gateway; pnpm smoke:cloudinary <ảnh>` (tải vào th�
 `CATALOG_SOURCE=db` trong `services/estimator/.env`. Nhập lại: xem `docs/03-services/estimator.md#catalog`.
 File nguồn (không lên git): `data/raw/prices/ha-noi-2026q3/*.pdf`, parquet CWICR ở `D:\GraduationProject\DATN\tham_khao\cwicr`.
 
+## Bản đồ (ADR-0008)
+- Server: `MAPBOX_TOKEN` trong `services/gateway/.env` (token bí mật hoặc công khai) → geocoding Mapbox.
+- App: `--dart-define MAPBOX_PUBLIC_TOKEN=pk...` (token công khai, giới hạn URL `http://localhost:*` trong Mapbox).
+  `./scripts/dev.ps1` đọc biến môi trường `MAPBOX_PUBLIC_TOKEN` nếu có.
+- Chưa có token: OSM (chỉ dev). Mạng máy dev chính chặn DNS `openstreetmap.org` → không có ảnh nền / địa chỉ.
+
 ## Kiểm tra nhanh
 
 ```powershell

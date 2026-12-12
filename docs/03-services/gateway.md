@@ -23,6 +23,7 @@ src/
     firestore-store.ts    # bỏ (ADR-0006), giữ tới khi xoá
   clients/                # HTTP client gọi estimator, vision
   modules/
+    geo/                  # /v1/geo/reverse, /v1/geo/search qua Geocoder (Mapbox | Nominatim), ADR-0008
     health/               # GET /health
     clients/              # A3: khách hàng của thợ
     profiles/             # A2: hồ sơ thợ (/v1/me/profile, logo), thẻ thợ cho khách của dự án

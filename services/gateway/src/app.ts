@@ -2,6 +2,7 @@ import cors from '@fastify/cors';
 import multipart from '@fastify/multipart';
 import Fastify from 'fastify';
 import { createPythonServices } from './clients/python.js';
+import { createMapboxGeocoder, createNominatimGeocoder } from './geo/geocoder.js';
 import { loadConfig, type Config } from './config.js';
 import type { Deps } from './deps.js';
 import { acceptanceRoutes } from './modules/acceptance/acceptance.routes.js';
@@ -9,6 +10,7 @@ import { changeOrdersRoutes } from './modules/change-orders/change-orders.routes
 import { documentsRoutes } from './modules/documents/documents.routes.js';
 import { clientsRoutes } from './modules/clients/clients.routes.js';
 import { estimatesRoutes } from './modules/estimates/estimates.routes.js';
+import { geoRoutes } from './modules/geo/geo.routes.js';
 import { healthRoutes } from './modules/health/health.routes.js';
 import { invitesRoutes } from './modules/invites/invites.routes.js';
 import { projectsRoutes } from './modules/projects/projects.routes.js';
@@ -48,6 +50,9 @@ export async function buildApp(overrides: Partial<Deps> = {}, logger: boolean | 
     store: overrides.store ?? (await createStore(config)),
     python: overrides.python ?? createPythonServices(config),
     files: overrides.files ?? createFileStorage(config),
+    geocoder:
+      overrides.geocoder ??
+      (config.MAPBOX_TOKEN ? createMapboxGeocoder(config.MAPBOX_TOKEN) : createNominatimGeocoder(config.GEOCODER_USER_AGENT)),
   };
 
   const app = Fastify({ logger });
@@ -83,5 +88,6 @@ export async function buildApp(overrides: Partial<Deps> = {}, logger: boolean | 
   await app.register(changeOrdersRoutes, deps);
   await app.register(acceptanceRoutes, deps);
   await app.register(documentsRoutes, deps);
+  await app.register(geoRoutes, deps);
   return app;
 }

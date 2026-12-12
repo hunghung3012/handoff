@@ -27,6 +27,10 @@ export interface Project {
   clientUid?: string;
   name: string;
   address: string;
+  /** Vị trí trên bản đồ (chọn ghim / GPS / tìm địa chỉ). */
+  lat?: number;
+  lng?: number;
+  placeSource?: 'map' | 'gps' | 'search';
   region: string;
   status: ProjectStatus;
   rooms: Room[];

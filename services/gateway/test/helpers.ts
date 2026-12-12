@@ -7,6 +7,14 @@ import { createPgStore, dropSchema, type PgStore } from '../src/store/pg/pg-stor
 import type { Store } from '../src/store/store.js';
 import type { PythonServices } from '../src/clients/python.js';
 import { loadConfig } from '../src/config.js';
+import type { Geocoder } from '../src/geo/geocoder.js';
+
+/** Geocoder giả: 1 địa chỉ cố định ở Cầu Giấy. */
+export const fakeGeocoder: Geocoder = {
+  provider: 'fake',
+  reverse: async (lat, lng) => ({ lat, lng, address: `Gần ${lat.toFixed(4)}, ${lng.toFixed(4)}, Cầu Giấy, Hà Nội` }),
+  search: async (q) => [{ lat: 21.0362, lng: 105.7906, address: `${q}, Cầu Giấy, Hà Nội` }],
+};
 
 export const fakePython: PythonServices = {
   estimatorHealth: async () => ({ status: 'ok' }),
@@ -109,6 +117,7 @@ export async function testApp(opts: { store?: Store; python?: Partial<PythonServ
   return buildApp({
     config: loadConfig({}),
     python: { ...fakePython, ...opts.python },
+    geocoder: fakeGeocoder,
     store: opts.store ?? (await testStore()),
   });
 }

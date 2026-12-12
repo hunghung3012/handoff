@@ -6,6 +6,7 @@ import '../../features/change_orders/change_orders_tab.dart';
 import '../../features/clients/data/clients_repository.dart';
 import '../../features/invites/data/invites_repository.dart';
 import '../../features/estimates/data/estimates_repository.dart';
+import '../../features/map/map_picker.dart';
 import '../../features/payments/data/payments_repository.dart';
 import '../../features/profile/profile_screen.dart';
 import '../../features/projects/data/projects_repository.dart';
@@ -33,5 +34,6 @@ Future<void> configureDependencies() async {
     ..registerLazySingleton(() => PaymentsRepository(getIt()))
     ..registerLazySingleton(() => ChangeOrdersRepository(getIt()))
     ..registerLazySingleton(() => AcceptanceRepository(getIt()))
-    ..registerLazySingleton(() => ProfileRepository(getIt()));
+    ..registerLazySingleton(() => ProfileRepository(getIt()))
+    ..registerLazySingleton(() => GeoRepository(getIt()));
 }

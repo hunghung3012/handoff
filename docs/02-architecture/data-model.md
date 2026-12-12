@@ -10,7 +10,8 @@ Thời gian: ISO 8601 UTC.
 contractors/{uid}            displayName, phoneE164?, emailLower?, companyName?, address?, taxCode?, logo?{publicId,version,format},
                              createdAt, updatedAt
 clients/{clientId}           contractorId, name, phoneE164?, emailLower?, linkedUid?, createdAt
-projects/{projectId}         contractorId, clientId, clientUid?, name, address, region, status, rooms[],
+projects/{projectId}         contractorId, clientId, clientUid?, name, address, lat?, lng?, placeSource?(map|gps|search),
+                             region, status, rooms[],
                              contract?{quoteId, amountVnd, signedAt, changeOrdersVnd?, totalVnd?}, progress?{lines[], overallPct},
                              handedOverAt?, warrantyUntil?, closedAt?, createdAt
   rooms[]                    id, name, kind (loại khu vực, UI "Khu vực"), measurementId? (số đo đã xác nhận đang dùng) — mảng trong project

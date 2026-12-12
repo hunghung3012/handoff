@@ -1,5 +1,6 @@
 import type { PythonServices } from './clients/python.js';
 import type { Config } from './config.js';
+import type { Geocoder } from './geo/geocoder.js';
 import type { FileStorage } from './storage/file-storage.js';
 import type { Store } from './store/store.js';
 
@@ -9,4 +10,5 @@ export interface Deps {
   store: Store;
   python: PythonServices;
   files: FileStorage;
+  geocoder: Geocoder;
 }

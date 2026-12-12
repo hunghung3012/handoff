@@ -5,4 +5,8 @@ class AppConfig {
 
   /// dev: đăng nhập giả bằng header X-Dev-User. firebase: Firebase Auth (chưa nối).
   static const authMode = String.fromEnvironment('AUTH_MODE', defaultValue: 'dev');
+
+  /// Token Mapbox CÔNG KHAI (pk.*) cho ảnh nền bản đồ: --dart-define MAPBOX_PUBLIC_TOKEN=pk...
+  /// Trống → dùng OpenStreetMap. Geocoding luôn qua gateway (token bí mật nếu có nằm ở server).
+  static const mapboxPublicToken = String.fromEnvironment('MAPBOX_PUBLIC_TOKEN');
 }

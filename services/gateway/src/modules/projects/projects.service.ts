@@ -3,7 +3,7 @@ import type { Deps } from '../../deps.js';
 import type { AuthUser } from '../../shared/auth.js';
 import { AppError } from '../../shared/errors.js';
 import type { Project } from '../../store/types.js';
-import type { CreateProjectBody } from './projects.schema.js';
+import type { CreateProjectBody, UpdateProjectBody } from './projects.schema.js';
 
 /** B1: thợ tạo dự án. Tạo dự án = tạo lời mời pending cho khách (ADR-0003). */
 export function projectsService({ store }: Deps) {
@@ -18,6 +18,7 @@ export function projectsService({ store }: Deps) {
         clientId: client.id,
         name: body.name,
         address: body.address,
+        ...(body.lat !== undefined ? { lat: body.lat, lng: body.lng, placeSource: body.placeSource ?? 'map' } : {}),
         region: body.region,
         status: 'surveying',
         rooms: body.rooms.map((r) => ({ id: randomUUID(), name: r.name, kind: r.kind })),
@@ -31,6 +32,17 @@ export function projectsService({ store }: Deps) {
         status: 'pending',
       });
       return { project, invite };
+    },
+
+    /** Thợ sửa tên / địa chỉ / vị trí bản đồ. */
+    async update(user: AuthUser, id: string, body: UpdateProjectBody) {
+      const p = await store.projects.get(id);
+      if (!p || p.contractorId !== user.uid) throw new AppError('NOT_FOUND', 'Không tìm thấy dự án');
+      return store.projects.update(p.id, {
+        ...(body.name ? { name: body.name } : {}),
+        ...(body.address ? { address: body.address } : {}),
+        ...(body.lat !== undefined ? { lat: body.lat, lng: body.lng, placeSource: body.placeSource ?? 'map' } : {}),
+      });
     },
 
     async list(user: AuthUser) {

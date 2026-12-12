@@ -164,6 +164,11 @@ paths:
                 rooms: { type: array, items: { type: object, properties: { name: { type: string } } } }
       responses: { "201": { description: "{ project: Project, invite: Invite }" } }
   /v1/projects/{id}:
+    patch:
+      summary: "Thợ sửa tên / địa chỉ / vị trí (lat, lng đi cùng nhau; placeSource map|gps|search)"
+      parameters: [{ name: id, in: path, required: true, schema: { type: string } }]
+      requestBody: { content: { application/json: { schema: { type: object, properties: { name: { type: string }, address: { type: string }, lat: { type: number }, lng: { type: number }, placeSource: { type: string } } } } } }
+      responses: { "200": { description: Project } }
     get:
       summary: "E4: chi tiết dự án (thợ chủ hoặc khách đã chấp nhận)"
       parameters: [{ name: id, in: path, required: true, schema: { type: string } }]
@@ -497,3 +502,13 @@ paths:
       summary: "Thẻ thông tin thợ của dự án (thợ chủ / khách đã chấp nhận)"
       parameters: [{ name: id, in: path, required: true, schema: { type: string } }]
       responses: { "200": { description: "ContractorProfile & { logoUrl? } | { id, displayName, missing: true }" } }
+  /v1/geo/reverse:
+    get:
+      summary: "Toạ độ → địa chỉ (thợ). Geocoder: Mapbox nếu có MAPBOX_TOKEN, không thì Nominatim (dev)"
+      parameters: [{ name: lat, in: query, required: true, schema: { type: number } }, { name: lng, in: query, required: true, schema: { type: number } }]
+      responses: { "200": { description: "{ provider, place: { lat, lng, address } | null }" }, "502": { description: Dịch vụ bản đồ lỗi / bị chặn } }
+  /v1/geo/search:
+    get:
+      summary: "Địa chỉ → toạ độ (thợ), ưu tiên gần lat/lng"
+      parameters: [{ name: q, in: query, required: true, schema: { type: string } }, { name: lat, in: query, schema: { type: number } }, { name: lng, in: query, schema: { type: number } }]
+      responses: { "200": { description: "{ provider, items: [{ lat, lng, address }] }" } }

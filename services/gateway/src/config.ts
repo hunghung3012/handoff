@@ -11,6 +11,9 @@ const Env = z.object({
   CLOUDINARY_CLOUD_NAME: z.string().default(''),
   CLOUDINARY_API_KEY: z.string().default(''),
   CLOUDINARY_API_SECRET: z.string().default(''),
+  // Bản đồ: có MAPBOX_TOKEN → geocoding Mapbox; không có → Nominatim (OSM), chỉ dev, ≤ 1 req/s.
+  MAPBOX_TOKEN: z.string().default(''),
+  GEOCODER_USER_AGENT: z.string().default('Handoff-DATN/0.1 (dev; github.com/hunghung3012/handoff)'),
   DATA_FILE: z.string().default('.data/db.json'),
   ESTIMATOR_URL: z.string().default('http://localhost:8001'),
   VISION_URL: z.string().default('http://localhost:8002'),

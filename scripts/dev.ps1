@@ -14,9 +14,11 @@ function Open($title, $dir, $cmd) {
 Open 'estimator :8001' "$root/services/estimator" 'uv run uvicorn estimator.main:app --reload --port 8001'
 Open 'vision :8002'    "$root/services/vision"    'uv run uvicorn vision.main:app --reload --port 8002'
 Open 'gateway :8080'   "$root/services/gateway"   'pnpm dev'
+# Token Mapbox công khai cho ảnh nền bản đồ (ADR-0008), đọc từ biến môi trường nếu có.
+$defines = if ($env:MAPBOX_PUBLIC_TOKEN) { " --dart-define MAPBOX_PUBLIC_TOKEN=$($env:MAPBOX_PUBLIC_TOKEN)" } else { '' }
 if (-not $NoApp) {
-  if ($Chrome) { Open 'flutter web' "$root/apps/mobile" 'flutter run -d chrome' }
-  else { Open "flutter web :$WebPort" "$root/apps/mobile" "flutter run -d web-server --web-port $WebPort --web-hostname localhost" }
+  if ($Chrome) { Open 'flutter web' "$root/apps/mobile" "flutter run -d chrome$defines" }
+  else { Open "flutter web :$WebPort" "$root/apps/mobile" "flutter run -d web-server --web-port $WebPort --web-hostname localhost$defines" }
 }
 Write-Host 'Kiểm tra: http://localhost:8080/health'
 if (-not $NoApp -and -not $Chrome) { Write-Host "App: http://localhost:$WebPort (Flutter biên dịch lần đầu ~1 phút)" }

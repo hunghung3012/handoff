@@ -244,6 +244,17 @@ export const MIGRATIONS: { name: string; up: (s: string) => string }[] = [
         CHECK (kind IN ('bedroom','living','kitchen','wc','balcony','corridor','stairs','other'));
     `,
   },
+  {
+    // Vị trí dự án trên bản đồ (chọn ghim / GPS / tìm địa chỉ).
+    name: '0005_project_location',
+    up: (s) => `
+      ALTER TABLE ${s}.projects
+        ADD COLUMN lat double precision CHECK (lat BETWEEN -90 AND 90),
+        ADD COLUMN lng double precision CHECK (lng BETWEEN -180 AND 180),
+        ADD COLUMN place_source text CHECK (place_source IN ('map','gps','search')),
+        ADD CONSTRAINT projects_lat_lng_together CHECK ((lat IS NULL) = (lng IS NULL));
+    `,
+  },
 ];
 
 /** Tạo schema nếu chưa có rồi chạy các migration chưa chạy, mỗi cái trong 1 transaction. */

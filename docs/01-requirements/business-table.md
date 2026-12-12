@@ -14,7 +14,7 @@ Cột **Trạng thái code**: `todo` / `wip` / `done` / `stub`. Cập nhật khi
 | A6 | Chấp nhận / từ chối lời mời | KH | N ghi clientUid | P1 | Mới | done |
 | A7 | Thu hồi / mời lại | T | N | P2 | Mới | done |
 | A8 | Báo khách tải app (SMS/email) | HT | N | P3 | OCE magic link | todo |
-| B1 | Tạo dự án gắn khách + phòng (thêm/đổi tên phòng) | T | N | P1 | App cũ | done |
+| B1 | Tạo dự án gắn khách + khu vực (loại khu vực), địa chỉ chọn trên bản đồ / GPS | T | N + Geocoder (Mapbox/OSM) | P1 | App cũ | done (bản đồ cần token Mapbox ở mạng chặn OSM) |
 | B2 | Chụp 2 ảnh + marker, lưu ảnh dự án | T | N → Cloudinary (ADR-0007), metadata Postgres | P1 | Đo phòng | done |
 | B3 | Đo kích thước phòng | HT | PY vision /measure (MoGe-2, job nền) | P1 | Đo phòng | done (phong2 < 2%) |
 | B4 | Xác nhận/sửa số đo, nhập tay | T | N + PY /geometry/areas | P1 | CAC2 | done |

@@ -17,10 +17,17 @@ class ProjectsRepository {
       _api.get('/v1/projects/$id', (j) => j as Map<String, dynamic>);
 
   /// B1: tạo dự án → gateway tự tạo lời mời cho khách.
-  Future<Result<Project>> create({required String clientId, required String name, required String address}) =>
+  Future<Result<Project>> create({
+    required String clientId,
+    required String name,
+    required String address,
+    double? lat,
+    double? lng,
+    String? placeSource,
+  }) =>
       _api.post(
         '/v1/projects',
-        {'clientId': clientId, 'name': name, 'address': address},
+        {'clientId': clientId, 'name': name, 'address': address, 'lat': ?lat, 'lng': ?lng, 'placeSource': ?placeSource},
         (j) => Project.fromJson((j as Map<String, dynamic>)['project'] as Map<String, dynamic>),
       );
 }
