@@ -52,10 +52,12 @@ components:
         createdAt: { type: string, format: date-time }
     Room:
       type: object
-      required: [id, name]
+      description: 'Khu vực của dự án (UI "Khu vực"; phòng, ban công, hành lang...)'
+      required: [id, name, kind]
       properties:
         id: { type: string }
         name: { type: string }
+        kind: { type: string, enum: [bedroom, living, kitchen, wc, balcony, corridor, stairs, other], default: other }
         measurementId: { type: string, description: "Số đo đã xác nhận đang dùng" }
     Opening:
       type: object
@@ -194,14 +196,14 @@ paths:
       summary: "B1: phòng + số đo đã xác nhận (measurement) + số đo mới nhất (latest). Thợ chủ / khách đã chấp nhận"
       responses: { "200": { description: "{ items: (Room & { measurement: Measurement|null, latest: Measurement|null })[] }" } }
     post:
-      summary: "B1: thêm phòng (thợ, dự án surveying|quoted)"
-      requestBody: { content: { application/json: { schema: { type: object, required: [name], properties: { name: { type: string } } } } } }
+      summary: "B1: thêm khu vực (thợ, dự án surveying|quoted)"
+      requestBody: { content: { application/json: { schema: { type: object, required: [name], properties: { name: { type: string }, kind: { type: string, default: other } } } } } }
       responses: { "201": { description: Room }, "409": { description: Dự án đã ký } }
   /v1/projects/{id}/rooms/{roomId}:
     parameters: [{ name: id, in: path, required: true, schema: { type: string } }, { name: roomId, in: path, required: true, schema: { type: string } }]
     patch:
-      summary: Đổi tên phòng
-      requestBody: { content: { application/json: { schema: { type: object, required: [name], properties: { name: { type: string } } } } } }
+      summary: Sửa khu vực (tên và/hoặc loại)
+      requestBody: { content: { application/json: { schema: { type: object, properties: { name: { type: string }, kind: { type: string } } } } } }
       responses: { "200": { description: Room } }
   /v1/projects/{id}/rooms/{roomId}/measurements:
     parameters: [{ name: id, in: path, required: true, schema: { type: string } }, { name: roomId, in: path, required: true, schema: { type: string } }]

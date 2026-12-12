@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../../core/di/injector.dart';
 import '../../../core/format/money.dart';
+import '../../../core/i18n/labels.dart';
 import '../../rooms/data/rooms_repository.dart';
 import '../../rooms/domain/room.dart';
 import '../data/estimates_repository.dart';
@@ -142,7 +143,7 @@ class _EstimatesTabState extends State<EstimatesTab> {
         onRefresh: _load,
         child: ListView(padding: const EdgeInsets.all(12), children: [
           if (_error != null) ListTile(leading: const Icon(Icons.error_outline), title: Text(_error!)),
-          if (_rooms.isEmpty) const ListTile(title: Text('Chưa có phòng nào có số đo đã xác nhận (tab Phòng).')),
+          if (_rooms.isEmpty) const ListTile(title: Text('Chưa có ${L.areaLower} nào có số đo đã xác nhận (tab ${L.area}).')),
           for (final r in _rooms)
             Card(
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [

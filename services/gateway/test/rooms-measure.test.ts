@@ -78,10 +78,16 @@ describe('B1–B5: phòng + số đo', () => {
   it('thêm + đổi tên phòng; số đo không hợp lệ → 400', async () => {
     const app = await testApp();
     const { project } = await setupProject(app);
-    const add = await app.inject({ method: 'POST', url: `/v1/projects/${project.id}/rooms`, headers: THO, payload: { name: 'Bếp' } });
+    const add = await app.inject({ method: 'POST', url: `/v1/projects/${project.id}/rooms`, headers: THO, payload: { name: 'Bếp', kind: 'kitchen' } });
     expect(add.statusCode).toBe(201);
+    expect(add.json().kind).toBe('kitchen');
     const ren = await app.inject({ method: 'PATCH', url: `/v1/projects/${project.id}/rooms/${add.json().id}`, headers: THO, payload: { name: 'Bếp + ăn' } });
-    expect(ren.json().name).toBe('Bếp + ăn');
+    expect(ren.json()).toMatchObject({ name: 'Bếp + ăn', kind: 'kitchen' });
+    const kind = await app.inject({ method: 'PATCH', url: `/v1/projects/${project.id}/rooms/${add.json().id}`, headers: THO, payload: { kind: 'balcony' } });
+    expect(kind.json()).toMatchObject({ name: 'Bếp + ăn', kind: 'balcony' });
+    expect((await app.inject({ method: 'PATCH', url: `/v1/projects/${project.id}/rooms/${add.json().id}`, headers: THO, payload: { kind: 'garage' } })).statusCode).toBe(400);
+    // Khu vực tạo cùng dự án không ghi loại → 'other'.
+    expect(project.rooms[0]).toMatchObject({ kind: 'other' });
     const bad = await app.inject({
       method: 'POST', url: `/v1/projects/${project.id}/rooms/${add.json().id}/measurements`, headers: THO,
       payload: { lengthM: '-2', widthM: '2', heightM: '2' },

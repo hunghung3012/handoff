@@ -5,7 +5,7 @@ import { ownedProject, projectForUser } from '../../shared/access.js';
 import type { AuthUser } from '../../shared/auth.js';
 import { AppError } from '../../shared/errors.js';
 import { assertTransition, type Transitions } from '../../shared/state-machine.js';
-import type { Measurement, MeasurementStatus, Opening, Project, RoomAreas } from '../../store/types.js';
+import type { Measurement, MeasurementStatus, Opening, Project, Room, RoomAreas, RoomKind } from '../../store/types.js';
 import type {
   ConfirmMeasurementBody,
   ManualMeasurementBody,
@@ -116,17 +116,19 @@ export function roomsService({ store, python, files }: Deps) {
       });
     },
 
-    async addRoom(user: AuthUser, projectId: string, name: string) {
+    async addRoom(user: AuthUser, projectId: string, b: { name: string; kind: RoomKind }) {
       const p = await editableProject(user, projectId);
-      const room = { id: randomUUID(), name };
+      const room: Room = { id: randomUUID(), name: b.name, kind: b.kind };
       await store.projects.update(p.id, { rooms: [...p.rooms, room] });
       return room;
     },
 
-    async renameRoom(user: AuthUser, projectId: string, roomId: string, name: string) {
+    async updateRoom(user: AuthUser, projectId: string, roomId: string, b: { name?: string; kind?: RoomKind }) {
       const p = await ownedProject(store, user, projectId);
       roomOf(p, roomId);
-      const rooms = p.rooms.map((r) => (r.id === roomId ? { ...r, name } : r));
+      const rooms = p.rooms.map((r) =>
+        r.id === roomId ? { ...r, ...(b.name ? { name: b.name } : {}), ...(b.kind ? { kind: b.kind } : {}) } : r,
+      );
       await store.projects.update(p.id, { rooms });
       return rooms.find((r) => r.id === roomId)!;
     },

@@ -236,6 +236,14 @@ export const MIGRATIONS: { name: string; up: (s: string) => string }[] = [
       );
     `,
   },
+  {
+    // UI đổi "Phòng" → "Khu vực" (glossary): thêm loại khu vực, bảng vẫn là rooms.
+    name: '0004_room_kind',
+    up: (s) => `
+      ALTER TABLE ${s}.rooms ADD COLUMN kind text NOT NULL DEFAULT 'other'
+        CHECK (kind IN ('bedroom','living','kitchen','wc','balcony','corridor','stairs','other'));
+    `,
+  },
 ];
 
 /** Tạo schema nếu chưa có rồi chạy các migration chưa chạy, mỗi cái trong 1 transaction. */

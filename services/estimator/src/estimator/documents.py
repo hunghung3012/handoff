@@ -26,6 +26,8 @@ from reportlab.platypus import Image, Paragraph, SimpleDocTemplate, Spacer, Tabl
 
 log = logging.getLogger(__name__)
 FONT_DIR = Path(__file__).resolve().parents[2] / "assets" / "fonts"
+# Nhãn đơn vị con của dự án trên giấy tờ (model: room). Đổi từ ngữ ở đây, khớp apps/mobile/lib/src/core/i18n/labels.dart.
+AREA_LABEL = "Khu vực"
 SURFACE = {"floor": "Sàn", "wall": "Tường", "ceiling": "Trần"}
 TIER = {"min": "thấp", "median": "trung bình", "max": "cao"}
 MILESTONE = {
@@ -247,7 +249,7 @@ def _parties(st, doc: QuoteDoc | AcceptanceDoc) -> list:
 
 
 def _lines_table(st, lines: list[QuoteLine]) -> Table:
-    rows = [[Paragraph(h, st["cellb"]) for h in ("#", "Phòng", "Hạng mục", "Mã định mức", "Khối lượng")]]
+    rows = [[Paragraph(h, st["cellb"]) for h in ("#", AREA_LABEL, "Hạng mục", "Mã định mức", "Khối lượng")]]
     for i, ln in enumerate(lines, start=1):
         rows.append([
             Paragraph(str(i), st["cell"]),

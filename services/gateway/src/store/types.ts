@@ -62,9 +62,14 @@ export interface Invite {
   respondedAt?: string;
 }
 
+/** Loại khu vực (UI gọi là "Khu vực", model vẫn là room: docs/00-overview/glossary.md). */
+export const ROOM_KINDS = ['bedroom', 'living', 'kitchen', 'wc', 'balcony', 'corridor', 'stairs', 'other'] as const;
+export type RoomKind = (typeof ROOM_KINDS)[number];
+
 export interface Room {
   id: string;
   name: string;
+  kind: RoomKind;
   /** Số đo ĐÃ XÁC NHẬN đang dùng để dự toán (bản mới nhất). */
   measurementId?: string;
 }

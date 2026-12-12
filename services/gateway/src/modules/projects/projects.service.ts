@@ -20,7 +20,7 @@ export function projectsService({ store }: Deps) {
         address: body.address,
         region: body.region,
         status: 'surveying',
-        rooms: body.rooms.map((r) => ({ id: randomUUID(), name: r.name })),
+        rooms: body.rooms.map((r) => ({ id: randomUUID(), name: r.name, kind: r.kind })),
       });
       const invite = await store.invites.create({
         projectId: project.id,

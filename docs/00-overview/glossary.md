@@ -6,7 +6,7 @@
 | Khách hàng | Chủ nhà | `client` |
 | Lời mời | Lời mời khách vào dự án | `invite` |
 | Dự án | Một công trình tại một địa chỉ | `project` |
-| Phòng | Một không gian cần làm | `room` |
+| Khu vực | Một không gian cần làm trong dự án: phòng ngủ, phòng khách, bếp, WC, ban công, hành lang, cầu thang… (UI ghi "Khu vực"; đổi chữ ở `apps/mobile/lib/src/core/i18n/labels.dart` + `AREA_LABEL` trong `services/estimator/src/estimator/documents.py`) | `room`, `kind`: `bedroom` `living` `kitchen` `wc` `balcony` `corridor` `stairs` `other` |
 | Bề mặt | sàn / tường / trần | `surface`: `floor` `wall` `ceiling` |
 | Số đo | D×R×C của phòng sau khi thợ xác nhận | `measurement` |
 | Định mức | Hao phí VL/NC/máy cho 1 đơn vị công tác (TT 12/2021/TT-BXD) | `norm` (mã `AK.51240`…) |

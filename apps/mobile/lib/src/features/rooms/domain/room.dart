@@ -70,9 +70,12 @@ class Measurement {
 }
 
 class Room {
-  const Room({required this.id, required this.name, this.measurement, this.latest});
+  const Room({required this.id, required this.name, this.kind = 'other', this.measurement, this.latest});
   final String id;
   final String name;
+
+  /// Loại khu vực (L.areaKinds).
+  final String kind;
 
   /// Số đo đã xác nhận đang dùng.
   final Measurement? measurement;
@@ -83,6 +86,7 @@ class Room {
   factory Room.fromJson(Map<String, dynamic> j) => Room(
         id: j['id'] as String,
         name: j['name'] as String,
+        kind: j['kind'] as String? ?? 'other',
         measurement: j['measurement'] == null ? null : Measurement.fromJson(j['measurement'] as Map<String, dynamic>),
         latest: j['latest'] == null ? null : Measurement.fromJson(j['latest'] as Map<String, dynamic>),
       );

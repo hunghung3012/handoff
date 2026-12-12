@@ -13,8 +13,11 @@ class RoomsRepository {
         (j) => [for (final r in j['items'] as List) Room.fromJson(r as Map<String, dynamic>)],
       );
 
-  Future<Result<void>> add(String projectId, String name) =>
-      _api.post('/v1/projects/$projectId/rooms', {'name': name}, (_) {});
+  Future<Result<void>> add(String projectId, String name, String kind) =>
+      _api.post('/v1/projects/$projectId/rooms', {'name': name, 'kind': kind}, (_) {});
+
+  Future<Result<void>> update(String projectId, String roomId, {String? name, String? kind}) =>
+      _api.patch('/v1/projects/$projectId/rooms/$roomId', {'name': ?name, 'kind': ?kind}, (_) {});
 
   /// B4: nhập tay → chờ xác nhận.
   Future<Result<Measurement>> addManual(

@@ -6,6 +6,7 @@ import {
   ManualMeasurementBody,
   PhotoMeasurementBody,
   RoomBody,
+  RoomPatchBody,
 } from './rooms.schema.js';
 import { roomsService } from './rooms.service.js';
 
@@ -27,11 +28,11 @@ export async function roomsRoutes(app: FastifyInstance, deps: Deps) {
 
   app.post<P>('/v1/projects/:id/rooms', async (req, reply) => {
     reply.status(201);
-    return svc.addRoom(requireUser(req, 'contractor'), req.params.id, RoomBody.parse(req.body).name);
+    return svc.addRoom(requireUser(req, 'contractor'), req.params.id, RoomBody.parse(req.body));
   });
 
   app.patch<PR>('/v1/projects/:id/rooms/:roomId', async (req) =>
-    svc.renameRoom(requireUser(req, 'contractor'), req.params.id, req.params.roomId, RoomBody.parse(req.body).name),
+    svc.updateRoom(requireUser(req, 'contractor'), req.params.id, req.params.roomId, RoomPatchBody.parse(req.body)),
   );
 
   app.get<PR>('/v1/projects/:id/rooms/:roomId/measurements', async (req) => ({

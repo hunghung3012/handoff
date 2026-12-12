@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { ROOM_KINDS } from '../../store/types.js';
 
 /** Kích thước: nhận số hoặc chuỗi, lưu chuỗi decimal (không float). */
 export const Meters = z
@@ -13,7 +14,15 @@ export const OpeningBody = z.object({
   count: z.number().int().min(1).max(50).default(1),
 });
 
-export const RoomBody = z.object({ name: z.string().trim().min(1).max(80) });
+export const RoomBody = z.object({
+  name: z.string().trim().min(1).max(80),
+  kind: z.enum(ROOM_KINDS).default('other'),
+});
+
+/** Sửa khu vực: đổi tên và/hoặc loại. */
+export const RoomPatchBody = z
+  .object({ name: z.string().trim().min(1).max(80).optional(), kind: z.enum(ROOM_KINDS).optional() })
+  .refine((b) => b.name !== undefined || b.kind !== undefined, 'Cần name hoặc kind');
 
 export const ManualMeasurementBody = z.object({
   lengthM: Meters,

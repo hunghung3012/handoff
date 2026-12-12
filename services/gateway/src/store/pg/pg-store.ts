@@ -111,7 +111,7 @@ function storeOn(db: Db, schema: string, root: Kysely<any>): Store {
     if (!p) return undefined;
     const rooms = await q()
       .selectFrom('rooms')
-      .select(['id', 'name', 'measurementId'])
+      .select(['id', 'name', 'kind', 'measurementId'])
       .where('projectId', '=', p.id as string)
       .orderBy('position')
       .execute();
@@ -126,9 +126,9 @@ function storeOn(db: Db, schema: string, root: Kysely<any>): Store {
     for (const [position, r] of rooms.entries()) {
       await q()
         .insertInto('rooms')
-        .values({ id: r.id, projectId, position, name: r.name, measurementId: r.measurementId ?? null })
+        .values({ id: r.id, projectId, position, name: r.name, kind: r.kind, measurementId: r.measurementId ?? null })
         .onConflict((oc) =>
-          oc.column('id').doUpdateSet({ position, name: r.name, measurementId: r.measurementId ?? null }),
+          oc.column('id').doUpdateSet({ position, name: r.name, kind: r.kind, measurementId: r.measurementId ?? null }),
         )
         .execute();
     }
@@ -255,7 +255,7 @@ export async function createPgStore(url: string, schema = 'app'): Promise<PgStor
             await db
               .withSchema(schema)
               .insertInto('rooms')
-              .values({ id: room.id, projectId: (rest as { id: string }).id, position, name: room.name, measurementId: room.measurementId ?? null })
+              .values({ id: room.id, projectId: (rest as { id: string }).id, position, name: room.name, kind: room.kind ?? 'other', measurementId: room.measurementId ?? null })
               .onConflict((oc) => oc.column('id').doNothing())
               .execute();
           }

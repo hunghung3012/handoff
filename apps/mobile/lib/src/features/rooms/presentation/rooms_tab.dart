@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 
 import '../../../core/di/injector.dart';
+import '../../../core/i18n/labels.dart';
 import '../../../core/result/result.dart';
 import '../data/rooms_repository.dart';
 import '../domain/room.dart';
@@ -62,9 +63,15 @@ class _RoomsTabState extends State<RoomsTab> {
   }
 
   Future<void> _addRoom() async {
-    final name = await _ask(context, 'Thêm phòng', 'Tên phòng');
-    if (name == null || name.isEmpty) return;
-    await _after(await _repo.add(widget.projectId, name));
+    final v = await showDialog<(String, String)>(context: context, builder: (_) => const _AreaDialog());
+    if (v == null || v.$1.isEmpty) return;
+    await _after(await _repo.add(widget.projectId, v.$1, v.$2));
+  }
+
+  Future<void> _editRoom(Room r) async {
+    final v = await showDialog<(String, String)>(context: context, builder: (_) => _AreaDialog(room: r));
+    if (v == null || v.$1.isEmpty) return;
+    await _after(await _repo.update(widget.projectId, r.id, name: v.$1, kind: v.$2));
   }
 
   Future<void> _manual(Room room) async {
@@ -113,13 +120,13 @@ class _RoomsTabState extends State<RoomsTab> {
           onRefresh: _load,
           child: ListView(padding: const EdgeInsets.only(bottom: 80), children: [
             if (_error != null) ListTile(leading: const Icon(Icons.error_outline), title: Text(_error!)),
-            if (_rooms.isEmpty && _error == null) const ListTile(title: Text('Chưa có phòng.')),
+            if (_rooms.isEmpty && _error == null) const ListTile(title: Text(L.noAreas)),
             for (final r in _rooms) _roomCard(r),
           ]),
         ),
         floatingActionButton: widget.canEdit
             ? FloatingActionButton.extended(
-                onPressed: _addRoom, icon: const Icon(Icons.add), label: const Text('Thêm phòng'))
+                onPressed: _addRoom, icon: const Icon(Icons.add), label: const Text(L.addArea))
             : null,
       );
 
@@ -132,7 +139,12 @@ class _RoomsTabState extends State<RoomsTab> {
       child: Padding(
         padding: const EdgeInsets.all(12),
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Text(r.name, style: Theme.of(context).textTheme.titleMedium),
+          Row(children: [
+            Expanded(child: Text(r.name, style: Theme.of(context).textTheme.titleMedium)),
+            Chip(label: Text(L.areaKinds[r.kind] ?? r.kind), visualDensity: VisualDensity.compact),
+            if (widget.canEdit)
+              IconButton(tooltip: 'Sửa', icon: const Icon(Icons.edit_outlined, size: 18), onPressed: () => _editRoom(r)),
+          ]),
           const SizedBox(height: 4),
           if (_roomPhotos.any((p) => p.roomId == r.id))
             SizedBox(
@@ -189,20 +201,6 @@ class _RoomsTabState extends State<RoomsTab> {
   }
 }
 
-Future<String?> _ask(BuildContext context, String title, String label) {
-  final c = TextEditingController();
-  return showDialog<String>(
-    context: context,
-    builder: (ctx) => AlertDialog(
-      title: Text(title),
-      content: TextField(controller: c, autofocus: true, decoration: InputDecoration(labelText: label)),
-      actions: [
-        TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Huỷ')),
-        FilledButton(onPressed: () => Navigator.pop(ctx, c.text.trim()), child: const Text('OK')),
-      ],
-    ),
-  );
-}
 
 class _DimsDialog extends StatefulWidget {
   const _DimsDialog({required this.title});
@@ -288,7 +286,7 @@ class _PhotoDialogState extends State<_PhotoDialog> {
   Widget build(BuildContext context) {
     final scaleOk = _useMarker ? (_num(_marker) ?? 0) > 0 : (_num(_known) ?? 0) > 0;
     return AlertDialog(
-      title: const Text('Đo phòng bằng 2 ảnh'),
+      title: Text('Đo ${L.areaLower} bằng 2 ảnh'),
       content: SingleChildScrollView(
         child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
           const Text('Chụp 2 ảnh vuông góc (mỗi ảnh nhìn thẳng 1 bức tường khác hướng), thấy cả sàn và trần.'),
@@ -436,4 +434,39 @@ class _ConfirmDialogState extends State<_ConfirmDialog> {
       ],
     );
   }
+}
+
+/// Thêm / sửa khu vực: tên + loại.
+class _AreaDialog extends StatefulWidget {
+  const _AreaDialog({this.room});
+  final Room? room;
+  @override
+  State<_AreaDialog> createState() => _AreaDialogState();
+}
+
+class _AreaDialogState extends State<_AreaDialog> {
+  late final _name = TextEditingController(text: widget.room?.name ?? '');
+  late String _kind = widget.room?.kind ?? 'bedroom';
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+        title: Text(widget.room == null ? L.addArea : 'Sửa ${L.areaLower}'),
+        content: Column(mainAxisSize: MainAxisSize.min, children: [
+          DropdownButtonFormField<String>(
+            initialValue: _kind,
+            decoration: const InputDecoration(labelText: L.areaKind),
+            items: [for (final e in L.areaKinds.entries) DropdownMenuItem(value: e.key, child: Text(e.value))],
+            onChanged: (v) => setState(() {
+              // Tên đang trống hoặc đang là tên mặc định của loại cũ → gợi ý theo loại mới.
+              if (_name.text.isEmpty || L.areaKinds.values.contains(_name.text)) _name.text = L.areaKinds[v] ?? '';
+              _kind = v ?? _kind;
+            }),
+          ),
+          TextField(controller: _name, autofocus: true, decoration: const InputDecoration(labelText: L.areaName)),
+        ]),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(context), child: const Text('Huỷ')),
+          FilledButton(onPressed: () => Navigator.pop(context, (_name.text.trim(), _kind)), child: const Text('Lưu')),
+        ],
+      );
 }

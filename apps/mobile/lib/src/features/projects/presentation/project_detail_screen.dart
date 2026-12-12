@@ -3,6 +3,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../../../core/di/injector.dart';
 import '../../../core/download/download_pdf.dart';
+import '../../../core/i18n/labels.dart';
 import '../../../core/format/money.dart';
 import '../../../core/session/session_cubit.dart';
 import '../../acceptance/acceptance_tab.dart';
@@ -67,7 +68,7 @@ class _ProjectDetailScreenState extends State<ProjectDetailScreen> {
     final beforeContract = st == 'surveying' || st == 'quoted';
     final building = st == 'contracted' || st == 'in_progress';
     final tabs = <(String, Widget Function(BuildContext))>[
-      ('Phòng', (_) => RoomsTab(key: ValueKey('rooms$_gen$st'), projectId: id, canEdit: isContractor && beforeContract)),
+      (L.area, (_) => RoomsTab(key: ValueKey('rooms$_gen$st'), projectId: id, canEdit: isContractor && beforeContract)),
       if (isContractor)
         (
           'Dự toán',

@@ -13,7 +13,7 @@ clients/{clientId}           contractorId, name, phoneE164?, emailLower?, linked
 projects/{projectId}         contractorId, clientId, clientUid?, name, address, region, status, rooms[],
                              contract?{quoteId, amountVnd, signedAt, changeOrdersVnd?, totalVnd?}, progress?{lines[], overallPct},
                              handedOverAt?, warrantyUntil?, closedAt?, createdAt
-  rooms[]                    id, name, measurementId? (số đo đã xác nhận đang dùng) — mảng trong project
+  rooms[]                    id, name, kind (loại khu vực, UI "Khu vực"), measurementId? (số đo đã xác nhận đang dùng) — mảng trong project
   measurements/{id}          roomId, status, source(photo|manual), lengthM, widthM, heightM, aiResult{...,errorPct,mode},
                              openings[{name,widthM,heightM,count}], areas{floorM2,ceilingM2,wallNetM2,...}, notes[],
                              error?, photoIds[]?, createdBy, confirmedBy?, confirmedAt?

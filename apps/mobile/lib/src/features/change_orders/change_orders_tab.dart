@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../core/di/injector.dart';
 import '../../core/format/money.dart';
 import '../../core/network/api_client.dart';
+import '../../core/i18n/labels.dart';
 import '../../core/result/result.dart';
 import '../estimates/data/estimates_repository.dart';
 import '../estimates/presentation/estimates_tab.dart' show surfaceLabel;
@@ -165,7 +166,7 @@ class _CreateDialogState extends State<_CreateDialog> {
             DropdownButton<Room?>(
               value: _room,
               isExpanded: true,
-              hint: const Text('Phòng (tuỳ chọn)'),
+              hint: const Text('${L.area} (tuỳ chọn)'),
               items: [
                 const DropdownMenuItem(value: null, child: Text('Chung')),
                 for (final r in widget.rooms) DropdownMenuItem(value: r, child: Text(r.name)),
