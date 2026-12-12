@@ -11,12 +11,18 @@ import type { Geocoder } from '../src/geo/geocoder.js';
 import { AppError } from '../src/shared/errors.js';
 import type { TokenVerifier } from '../src/shared/token-verifier.js';
 
-/** Verifier giả cho AUTH_MODE=firebase: token 'tok:<uid>[:<phone>][:<email>]'; khác → 401. */
+/**
+ * Verifier giả cho AUTH_MODE=firebase: token 'tok:<uid>[:<phone>][:<email>][:<provider>]'; khác → 401.
+ * provider mặc định: 'phone' nếu có SĐT, không thì 'google.com'.
+ */
 export const fakeVerifier: TokenVerifier = {
   async verify(token) {
-    const [tag, uid, phone, email] = token.split(':');
+    const [tag, uid, phone, email, provider] = token.split(':');
     if (tag !== 'tok' || !uid) throw new AppError('UNAUTHORIZED', 'Token không hợp lệ');
-    return { uid, ...(phone ? { phone } : {}), ...(email ? { email } : {}) };
+    return {
+      uid, ...(phone ? { phone } : {}), ...(email ? { email } : {}),
+      provider: provider || (phone ? 'phone' : 'google.com'),
+    };
   },
 };
 

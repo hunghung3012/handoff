@@ -81,14 +81,14 @@ class _FirebaseLogin extends StatefulWidget {
   State<_FirebaseLogin> createState() => _FirebaseLoginState();
 }
 
+/// Chọn vai trước rồi hiện cách đăng nhập hợp lệ (gateway cũng kiểm):
+/// Thợ = Google hoặc SĐT + OTP; Chủ nhà = chỉ SĐT + OTP (lời mời khớp theo SĐT đã xác thực).
 class _FirebaseLoginState extends State<_FirebaseLogin> {
   final _fb = getIt<FirebaseAuthService>();
-  final _email = TextEditingController();
-  final _password = TextEditingController();
   final _phone = TextEditingController(text: '+84');
   final _code = TextEditingController();
   Future<void> Function(String)? _confirm;
-  bool _usePhone = true;
+  UserRole _role = UserRole.contractor;
   bool _busy = false;
   String? _msg;
 
@@ -99,111 +99,88 @@ class _FirebaseLoginState extends State<_FirebaseLogin> {
     } on FirebaseAuthException catch (e) {
       _msg = _vi(e);
     } on Exception catch (e) {
-      _msg = '$e';
+      _msg = '$e'.replaceFirst('Exception: ', '');
     }
     if (mounted) setState(() => _busy = false);
   }
 
   static String _vi(FirebaseAuthException e) => switch (e.code) {
-        'invalid-credential' || 'wrong-password' || 'user-not-found' => 'Sai email hoặc mật khẩu',
-        'email-already-in-use' => 'Email đã có tài khoản: bấm Đăng nhập',
-        'weak-password' => 'Mật khẩu quá yếu (≥ 6 ký tự)',
         'invalid-phone-number' => 'Số điện thoại không hợp lệ (dạng +849…)',
         'invalid-verification-code' => 'Mã OTP sai',
         'too-many-requests' => 'Thử quá nhiều lần, đợi một lúc',
+        'popup-closed-by-user' || 'cancelled-popup-request' => 'Đã đóng cửa sổ Google',
+        'popup-blocked' => 'Trình duyệt chặn cửa sổ Google: cho phép popup với localhost',
         _ => '${e.code}: ${e.message}',
       };
 
-  /// Sau khi Firebase đăng nhập: hỏi gateway vai trò; chưa có thì chọn 1 lần.
+  /// Sau khi Firebase đăng nhập: lần đầu thì đăng ký đúng vai đã chọn; đã có vai khác thì báo.
   Future<void> _afterSignIn() async {
     final api = getIt<ApiClient>();
-    final me = await api.get('/v1/me', (j) => j as Json);
-    final j = me.when(ok: (v) => v, err: (e) => throw Exception(e.message));
-    var role = j['role'] as String?;
+    final me = (await api.get('/v1/me', (j) => j as Json)).when(ok: (v) => v, err: (e) => throw Exception(e.message));
+    final role = me['role'] as String?;
     if (role == null) {
-      if (!mounted) return;
-      role = await showDialog<String>(
-        context: context,
-        barrierDismissible: false,
-        builder: (ctx) => SimpleDialog(title: const Text('Bạn là…'), children: [
-          SimpleDialogOption(onPressed: () => Navigator.pop(ctx, 'contractor'), child: const Text('Thợ (lập báo giá, thi công)')),
-          SimpleDialogOption(onPressed: () => Navigator.pop(ctx, 'client'), child: const Text('Chủ nhà (nhận lời mời, duyệt)')),
-        ]),
-      );
-      if (role == null) return;
-      final reg = await api.post('/v1/auth/register', {'role': role}, (j) => j as Json);
-      reg.when(ok: (_) {}, err: (e) => throw Exception(e.message));
+      final reg = await api.post('/v1/auth/register', {'role': _role.name}, (j) => j as Json);
+      final err = reg.when(ok: (_) => null, err: (e) => e.message);
+      if (err != null) {
+        // Sai cách đăng nhập cho vai này (vd. chủ nhà dùng Google): đăng xuất để chọn lại.
+        await _fb.signOut();
+        throw Exception(err);
+      }
+    } else if (role != _role.name) {
+      await _fb.signOut();
+      throw Exception('Tài khoản này đã đăng ký là ${role == 'contractor' ? 'thợ' : 'chủ nhà'}: chọn đúng vai');
     }
     if (!mounted) return;
     await context.read<SessionCubit>().signIn(SessionUser(
-          uid: j['uid'] as String,
-          role: UserRole.values.byName(role),
-          phone: j['phone'] as String?,
-          email: j['email'] as String?,
+          uid: me['uid'] as String,
+          role: _role,
+          phone: me['phone'] as String?,
+          email: me['email'] as String?,
           dev: false,
         ));
   }
 
   @override
   Widget build(BuildContext context) => Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        SegmentedButton<bool>(
+        SegmentedButton<UserRole>(
           segments: const [
-            ButtonSegment(value: true, label: Text('Số điện thoại'), icon: Icon(Icons.sms_outlined)),
-            ButtonSegment(value: false, label: Text('Email'), icon: Icon(Icons.mail_outline)),
+            ButtonSegment(value: UserRole.contractor, label: Text('Thợ'), icon: Icon(Icons.handyman)),
+            ButtonSegment(value: UserRole.client, label: Text('Chủ nhà'), icon: Icon(Icons.home_outlined)),
           ],
-          selected: {_usePhone},
-          onSelectionChanged: (s) => setState(() => _usePhone = s.first),
+          selected: {_role},
+          onSelectionChanged: (s) => setState(() => (_role = s.first, _confirm = null, _msg = null)),
         ),
-        const SizedBox(height: 12),
-        if (_usePhone) ...[
-          TextField(controller: _phone, keyboardType: TextInputType.phone, decoration: const InputDecoration(labelText: 'SĐT (+84…)')),
-          if (_confirm == null)
-            FilledButton(
-              onPressed: _busy ? null : () => _run(() async => _confirm = await _fb.startPhone(_phone.text.trim())),
-              child: const Text('Gửi mã OTP'),
-            )
-          else ...[
-            TextField(controller: _code, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'Mã OTP')),
-            FilledButton(
-              onPressed: _busy
-                  ? null
-                  : () => _run(() async {
-                        await _confirm!(_code.text.trim());
-                        await _afterSignIn();
-                      }),
-              child: const Text('Xác nhận'),
-            ),
-          ],
-        ] else ...[
-          TextField(controller: _email, keyboardType: TextInputType.emailAddress, decoration: const InputDecoration(labelText: 'Email')),
-          TextField(controller: _password, obscureText: true, decoration: const InputDecoration(labelText: 'Mật khẩu')),
-          const SizedBox(height: 8),
-          Row(children: [
-            Expanded(
-              child: FilledButton(
-                onPressed: _busy
-                    ? null
-                    : () => _run(() async {
-                          await _fb.signInEmail(_email.text.trim(), _password.text);
-                          await _afterSignIn();
-                        }),
-                child: const Text('Đăng nhập'),
-              ),
-            ),
-            const SizedBox(width: 8),
-            Expanded(
-              child: OutlinedButton(
-                onPressed: _busy
-                    ? null
-                    : () => _run(() async {
-                          await _fb.signUpEmail(_email.text.trim(), _password.text);
-                          _msg = 'Đã tạo tài khoản, đã gửi thư xác thực. Khách cần xác thực email để thấy lời mời.';
-                          await _afterSignIn();
-                        }),
-                child: const Text('Tạo tài khoản'),
-              ),
-            ),
-          ]),
+        const SizedBox(height: 16),
+        if (_role == UserRole.contractor) ...[
+          FilledButton.icon(
+            onPressed: _busy
+                ? null
+                : () => _run(() async {
+                      await _fb.signInGoogle();
+                      await _afterSignIn();
+                    }),
+            icon: const Icon(Icons.account_circle_outlined),
+            label: const Text('Đăng nhập bằng Google'),
+          ),
+          const Padding(padding: EdgeInsets.symmetric(vertical: 8), child: Text('hoặc số điện thoại', textAlign: TextAlign.center)),
+        ],
+        TextField(controller: _phone, keyboardType: TextInputType.phone, decoration: const InputDecoration(labelText: 'SĐT (+84…)')),
+        if (_confirm == null)
+          OutlinedButton(
+            onPressed: _busy ? null : () => _run(() async => _confirm = await _fb.startPhone(_phone.text.trim())),
+            child: const Text('Gửi mã OTP'),
+          )
+        else ...[
+          TextField(controller: _code, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'Mã OTP')),
+          FilledButton(
+            onPressed: _busy
+                ? null
+                : () => _run(() async {
+                      await _confirm!(_code.text.trim());
+                      await _afterSignIn();
+                    }),
+            child: const Text('Xác nhận'),
+          ),
         ],
         if (_msg != null) Padding(padding: const EdgeInsets.only(top: 8), child: Text(_msg!)),
       ]);

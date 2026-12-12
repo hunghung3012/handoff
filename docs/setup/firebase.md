@@ -3,11 +3,18 @@
 Firebase chỉ dùng để **đăng nhập** (và FCM sau này). Dữ liệu ở PostgreSQL (ADR-0006), ảnh ở Cloudinary (ADR-0007).
 Vai trò thợ/khách do gateway giữ (bảng `users`), không dùng custom claim.
 
-## Luồng
-1. App đăng nhập Firebase: **SĐT + OTP** (web dùng reCAPTCHA vô hình) hoặc **email/mật khẩu** (tạo mới thì gửi thư xác thực).
-2. App gửi `Authorization: Bearer <ID token>`; gateway kiểm bằng `firebase-admin` (service account).
-3. Lần đầu: `GET /v1/me` trả `role: null` → app hỏi "Bạn là thợ hay chủ nhà" → `POST /v1/auth/register`.
-4. Khách thấy lời mời khớp **SĐT đã OTP** hoặc **email đã xác thực** (ADR-0003).
+## Luồng (hung chốt 12/12/2026)
+| Vai | Cách đăng nhập |
+|---|---|
+| Thợ | **Google** (popup trên web, `signInWithProvider` trên Android) hoặc **SĐT + OTP** |
+| Chủ nhà (khách) | **Chỉ SĐT + OTP** (web dùng reCAPTCHA vô hình) |
+
+1. Màn đăng nhập: chọn vai trước (Thợ / Chủ nhà) → hiện cách đăng nhập của vai đó.
+2. App gửi `Authorization: Bearer <ID token>`; gateway kiểm bằng `firebase-admin` (service account), đọc
+   `firebase.sign_in_provider` của token.
+3. Lần đầu: app gọi `POST /v1/auth/register {role}`; gateway **chặn** sai cách: khách không phải `phone` → 403,
+   thợ không phải `google.com` / `phone` → 403. Vai trò lưu ở bảng `users`, không đổi được từ app.
+4. Khách thấy lời mời khớp **SĐT đã OTP** (ADR-0003). Email/mật khẩu: không dùng trong UI.
 
 ## Công tắc đăng nhập ảo
 | | Gateway | App |
@@ -21,10 +28,12 @@ Vai trò thợ/khách do gateway giữ (bảng `users`), không dùng custom cla
 
 ## Tạo project trên Firebase Console (làm 1 lần, cần trình duyệt)
 1. https://console.firebase.google.com → **Add project** → tên `handoff` (tắt Google Analytics cũng được).
-2. **Build → Authentication → Get started → Sign-in method**:
-   - **Email/Password**: Enable.
+2. Menu trái **Authentication** (Project shortcuts, hoặc Security → Authentication) → Get started → **Sign-in method**:
+   - **Google**: Enable, chọn *Support email* → Save.
    - **Phone**: Enable. Mục *Phone numbers for testing* thêm số test (không gửi SMS thật, không tốn tiền):
      `+84 901 234 567` → mã `123456` (khách mẫu), `+84 912 345 678` → mã `654321` (thợ mẫu).
+   - Email/Password: không cần.
+   - Màn "Select a platform / Add app": bỏ qua, `flutterfire configure` tự đăng ký app web + Android.
 3. **Authentication → Settings → Authorized domains**: có sẵn `localhost` (đủ cho `http://localhost:5173`).
 4. **Project settings → Service accounts → Generate new private key** → lưu thành
    `D:\GraduationProject\DATN\handoff\.secrets\firebase-admin.json` (thư mục `.secrets/` không lên git).
@@ -45,5 +54,7 @@ bảo vệ bằng Authorized domains + App Check), được commit. Service acco
 ```powershell
 ./scripts/dev.ps1 -Auth firebase
 ```
-Mở http://localhost:5173 → SĐT `+84912345678`, OTP `654321` → chọn "Thợ" → tạo khách SĐT `0901234567` + dự án →
-đăng xuất → SĐT `+84901234567`, OTP `123456` → chọn "Chủ nhà" → thấy lời mời.
+Mở http://localhost:5173 → chọn **Thợ** → Google (hoặc SĐT `+84912345678`, OTP `654321`) → tạo khách SĐT
+`0901234567` + dự án → đăng xuất → chọn **Chủ nhà** → SĐT `+84901234567`, OTP `123456` → thấy lời mời.
+
+Project hiện tại: `handoff-a0498` (gói Spark, miễn phí).

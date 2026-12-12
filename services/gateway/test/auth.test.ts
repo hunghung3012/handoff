@@ -45,6 +45,16 @@ describe('A1, A4: đăng nhập Firebase + công tắc đăng nhập ảo', () =
     expect(mine.json().items[0].id).toBe(p.invite.id);
     expect((await app.inject({ method: 'POST', url: `/v1/invites/${p.invite.id}/accept`, headers: kh })).json().status).toBe('accepted');
 
+    // Khách phải đăng nhập bằng SĐT; thợ được dùng Google.
+    const googleKhach = bearer('tok:gK::kh@gmail.com:google.com');
+    const denied = await app.inject({ method: 'POST', url: '/v1/auth/register', headers: googleKhach, payload: { role: 'client' } });
+    expect(denied.statusCode).toBe(403);
+    expect(denied.json().error.message).toContain('số điện thoại');
+    const googleTho = bearer('tok:gT::tho@gmail.com:google.com');
+    expect((await app.inject({ method: 'POST', url: '/v1/auth/register', headers: googleTho, payload: { role: 'contractor' } })).json()).toMatchObject({ role: 'contractor', emailLower: 'tho@gmail.com' });
+    const pwd = bearer('tok:pw::x@y.vn:password');
+    expect((await app.inject({ method: 'POST', url: '/v1/auth/register', headers: pwd, payload: { role: 'contractor' } })).statusCode).toBe(403);
+
     // Không cho tự đăng ký admin; token sai → 401; không token → 401.
     const other = bearer('tok:fbX');
     expect((await app.inject({ method: 'POST', url: '/v1/auth/register', headers: other, payload: { role: 'admin' } })).statusCode).toBe(400);

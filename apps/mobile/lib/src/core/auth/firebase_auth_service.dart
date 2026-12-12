@@ -12,6 +12,17 @@ class FirebaseAuthService {
 
   Future<String?> idToken() async => _auth.currentUser?.getIdToken();
 
+  /// Thợ: đăng nhập Google. Web: popup; Android/iOS: signInWithProvider (không cần plugin google_sign_in).
+  Future<void> signInGoogle() async {
+    final provider = GoogleAuthProvider()..setCustomParameters({'prompt': 'select_account'});
+    if (kIsWeb) {
+      await _auth.signInWithPopup(provider);
+    } else {
+      await _auth.signInWithProvider(provider);
+    }
+  }
+
+  /// Email/mật khẩu: giữ cho admin/test, UI đăng nhập không dùng (thợ dùng Google, khách dùng SĐT).
   Future<void> signInEmail(String email, String password) =>
       _auth.signInWithEmailAndPassword(email: email, password: password);
 

@@ -7,6 +7,8 @@ export interface VerifiedIdentity {
   phone?: string;
   /** Email chỉ có khi email_verified. */
   email?: string;
+  /** Cách đăng nhập (firebase.sign_in_provider): 'phone' | 'google.com' | 'password' ... */
+  provider: string;
 }
 
 export interface TokenVerifier {
@@ -40,6 +42,7 @@ export function createFirebaseVerifier(projectId?: string): TokenVerifier {
         uid: t.uid,
         ...(t.phone_number ? { phone: t.phone_number } : {}),
         ...(t.email && t.email_verified ? { email: t.email } : {}),
+        provider: t.firebase?.sign_in_provider ?? 'unknown',
       };
     },
   };
