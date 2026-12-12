@@ -4,6 +4,13 @@ const Env = z.object({
   PORT: z.coerce.number().default(8080),
   HOST: z.string().default('0.0.0.0'),
   AUTH_MODE: z.enum(['dev', 'firebase']).default('dev'),
+  // Ở AUTH_MODE=firebase vẫn cho đăng nhập ảo (X-Dev-User) để test. Production: false.
+  ALLOW_DEV_LOGIN: z
+    .enum(['true', 'false'])
+    .default('false')
+    .transform((v) => v === 'true'),
+  // Firebase Admin đọc GOOGLE_APPLICATION_CREDENTIALS (đường dẫn service account JSON trong .secrets/).
+  FIREBASE_PROJECT_ID: z.string().default(''),
   STORAGE_MODE: z.enum(['memory', 'file', 'postgres', 'firestore']).default('memory'),
   DATABASE_URL: z.string().default(''),
   DB_SCHEMA: z.string().default('app'),

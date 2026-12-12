@@ -12,6 +12,8 @@ import '../../features/profile/profile_screen.dart';
 import '../../features/projects/data/projects_repository.dart';
 import '../../features/quotes/data/quotes_repository.dart';
 import '../../features/rooms/data/rooms_repository.dart';
+import '../auth/firebase_auth_service.dart';
+import '../config/app_config.dart';
 import '../network/api_client.dart';
 import '../session/session_cubit.dart';
 import '../storage/key_value_store.dart';
@@ -24,7 +26,11 @@ Future<void> configureDependencies() async {
   getIt
     ..registerSingleton<KeyValueStore>(PrefsKeyValueStore(prefs))
     ..registerSingleton(SessionCubit(getIt()))
-    ..registerSingleton(ApiClient(getIt()))
+    ..registerSingleton(FirebaseAuthService())
+    ..registerSingleton(ApiClient(
+      getIt(),
+      AppConfig.authMode == 'firebase' ? () => getIt<FirebaseAuthService>().idToken() : null,
+    ))
     ..registerLazySingleton(() => ClientsRepository(getIt()))
     ..registerLazySingleton(() => ProjectsRepository(getIt()))
     ..registerLazySingleton(() => InvitesRepository(getIt()))

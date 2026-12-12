@@ -2,10 +2,19 @@
 #   -NoApp       không chạy Flutter
 #   -WebPort N   Flutter chạy dạng web-server ở cổng cố định (mở bằng trình duyệt bất kỳ), mặc định 5173
 #   -Chrome      Flutter tự mở Chrome (cổng ngẫu nhiên, có hot reload)
-param([switch]$NoApp, [int]$WebPort = 5173, [switch]$Chrome)
+#   -Auth dev|firebase   đăng nhập ảo (mặc định) hoặc Firebase thật (docs/setup/firebase.md); firebase vẫn cho đăng nhập ảo
+#                        trừ khi thêm -NoDevLogin
+param([switch]$NoApp, [int]$WebPort = 5173, [switch]$Chrome, [ValidateSet('dev', 'firebase')][string]$Auth = 'dev', [switch]$NoDevLogin)
 $root = Split-Path -Parent $PSScriptRoot
 # Postgres (STORAGE_MODE=postgres): bật nếu chưa chạy.
 try { & "$PSScriptRoot/db.ps1" start } catch { Write-Warning "Không bật được PostgreSQL: $_ (STORAGE_MODE=postgres sẽ lỗi)" }
+# Cửa sổ con kế thừa biến môi trường: gateway đọc AUTH_MODE/ALLOW_DEV_LOGIN (ưu tiên hơn .env).
+$env:AUTH_MODE = $Auth
+$env:ALLOW_DEV_LOGIN = if ($Auth -eq 'firebase' -and $NoDevLogin) { 'false' } else { 'true' }
+$sa = Join-Path $root '.secrets/firebase-admin.json'
+if ($Auth -eq 'firebase') {
+  if (Test-Path $sa) { $env:GOOGLE_APPLICATION_CREDENTIALS = $sa } else { Write-Warning "Thiếu $sa (service account): gateway không kiểm được ID token" }
+}
 $shell = if (Get-Command pwsh -ErrorAction SilentlyContinue) { 'pwsh' } else { 'powershell' }
 
 function Open($title, $dir, $cmd) {
@@ -15,7 +24,8 @@ Open 'estimator :8001' "$root/services/estimator" 'uv run uvicorn estimator.main
 Open 'vision :8002'    "$root/services/vision"    'uv run uvicorn vision.main:app --reload --port 8002'
 Open 'gateway :8080'   "$root/services/gateway"   'pnpm dev'
 # Token Mapbox công khai cho ảnh nền bản đồ (ADR-0008), đọc từ biến môi trường nếu có.
-$defines = if ($env:MAPBOX_PUBLIC_TOKEN) { " --dart-define MAPBOX_PUBLIC_TOKEN=$($env:MAPBOX_PUBLIC_TOKEN)" } else { '' }
+$defines = " --dart-define AUTH_MODE=$Auth"
+if ($env:MAPBOX_PUBLIC_TOKEN) { $defines += " --dart-define MAPBOX_PUBLIC_TOKEN=$($env:MAPBOX_PUBLIC_TOKEN)" }
 if (-not $NoApp) {
   if ($Chrome) { Open 'flutter web' "$root/apps/mobile" "flutter run -d chrome$defines" }
   else { Open "flutter web :$WebPort" "$root/apps/mobile" "flutter run -d web-server --web-port $WebPort --web-hostname localhost$defines" }

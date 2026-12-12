@@ -9,18 +9,24 @@ import 'api_exception.dart';
 
 /// Client duy nhất gọi gateway (AGENTS.md luật 3). Repository của feature dùng lớp này.
 class ApiClient {
-  ApiClient(this._session) : _dio = Dio(BaseOptions(baseUrl: AppConfig.apiBaseUrl)) {
-    _dio.interceptors.add(InterceptorsWrapper(onRequest: (options, handler) {
+  ApiClient(this._session, [this._idToken]) : _dio = Dio(BaseOptions(baseUrl: AppConfig.apiBaseUrl)) {
+    _dio.interceptors.add(InterceptorsWrapper(onRequest: (options, handler) async {
       final user = _session.state.user;
-      if (user != null && AppConfig.authMode == 'dev') {
+      if (user != null && user.dev) {
         options.headers['X-Dev-User'] = user.devHeader;
+      } else if (_idToken != null) {
+        // Firebase: ID token tự làm mới trước khi hết hạn (getIdToken).
+        final t = await _idToken();
+        if (t != null) options.headers['Authorization'] = 'Bearer $t';
       }
-      // TODO(A1/A4): AUTH_MODE=firebase → Authorization: Bearer <ID token>
       handler.next(options);
     }));
   }
 
   final SessionCubit _session;
+
+  /// Lấy Firebase ID token (null ở AUTH_MODE=dev).
+  final Future<String?> Function()? _idToken;
   final Dio _dio;
 
   Future<Result<T>> get<T>(String path, T Function(dynamic json) parse) =>

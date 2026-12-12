@@ -24,6 +24,7 @@ src/
   clients/                # HTTP client gọi estimator, vision
   modules/
     geo/                  # /v1/geo/reverse, /v1/geo/search qua Geocoder (Mapbox | Nominatim), ADR-0008
+    auth/                 # /v1/auth/config, /v1/me, /v1/auth/register (chọn vai trò lần đầu, Firebase)
     health/               # GET /health
     clients/              # A3: khách hàng của thợ
     profiles/             # A2: hồ sơ thợ (/v1/me/profile, logo), thẻ thợ cho khách của dự án
@@ -42,6 +43,9 @@ test/                     # vitest, gọi app.inject()
 
 ## Lưu dữ liệu
 `STORAGE_MODE=file` (mặc định trong `.env.example`): dữ liệu ghi ra `services/gateway/.data/db.json` (đã gitignore) sau mỗi lần sửa, tắt server không mất. Xoá file để làm lại từ đầu. Test dùng `memory`.
+
+## Đăng nhập
+Xem [docs/setup/firebase.md](../setup/firebase.md): `AUTH_MODE=dev|firebase`, `ALLOW_DEV_LOGIN`, bảng `users`.
 
 ## Dev auth
 Header `X-Dev-User: <uid>:<role>[:<phone>][:<email>]`, role = `contractor` | `client`.

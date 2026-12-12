@@ -27,6 +27,7 @@ File này dành cho AI coding agent (Claude Code, Copilot, Cursor…) và ngư�
 | 8 | Báo giá đã duyệt là **bất biến** (snapshot). Sửa = version mới; thay đổi sau ký = phát sinh. | Minh bạch, có lịch sử. |
 | 9 | **Không làm kiểu chữa cháy.** Mọi thay đổi đi qua interface/adapter, migration có version, ADR cho quyết định, có test, cập nhật docs. Không hack tạm, không nuốt lỗi, không hard-code. Cần người làm (tài khoản, trình duyệt, quyết định) thì dừng và hỏi, không đoán. | Đồ án phải bảo trì và giải thích được. |
 | 10 | Không commit mật khẩu/key. Bí mật ở `.env` và `.secrets/` (gitignore); cài đặt máy dev ghi ở [`docs/setup/local-environment.md`](docs/setup/local-environment.md). | Repo có thể public. |
+| 11 | `ALLOW_DEV_LOGIN=false` ở production: đăng nhập ảo chỉ cho dev/test. | Ai cũng tự xưng được là bất kỳ ai. |
 
 ## 3. Bản đồ code
 

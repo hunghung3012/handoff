@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
+import '../../../core/auth/firebase_auth_service.dart';
+import '../../../core/di/injector.dart';
 import '../../../core/session/session_cubit.dart';
 import '../../clients/presentation/clients_screen.dart';
 import '../../invites/presentation/invites_screen.dart';
@@ -33,12 +35,15 @@ class _HomeScreenState extends State<HomeScreen> {
           ];
     return Scaffold(
       appBar: AppBar(
-        title: Text('Handoff · ${isContractor ? 'Thợ' : 'Khách'} ${user.uid}'),
+        title: Text('Handoff · ${isContractor ? 'Thợ' : 'Khách'} ${user.phone ?? user.email ?? user.uid}${user.dev ? ' (ảo)' : ''}'),
         actions: [
           IconButton(
             tooltip: 'Đăng xuất',
             icon: const Icon(Icons.logout),
-            onPressed: () => context.read<SessionCubit>().signOut(),
+            onPressed: () async {
+              if (!user.dev) await getIt<FirebaseAuthService>().signOut();
+              if (context.mounted) await context.read<SessionCubit>().signOut();
+            },
           ),
         ],
       ),

@@ -19,6 +19,7 @@ const ORDER = [
   'punchItems',
   'photos',
   'contractors',
+  'users',
 ] as const;
 
 const config = loadConfig();

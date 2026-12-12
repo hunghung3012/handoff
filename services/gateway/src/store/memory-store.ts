@@ -4,6 +4,7 @@ import { randomUUID } from 'node:crypto';
 import { AppError } from '../shared/errors.js';
 import type { Store } from './store.js';
 import type {
+  AppUser,
   ChangeOrder,
   Client,
   ContractorProfile,
@@ -72,6 +73,24 @@ function saver(db: Db, file: string | undefined) {
   };
 }
 
+/** Bảng có khoá do ngoài đặt (uid): get + upsert (giữ createdAt). */
+function keyedTable<T extends { id: string; createdAt: string; updatedAt: string }>(db: Db, name: string, save: () => void) {
+  const rows = (db[name] ??= new Map()) as unknown as Map<string, T>;
+  return {
+    async get(id: string) {
+      const r = rows.get(id);
+      return r && structuredClone(r);
+    },
+    async upsert(id: string, data: Omit<T, 'id' | 'createdAt' | 'updatedAt'>): Promise<T> {
+      const now = new Date().toISOString();
+      const row = { ...data, id, createdAt: rows.get(id)?.createdAt ?? now, updatedAt: now } as T;
+      rows.set(id, row);
+      save();
+      return structuredClone(row);
+    },
+  };
+}
+
 /**
  * STORAGE_MODE=memory: dữ liệu trong RAM, mất khi tắt server (dùng cho test).
  * STORAGE_MODE=file: như memory nhưng ghi ra JSON (DATA_FILE) sau mỗi lần sửa, mở lại server vẫn còn.
@@ -82,6 +101,7 @@ export function createMemoryStore(file?: string): Store {
   const clients = table<Client>(db, 'clients', save);
   const projects = table<Project>(db, 'projects', save);
   const invites = table<Invite>(db, 'invites', save);
+  const keyed = <T extends { id: string; createdAt: string; updatedAt: string }>(name: string) => keyedTable<T>(db, name, save);
   const scoped = <T extends Row & { projectId: string }>(name: string) => {
     const t = table<T>(db, name, save);
     return { ...t, listByProject: async (pid: string) => t.all().filter((r) => r.projectId === pid) };
@@ -127,6 +147,7 @@ export function createMemoryStore(file?: string): Store {
           (await s.listByProject(pid)).find((p) => p.sha256 === sha),
       };
     })(),
+    users: keyed<AppUser>('users'),
     contractors: (() => {
       const rows = (db.contractors ??= new Map()) as Map<string, ContractorProfile>;
       return {

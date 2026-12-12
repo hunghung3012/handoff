@@ -1,4 +1,5 @@
 import type {
+  AppUser,
   ChangeOrder,
   Client,
   ContractorProfile,
@@ -61,6 +62,10 @@ export interface Store {
    * Chạy fn trong 1 transaction: lỗi giữa chừng thì không ghi gì (Postgres).
    * Bản memory/file chỉ chạy fn, không rollback (dùng cho test/dev).
    */
+  users: {
+    get(uid: string): Promise<AppUser | undefined>;
+    upsert(uid: string, data: Omit<AppUser, 'id' | 'createdAt' | 'updatedAt'>): Promise<AppUser>;
+  };
   contractors: {
     get(uid: string): Promise<ContractorProfile | undefined>;
     /** Tạo hoặc cập nhật hồ sơ của uid. */

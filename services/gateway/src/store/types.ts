@@ -372,3 +372,14 @@ export interface ContractorProfile {
   createdAt: string;
   updatedAt: string;
 }
+
+/** Tài khoản đăng nhập thật (Firebase): id = uid Firebase. Vai trò do người dùng chọn 1 lần, server giữ. */
+export interface AppUser {
+  id: string;
+  role: 'contractor' | 'client';
+  phoneE164?: string;
+  emailLower?: string;
+  displayName?: string;
+  createdAt: string;
+  updatedAt: string;
+}

@@ -255,6 +255,21 @@ export const MIGRATIONS: { name: string; up: (s: string) => string }[] = [
         ADD CONSTRAINT projects_lat_lng_together CHECK ((lat IS NULL) = (lng IS NULL));
     `,
   },
+  {
+    // Tài khoản Firebase ↔ vai trò (server giữ, không tin custom claim do client).
+    name: '0006_users',
+    up: (s) => `
+      CREATE TABLE ${s}.users (
+        id text PRIMARY KEY,
+        role text NOT NULL CHECK (role IN ('contractor','client')),
+        phone_e164 text,
+        email_lower text,
+        display_name text,
+        created_at timestamptz NOT NULL DEFAULT now(),
+        updated_at timestamptz NOT NULL DEFAULT now()
+      );
+    `,
+  },
 ];
 
 /** Tạo schema nếu chưa có rồi chạy các migration chưa chạy, mỗi cái trong 1 transaction. */

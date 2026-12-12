@@ -1,7 +1,9 @@
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import type { Config } from '../config.js';
+import type { Store } from '../store/store.js';
 import { AppError } from './errors.js';
 import { normalizeEmail, normalizePhoneVN } from './identity.js';
+import type { TokenVerifier, VerifiedIdentity } from './token-verifier.js';
 
 export type Role = 'contractor' | 'client' | 'admin';
 
@@ -15,11 +17,17 @@ export interface AuthUser {
 
 declare module 'fastify' {
   interface FastifyRequest {
+    /** Đã đăng nhập VÀ đã có vai trò. */
     user?: AuthUser;
+    /** Đã đăng nhập Firebase (có thể chưa chọn vai trò). */
+    identity?: VerifiedIdentity;
   }
 }
 
 const ROLES: readonly Role[] = ['contractor', 'client', 'admin'];
+
+/** Đường dẫn không cần đăng nhập. */
+const PUBLIC = new Set(['/health', '/v1/auth/config']);
 
 /** Dev: X-Dev-User: uid:role[:phone][:email]. Coi như đã xác thực. */
 function parseDevUser(header: string): AuthUser {
@@ -37,37 +45,47 @@ function parseDevUser(header: string): AuthUser {
   return user;
 }
 
-async function verifyFirebase(authorization: string): Promise<AuthUser> {
-  const token = authorization.replace(/^Bearer\s+/i, '');
-  const { getAuth } = await import('firebase-admin/auth');
-  const t = await getAuth().verifyIdToken(token);
-  const role = (t.role as Role | undefined) ?? 'client';
-  return {
-    uid: t.uid,
-    role,
-    verifiedPhone: t.phone_number ? normalizePhoneVN(t.phone_number) ?? undefined : undefined,
-    verifiedEmail: t.email && t.email_verified ? normalizeEmail(t.email) ?? undefined : undefined,
-  };
-}
+/** Đăng nhập ảo có được phép không: luôn ở AUTH_MODE=dev; ở firebase chỉ khi ALLOW_DEV_LOGIN=true (không bật ở production). */
+export const devLoginAllowed = (config: Config) => config.AUTH_MODE === 'dev' || config.ALLOW_DEV_LOGIN;
 
-export function registerAuth(app: FastifyInstance, config: Config) {
+/**
+ * Xác thực mỗi request:
+ * - Header X-Dev-User (đăng nhập ảo) nếu được phép.
+ * - Authorization: Bearer <Firebase ID token> khi AUTH_MODE=firebase → danh tính đã xác minh;
+ *   vai trò lấy từ bảng users (chọn 1 lần sau lần đăng nhập đầu: POST /v1/auth/register).
+ */
+export function registerAuth(app: FastifyInstance, config: Config, store: Store, verifier: TokenVerifier) {
   app.addHook('onRequest', async (req) => {
-    if (req.url === '/health' || req.method === 'OPTIONS') return;
-    if (config.AUTH_MODE === 'dev') {
-      const h = req.headers['x-dev-user'];
-      if (typeof h === 'string') req.user = parseDevUser(h);
-    } else if (req.headers.authorization) {
-      try {
-        req.user = await verifyFirebase(req.headers.authorization);
-      } catch {
-        throw new AppError('UNAUTHORIZED', 'Token không hợp lệ');
-      }
+    if (req.method === 'OPTIONS' || PUBLIC.has(req.url.split('?')[0]!)) return;
+    const dev = req.headers['x-dev-user'];
+    if (typeof dev === 'string') {
+      if (!devLoginAllowed(config)) throw new AppError('UNAUTHORIZED', 'Đăng nhập ảo đang tắt (ALLOW_DEV_LOGIN=false)');
+      req.user = parseDevUser(dev);
+      return;
+    }
+    const authz = req.headers.authorization;
+    if (config.AUTH_MODE !== 'firebase' || !authz) return;
+    const identity = await verifier.verify(authz.replace(/^Bearer\s+/i, ''));
+    req.identity = identity;
+    const u = await store.users.get(identity.uid);
+    if (u) {
+      const phone = identity.phone ? normalizePhoneVN(identity.phone) : null;
+      const email = identity.email ? normalizeEmail(identity.email) : null;
+      req.user = {
+        uid: identity.uid,
+        role: u.role,
+        ...(phone ? { verifiedPhone: phone } : {}),
+        ...(email ? { verifiedEmail: email } : {}),
+      };
     }
   });
 }
 
 export function requireUser(req: FastifyRequest, ...roles: Role[]): AuthUser {
-  if (!req.user) throw new AppError('UNAUTHORIZED', 'Chưa đăng nhập');
+  if (!req.user) {
+    if (req.identity) throw new AppError('ROLE_REQUIRED', 'Tài khoản chưa chọn vai trò (thợ / khách)');
+    throw new AppError('UNAUTHORIZED', 'Chưa đăng nhập');
+  }
   if (roles.length && !roles.includes(req.user.role)) {
     throw new AppError('FORBIDDEN', `Cần vai trò: ${roles.join(', ')}`);
   }

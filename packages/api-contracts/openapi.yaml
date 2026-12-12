@@ -22,7 +22,7 @@ components:
           type: object
           required: [code, message]
           properties:
-            code: { type: string, enum: [VALIDATION_ERROR, UNAUTHORIZED, FORBIDDEN, NOT_FOUND, CONFLICT, INVALID_TRANSITION, UPSTREAM_ERROR, INTERNAL] }
+            code: { type: string, enum: [VALIDATION_ERROR, UNAUTHORIZED, FORBIDDEN, ROLE_REQUIRED, NOT_FOUND, CONFLICT, INVALID_TRANSITION, PAYLOAD_TOO_LARGE, UPSTREAM_ERROR, INTERNAL] }
             message: { type: string }
             requestId: { type: string }
     Client:
@@ -512,3 +512,17 @@ paths:
       summary: "Địa chỉ → toạ độ (thợ), ưu tiên gần lat/lng"
       parameters: [{ name: q, in: query, required: true, schema: { type: string } }, { name: lat, in: query, schema: { type: number } }, { name: lng, in: query, schema: { type: number } }]
       responses: { "200": { description: "{ provider, items: [{ lat, lng, address }] }" } }
+  /v1/auth/config:
+    get:
+      summary: "Công khai: chế độ đăng nhập của gateway"
+      security: []
+      responses: { "200": { description: "{ mode: dev|firebase, allowDevLogin }" } }
+  /v1/me:
+    get:
+      summary: "Tài khoản hiện tại. role=null: đã đăng nhập Firebase, chưa chọn vai trò"
+      responses: { "200": { description: "{ uid, role, phone?, email?, dev }" }, "401": { description: Chưa đăng nhập } }
+  /v1/auth/register:
+    post:
+      summary: "A1/A4: chọn vai trò 1 lần sau lần đăng nhập Firebase đầu (contractor | client). Có rồi → 409"
+      requestBody: { content: { application/json: { schema: { type: object, required: [role], properties: { role: { type: string, enum: [contractor, client] }, displayName: { type: string } } } } } }
+      responses: { "201": { description: "AppUser" }, "409": { description: Đã có vai trò } }

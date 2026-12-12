@@ -11,6 +11,7 @@ import { documentsRoutes } from './modules/documents/documents.routes.js';
 import { clientsRoutes } from './modules/clients/clients.routes.js';
 import { estimatesRoutes } from './modules/estimates/estimates.routes.js';
 import { geoRoutes } from './modules/geo/geo.routes.js';
+import { authRoutes } from './modules/auth/auth.routes.js';
 import { healthRoutes } from './modules/health/health.routes.js';
 import { invitesRoutes } from './modules/invites/invites.routes.js';
 import { projectsRoutes } from './modules/projects/projects.routes.js';
@@ -21,6 +22,7 @@ import { profilesRoutes } from './modules/profiles/profiles.routes.js';
 import { quotesRoutes } from './modules/quotes/quotes.routes.js';
 import { roomsRoutes } from './modules/rooms/rooms.routes.js';
 import { registerAuth } from './shared/auth.js';
+import { createFirebaseVerifier } from './shared/token-verifier.js';
 import { errorHandler } from './shared/errors.js';
 import { createFirestoreStore } from './store/firestore-store.js';
 import { createMemoryStore } from './store/memory-store.js';
@@ -53,6 +55,7 @@ export async function buildApp(overrides: Partial<Deps> = {}, logger: boolean | 
     geocoder:
       overrides.geocoder ??
       (config.MAPBOX_TOKEN ? createMapboxGeocoder(config.MAPBOX_TOKEN) : createNominatimGeocoder(config.GEOCODER_USER_AGENT)),
+    verifier: overrides.verifier ?? createFirebaseVerifier(config.FIREBASE_PROJECT_ID || undefined),
   };
 
   const app = Fastify({ logger });
@@ -68,10 +71,11 @@ export async function buildApp(overrides: Partial<Deps> = {}, logger: boolean | 
   await app.register(multipart, { limits: { fileSize: 25 * 1024 * 1024, files: 10 } });
   const store = deps.store as Store & { close?: () => Promise<void> };
   if (!overrides.store && store.close) app.addHook('onClose', () => store.close!());
-  registerAuth(app, config);
+  registerAuth(app, config, deps.store, deps.verifier);
 
   // Thêm module mới: import và đăng ký ở đây.
   await app.register(healthRoutes, deps);
+  await app.register(authRoutes, deps);
   await app.register(clientsRoutes, deps);
   await app.register(projectsRoutes, deps);
   await app.register(invitesRoutes, deps);

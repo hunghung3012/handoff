@@ -3,7 +3,7 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:go_router/go_router.dart';
 
-import '../../features/auth/presentation/dev_login_screen.dart';
+import '../../features/auth/presentation/login_screen.dart';
 import '../../features/home/presentation/home_screen.dart';
 import '../../features/projects/presentation/project_detail_screen.dart';
 import '../session/session_cubit.dart';
@@ -18,7 +18,7 @@ GoRouter buildRouter(SessionCubit session) => GoRouter(
         return null;
       },
       routes: [
-        GoRoute(path: '/login', builder: (_, _) => const DevLoginScreen()),
+        GoRoute(path: '/login', builder: (_, _) => const LoginScreen()),
         GoRoute(path: '/', builder: (_, _) => const HomeScreen()),
         GoRoute(
           path: '/projects/:id',

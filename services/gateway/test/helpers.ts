@@ -8,6 +8,17 @@ import type { Store } from '../src/store/store.js';
 import type { PythonServices } from '../src/clients/python.js';
 import { loadConfig } from '../src/config.js';
 import type { Geocoder } from '../src/geo/geocoder.js';
+import { AppError } from '../src/shared/errors.js';
+import type { TokenVerifier } from '../src/shared/token-verifier.js';
+
+/** Verifier giả cho AUTH_MODE=firebase: token 'tok:<uid>[:<phone>][:<email>]'; khác → 401. */
+export const fakeVerifier: TokenVerifier = {
+  async verify(token) {
+    const [tag, uid, phone, email] = token.split(':');
+    if (tag !== 'tok' || !uid) throw new AppError('UNAUTHORIZED', 'Token không hợp lệ');
+    return { uid, ...(phone ? { phone } : {}), ...(email ? { email } : {}) };
+  },
+};
 
 /** Geocoder giả: 1 địa chỉ cố định ở Cầu Giấy. */
 export const fakeGeocoder: Geocoder = {
@@ -113,9 +124,12 @@ export async function testStore(): Promise<Store> {
   return store;
 }
 
-export async function testApp(opts: { store?: Store; python?: Partial<PythonServices> } = {}) {
+export async function testApp(
+  opts: { store?: Store; python?: Partial<PythonServices>; env?: Record<string, string> } = {},
+) {
   return buildApp({
-    config: loadConfig({}),
+    config: loadConfig(opts.env ?? {}),
+    verifier: fakeVerifier,
     python: { ...fakePython, ...opts.python },
     geocoder: fakeGeocoder,
     store: opts.store ?? (await testStore()),
