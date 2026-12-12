@@ -1,5 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:handoff_mobile/src/core/format/money.dart';
+import 'package:handoff_mobile/src/common/utils/money.dart';
 
 void main() {
   test('hiển thị tiền VND có dấu chấm ngăn cách', () {

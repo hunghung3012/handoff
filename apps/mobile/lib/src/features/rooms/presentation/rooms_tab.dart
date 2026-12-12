@@ -4,6 +4,7 @@ import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 
+import '../../../common/common.dart';
 import '../../../core/di/injector.dart';
 import '../../../core/i18n/labels.dart';
 import '../../../core/result/result.dart';
@@ -54,7 +55,7 @@ class _RoomsTabState extends State<RoomsTab> {
     }
   }
 
-  void _toast(String m) => ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(m)));
+  void _toast(String m) => context.toast(m);
 
   Future<void> _after<T>(Result<T> r, [String? ok]) async {
     if (!mounted) return;
@@ -87,22 +88,40 @@ class _RoomsTabState extends State<RoomsTab> {
   Future<void> _photos(Room room) async {
     final req = await showDialog<_PhotoRequest>(context: context, builder: (_) => const _PhotoDialog());
     if (req == null) return;
-    final up = await _repo.uploadPhotos(widget.projectId, kind: 'measure', roomId: room.id, files: req.photos);
-    if (!mounted) return;
-    final ids = up.when(ok: (v) => [for (final p in v) p.id], err: (e) {
-      _toast('Tải ảnh lỗi: ${e.message}');
-      return <String>[];
-    });
-    if (ids.length != 2) return;
-    final r = await _repo.measureFromPhotos(
-      widget.projectId,
-      room.id,
-      photoIds: ids,
-      markerMm: req.markerMm,
-      knownLengthM: req.knownLengthM,
-      knownSide: req.knownSide,
+    final tasks = getIt<BackgroundTasks>();
+    // 1) Tải ảnh: thanh trên cùng chạy theo % gửi lên; xong / lỗi (+ Thử lại) do TaskFeedback báo.
+    final up = await tasks.run(
+      'Tải ${req.photos.length} ảnh',
+      (onProgress) =>
+          _repo.uploadPhotos(widget.projectId, kind: 'measure', roomId: room.id, files: req.photos, onProgress: onProgress),
+      success: (v) => 'Đã tải lên ${v.length} ảnh, AI bắt đầu đo',
     );
-    await _after(r, 'Đã tải ảnh, AI đang đo (khoảng 1–2 phút)…');
+    if (up case Ok(:final value) when value.length == 2) {
+      // 2) AI đo (~1–2 phút): tác vụ nền chạy tới khi job xong kể cả khi rời màn này; xong thì báo.
+      unawaited(tasks
+          .run(
+            'Đo "${room.name}" bằng ảnh',
+            (_) async => switch (await _repo.measureFromPhotos(
+              widget.projectId,
+              room.id,
+              photoIds: [for (final p in value) p.id],
+              markerMm: req.markerMm,
+              knownLengthM: req.knownLengthM,
+              knownSide: req.knownSide,
+            )) {
+              Ok(value: final m) => await _repo.waitMeasured(m.id),
+              final Err<Measurement> e => e,
+            },
+            success: (m) => 'Đo xong "${room.name}": ${m.dims}. Bấm Xác nhận để dùng',
+            retryable: false,
+          )
+          .then((_) {
+        if (mounted) _load();
+      }));
+      // Hiện trạng thái "đang đo" ngay (thẻ khu vực tự hỏi lại mỗi 3 giây).
+      await Future<void>.delayed(const Duration(seconds: 1));
+      if (mounted) await _load();
+    }
   }
 
   Future<void> _confirm(Measurement m) async {

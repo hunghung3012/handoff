@@ -11,6 +11,7 @@ import '../../features/profile/profile_screen.dart';
 import '../../features/projects/data/projects_repository.dart';
 import '../../features/quotes/data/quotes_repository.dart';
 import '../../features/rooms/data/rooms_repository.dart';
+import '../../common/task/background_tasks.dart';
 import '../auth/firebase_auth_service.dart';
 import '../config/app_config.dart';
 import '../maps/maps.dart';
@@ -26,6 +27,8 @@ Future<void> configureDependencies() async {
   getIt
     ..registerSingleton<KeyValueStore>(PrefsKeyValueStore(prefs))
     ..registerSingleton(SessionCubit(getIt()))
+    // Tác vụ nền dùng chung (common/task): thanh tiến trình trên cùng + báo kết quả.
+    ..registerSingleton(BackgroundTasks())
     ..registerSingleton(FirebaseAuthService())
     ..registerSingleton(ApiClient(
       getIt(),

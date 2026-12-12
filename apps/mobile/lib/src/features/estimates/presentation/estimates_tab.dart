@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../../core/di/injector.dart';
-import '../../../core/format/money.dart';
+import '../../../common/utils/money.dart';
 import '../../../core/i18n/labels.dart';
 import '../../rooms/data/rooms_repository.dart';
 import '../../rooms/domain/room.dart';

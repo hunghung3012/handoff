@@ -1,6 +1,7 @@
 import 'dart:typed_data';
 
 import '../../../core/network/api_client.dart';
+import '../../../core/network/api_exception.dart';
 import '../../../core/result/result.dart';
 import '../domain/room.dart';
 
@@ -39,11 +40,13 @@ class RoomsRepository {
     required String kind,
     String? roomId,
     required List<(Uint8List, String)> files,
+    void Function(double fraction)? onProgress,
   }) =>
       _api.upload(
         '/v1/projects/$projectId/photos',
         fields: {'kind': kind, 'roomId': ?roomId},
         files: [for (final (b, name) in files) (b, name)],
+        onProgress: onProgress,
         parse: (j) => [for (final p in j['items'] as List) PhotoRef.fromJson(p as Map<String, dynamic>)],
       );
 
@@ -73,6 +76,32 @@ class RoomsRepository {
         },
         (j) => Measurement.fromJson(j as Map<String, dynamic>),
       );
+
+  /// Chờ job đo nền (MoGe-2, CPU ~1–2 phút) xong: hỏi lại mỗi [every], tối đa [timeout].
+  /// Xong → Ok(số đo chờ xác nhận); job lỗi / quá giờ → Err có thông điệp.
+  Future<Result<Measurement>> waitMeasured(
+    String id, {
+    Duration every = const Duration(seconds: 3),
+    Duration timeout = const Duration(minutes: 6),
+  }) async {
+    final until = DateTime.now().add(timeout);
+    while (true) {
+      final r = await get(id);
+      switch (r) {
+        case Err():
+          return r;
+        case Ok(:final value) when value.status == 'failed':
+          return Err(ApiException('MEASURE_FAILED', value.error ?? 'AI đo không thành công'));
+        case Ok(:final value) when !value.isProcessing:
+          return r;
+        case Ok():
+          if (DateTime.now().isAfter(until)) {
+            return const Err(ApiException('MEASURE_TIMEOUT', 'Quá 6 phút chưa đo xong, kéo xuống để tải lại sau'));
+          }
+          await Future<void>.delayed(every);
+      }
+    }
+  }
 
   Future<Result<Measurement>> get(String id) =>
       _api.get('/v1/measurements/$id', (j) => Measurement.fromJson(j as Map<String, dynamic>));

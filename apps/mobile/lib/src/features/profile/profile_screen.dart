@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 
+import '../../common/common.dart';
 import '../../core/di/injector.dart';
 import '../../core/maps/maps.dart';
 import '../../core/network/api_client.dart';
@@ -16,10 +17,11 @@ class ProfileRepository {
 
   Future<Result<Json>> save(Json body) => _api.put('/v1/me/profile', body, (j) => j as Json);
 
-  Future<Result<Json>> uploadLogo(List<int> bytes, String filename) => _api.upload(
+  Future<Result<Json>> uploadLogo(List<int> bytes, String filename, {void Function(double)? onProgress}) => _api.upload(
         '/v1/me/profile/logo',
         fields: const {},
         files: [(bytes, filename)],
+        onProgress: onProgress,
         parse: (j) => j as Json,
       );
 }
@@ -77,7 +79,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
     _office = Place.tryParse(p['officeLocation']);
   }
 
-  void _toast(String m) => ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(m)));
+  void _toast(String m) => context.toast(m);
 
   Future<void> _save() async {
     setState(() => _busy = true);
@@ -106,9 +108,15 @@ class _ProfileScreenState extends State<ProfileScreen> {
   Future<void> _logo() async {
     final f = await ImagePicker().pickImage(source: ImageSource.gallery, maxWidth: 1200);
     if (f == null) return;
-    final r = await _repo.uploadLogo(await f.readAsBytes(), f.name);
+    final bytes = await f.readAsBytes();
+    final r = await getIt<BackgroundTasks>().run(
+      'Tải logo',
+      (onProgress) => _repo.uploadLogo(bytes, f.name, onProgress: onProgress),
+      success: (_) => 'Đã tải logo lên',
+    );
+    // Báo xong / lỗi + Thử lại do TaskFeedback lo; ở đây chỉ cập nhật ảnh.
     if (!mounted) return;
-    r.when(ok: (p) => setState(() => _fill(p)), err: (e) => _toast(e.message));
+    if (r case Ok(:final value)) setState(() => _fill(value));
   }
 
   @override

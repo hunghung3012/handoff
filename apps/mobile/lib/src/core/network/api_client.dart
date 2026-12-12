@@ -35,9 +35,13 @@ class ApiClient {
   Future<Result<T>> post<T>(String path, Object? body, T Function(dynamic json) parse) =>
       _run(() => _dio.post(path, data: body), parse);
 
-  /// Tải nội dung nhị phân (PDF).
-  Future<Result<Uint8List>> getBytes(String path) => _run(
-        () => _dio.get<List<int>>(path, options: Options(responseType: ResponseType.bytes)),
+  /// Tải nội dung nhị phân (PDF). [onProgress] 0–1 nếu server báo độ dài.
+  Future<Result<Uint8List>> getBytes(String path, {void Function(double)? onProgress}) => _run(
+        () => _dio.get<List<int>>(
+              path,
+              options: Options(responseType: ResponseType.bytes),
+              onReceiveProgress: onProgress == null ? null : (got, total) => total > 0 ? onProgress(got / total) : null,
+            ),
         (d) => Uint8List.fromList(d as List<int>),
       );
 
@@ -53,6 +57,7 @@ class ApiClient {
     required Map<String, String> fields,
     required List<(List<int> bytes, String filename)> files,
     required T Function(dynamic json) parse,
+    void Function(double fraction)? onProgress,
   }) =>
       _run(
         () => _dio.post(
@@ -61,6 +66,8 @@ class ApiClient {
             ...fields,
             'file': [for (final (b, name) in files) MultipartFile.fromBytes(b, filename: name)],
           }),
+          // % đã gửi; tới 100% thì server còn xử lý (Cloudinary) nên thanh dừng ở cuối tới khi xong.
+          onSendProgress: onProgress == null ? null : (sent, total) => total > 0 ? onProgress(sent / total) : null,
         ),
         parse,
       );

@@ -2,10 +2,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../../../core/di/injector.dart';
-import '../../../core/download/download_pdf.dart';
+import '../../../common/utils/download/download_pdf.dart';
 import '../../../core/i18n/labels.dart';
 import '../../../core/maps/maps.dart';
-import '../../../core/format/money.dart';
+import '../../../common/utils/money.dart';
 import '../../../core/session/session_cubit.dart';
 import '../../acceptance/acceptance_tab.dart';
 import '../../change_orders/change_orders_tab.dart';

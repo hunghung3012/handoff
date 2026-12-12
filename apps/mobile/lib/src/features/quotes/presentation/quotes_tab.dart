@@ -1,8 +1,8 @@
 import 'package:flutter/material.dart';
 
 import '../../../core/di/injector.dart';
-import '../../../core/download/download_pdf.dart';
-import '../../../core/format/money.dart';
+import '../../../common/utils/download/download_pdf.dart';
+import '../../../common/utils/money.dart';
 import '../../../core/result/result.dart';
 import '../../estimates/presentation/estimates_tab.dart' show surfaceLabel;
 import '../data/quotes_repository.dart';

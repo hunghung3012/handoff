@@ -1,0 +1,10 @@
+/// Thành phần dùng chung (giống thư mục common/ của app cũ contruction-estimator). Xem README.md.
+library;
+
+export 'extension/context_x.dart';
+export 'task/background_tasks.dart';
+export 'utils/download/download_pdf.dart';
+export 'utils/money.dart';
+export 'widgets/app_shell.dart';
+export 'widgets/global_top_progress_bar.dart';
+export 'widgets/task_feedback.dart';

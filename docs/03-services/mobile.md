@@ -9,6 +9,7 @@ lib/
   main.dart                 # khởi tạo DI rồi runApp
   src/
     app.dart                # MaterialApp.router
+    common/                 # thành phần dùng chung (như app cũ): task/, widgets/, extension/, utils/ — README.md
     core/
       config/               # AppConfig đọc --dart-define
       di/                   # GetIt: đăng ký service, repository
@@ -29,6 +30,16 @@ lib/
 - Không EventBus. Màn hình nghe Cubit; dữ liệu chung nghe stream repository.
 - Không tính tiền ở app. Hiển thị số từ gateway, format bằng `intl`.
 - Dev auth: màn hình đăng nhập dev chọn vai (thợ/khách), gửi `X-Dev-User`.
+
+## Thành phần dùng chung
+`lib/src/common/` (theo `lib/src/common/` của app cũ), chi tiết ở `lib/src/common/README.md`:
+- **Tác vụ chạy lâu** (tải ảnh, đo MoGe, tạo PDF, sau này: xuất file, đồng bộ…): bọc bằng
+  `getIt<BackgroundTasks>().run('Nhãn', (onProgress) => repo.x(..., onProgress: onProgress), success: (v) => '…')`.
+  Tự có: thanh mảnh màu chủ đạo trên cùng màn hình (chạy liên tục; theo % khi Dio báo được), SnackBar xong,
+  SnackBar lỗi màu đỏ + "Thử lại". Không chặn thao tác; tác vụ vẫn chạy khi chuyển màn. Đừng tự hiện SnackBar lặp lại.
+- `AppShell` gắn 1 lần ở `MaterialApp.builder` (`app.dart`), màn hình không cần thêm widget.
+- `context.toast('…')` cho báo ngắn tại chỗ; `downloadPdf(...)`, `vnd(...)` ở `common/utils`.
+- Đang dùng: tải ảnh đo + AI đo (theo dõi tới khi job xong), logo hồ sơ thợ, tải PDF báo giá / hợp đồng / biên bản.
 
 ## Bản đồ
 Module `lib/src/core/maps/` (import `core/maps/maps.dart`), đăng ký sẵn trong DI:
