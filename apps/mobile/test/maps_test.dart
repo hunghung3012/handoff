@@ -1,4 +1,6 @@
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_map/flutter_map.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:handoff_mobile/src/core/maps/maps.dart';
 import 'package:handoff_mobile/src/core/network/api_exception.dart';
@@ -49,7 +51,6 @@ Future<Place? Function()> _open(WidgetTester t, {LocationService? location, Plac
             geocoding: geo ?? _FakeGeocoding(),
             location: location ?? _FakeLocation(),
             config: _cfg,
-            debounce: Duration.zero,
           ),
         ),
         child: const Text('mở'),
@@ -135,6 +136,78 @@ void main() {
       await t.tap(find.text('Huỷ'));
       await t.pumpAndSettle();
       expect(result(), isNull);
+    });
+  });
+
+  group('ghim cố định theo toạ độ (hồi quy: phóng to thì ghim chạy)', () {
+    /// Toạ độ đang hiện ở ô "location-coords" của picker.
+    String coords(WidgetTester t) => t.widget<Text>(find.byKey(const Key('location-coords'))).data!;
+
+    testWidgets('nút +/−, con lăn chuột ở góc bản đồ, Về ghim: KHÔNG đổi điểm đã chọn', (t) async {
+      final geo = _FakeGeocoding();
+      final result = await _open(t, geo: geo);
+      final before = coords(t);
+      for (final k in ['map-zoom-in', 'map-zoom-in', 'map-zoom-out']) {
+        await t.tap(find.byKey(Key(k)));
+        await t.pumpAndSettle();
+      }
+      // Con lăn ở góc trên trái bản đồ: flutter_map phóng quanh con trỏ → tâm bản đồ đổi, ghim thì không.
+      final corner = t.getTopLeft(find.byType(FlutterMap)) + const Offset(30, 60);
+      t.binding.handlePointerEvent(PointerScrollEvent(position: corner, scrollDelta: const Offset(0, -300)));
+      await t.pumpAndSettle();
+      t.binding.handlePointerEvent(PointerScrollEvent(position: corner, scrollDelta: const Offset(0, 300)));
+      await t.pumpAndSettle();
+      await t.tap(find.byKey(const Key('location-recenter')));
+      await t.pumpAndSettle();
+      expect(coords(t), before);
+      expect(geo.reverseCalls, hasLength(1), reason: 'không dò lại địa chỉ khi chỉ phóng / kéo bản đồ');
+      await t.tap(find.text('OK'));
+      await t.pumpAndSettle();
+      expect(result()!.point, MapConfig.hanoi);
+    });
+
+    testWidgets('chạm vào bản đồ → đặt ghim ở điểm chạm; kéo ghim → đổi điểm, dò địa chỉ 1 lần khi thả', (t) async {
+      final geo = _FakeGeocoding();
+      final result = await _open(t, geo: geo);
+      final map = t.getRect(find.byType(FlutterMap));
+      await t.tapAt(map.center + const Offset(80, 0));
+      await t.pump(const Duration(milliseconds: 400)); // chờ hết thời gian nhận double-tap
+      await t.pumpAndSettle();
+      expect(geo.reverseCalls, hasLength(2));
+      final tapped = geo.reverseCalls.last;
+      expect(tapped.lng, greaterThan(MapConfig.hanoi.lng));
+      expect(tapped.lat, closeTo(MapConfig.hanoi.lat, 1e-4));
+
+      await t.drag(find.byKey(const Key('location-pin')), const Offset(0, 60));
+      await t.pumpAndSettle();
+      expect(geo.reverseCalls, hasLength(3));
+      expect(geo.reverseCalls.last.lat, lessThan(tapped.lat), reason: 'kéo xuống → vĩ độ giảm');
+      await t.tap(find.text('OK'));
+      await t.pumpAndSettle();
+      expect(result()!.point, geo.reverseCalls.last);
+      expect(result()!.source, PlaceSource.map);
+    });
+
+    testWidgets('đầu nhọn ghim neo đúng toạ độ ở mọi mức phóng; mở lại thì bản đồ căn giữa ghim', (t) async {
+      const p = GeoPoint(21.03, 105.85);
+      final ctl = MapController();
+      await t.pumpWidget(MaterialApp(
+        home: Scaffold(body: SizedBox(width: 400, height: 300, child: AppMap(center: p, controller: ctl, markers: const [MapMarker(p)], config: _cfg))),
+      ));
+      void expectTipOnPoint() {
+        final icon = t.getRect(find.byIcon(Icons.location_on));
+        final tip = Offset(icon.center.dx, icon.top + icon.height * pinTipFraction);
+        final want = t.getTopLeft(find.byType(FlutterMap)) + ctl.camera.latLngToScreenOffset(p.latLng);
+        expect((tip - want).distance, lessThan(0.5), reason: 'zoom ${ctl.camera.zoom}');
+      }
+
+      expect((ctl.camera.center.latitude, ctl.camera.center.longitude), (p.lat, p.lng));
+      expectTipOnPoint();
+      for (final (dx, z) in [(0.0002, 18.0), (-0.01, 12.0), (0.0, 5.0)]) {
+        ctl.move(GeoPoint(p.lat, p.lng + dx).latLng, z);
+        await t.pump();
+        expectTipOnPoint();
+      }
     });
   });
 

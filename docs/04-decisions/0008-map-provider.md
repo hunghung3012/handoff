@@ -26,8 +26,8 @@ lấy vị trí GPS, dò ngược toạ độ → địa chỉ, tìm địa ch�
   Token Mapbox của server không ra app.
 
 **App** — `lib/src/core/maps/` (xem docs/03-services/mobile.md#bản-đồ): `MapConfig` (đọc `MAPBOX_PUBLIC_TOKEN`,
-`MAPBOX_STYLE` từ --dart-define), `AppMap` (ảnh nền, ghim, chạm, controller, ghi nguồn), `pickLocation` (ghim đỏ cố
-định giữa bản đồ), `PlacePreview` (bản đồ nhỏ + chỉ đường Google Maps qua Maps URLs, không cần API key),
+`MAPBOX_STYLE` từ --dart-define), `AppMap` (ảnh nền, ghim, chạm, controller, ghi nguồn), `pickLocation` (ghim đỏ là
+marker gắn toạ độ: chạm / kéo ghim / tìm / GPS để đổi; phóng / kéo bản đồ không đổi điểm), `PlacePreview` (bản đồ nhỏ + chỉ đường Google Maps qua Maps URLs, không cần API key),
 `LocationService` (geolocator + quyền), `GeocodingRepository` (gọi gateway).
 
 **Ghi nguồn**: Mapbox: chữ "mapbox" góc trái + "© Mapbox © OpenStreetMap Improve this map" (có link); OSM:

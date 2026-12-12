@@ -36,8 +36,9 @@ Module `lib/src/core/maps/` (import `core/maps/maps.dart`), đăng ký sẵn tro
 |---|---|
 | `GeoPoint`, `Place`, `PlaceSource` | model vị trí, khớp kiểu `place` ở gateway (`Place.fromJson` / `toJson` / `tryParse`) |
 | `MapConfig` | ảnh nền (Mapbox nếu có `MAPBOX_PUBLIC_TOKEN`, không thì OSM), kiểu `MAPBOX_STYLE`, tâm mặc định Hà Nội |
-| `AppMap` | mọi bản đồ: `center`, `markers: [MapMarker(p)]`, `interactive`, `controller`, `onTap`, `onMoved`, `overlays`; tự ghi nguồn |
-| `pickLocation(context, initial:, startWithGps:, title:)` | chọn 1 địa điểm (kéo / tìm / GPS) → `Place?` |
+| `AppMap` | mọi bản đồ: `center` (tâm lúc mở), `markers: [MapMarker(p)]`, `interactive`, `zoomButtons`, `controller`, `onTap`, `onMoved`, `overlays`; tự ghi nguồn |
+| `MapMarker(p, draggable:, onDrag:, onDragEnd:)` | ghim **gắn với toạ độ** (đầu nhọn neo đúng điểm, `pinAlignment`), phóng / kéo bản đồ không lệch |
+| `pickLocation(context, initial:, startWithGps:, title:)` | chọn 1 địa điểm → `Place?`. Đổi điểm: chạm bản đồ, kéo ghim, tìm, GPS. Phóng / kéo bản đồ không đổi điểm; nút "Về ghim" căn lại |
 | `PlacePreview(place:)` | thẻ bản đồ nhỏ chỉ xem + nút "Chỉ đường" (Google Maps) |
 | `LocationService` | vị trí hiện tại (xin quyền), ném `LocationFailure` có thông điệp tiếng Việt |
 | `GeocodingRepository` | `reverse` / `search` qua gateway `/v1/geo/*` |
@@ -46,6 +47,8 @@ Ví dụ đã dùng: tạo dự án (`pickLocation`), chi tiết dự án (`Plac
 Thêm tính năng có vị trí: thêm trường `Place?` vào model, gọi `pickLocation` để chọn, `PlacePreview`/`AppMap` để hiện.
 Test: truyền `geocoding`, `location`, `config` giả vào `LocationPickerDialog` / `AppMap` (xem `test/maps_test.dart`).
 Không gọi `flutter_map`, `geolocator` hay URL Mapbox trực tiếp ngoài `core/maps`.
+Không vẽ ghim bằng icon đè giữa màn hình: flutter_map phóng quanh con trỏ chuột nên tâm màn hình đổi → ghim "chạy".
+Luôn dùng `MapMarker` (test hồi quy trong `test/maps_test.dart`, nhóm "ghim cố định theo toạ độ").
 
 ## Lấy lại từ app cũ (contruction-estimator)
 Giữ: clean architecture theo module, Cubit, Dio, GetIt, Result, intl vi/en, Talker.

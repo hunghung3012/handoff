@@ -1,5 +1,3 @@
-import 'dart:async';
-
 import 'package:flutter/material.dart';
 import 'package:flutter_map/flutter_map.dart';
 
@@ -10,7 +8,8 @@ import 'geocoding_repository.dart';
 import 'location_service.dart';
 import 'map_config.dart';
 
-/// Mở hộp thoại chọn địa điểm: ghim đỏ cố định giữa bản đồ, kéo bản đồ / tìm địa chỉ / lấy GPS, bấm OK.
+/// Mở hộp thoại chọn địa điểm. Ghim đỏ gắn với toạ độ đã chọn: phóng to / thu nhỏ / kéo bản đồ không đổi điểm.
+/// Đổi điểm bằng: chạm vào bản đồ, kéo thả ghim, tìm địa chỉ, hoặc "Vị trí hiện tại". Bấm OK.
 /// Dùng cho mọi tính năng cần chọn vị trí (dự án, văn phòng thợ…). Trả null nếu huỷ.
 Future<Place?> pickLocation(
   BuildContext context, {
@@ -32,7 +31,6 @@ class LocationPickerDialog extends StatefulWidget {
     this.geocoding,
     this.location,
     this.config,
-    this.debounce = const Duration(milliseconds: 700),
   });
 
   final Place? initial;
@@ -44,9 +42,6 @@ class LocationPickerDialog extends StatefulWidget {
   final LocationService? location;
   final MapConfig? config;
 
-  /// Chờ người dùng dừng kéo rồi mới dò địa chỉ (giảm số lần gọi).
-  final Duration debounce;
-
   @override
   State<LocationPickerDialog> createState() => _LocationPickerDialogState();
 }
@@ -57,14 +52,15 @@ class _LocationPickerDialogState extends State<LocationPickerDialog> {
   late final GeocodingRepository _geo = widget.geocoding ?? getIt<GeocodingRepository>();
   late final LocationService _loc = widget.location ?? getIt<LocationService>();
   late final MapConfig _cfg = widget.config ?? getIt<MapConfig>();
-  late GeoPoint _center = widget.initial?.point ?? _cfg.defaultCenter;
 
-  /// Địa điểm đang chọn (địa chỉ khớp _center), null khi đang dò.
+  /// Điểm đã chọn (đầu nhọn ghim). Chỉ đổi khi người dùng chạm / kéo ghim / chọn kết quả tìm / GPS.
+  late GeoPoint _pin = widget.initial?.point ?? _cfg.defaultCenter;
+
+  /// Địa chỉ của _pin; null khi đang dò hoặc vừa đổi điểm.
   late Place? _place = widget.initial;
-  PlaceSource _source = PlaceSource.map;
+  late PlaceSource _source = widget.initial?.source ?? PlaceSource.map;
   String? _status;
   List<Place> _results = [];
-  Timer? _debounce;
 
   @override
   void initState() {
@@ -78,26 +74,27 @@ class _LocationPickerDialogState extends State<LocationPickerDialog> {
 
   @override
   void dispose() {
-    _debounce?.cancel();
     _q.dispose();
     super.dispose();
   }
 
-  void _moved(GeoPoint c, bool byUser) {
-    if (!byUser) return;
-    _center = c;
-    _source = PlaceSource.map;
-    _place = null;
-    _debounce?.cancel();
-    _debounce = Timer(widget.debounce, _lookup);
-    setState(() {});
+  /// Đặt ghim ở điểm mới rồi dò địa chỉ. [follow] → căn bản đồ về ghim.
+  void _setPin(GeoPoint p, PlaceSource source, {bool follow = false, double? zoom}) {
+    setState(() {
+      _pin = p;
+      _source = source;
+      _place = null;
+      _results = [];
+    });
+    if (follow) _map.move(p.latLng, zoom ?? _map.camera.zoom);
+    _lookup();
   }
 
   Future<void> _lookup() async {
-    final at = _center;
+    final at = _pin;
     setState(() => _status = 'Đang tìm địa chỉ…');
     final r = await _geo.reverse(at);
-    if (!mounted || at != _center) return;
+    if (!mounted || at != _pin) return;
     setState(() => r.when(
           ok: (p) {
             _place = p?.copyWith(point: at, source: _source);
@@ -111,11 +108,7 @@ class _LocationPickerDialogState extends State<LocationPickerDialog> {
     setState(() => _status = 'Đang lấy vị trí hiện tại…');
     try {
       final p = await _loc.current();
-      if (!mounted) return;
-      _center = p;
-      _source = PlaceSource.gps;
-      _map.move(p.latLng, 17);
-      await _lookup();
+      if (mounted) _setPin(p, PlaceSource.gps, follow: true, zoom: 17);
     } on LocationFailure catch (e) {
       if (mounted) setState(() => _status = e.message);
     }
@@ -124,7 +117,8 @@ class _LocationPickerDialogState extends State<LocationPickerDialog> {
   Future<void> _search() async {
     final q = _q.text.trim();
     if (q.length < 2) return;
-    final r = await _geo.search(q, near: _center);
+    // Ưu tiên kết quả gần vùng đang xem.
+    final r = await _geo.search(q, near: GeoPoint.of(_map.camera.center));
     if (!mounted) return;
     setState(() => r.when(
           ok: (v) => (_results = v, _status = v.isEmpty ? 'Không tìm thấy "$q"' : null),
@@ -133,18 +127,18 @@ class _LocationPickerDialogState extends State<LocationPickerDialog> {
   }
 
   void _choose(Place p) {
-    _debounce?.cancel();
-    _center = p.point;
-    _source = PlaceSource.search;
-    _place = p.copyWith(source: PlaceSource.search);
-    _results = [];
-    _status = null;
+    setState(() {
+      _pin = p.point;
+      _source = PlaceSource.search;
+      _place = p.copyWith(source: PlaceSource.search);
+      _results = [];
+      _status = null;
+    });
     _map.move(p.point.latLng, 17);
-    setState(() {});
   }
 
   /// OK luôn trả được địa điểm: chưa dò ra địa chỉ thì dùng toạ độ làm chữ.
-  Place get _result => _place ?? Place(point: _center, addressText: _center.format(), source: _source);
+  Place get _result => _place ?? Place(point: _pin, addressText: _pin.format(), source: _source);
 
   @override
   Widget build(BuildContext context) => Dialog(
@@ -174,13 +168,32 @@ class _LocationPickerDialogState extends State<LocationPickerDialog> {
             for (final x in _results)
               ListTile(dense: true, leading: const Icon(Icons.place_outlined), title: Text(x.addressText), onTap: () => _choose(x)),
             Expanded(
-              child: Stack(alignment: Alignment.center, children: [
-                AppMap(center: _center, controller: _map, onMoved: _moved, config: _cfg),
-                // Ghim đỏ cố định ở giữa: mũi ghim (đáy icon) trùng tâm bản đồ.
-                const IgnorePointer(
-                  child: Padding(
-                    padding: EdgeInsets.only(bottom: 40),
-                    child: Icon(Icons.location_on, color: Colors.red, size: 44),
+              child: Stack(children: [
+                AppMap(
+                  center: _pin,
+                  controller: _map,
+                  config: _cfg,
+                  zoomButtons: true,
+                  onTap: (p) => _setPin(p, PlaceSource.map),
+                  markers: [
+                    MapMarker(
+                      _pin,
+                      key: const Key('location-pin'),
+                      draggable: true,
+                      onDrag: (p) => setState(() => (_pin = p, _place = null, _status = null)),
+                      onDragEnd: (p) => _setPin(p, PlaceSource.map),
+                    ),
+                  ],
+                ),
+                // Lỡ kéo bản đồ đi xa: căn lại về ghim (giữ mức phóng).
+                Positioned(
+                  left: 8,
+                  top: 8,
+                  child: FilledButton.tonalIcon(
+                    key: const Key('location-recenter'),
+                    onPressed: () => _map.move(_pin.latLng, _map.camera.zoom),
+                    icon: const Icon(Icons.center_focus_strong, size: 18),
+                    label: const Text('Về ghim'),
                   ),
                 ),
               ]),
@@ -188,8 +201,11 @@ class _LocationPickerDialogState extends State<LocationPickerDialog> {
             Padding(
               padding: const EdgeInsets.all(12),
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text('Chạm vào bản đồ hoặc kéo ghim để đổi vị trí. Phóng to / thu nhỏ không làm đổi ghim.',
+                    style: Theme.of(context).textTheme.bodySmall),
+                const SizedBox(height: 4),
                 Text(_place?.addressText ?? '—', key: const Key('location-address'), maxLines: 2, overflow: TextOverflow.ellipsis),
-                Text(_center.format(), style: Theme.of(context).textTheme.bodySmall),
+                Text(_pin.format(), key: const Key('location-coords'), style: Theme.of(context).textTheme.bodySmall),
                 // Trạng thái / lỗi (đang dò, không tìm thấy, bị từ chối quyền…) luôn hiện, kể cả khi đã có địa chỉ.
                 if (_status != null)
                   Text(_status!, style: Theme.of(context).textTheme.bodySmall?.copyWith(fontStyle: FontStyle.italic)),
