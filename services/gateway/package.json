@@ -14,6 +14,7 @@
     "test": "vitest run",
     "test:pg": "vitest run --mode pg",
     "smoke:cloudinary": "tsx --env-file-if-exists=.env scripts/cloudinary-smoke.ts",
+    "seed:demo": "tsx scripts/seed-demo.ts",
     "db:migrate": "tsx --env-file-if-exists=.env src/store/pg/migrate-cli.ts",
     "db:import-json": "tsx --env-file-if-exists=.env src/store/pg/import-json-cli.ts",
     "test:watch": "vitest",

@@ -65,26 +65,42 @@ Cần: Node 20+ (có pnpm qua `corepack enable`), Python 3.11+ với [uv](https:
 
 ## Chạy dev
 
-Mỗi lệnh một terminal (hoặc `./scripts/dev.ps1` mở sẵn 3 cửa sổ):
+```powershell
+./scripts/dev.ps1        # bật Postgres + mở 4 cửa sổ: estimator :8001, vision :8002, gateway :8080, Flutter web :5173
+```
+
+Mở **http://localhost:5173** (lần đầu Flutter biên dịch ~1 phút). Tuỳ chọn: `-WebPort 3000`, `-Chrome` (tự mở Chrome,
+có hot reload), `-NoApp` (chỉ backend). Kiểm tra backend: http://localhost:8080/health.
+
+Đăng nhập dev (`AUTH_MODE=dev`, chưa dùng Firebase): chọn **Thợ** → User ID `tho1`; hoặc **Khách hàng** → `kh1`,
+SĐT `0901234567` (coi như đã OTP). Khách chỉ thấy dự án sau khi chấp nhận lời mời khớp SĐT/email.
+
+Dữ liệu mẫu (đi đúng luồng qua API: ảnh phong2 lên Cloudinary → MoGe đo → xác nhận → dự toán → báo giá đã duyệt
+→ đợt thanh toán), khi dev.ps1 đang chạy:
+
+```powershell
+cd services/gateway; pnpm seed:demo D:\GraduationProject\DATN\room_measure\picture-test\phong2
+oom_measure\picture-test\phong2
+```
+
+Chạy từng service riêng:
 
 ```bash
 cd services/estimator && uv run uvicorn estimator.main:app --reload --port 8001
 cd services/vision    && uv run uvicorn vision.main:app --reload --port 8002
 cd services/gateway   && pnpm dev                       # http://localhost:8080
-cd apps/mobile        && flutter run -d chrome          # test trên web
+cd apps/mobile        && flutter run -d web-server --web-port 5173
 ```
 
-Kiểm tra nhanh: mở http://localhost:8080/health, gateway báo trạng thái cả 2 service Python.
-
-Chế độ dev chạy **không cần Firebase**: gateway lưu dữ liệu trong RAM và nhận header
-`X-Dev-User: <uid>:<role>` thay cho token. Xem [docs/03-services/gateway.md](docs/03-services/gateway.md).
+Lưu trữ: PostgreSQL (ADR-0006, cài theo [docs/setup/local-environment.md](docs/setup/local-environment.md)),
+ảnh trên Cloudinary (ADR-0007). Máy chưa có Postgres: `STORAGE_MODE=file` trong `services/gateway/.env`.
 
 ## Test
 
 ```bash
 cd services/estimator && uv run pytest
 cd services/vision    && uv run pytest
-cd services/gateway   && pnpm test
+cd services/gateway   && pnpm test && pnpm test:pg   # test:pg: cùng bộ test trên Postgres
 cd apps/mobile        && flutter test
 ```
 
