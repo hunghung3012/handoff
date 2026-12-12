@@ -16,6 +16,7 @@ lib/
       storage/              # KeyValueStore: web dùng SharedPreferences, mobile có thể thay Isar
       router/               # go_router
       result/               # Result<T> (thành công / lỗi), giống result_dart app cũ
+      maps/                 # bản đồ dùng chung (ADR-0008), import 'core/maps/maps.dart'
     features/
       <feature>/
         domain/             # model thuần, interface repository
@@ -28,6 +29,23 @@ lib/
 - Không EventBus. Màn hình nghe Cubit; dữ liệu chung nghe stream repository.
 - Không tính tiền ở app. Hiển thị số từ gateway, format bằng `intl`.
 - Dev auth: màn hình đăng nhập dev chọn vai (thợ/khách), gửi `X-Dev-User`.
+
+## Bản đồ
+Module `lib/src/core/maps/` (import `core/maps/maps.dart`), đăng ký sẵn trong DI:
+| Thành phần | Dùng khi |
+|---|---|
+| `GeoPoint`, `Place`, `PlaceSource` | model vị trí, khớp kiểu `place` ở gateway (`Place.fromJson` / `toJson` / `tryParse`) |
+| `MapConfig` | ảnh nền (Mapbox nếu có `MAPBOX_PUBLIC_TOKEN`, không thì OSM), kiểu `MAPBOX_STYLE`, tâm mặc định Hà Nội |
+| `AppMap` | mọi bản đồ: `center`, `markers: [MapMarker(p)]`, `interactive`, `controller`, `onTap`, `onMoved`, `overlays`; tự ghi nguồn |
+| `pickLocation(context, initial:, startWithGps:, title:)` | chọn 1 địa điểm (kéo / tìm / GPS) → `Place?` |
+| `PlacePreview(place:)` | thẻ bản đồ nhỏ chỉ xem + nút "Chỉ đường" (Google Maps) |
+| `LocationService` | vị trí hiện tại (xin quyền), ném `LocationFailure` có thông điệp tiếng Việt |
+| `GeocodingRepository` | `reverse` / `search` qua gateway `/v1/geo/*` |
+
+Ví dụ đã dùng: tạo dự án (`pickLocation`), chi tiết dự án (`PlacePreview`), hồ sơ thợ (vị trí văn phòng).
+Thêm tính năng có vị trí: thêm trường `Place?` vào model, gọi `pickLocation` để chọn, `PlacePreview`/`AppMap` để hiện.
+Test: truyền `geocoding`, `location`, `config` giả vào `LocationPickerDialog` / `AppMap` (xem `test/maps_test.dart`).
+Không gọi `flutter_map`, `geolocator` hay URL Mapbox trực tiếp ngoài `core/maps`.
 
 ## Lấy lại từ app cũ (contruction-estimator)
 Giữ: clean architecture theo module, Cubit, Dio, GetIt, Result, intl vi/en, Talker.

@@ -1,11 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
-import 'package:latlong2/latlong.dart';
 
 import '../../../core/di/injector.dart';
+import '../../../core/maps/maps.dart';
 import '../../clients/data/clients_repository.dart';
 import '../../clients/domain/client.dart';
-import '../../map/map_picker.dart';
 import '../data/projects_repository.dart';
 import '../domain/project.dart';
 import 'project_detail_screen.dart' show projectStatusLabel;
@@ -45,7 +44,7 @@ class _ProjectsScreenState extends State<ProjectsScreen> {
     }
     Client selected = list.first;
     final name = TextEditingController(), address = TextEditingController();
-    PickedPlace? place;
+    Place? place;
     final ok = await showDialog<bool>(
       context: context,
       builder: (ctx) => StatefulBuilder(
@@ -72,19 +71,18 @@ class _ProjectsScreenState extends State<ProjectsScreen> {
                     icon: Icon(icon, size: 16),
                     label: Text(text),
                     onPressed: () async {
-                      final p = await pickPlace(ctx,
-                          initial: place == null ? null : LatLng(place!.lat, place!.lng), startWithGps: gps);
+                      final p = await pickLocation(ctx, initial: place, startWithGps: gps, title: 'Vị trí công trình');
                       if (p == null) return;
                       set(() {
                         place = p;
-                        address.text = p.address;
+                        address.text = p.addressText;
                       });
                     },
                   ),
               ]),
             ),
             if (place != null)
-              Text('📍 ${place!.lat.toStringAsFixed(5)}, ${place!.lng.toStringAsFixed(5)}',
+              Text('📍 ${place!.point.format(5)}',
                   style: Theme.of(ctx).textTheme.bodySmall),
           ]),
           actions: [
@@ -99,9 +97,7 @@ class _ProjectsScreenState extends State<ProjectsScreen> {
       clientId: selected.id,
       name: name.text,
       address: address.text,
-      lat: place?.lat,
-      lng: place?.lng,
-      placeSource: place?.source,
+      location: place,
     );
     if (!mounted) return;
     r.when(

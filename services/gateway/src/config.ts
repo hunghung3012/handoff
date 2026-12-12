@@ -21,6 +21,12 @@ const Env = z.object({
   // Bản đồ: có MAPBOX_TOKEN → geocoding Mapbox; không có → Nominatim (OSM), chỉ dev, ≤ 1 req/s.
   MAPBOX_TOKEN: z.string().default(''),
   GEOCODER_USER_AGENT: z.string().default('Handoff-DATN/0.1 (dev; github.com/hunghung3012/handoff)'),
+  // Giới hạn kết quả theo quốc gia / ngôn ngữ địa chỉ; cache dò địa chỉ; số lần gọi /v1/geo/* mỗi phút / người dùng.
+  GEO_COUNTRY: z.string().default('vn'),
+  GEO_LANGUAGE: z.string().default('vi'),
+  GEO_CACHE_TTL_S: z.coerce.number().int().positive().default(600),
+  GEO_CACHE_MAX: z.coerce.number().int().positive().default(1000),
+  GEO_RATE_PER_MIN: z.coerce.number().int().positive().default(60),
   DATA_FILE: z.string().default('.data/db.json'),
   ESTIMATOR_URL: z.string().default('http://localhost:8001'),
   VISION_URL: z.string().default('http://localhost:8002'),

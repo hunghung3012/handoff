@@ -1,4 +1,5 @@
 /** Mô hình dữ liệu: docs/02-architecture/data-model.md */
+import type { Place } from '../geo/place.js';
 
 export interface Client {
   id: string;
@@ -27,10 +28,8 @@ export interface Project {
   clientUid?: string;
   name: string;
   address: string;
-  /** Vị trí trên bản đồ (chọn ghim / GPS / tìm địa chỉ). */
-  lat?: number;
-  lng?: number;
-  placeSource?: 'map' | 'gps' | 'search';
+  /** Vị trí công trình trên bản đồ (kiểu địa điểm dùng chung, ADR-0008). */
+  location?: Place;
   region: string;
   status: ProjectStatus;
   rooms: Room[];
@@ -366,6 +365,8 @@ export interface ContractorProfile {
   emailLower?: string;
   companyName?: string;
   address?: string;
+  /** Vị trí văn phòng / xưởng (cùng bộ chọn địa điểm với dự án). */
+  officeLocation?: Place;
   taxCode?: string;
   /** Logo trên Cloudinary (ADR-0007). */
   logo?: { publicId: string; version: number; format: string };

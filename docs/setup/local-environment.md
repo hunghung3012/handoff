@@ -60,7 +60,8 @@ File nguồn (không lên git): `data/raw/prices/ha-noi-2026q3/*.pdf`, parquet C
 ## Bản đồ (ADR-0008)
 - Server: `MAPBOX_TOKEN` trong `services/gateway/.env` (token bí mật hoặc công khai) → geocoding Mapbox.
 - App: `--dart-define MAPBOX_PUBLIC_TOKEN=pk...` (token công khai, giới hạn URL `http://localhost:*` trong Mapbox).
-  `./scripts/dev.ps1` đọc biến môi trường `MAPBOX_PUBLIC_TOKEN` nếu có.
+  `./scripts/dev.ps1` đọc biến môi trường `MAPBOX_PUBLIC_TOKEN`, hoặc dòng `MAPBOX_PUBLIC_TOKEN=pk...` trong
+  `.secrets/local.env` (gitignored; biến môi trường được ưu tiên).
 - Chưa có token: OSM (chỉ dev). Mạng máy dev chính chặn DNS `openstreetmap.org` → không có ảnh nền / địa chỉ.
 
 ## Kiểm tra nhanh

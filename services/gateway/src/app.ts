@@ -2,8 +2,8 @@ import cors from '@fastify/cors';
 import multipart from '@fastify/multipart';
 import Fastify from 'fastify';
 import { createPythonServices } from './clients/python.js';
-import { createMapboxGeocoder, createNominatimGeocoder } from './geo/geocoder.js';
 import { loadConfig, type Config } from './config.js';
+import { createGeoProvider } from './geo/index.js';
 import type { Deps } from './deps.js';
 import { acceptanceRoutes } from './modules/acceptance/acceptance.routes.js';
 import { changeOrdersRoutes } from './modules/change-orders/change-orders.routes.js';
@@ -52,9 +52,7 @@ export async function buildApp(overrides: Partial<Deps> = {}, logger: boolean | 
     store: overrides.store ?? (await createStore(config)),
     python: overrides.python ?? createPythonServices(config),
     files: overrides.files ?? createFileStorage(config),
-    geocoder:
-      overrides.geocoder ??
-      (config.MAPBOX_TOKEN ? createMapboxGeocoder(config.MAPBOX_TOKEN) : createNominatimGeocoder(config.GEOCODER_USER_AGENT)),
+    geo: overrides.geo ?? createGeoProvider(config),
     verifier: overrides.verifier ?? createFirebaseVerifier(config.FIREBASE_PROJECT_ID || undefined),
   };
 

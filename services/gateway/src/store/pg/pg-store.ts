@@ -81,7 +81,7 @@ const isUuid = (s: string) => /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-
 
 const DEFS = {
   clients: { table: 'clients' },
-  projects: { table: 'projects', json: ['contract', 'progress'], numbers: ['lat', 'lng'] },
+  projects: { table: 'projects', json: ['contract', 'progress', 'location'] },
   invites: { table: 'invites' },
   measurements: { table: 'measurements', json: ['aiResult', 'notes', 'openings', 'areas', 'photoIds'] },
   estimates: { table: 'estimates', json: ['items', 'markup', 'result'] },
@@ -91,7 +91,7 @@ const DEFS = {
   changeOrders: { table: 'change_orders', json: ['lines', 'photos', 'delta', 'warnings'] },
   punchItems: { table: 'punch_items' },
   photos: { table: 'photos' },
-  contractors: { table: 'contractors', json: ['logo'] },
+  contractors: { table: 'contractors', json: ['logo', 'officeLocation'] },
   users: { table: 'users' },
 } satisfies Record<string, TableDef>;
 
@@ -224,7 +224,7 @@ function storeOn(db: Db, schema: string, root: Kysely<any>): Store {
       async upsert(uid: string, data: Record<string, unknown>) {
         const values = toDb(DEFS.contractors, { ...data, id: uid, updatedAt: new Date().toISOString() });
         // Trường bị xoá (undefined) phải ghi NULL khi cập nhật.
-        const cols = ['displayName', 'phoneE164', 'emailLower', 'companyName', 'address', 'taxCode', 'logo'];
+        const cols = ['displayName', 'phoneE164', 'emailLower', 'companyName', 'address', 'officeLocation', 'taxCode', 'logo'];
         const set = Object.fromEntries(cols.map((c) => [c, values[c] ?? null]));
         const row = await q()
           .insertInto('contractors')

@@ -1,3 +1,4 @@
+import '../../../core/maps/geo_point.dart';
 import '../../../core/network/api_client.dart';
 import '../../../core/result/result.dart';
 import '../domain/project.dart';
@@ -21,13 +22,11 @@ class ProjectsRepository {
     required String clientId,
     required String name,
     required String address,
-    double? lat,
-    double? lng,
-    String? placeSource,
+    Place? location,
   }) =>
       _api.post(
         '/v1/projects',
-        {'clientId': clientId, 'name': name, 'address': address, 'lat': ?lat, 'lng': ?lng, 'placeSource': ?placeSource},
+        {'clientId': clientId, 'name': name, 'address': address, 'location': ?location?.toJson()},
         (j) => Project.fromJson((j as Map<String, dynamic>)['project'] as Map<String, dynamic>),
       );
 }

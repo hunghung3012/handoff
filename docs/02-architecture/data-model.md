@@ -6,12 +6,16 @@ ADR-0006. Bảng thật + ràng buộc: `services/gateway/src/store/pg/migration
 Tiền: số nguyên **đồng** (`int`). Khối lượng: chuỗi decimal (`"12.50"`) để không mất chính xác.
 Thời gian: ISO 8601 UTC.
 
+Place (kiểu địa điểm dùng chung, Postgres DOMAIN `place` trên jsonb, ADR-0008):
+`{lat, lng, addressText, placeId?, provider?(mapbox|nominatim|fake), source(map|gps|search|manual)}`
+
 ```
 users/{uid}                  role(contractor|client), phoneE164?, emailLower?, displayName? (uid Firebase; vai trò chọn 1 lần)
-contractors/{uid}            displayName, phoneE164?, emailLower?, companyName?, address?, taxCode?, logo?{publicId,version,format},
+contractors/{uid}            displayName, phoneE164?, emailLower?, companyName?, address?, officeLocation?:Place, taxCode?,
+                             logo?{publicId,version,format},
                              createdAt, updatedAt
 clients/{clientId}           contractorId, name, phoneE164?, emailLower?, linkedUid?, createdAt
-projects/{projectId}         contractorId, clientId, clientUid?, name, address, lat?, lng?, placeSource?(map|gps|search),
+projects/{projectId}         contractorId, clientId, clientUid?, name, address, location?:Place,
                              region, status, rooms[],
                              contract?{quoteId, amountVnd, signedAt, changeOrdersVnd?, totalVnd?}, progress?{lines[], overallPct},
                              handedOverAt?, warrantyUntil?, closedAt?, createdAt

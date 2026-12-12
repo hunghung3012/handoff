@@ -4,6 +4,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import '../../../core/di/injector.dart';
 import '../../../core/download/download_pdf.dart';
 import '../../../core/i18n/labels.dart';
+import '../../../core/maps/maps.dart';
 import '../../../core/format/money.dart';
 import '../../../core/session/session_cubit.dart';
 import '../../acceptance/acceptance_tab.dart';
@@ -141,7 +142,11 @@ class _ProjectDetailScreenState extends State<ProjectDetailScreen> {
           ],
           bottom: TabBar(isScrollable: true, tabs: [for (final t in tabs) Tab(text: t.$1)]),
         ),
-        body: Builder(builder: (ctx) => TabBarView(children: [for (final t in tabs) t.$2(ctx)])),
+        body: Column(children: [
+          // Vị trí công trình (module bản đồ dùng chung): bản đồ nhỏ chỉ xem + chỉ đường.
+          if (Place.tryParse(p?['location']) case final loc?) PlacePreview(place: loc, height: 120),
+          Expanded(child: Builder(builder: (ctx) => TabBarView(children: [for (final t in tabs) t.$2(ctx)]))),
+        ]),
       ),
     );
   }

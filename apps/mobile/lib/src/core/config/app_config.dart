@@ -9,4 +9,7 @@ class AppConfig {
   /// Token Mapbox CÔNG KHAI (pk.*) cho ảnh nền bản đồ: --dart-define MAPBOX_PUBLIC_TOKEN=pk...
   /// Trống → dùng OpenStreetMap. Geocoding luôn qua gateway (token bí mật nếu có nằm ở server).
   static const mapboxPublicToken = String.fromEnvironment('MAPBOX_PUBLIC_TOKEN');
+
+  /// Kiểu bản đồ Mapbox (owner/style), vd. mapbox/streets-v12, mapbox/satellite-streets-v12.
+  static const mapboxStyle = String.fromEnvironment('MAPBOX_STYLE', defaultValue: 'mapbox/streets-v12');
 }

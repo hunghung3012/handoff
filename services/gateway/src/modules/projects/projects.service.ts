@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import type { Deps } from '../../deps.js';
 import type { AuthUser } from '../../shared/auth.js';
 import { AppError } from '../../shared/errors.js';
+import { toPlace } from '../../geo/place.js';
 import type { Project } from '../../store/types.js';
 import type { CreateProjectBody, UpdateProjectBody } from './projects.schema.js';
 
@@ -18,7 +19,7 @@ export function projectsService({ store }: Deps) {
         clientId: client.id,
         name: body.name,
         address: body.address,
-        ...(body.lat !== undefined ? { lat: body.lat, lng: body.lng, placeSource: body.placeSource ?? 'map' } : {}),
+        ...(body.location ? { location: toPlace(body.location) } : {}),
         region: body.region,
         status: 'surveying',
         rooms: body.rooms.map((r) => ({ id: randomUUID(), name: r.name, kind: r.kind })),
@@ -41,7 +42,7 @@ export function projectsService({ store }: Deps) {
       return store.projects.update(p.id, {
         ...(body.name ? { name: body.name } : {}),
         ...(body.address ? { address: body.address } : {}),
-        ...(body.lat !== undefined ? { lat: body.lat, lng: body.lng, placeSource: body.placeSource ?? 'map' } : {}),
+        ...(body.location ? { location: toPlace(body.location) } : {}),
       });
     },
 

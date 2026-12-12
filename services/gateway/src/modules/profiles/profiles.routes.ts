@@ -3,6 +3,7 @@ import { z } from 'zod';
 import type { Deps } from '../../deps.js';
 import { projectForUser } from '../../shared/access.js';
 import { requireUser } from '../../shared/auth.js';
+import { PlaceInput, toPlace } from '../../geo/place.js';
 import { AppError } from '../../shared/errors.js';
 import { normalizeEmail, normalizePhoneVN } from '../../shared/identity.js';
 import { sha256Hex } from '../../storage/file-storage.js';
@@ -16,6 +17,8 @@ const ProfileBody = z.object({
   email: z.string().trim().max(200).optional(),
   companyName: z.string().trim().max(200).optional(),
   address: z.string().trim().max(300).optional(),
+  /** Vị trí văn phòng / xưởng, chọn bằng cùng bộ chọn bản đồ với dự án. */
+  officeLocation: PlaceInput.optional(),
   taxCode: z
     .string()
     .trim()
@@ -53,6 +56,7 @@ export async function profilesRoutes(app: FastifyInstance, { store, files }: Dep
         ...(emailLower ? { emailLower } : {}),
         ...(b.companyName ? { companyName: b.companyName } : {}),
         ...(b.address ? { address: b.address } : {}),
+        ...(b.officeLocation ? { officeLocation: toPlace(b.officeLocation) } : {}),
         ...(b.taxCode ? { taxCode: b.taxCode } : {}),
         ...(cur?.logo ? { logo: cur.logo } : {}),
       }),

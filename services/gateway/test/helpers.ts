@@ -7,7 +7,7 @@ import { createPgStore, dropSchema, type PgStore } from '../src/store/pg/pg-stor
 import type { Store } from '../src/store/store.js';
 import type { PythonServices } from '../src/clients/python.js';
 import { loadConfig } from '../src/config.js';
-import type { Geocoder } from '../src/geo/geocoder.js';
+import type { GeoProvider } from '../src/geo/index.js';
 import { AppError } from '../src/shared/errors.js';
 import type { TokenVerifier } from '../src/shared/token-verifier.js';
 
@@ -26,11 +26,11 @@ export const fakeVerifier: TokenVerifier = {
   },
 };
 
-/** Geocoder giả: 1 địa chỉ cố định ở Cầu Giấy. */
-export const fakeGeocoder: Geocoder = {
-  provider: 'fake',
-  reverse: async (lat, lng) => ({ lat, lng, address: `Gần ${lat.toFixed(4)}, ${lng.toFixed(4)}, Cầu Giấy, Hà Nội` }),
-  search: async (q) => [{ lat: 21.0362, lng: 105.7906, address: `${q}, Cầu Giấy, Hà Nội` }],
+/** GeoProvider giả: dò ngược trả địa chỉ theo toạ độ, tìm kiếm trả 1 điểm ở Cầu Giấy. */
+export const fakeGeo: GeoProvider = {
+  name: 'fake',
+  reverse: async ({ lat, lng }) => ({ lat, lng, addressText: `Gần ${lat.toFixed(4)}, ${lng.toFixed(4)}, Cầu Giấy, Hà Nội`, provider: 'fake' }),
+  search: async (q) => [{ lat: 21.0362, lng: 105.7906, addressText: `${q}, Cầu Giấy, Hà Nội`, placeId: 'fake:1', provider: 'fake' }],
 };
 
 export const fakePython: PythonServices = {
@@ -137,7 +137,7 @@ export async function testApp(
     config: loadConfig(opts.env ?? {}),
     verifier: fakeVerifier,
     python: { ...fakePython, ...opts.python },
-    geocoder: fakeGeocoder,
+    geo: fakeGeo,
     store: opts.store ?? (await testStore()),
   });
 }

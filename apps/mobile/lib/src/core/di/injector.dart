@@ -6,7 +6,6 @@ import '../../features/change_orders/change_orders_tab.dart';
 import '../../features/clients/data/clients_repository.dart';
 import '../../features/invites/data/invites_repository.dart';
 import '../../features/estimates/data/estimates_repository.dart';
-import '../../features/map/map_picker.dart';
 import '../../features/payments/data/payments_repository.dart';
 import '../../features/profile/profile_screen.dart';
 import '../../features/projects/data/projects_repository.dart';
@@ -14,6 +13,7 @@ import '../../features/quotes/data/quotes_repository.dart';
 import '../../features/rooms/data/rooms_repository.dart';
 import '../auth/firebase_auth_service.dart';
 import '../config/app_config.dart';
+import '../maps/maps.dart';
 import '../network/api_client.dart';
 import '../session/session_cubit.dart';
 import '../storage/key_value_store.dart';
@@ -41,5 +41,8 @@ Future<void> configureDependencies() async {
     ..registerLazySingleton(() => ChangeOrdersRepository(getIt()))
     ..registerLazySingleton(() => AcceptanceRepository(getIt()))
     ..registerLazySingleton(() => ProfileRepository(getIt()))
-    ..registerLazySingleton(() => GeoRepository(getIt()));
+    // Bản đồ dùng chung (core/maps, ADR-0008).
+    ..registerSingleton(MapConfig.fromEnvironment())
+    ..registerLazySingleton<LocationService>(() => const GeolocatorLocationService())
+    ..registerLazySingleton(() => GeocodingRepository(getIt()));
 }

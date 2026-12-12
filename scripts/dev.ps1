@@ -6,6 +6,16 @@
 #                        trừ khi thêm -NoDevLogin
 param([switch]$NoApp, [int]$WebPort = 5173, [switch]$Chrome, [ValidateSet('dev', 'firebase')][string]$Auth = 'dev', [switch]$NoDevLogin)
 $root = Split-Path -Parent $PSScriptRoot
+# Cấu hình riêng của máy (gitignored): .secrets/local.env dạng KEY=VALUE, ví dụ PG_HOME, MAPBOX_PUBLIC_TOKEN.
+# Biến môi trường đã đặt sẵn được ưu tiên hơn file.
+$localEnv = Join-Path $root '.secrets/local.env'
+if (Test-Path $localEnv) {
+  foreach ($line in Get-Content $localEnv -Encoding UTF8) {
+    if ($line -match '^\s*([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(.*?)\s*$' -and -not [Environment]::GetEnvironmentVariable($Matches[1])) {
+      [Environment]::SetEnvironmentVariable($Matches[1], $Matches[2], 'Process')
+    }
+  }
+}
 # Postgres (STORAGE_MODE=postgres): bật nếu chưa chạy.
 try { & "$PSScriptRoot/db.ps1" start } catch { Write-Warning "Không bật được PostgreSQL: $_ (STORAGE_MODE=postgres sẽ lỗi)" }
 # Cửa sổ con kế thừa biến môi trường: gateway đọc AUTH_MODE/ALLOW_DEV_LOGIN (ưu tiên hơn .env).

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 
 import '../../core/di/injector.dart';
+import '../../core/maps/maps.dart';
 import '../../core/network/api_client.dart';
 import '../../core/result/result.dart';
 
@@ -36,6 +37,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
     for (final k in const ['displayName', 'phone', 'email', 'companyName', 'address', 'taxCode']) k: TextEditingController(),
   };
   String? _logoUrl;
+  Place? _office;
   bool _exists = false;
   bool _busy = false;
 
@@ -72,6 +74,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
       _f[k]!.text = p[k] as String? ?? '';
     }
     _logoUrl = p['logoUrl'] as String?;
+    _office = Place.tryParse(p['officeLocation']);
   }
 
   void _toast(String m) => ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(m)));
@@ -81,12 +84,23 @@ class _ProfileScreenState extends State<ProfileScreen> {
     final body = {
       for (final e in _f.entries)
         if (e.value.text.trim().isNotEmpty) e.key: e.value.text.trim(),
+      'officeLocation': ?_office?.toJson(),
     };
     final r = await _repo.save(body);
     if (!mounted) return;
     setState(() => _busy = false);
     r.when(ok: (p) => setState(() => _fill(p)), err: (e) => _toast(e.message));
     if (r is Ok) _toast('Đã lưu hồ sơ');
+  }
+
+  /// Chọn vị trí văn phòng bằng cùng bộ chọn bản đồ với dự án; ô Địa chỉ trống thì điền luôn.
+  Future<void> _pickOffice() async {
+    final p = await pickLocation(context, initial: _office, title: 'Vị trí văn phòng');
+    if (p == null || !mounted) return;
+    setState(() {
+      _office = p;
+      if (_f['address']!.text.trim().isEmpty) _f['address']!.text = p.addressText;
+    });
   }
 
   Future<void> _logo() async {
@@ -103,6 +117,15 @@ class _ProfileScreenState extends State<ProfileScreen> {
         const SizedBox(height: 8),
         for (final e in _f.entries)
           TextField(controller: e.value, decoration: InputDecoration(labelText: _labels[e.key])),
+        Align(
+          alignment: Alignment.centerLeft,
+          child: TextButton.icon(
+            onPressed: _pickOffice,
+            icon: const Icon(Icons.map_outlined, size: 18),
+            label: Text(_office == null ? 'Chọn vị trí văn phòng trên bản đồ' : 'Đổi vị trí văn phòng'),
+          ),
+        ),
+        if (_office != null) PlacePreview(place: _office!, height: 120),
         const SizedBox(height: 12),
         FilledButton(onPressed: _busy ? null : _save, child: Text(_busy ? 'Đang lưu…' : 'Lưu hồ sơ')),
         const Divider(height: 32),

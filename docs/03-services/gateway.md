@@ -12,8 +12,11 @@ src/
     access.ts             # projectForUser / ownedProject / clientProject
     auth.ts               # dev auth + Firebase auth, requireRole()
     errors.ts             # AppError + error handler chuẩn
+    rate-limit.ts         # giới hạn tần suất theo khoá (uid), cửa sổ trượt, RAM
     phone.ts              # chuẩn hoá SĐT VN về E.164
     state-machine.ts      # assertTransition()
+  geo/                    # bản đồ dùng chung (ADR-0008): place.ts (kiểu Place + PlaceInput Zod), provider.ts (GeoProvider),
+                          # mapbox.ts, nominatim.ts, cached.ts (cache TTL), index.ts (createGeoProvider theo config)
   storage/
     file-storage.ts       # FileStorage: CloudinaryStorage | FakeStorage (ADR-0007)
   store/
@@ -23,7 +26,7 @@ src/
     firestore-store.ts    # bỏ (ADR-0006), giữ tới khi xoá
   clients/                # HTTP client gọi estimator, vision
   modules/
-    geo/                  # /v1/geo/reverse, /v1/geo/search qua Geocoder (Mapbox | Nominatim), ADR-0008
+    geo/                  # /v1/geo/reverse, /v1/geo/search qua GeoProvider, giới hạn tần suất / người dùng
     auth/                 # /v1/auth/config, /v1/me, /v1/auth/register (chọn vai trò lần đầu, Firebase)
     health/               # GET /health
     clients/              # A3: khách hàng của thợ
@@ -51,6 +54,17 @@ Xem [docs/setup/firebase.md](../setup/firebase.md): `AUTH_MODE=dev|firebase`, `A
 Header `X-Dev-User: <uid>:<role>[:<phone>][:<email>]`, role = `contractor` | `client`.
 Ví dụ khách: `X-Dev-User: kh1:client:+84901234567:an@example.com`.
 Ở dev, SĐT/email trong header coi như đã xác thực.
+
+## Bản đồ
+Mọi thứ liên quan vị trí đi qua `src/geo` (ADR-0008):
+- **Lưu vị trí ở bảng mới**: migration thêm cột kiểu `${schema}.place` (vd. `ALTER TABLE x ADD COLUMN location app.place`),
+  khai báo cột trong `json` của bảng ở `pg-store.ts`, type `location?: Place`, body Zod `location: PlaceInput.optional()`,
+  lưu bằng `toPlace(body.location)`. CHECK của DOMAIN chặn toạ độ / source sai ngay ở DB.
+- **Dò địa chỉ trong code server**: nhận `geo: GeoProvider` từ `Deps` (test truyền `fakeGeo` trong `test/helpers.ts`).
+- **Khả năng mới** (vd. tuyến đường / khoảng cách): thêm phương thức vào `GeoProvider`, cài ở `mapbox.ts` / `nominatim.ts`
+  (+ cache ở `cached.ts` nếu cần), thêm route `/v1/geo/<tên>` trong `modules/geo` có `limiter.hit(uid)`.
+- Env: `MAPBOX_TOKEN` (không có → Nominatim, chỉ dev), `GEO_COUNTRY` (vn), `GEO_LANGUAGE` (vi), `GEO_CACHE_TTL_S` (600),
+  `GEO_CACHE_MAX` (1000), `GEO_RATE_PER_MIN` (60 lần/phút/người dùng → 429 `RATE_LIMITED`).
 
 ## Thêm module
 1. Copy `src/modules/clients` → đổi tên.

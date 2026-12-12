@@ -270,6 +270,35 @@ export const MIGRATIONS: { name: string; up: (s: string) => string }[] = [
       );
     `,
   },
+  {
+    // Kiểu địa điểm dùng chung (ADR-0008): jsonb {lat, lng, addressText, placeId?, provider?, source} có CHECK.
+    // Bảng nào cần vị trí thì thêm cột kiểu ${s}.place. Chuyển lat/lng/place_source của projects sang projects.location.
+    name: '0007_place',
+    up: (s) => `
+      CREATE DOMAIN ${s}.place AS jsonb CHECK (
+        VALUE IS NULL OR (
+          jsonb_typeof(VALUE) = 'object'
+          AND CASE WHEN jsonb_typeof(VALUE->'lat') = 'number' AND jsonb_typeof(VALUE->'lng') = 'number'
+                   THEN (VALUE->>'lat')::float8 BETWEEN -90 AND 90 AND (VALUE->>'lng')::float8 BETWEEN -180 AND 180
+                   ELSE false END
+          AND jsonb_typeof(VALUE->'addressText') = 'string' AND length(VALUE->>'addressText') BETWEEN 1 AND 300
+          AND coalesce(VALUE->>'source', '') IN ('map','gps','search','manual')
+          AND (NOT VALUE ? 'placeId' OR jsonb_typeof(VALUE->'placeId') = 'string')
+          AND (NOT VALUE ? 'provider' OR VALUE->>'provider' IN ('mapbox','nominatim','fake'))
+        )
+      );
+      ALTER TABLE ${s}.projects ADD COLUMN location ${s}.place;
+      UPDATE ${s}.projects
+        SET location = jsonb_build_object('lat', lat, 'lng', lng, 'addressText', left(address, 300), 'source', coalesce(place_source, 'map'))
+        WHERE lat IS NOT NULL;
+      ALTER TABLE ${s}.projects
+        DROP CONSTRAINT projects_lat_lng_together,
+        DROP COLUMN lat,
+        DROP COLUMN lng,
+        DROP COLUMN place_source;
+      ALTER TABLE ${s}.contractors ADD COLUMN office_location ${s}.place;
+    `,
+  },
 ];
 
 /** Tạo schema nếu chưa có rồi chạy các migration chưa chạy, mỗi cái trong 1 transaction. */
