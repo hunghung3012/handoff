@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../../core/di/injector.dart';
+import '../../../core/download/download_pdf.dart';
 import '../../../core/format/money.dart';
 import '../../../core/result/result.dart';
 import '../../estimates/presentation/estimates_tab.dart' show surfaceLabel;
@@ -176,6 +177,11 @@ class QuotesTabState extends State<QuotesTab> {
             Text('Đã khoá · mã ${(q['snapshotHash'] as String).substring(0, 12)}', style: Theme.of(context).textTheme.bodySmall),
           const SizedBox(height: 8),
           Wrap(spacing: 8, runSpacing: 4, children: [
+            OutlinedButton.icon(
+              onPressed: () => downloadPdf(context, '/v1/quotes/$id/pdf', 'bao-gia-v${q['version']}.pdf'),
+              icon: const Icon(Icons.picture_as_pdf_outlined),
+              label: const Text('PDF'),
+            ),
             if (widget.isContractor && st == 'draft') ...[
               OutlinedButton(onPressed: () => _editTerms(q), child: const Text('Sửa')),
               FilledButton(onPressed: () => _do(_repo.send(id), 'Đã gửi khách'), child: const Text('Gửi khách')),

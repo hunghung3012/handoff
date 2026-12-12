@@ -1,0 +1,72 @@
+"""PDF báo giá / hợp đồng / biên bản: dựng được, có font tiếng Việt nhúng, có nội dung chính."""
+
+import io
+
+from fastapi.testclient import TestClient
+from pypdf import PdfReader
+
+from estimator.main import app
+
+client = TestClient(app)
+
+PARTIES = {
+    "project": {"name": "Nhà anh An – phòng ngủ", "address": "Cầu Giấy, Hà Nội"},
+    "contractor": {"name": "tho1"},
+    "client": {"name": "Anh An", "phone": "+84901234567"},
+}
+M3 = {"min": 1, "median": 2, "max": 3}
+QUOTE = {
+    "version": 2, "status": "approved", "price_tier": "median", "amount_vnd": 6629521,
+    "totals": {"pre_tax": {"min": 1, "median": 6026837, "max": 3}, "vat": {"min": 1, "median": 602684, "max": 3},
+               "total": M3},
+    "lines": [{"room": "Phòng ngủ", "surface": "floor", "work": "tile", "norm_code": "AK.51280",
+               "norm_name": "Lát nền gạch ≤ 0,36 m²", "quantity": "6.61", "unit": "m2"}],
+    "terms": {"payment_plan": [{"name": "Đặt cọc khi ký", "percent": 30}, {"name": "Còn lại", "percent": 70}],
+              "warranty_months": 12, "valid_days": 15, "exclusions": "Không gồm điện nước", "notes": ""},
+    "warnings": ["Đơn giá tạm 'labor_4_0' (chưa có văn bản công bố)"],
+    "sent_at": "2026-12-12T01:00:00.000Z", "valid_until": "2026-12-27T01:00:00.000Z",
+    "approved_at": "2026-12-12T02:00:00.000Z", "snapshot_hash": "a" * 64,
+}
+
+
+def text_of(pdf: bytes) -> str:
+    r = PdfReader(io.BytesIO(pdf))
+    return "\n".join(p.extract_text() for p in r.pages)
+
+
+def fonts_of(pdf: bytes) -> set[str]:
+    r = PdfReader(io.BytesIO(pdf))
+    out = set()
+    for p in r.pages:
+        for f in (p["/Resources"].get("/Font") or {}).values():
+            out.add(str(f.get_object()["/BaseFont"]))
+    return out
+
+
+def test_quote_pdf():
+    r = client.post("/documents/quote", json={**PARTIES, "quote": QUOTE})
+    assert r.status_code == 200 and r.headers["content-type"] == "application/pdf"
+    t = text_of(r.content)
+    assert "BÁO GIÁ THI CÔNG HOÀN THIỆN" in t and "6.629.521 đ" in t and "AK.51280" in t
+    assert "Đơn giá tạm" in t and "27/12/2026" in t
+    assert any("BeVietnamPro" in f for f in fonts_of(r.content))  # font tiếng Việt được nhúng
+
+
+def test_contract_pdf_has_schedule_and_change_orders():
+    body = {**PARTIES, "quote": QUOTE,
+            "contract": {"signed_at": "2026-12-12T02:00:00.000Z", "amount_vnd": 6629521,
+                         "change_orders_vnd": 1454440, "total_vnd": 8083961},
+            "milestones": [{"seq": 1, "name": "Đặt cọc khi ký", "percent": 30, "amount_vnd": 1988856, "status": "due"}],
+            "change_orders": [{"seq": 1, "reason": "Lát thêm ban công", "delta_vnd": 1454440}]}
+    r = client.post("/documents/contract", json=body)
+    t = text_of(r.content)
+    assert "HỢP ĐỒNG THI CÔNG HOÀN THIỆN" in t and "1.988.856 đ" in t and "8.083.961 đ" in t
+    assert "Lát thêm ban công" in t and "CHỦ NHÀ" in t
+
+
+def test_acceptance_pdf():
+    body = {**PARTIES, "status": "warranty", "progress_pct": "100.00", "handed_over_at": "2026-12-12T03:00:00.000Z",
+            "warranty_until": "2027-12-12T03:00:00.000Z", "contract_total_vnd": 8083961,
+            "punch_items": [{"seq": 1, "note": "Sơn loang góc trần", "status": "closed", "fix_note": "Sơn lại"}]}
+    t = text_of(client.post("/documents/acceptance", json=body).content)
+    assert "BIÊN BẢN NGHIỆM THU" in t and "Sơn loang góc trần" in t and "12/12/2027" in t

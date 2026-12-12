@@ -5,6 +5,7 @@ import { loadConfig, type Config } from './config.js';
 import type { Deps } from './deps.js';
 import { acceptanceRoutes } from './modules/acceptance/acceptance.routes.js';
 import { changeOrdersRoutes } from './modules/change-orders/change-orders.routes.js';
+import { documentsRoutes } from './modules/documents/documents.routes.js';
 import { clientsRoutes } from './modules/clients/clients.routes.js';
 import { estimatesRoutes } from './modules/estimates/estimates.routes.js';
 import { healthRoutes } from './modules/health/health.routes.js';
@@ -76,5 +77,6 @@ export async function buildApp(overrides: Partial<Deps> = {}, logger: boolean | 
   await app.register(paymentsRoutes, deps);
   await app.register(changeOrdersRoutes, deps);
   await app.register(acceptanceRoutes, deps);
+  await app.register(documentsRoutes, deps);
   return app;
 }

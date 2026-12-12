@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import 'package:dio/dio.dart';
 
 import '../config/app_config.dart';
@@ -26,6 +28,12 @@ class ApiClient {
 
   Future<Result<T>> post<T>(String path, Object? body, T Function(dynamic json) parse) =>
       _run(() => _dio.post(path, data: body), parse);
+
+  /// Tải nội dung nhị phân (PDF).
+  Future<Result<Uint8List>> getBytes(String path) => _run(
+        () => _dio.get<List<int>>(path, options: Options(responseType: ResponseType.bytes)),
+        (d) => Uint8List.fromList(d as List<int>),
+      );
 
   Future<Result<T>> patch<T>(String path, Object? body, T Function(dynamic json) parse) =>
       _run(() => _dio.patch(path, data: body), parse);

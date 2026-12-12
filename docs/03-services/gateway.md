@@ -27,6 +27,7 @@ src/
     clients/              # A3: khách hàng của thợ
     projects/             # B1: dự án (tạo kèm lời mời)
     invites/              # A5–A7: lời mời
+    documents/            # E6, H2: tải PDF báo giá / hợp đồng / biên bản (estimator dựng)
     estimates/            # C2 + D2: chọn công việc theo bề mặt → estimator → lưu dự toán (nội bộ thợ)
     acceptance/           # H1: punch list, nhận bàn giao → bảo hành, đóng / huỷ dự án
     change-orders/        # F3: phát sinh thêm/bớt, estimator tính chênh, khách duyệt → giá trị HĐ

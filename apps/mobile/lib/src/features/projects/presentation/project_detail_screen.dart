@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../../../core/di/injector.dart';
+import '../../../core/download/download_pdf.dart';
 import '../../../core/format/money.dart';
 import '../../../core/session/session_cubit.dart';
 import '../../acceptance/acceptance_tab.dart';
@@ -123,6 +124,20 @@ class _ProjectDetailScreenState extends State<ProjectDetailScreen> {
                 style: Theme.of(context).textTheme.bodySmall,
               ),
           ]),
+          actions: [
+            if (contract != null)
+              IconButton(
+                tooltip: 'Hợp đồng PDF',
+                icon: const Icon(Icons.description_outlined),
+                onPressed: () => downloadPdf(context, '/v1/projects/$id/contract.pdf', 'hop-dong.pdf'),
+              ),
+            if (const ['acceptance', 'warranty', 'closed'].contains(p?['status']))
+              IconButton(
+                tooltip: 'Biên bản nghiệm thu PDF',
+                icon: const Icon(Icons.fact_check_outlined),
+                onPressed: () => downloadPdf(context, '/v1/projects/$id/acceptance.pdf', 'bien-ban-nghiem-thu.pdf'),
+              ),
+          ],
           bottom: TabBar(isScrollable: true, tabs: [for (final t in tabs) Tab(text: t.$1)]),
         ),
         body: Builder(builder: (ctx) => TabBarView(children: [for (final t in tabs) t.$2(ctx)])),

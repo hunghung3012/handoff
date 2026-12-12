@@ -35,7 +35,7 @@ Cột **Trạng thái code**: `todo` / `wip` / `done` / `stub`. Cập nhật khi
 | E3 | Gửi báo giá / version mới, sửa điều khoản nháp | T | N state machine | P1 | App cũ, OCE | done |
 | E4 | Khách xem dự án | KH | N + rules | P1 | OCE | done (API) |
 | E5 | Duyệt / từ chối / yêu cầu sửa | KH | N khoá snapshot (sha256) | P1 | App cũ, OCE | done |
-| E6 | Hợp đồng PDF + lịch thanh toán | HT | N/PY | P1 | App cũ, OCE | todo |
+| E6 | Báo giá + hợp đồng PDF (lịch thanh toán, phát sinh) | HT | N gom dữ liệu, PY /documents (reportlab) | P1 | App cũ, OCE | done (tải trên web) |
 | E7 | Chat theo dự án | T, KH | Firestore | P2 | App cũ | todo |
 | F1 | Cập nhật % tiến độ + ảnh, nhật ký | T | N + PY /progress/overall | P1 | OCE | done (ảnh lưu chuỗi, chưa Storage) |
 | F2 | Nhật ký thi công (giọng nói) | T | STT + LLM | P3 | OCE | todo |
@@ -44,7 +44,7 @@ Cột **Trạng thái code**: `todo` / `wip` / `done` / `stub`. Cập nhật khi
 | G2 | Ghi nhận đã trả / đã nhận, quá hạn 7 ngày | KH, T | N | P1 | App cũ | done |
 | G3 | Giữ lại bảo hành (đợt 5%, đến hạn khi đóng dự án) | HT | PY | P2 | OCE | done |
 | H1 | Punch list + nhận bàn giao (→ bảo hành), đóng dự án | KH → T | N | P1 | OCE | done (ảnh lưu chuỗi) |
-| H2 | Biên bản nghiệm thu | KH, T | N + PDF | P2 | OCE | todo |
+| H2 | Biên bản nghiệm thu PDF | KH, T | N + PY /documents/acceptance | P2 | OCE | done (chưa ký điện tử) |
 | H3 | Bảo hành | KH → T | N | P2 | OCE | todo |
 | H4 | Đánh giá thợ | KH | N | P2 | Mới | todo |
 | I1 | Trợ lý chat AI cho thợ | T | LLM + tool /quote/calc | P3 | App cũ, CAC2 | todo |

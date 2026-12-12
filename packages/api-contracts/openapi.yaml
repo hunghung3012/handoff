@@ -452,3 +452,18 @@ paths:
     post: { summary: "Thợ đóng dự án: warranty → closed, đợt giữ lại bảo hành đến hạn", parameters: [{ name: id, in: path, required: true, schema: { type: string } }], responses: { "200": { description: Project } } }
   /v1/projects/{id}/cancel:
     post: { summary: "Thợ huỷ dự án (surveying | quoted)", parameters: [{ name: id, in: path, required: true, schema: { type: string } }], responses: { "200": { description: Project } } }
+  /v1/quotes/{id}/pdf:
+    get:
+      summary: "E6: PDF báo giá (khách không tải bản nháp)"
+      parameters: [{ name: id, in: path, required: true, schema: { type: string } }]
+      responses: { "200": { description: application/pdf, content: { application/pdf: { schema: { type: string, format: binary } } } } }
+  /v1/projects/{id}/contract.pdf:
+    get:
+      summary: "E6: PDF hợp đồng (báo giá đã duyệt + lịch đợt thanh toán + phát sinh đã duyệt)"
+      parameters: [{ name: id, in: path, required: true, schema: { type: string } }]
+      responses: { "200": { description: application/pdf, content: { application/pdf: { schema: { type: string, format: binary } } } }, "409": { description: Chưa có hợp đồng } }
+  /v1/projects/{id}/acceptance.pdf:
+    get:
+      summary: "H2: PDF biên bản nghiệm thu, bàn giao (punch list, hạn bảo hành)"
+      parameters: [{ name: id, in: path, required: true, schema: { type: string } }]
+      responses: { "200": { description: application/pdf, content: { application/pdf: { schema: { type: string, format: binary } } } }, "409": { description: Chưa có hợp đồng } }

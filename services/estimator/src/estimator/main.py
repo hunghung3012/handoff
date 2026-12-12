@@ -1,10 +1,18 @@
 from datetime import date
 from functools import lru_cache
 
-from fastapi import Depends, FastAPI, HTTPException
+from fastapi import Depends, FastAPI, HTTPException, Response
 
 from .catalog import Catalog
 from .config import get_settings
+from .documents import (
+    AcceptanceDoc,
+    ContractDoc,
+    QuoteDoc,
+    render_acceptance,
+    render_contract,
+    render_quote,
+)
 from .engine import EstimateError, calculate, calculate_delta
 from .geometry import AreasRequest, AreasResponse, GeometryError, areas
 from .models import CalcRequest, CalcResponse, DeltaRequest, DeltaResponse
@@ -124,3 +132,20 @@ def quote_delta(req: DeltaRequest) -> DeltaResponse:
         return calculate_delta(req, get_catalog(), date.today(), get_settings().stale_after_days)
     except EstimateError as e:
         raise HTTPException(status_code=422, detail=str(e)) from e
+
+@app.post("/documents/quote", dependencies=[Depends(require_internal_key)])
+def document_quote(d: QuoteDoc) -> Response:
+    """E3/E6: PDF báo giá."""
+    return Response(render_quote(d), media_type="application/pdf")
+
+
+@app.post("/documents/contract", dependencies=[Depends(require_internal_key)])
+def document_contract(d: ContractDoc) -> Response:
+    """E6: PDF hợp đồng (báo giá đã duyệt + lịch đợt thanh toán + phát sinh)."""
+    return Response(render_contract(d), media_type="application/pdf")
+
+
+@app.post("/documents/acceptance", dependencies=[Depends(require_internal_key)])
+def document_acceptance(d: AcceptanceDoc) -> Response:
+    """H2: PDF biên bản nghiệm thu, bàn giao."""
+    return Response(render_acceptance(d), media_type="application/pdf")

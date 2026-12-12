@@ -9,6 +9,7 @@ dependencies = [
   "pydantic>=2.7",
   "pydantic-settings>=2.3",
   "psycopg[binary]>=3.2",
+  "reportlab>=4.2",
 ]
 
 [project.optional-dependencies]
@@ -16,7 +17,12 @@ dependencies = [
 import = ["pandas>=2.2", "pyarrow>=17", "pdfplumber>=0.11"]
 
 [dependency-groups]
-dev = ["pytest>=8", "httpx>=0.27", "ruff>=0.6"]
+dev = [
+    "pytest>=8",
+    "httpx>=0.27",
+    "ruff>=0.6",
+    "pypdf>=7.3.1",
+]
 
 [build-system]
 requires = ["hatchling"]

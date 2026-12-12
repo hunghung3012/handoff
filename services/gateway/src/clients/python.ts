@@ -14,6 +14,8 @@ export interface PythonServices {
   catalogWorks(region: string): Promise<unknown>;
   /** estimator: chênh lệch tiền phát sinh (thêm − bớt). */
   quoteDelta(body: unknown): Promise<unknown>;
+  /** estimator: PDF báo giá / hợp đồng / biên bản (E6, H2). */
+  renderDocument(kind: 'quote' | 'contract' | 'acceptance', body: unknown): Promise<Buffer>;
   /** estimator: chia giá trị HĐ theo % đợt. */
   paymentsSchedule(body: { total_vnd: number; percents: string[] }): Promise<{ amounts_vnd: number[] }>;
   /** estimator: % hoàn thành chung theo trọng số giá trị. */
@@ -46,7 +48,26 @@ export function createPythonServices(config: Config, fetchImpl: typeof fetch = f
     if (!res.ok) throw new AppError('UPSTREAM_ERROR', `${path} trả ${res.status}`, body);
     return body;
   }
+  async function callPdf(base: string, path: string, body: unknown): Promise<Buffer> {
+    let res: Response;
+    try {
+      res = await fetchImpl(`${base}${path}`, {
+        method: 'POST',
+        body: JSON.stringify(body),
+        headers: {
+          'content-type': 'application/json',
+          ...(config.INTERNAL_KEY ? { 'x-internal-key': config.INTERNAL_KEY } : {}),
+        },
+        signal: AbortSignal.timeout(60_000),
+      });
+    } catch (e) {
+      throw new AppError('UPSTREAM_ERROR', `Không gọi được ${base}${path}: ${(e as Error).message}`);
+    }
+    if (!res.ok) throw new AppError('UPSTREAM_ERROR', `${path} trả ${res.status}`, await res.text().catch(() => ''));
+    return Buffer.from(await res.arrayBuffer());
+  }
   return {
+    renderDocument: (kind, body) => callPdf(config.ESTIMATOR_URL, `/documents/${kind}`, body),
     estimatorHealth: () => call(config.ESTIMATOR_URL, '/health'),
     visionHealth: () => call(config.VISION_URL, '/health'),
     quoteCalc: (body) => call(config.ESTIMATOR_URL, '/quote/calc', { method: 'POST', body: JSON.stringify(body) }),
