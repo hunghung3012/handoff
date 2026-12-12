@@ -6,10 +6,10 @@ Cột **Trạng thái code**: `todo` / `wip` / `done` / `stub`. Cập nhật khi
 
 | Mã | Nghiệp vụ | Ai | Xử lý | Ưu tiên | Nguồn | Trạng thái code |
 |---|---|---|---|---|---|---|
-| A1 | Đăng ký/đăng nhập thợ: Google hoặc SĐT OTP | T | Firebase Auth + N gán role (bảng users), kiểm provider | P1 | App cũ | wip (code xong, chờ service account) |
+| A1 | Đăng ký/đăng nhập thợ: Google hoặc SĐT OTP | T | Firebase Auth + N gán role (bảng users), kiểm provider | P1 | App cũ | done (SĐT test chạy thật; Google cần bấm popup) |
 | A2 | Hồ sơ thợ: tên, đơn vị, liên hệ, MST, logo (in lên PDF) | T | N + Cloudinary | P1 | App cũ | done (chưa khu vực giá, chuyên môn) |
 | A3 | Thêm khách hàng (tên, SĐT, email), chuẩn hoá, chống trùng | T | N | P1 | App cũ + Mới | done |
-| A4 | Khách đăng nhập chỉ bằng SĐT OTP | KH | Firebase Auth, N chặn provider khác | P1 | Mới | wip (code xong, chờ service account) |
+| A4 | Khách đăng nhập chỉ bằng SĐT OTP | KH | Firebase Auth, N chặn provider khác | P1 | Mới | done (số test chạy thật) |
 | A5 | Tạo + khớp lời mời | HT | N | P1 | Mới, OCE portal | done |
 | A6 | Chấp nhận / từ chối lời mời | KH | N ghi clientUid | P1 | Mới | done |
 | A7 | Thu hồi / mời lại | T | N | P2 | Mới | done |

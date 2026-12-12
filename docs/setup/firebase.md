@@ -38,12 +38,17 @@ Vai trò thợ/khách do gateway giữ (bảng `users`), không dùng custom cla
 4. **Project settings → Service accounts → Generate new private key** → lưu thành
    `D:\GraduationProject\DATN\handoff\.secrets\firebase-admin.json` (thư mục `.secrets/` không lên git).
 
-## Nối code (Claude/người dev chạy)
+## Nối code (đã làm 12/12/2026 cho `handoff-a0498`)
+Firebase CLI dùng luôn service account (không cần `firebase login`):
 ```powershell
-firebase login                         # mở trình duyệt xác nhận (hoặc --no-localhost: dán mã)
-cd apps/mobile
-flutterfire configure --project <project-id> --platforms web,android   # sinh lib/firebase_options.dart
+$env:GOOGLE_APPLICATION_CREDENTIALS = "$PWD\.secretsirebase-admin.json"
+cd services/gateway; pnpm firebase:check     # in: Phone/Google đã bật, số test, domain, app đã đăng ký
+pnpm firebase:sms-vn                         # chính sách vùng SMS: chỉ Việt Nam (thiếu → "SMS unable to be sent")
+cd ../../apps/mobile
+flutterfire configure --project handoff-a0498 --platforms web,android --yes --overwrite-firebase-options
 ```
+Sinh/cập nhật: `apps/mobile/lib/firebase_options.dart`, `android/app/google-services.json`, `firebase.json`,
+plugin google-services trong Gradle. App đã đăng ký: web `1:969571223482:web:6fa7…`, android `vn.handoff.handoff_mobile`.
 Gateway `services/gateway/.env`: `FIREBASE_PROJECT_ID=<project-id>`,
 `GOOGLE_APPLICATION_CREDENTIALS=` để trống (dev.ps1 tự trỏ tới `.secrets/firebase-admin.json`).
 
@@ -51,6 +56,10 @@ Gateway `services/gateway/.env`: `FIREBASE_PROJECT_ID=<project-id>`,
 bảo vệ bằng Authorized domains + App Check), được commit. Service account thì **không bao giờ** commit.
 
 ## Kiểm tra
+Đã chạy thật (12/12/2026) với 2 số test, gateway `AUTH_MODE=firebase`, `ALLOW_DEV_LOGIN=false`: lấy ID token qua
+Identity Toolkit → thợ chọn vai → tạo khách SĐT 0901234567 + dự án → khách chọn vai → thấy và chấp nhận lời mời →
+xem được dự án; `X-Dev-User` bị 401, token giả 401.
+
 ```powershell
 ./scripts/dev.ps1 -Auth firebase
 ```
