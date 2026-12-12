@@ -125,3 +125,60 @@ def test_download_failure_is_measure_error(monkeypatch):
     monkeypatch.setattr(m.urllib.request, "urlopen", boom)
     with pytest.raises(MeasureError), local_photos(["https://x/a", "https://x/b"]):
         pass
+
+
+def test_model_unavailable_is_503_with_vietnamese_message(monkeypatch):
+    """Hồi quy: thiếu trọng số MoGe từng làm /measure trả 500 trống, app hiện '/measure trả 500'."""
+    from fastapi.testclient import TestClient
+
+    from vision import main
+    from vision.pipeline.errors import ModelUnavailable
+
+    class Broken:
+        def measure(self, req):
+            raise ModelUnavailable("thiếu model.pt")
+
+    monkeypatch.setattr(main, "get_measurer", lambda kind: Broken())
+    r = TestClient(main.app).post("/measure", json={"photos": ["a", "b"], "scale": {"marker_mm": 150}})
+    assert r.status_code == 503
+    assert "chưa sẵn sàng" in r.json()["detail"]
+
+
+def test_unexpected_error_is_500_with_message(monkeypatch):
+    from fastapi.testclient import TestClient
+
+    from vision import main
+
+    class Boom:
+        def measure(self, req):
+            raise ZeroDivisionError
+
+    monkeypatch.setattr(main, "get_measurer", lambda kind: Boom())
+    r = TestClient(main.app, raise_server_exceptions=False).post(
+        "/measure", json={"photos": ["a", "b"], "scale": {"marker_mm": 150}}
+    )
+    assert r.status_code == 500 and "ZeroDivisionError" in r.json()["detail"]
+
+
+def test_bad_photo_is_422_with_reason(photos):
+    class NoFloor(FakeGeom):
+        def measure_from_pointmap(self, points, normal, mask):
+            raise RuntimeError("Không thấy đủ mặt sàn trong ảnh – hãy chụp lùi lại / nghiêng xuống để thấy sàn")
+
+    with pytest.raises(MeasureError, match="mặt sàn"):
+        MoGeMeasurer("fake", None, infer=fake_infer, geom=NoFloor()).measure(
+            MeasureRequest(photos=photos, scale={"marker_mm": 150})
+        )
+
+
+def test_model_unavailable_is_not_turned_into_photo_error(photos):
+    """Hồi quy: thiếu model không được báo thành "ảnh không đo được" (422)."""
+    from vision.pipeline.errors import ModelUnavailable
+
+    def no_model(path):
+        raise ModelUnavailable("thiếu model.pt")
+
+    with pytest.raises(ModelUnavailable):
+        MoGeMeasurer("fake", None, infer=no_model, geom=FakeGeom()).measure(
+            MeasureRequest(photos=photos, scale={"marker_mm": 150})
+        )

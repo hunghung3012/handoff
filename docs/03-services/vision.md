@@ -13,7 +13,10 @@ Chạy: `uv run uvicorn vision.main:app --port 8002`. Test: `uv run pytest` (`-m
 
 `setup.ps1` / `setup.sh` tự cài `--extra ml` khi `.env` có `MEASURER=moge`. Model (`MOGE_MODEL`, mặc định
 `Ruicheng/moge-2-vitl-normal`) lấy từ cache HuggingFace trên máy; nạp 1 lần, giữ trong process.
-Kết quả MoGe được cache theo sha256 nội dung ảnh ở `MOGE_CACHE_DIR` (mặc định `.cache/moge`, đã gitignore).
+Trọng số **ghim phiên bản** `MOGE_REVISION` (mặc định `cb0e8bb`, bản đã đo phong2): nhánh `main` của repo HuggingFace
+đã đổi và không còn `model.pt`, không ghim thì lần đầu có mạng `huggingface_hub` cập nhật `refs/main` và báo
+"không tìm thấy model" dù file vẫn nằm trong cache (sự cố 12/12/2026: app hiện "Đo lỗi: /measure trả 500").
+Kết quả MoGe được cache theo sha256 nội dung ảnh + model@revision ở `MOGE_CACHE_DIR` (mặc định `.cache/moge`, đã gitignore).
 
 ## Pipeline (port từ `D:\GraduationProject\DATN\room_measure`, bản 2026-12-07)
 - `src/vision/pipeline/room_measure.py`: nguyên văn `measure.py` (bỏ CLI). Sàn = mặt phẳng ngang **thấp nhất**,
@@ -45,7 +48,9 @@ Test `tests/test_moge_real.py` (đánh dấu `slow`, chỉ chạy khi `MEASURER=
   `{ photos: [ảnh1, ảnh2], scale: { marker_mm?: 150, known_length_m?: 2.73, known_side?: "dai" } }`
   → `{ length_m, width_m, height_m, error_pct, mode, scale_how, notes[] }`.
   Ảnh = URL https ký (gateway lấy từ Cloudinary, vision tự tải, ≤ 50 MB), `data:image/...;base64,...` hoặc đường dẫn file.
-  `422`: không đo được (không thấy sàn/tường/trần, file không có), kèm lý do.
+  `422`: ảnh không đo được (không thấy sàn/tường/trần, file không tải được), `detail` là lý do tiếng Việt.
+  `503`: chưa nạp được model (thiếu trọng số, mất mạng lần đầu). `500`: lỗi không lường trước, `detail` có tên lỗi,
+  traceback ghi ở log vision. Gateway chuyển nguyên `detail` vào `measurement.error` để app hiện.
 - (sau) `POST /retexture`
 
 Gateway gọi `/measure` trong **job nền** (số đo `processing` → `awaiting_confirmation` | `failed`), thợ xác nhận

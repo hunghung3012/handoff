@@ -28,7 +28,8 @@ def test_phong2_pair_5111_5114_known_length_under_2pct():
     from vision.models import MeasureRequest
 
     st = get_settings()
-    m = MoGeMeasurer(st.moge_model, Path(st.moge_cache_dir) if st.moge_cache_dir else None)
+    m = MoGeMeasurer(st.moge_model, Path(st.moge_cache_dir) if st.moge_cache_dir else None,
+                     revision=st.moge_revision)
     r = m.measure(
         MeasureRequest(
             photos=[str(PHONG2 / "IMG_5111.HEIC"), str(PHONG2 / "IMG_5114.HEIC")],

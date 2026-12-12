@@ -114,13 +114,13 @@ class MoGeMeasurer(Measurer):
     ERROR_PCT_WITH_SCALE = 2.0
     ERROR_PCT_NO_SCALE = 10.0
 
-    def __init__(self, model_name: str, cache_dir: Path | None, infer=None, geom=None):
+    def __init__(self, model_name: str, cache_dir: Path | None, infer=None, geom=None, revision: str | None = None):
         if geom is None:
             from .pipeline import room_measure as geom
         if infer is None:
             from .pipeline.moge_infer import MoGeInfer
 
-            infer = MoGeInfer(model_name, cache_dir)
+            infer = MoGeInfer(model_name, cache_dir, revision=revision)
         self.geom, self.infer = geom, infer
 
     def measure(self, req: MeasureRequest) -> MeasureResponse:
@@ -167,7 +167,9 @@ def get_measurer(kind: str) -> Measurer:
             from .config import get_settings
 
             st = get_settings()
-            _measurers[kind] = MoGeMeasurer(st.moge_model, Path(st.moge_cache_dir) if st.moge_cache_dir else None)
+            _measurers[kind] = MoGeMeasurer(
+                st.moge_model, Path(st.moge_cache_dir) if st.moge_cache_dir else None, revision=st.moge_revision
+            )
         else:
             raise NotImplementedError(f"Không có measurer '{kind}'")
     return _measurers[kind]

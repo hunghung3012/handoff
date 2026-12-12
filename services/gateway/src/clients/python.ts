@@ -45,7 +45,12 @@ export function createPythonServices(config: Config, fetchImpl: typeof fetch = f
       const detail = (body as { detail?: unknown }).detail;
       throw new AppError('VALIDATION_ERROR', typeof detail === 'string' ? detail : 'Service từ chối dữ liệu', body);
     }
-    if (!res.ok) throw new AppError('UPSTREAM_ERROR', `${path} trả ${res.status}`, body);
+    if (!res.ok) {
+      // Service Python trả {detail: "..."} (tiếng Việt): đưa nguyên thông điệp cho app, kèm mã HTTP để tra log.
+      const detail = (body as { detail?: unknown }).detail;
+      const msg = typeof detail === 'string' ? detail : `${path} trả ${res.status}`;
+      throw new AppError('UPSTREAM_ERROR', msg, { status: res.status, path });
+    }
     return body;
   }
   async function callPdf(base: string, path: string, body: unknown): Promise<Buffer> {
