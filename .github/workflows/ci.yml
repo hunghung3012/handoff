@@ -1,13 +1,18 @@
 name: ci
 on:
-  push: { branches: [main] }
+  push:
+    branches: [main]
   pull_request:
 
 jobs:
   python:
     runs-on: ubuntu-latest
-    strategy: { matrix: { service: [estimator, vision] } }
-    defaults: { run: { working-directory: services/${{ matrix.service }} } }
+    strategy:
+      matrix:
+        service: [estimator, vision]
+    defaults:
+      run:
+        working-directory: services/${{ matrix.service }}
     steps:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v5
@@ -17,24 +22,49 @@ jobs:
 
   gateway:
     runs-on: ubuntu-latest
-    defaults: { run: { working-directory: services/gateway } }
+    defaults:
+      run:
+        working-directory: services/gateway
+    # Bộ test gateway chạy 2 lần: RAM và Postgres thật (ADR-0006), mỗi app 1 schema tạm.
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: handoff
+          POSTGRES_PASSWORD: handoff-ci
+          POSTGRES_DB: handoff
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U handoff"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      TEST_DATABASE_URL: postgresql://handoff:handoff-ci@localhost:5432/handoff
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
-        with: { version: 10 }
+        with:
+          version: 12
       - uses: actions/setup-node@v4
-        with: { node-version: 22, cache: pnpm, cache-dependency-path: services/gateway/pnpm-lock.yaml }
+        with:
+          node-version: 22
+          cache: pnpm
+          cache-dependency-path: services/gateway/pnpm-lock.yaml
       - run: pnpm install --frozen-lockfile
       - run: pnpm typecheck
       - run: pnpm test
+      - run: pnpm test:pg
 
   mobile:
     runs-on: ubuntu-latest
-    defaults: { run: { working-directory: apps/mobile } }
+    defaults:
+      run:
+        working-directory: apps/mobile
     steps:
       - uses: actions/checkout@v4
       - uses: subosito/flutter-action@v2
-        with: { flutter-version: 3.41.2, channel: stable }
+        with:
+          flutter-version: 3.41.2
+          channel: stable
       - run: flutter pub get
       - run: flutter analyze
       - run: flutter test
