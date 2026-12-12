@@ -142,6 +142,8 @@ export interface CalcResult {
     work: string;
     normCode: string;
     normName: string;
+    /** Tên công việc hiển thị (nhãn catalog); bản cũ không có. */
+    label?: string;
     quantity: string;
     unit: string;
     resources: unknown[];
@@ -203,6 +205,7 @@ export interface QuoteLine {
   work: string;
   normCode: string;
   normName: string;
+  label?: string;
   quantity: string;
   unit: string;
 }

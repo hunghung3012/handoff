@@ -77,8 +77,9 @@ def calculate(req: CalcRequest, catalog: Catalog, today: date, stale_after_days:
                 unit_price = table.prices[r.id]
                 source = f"{table.region} {table.period}"
                 if r.id in table.provisional:
+                    name = catalog.resource_names.get(r.id, r.id)
                     source = f"Giá tạm: {table.provisional[r.id]}"
-                    warnings.append(f"Đơn giá tạm '{r.id}' (chưa có văn bản công bố): {table.provisional[r.id]}")
+                    warnings.append(f"Đơn giá tạm '{name}' (chưa có văn bản công bố): {table.provisional[r.id]}")
             else:
                 raise EstimateError(f"Thiếu giá cho tài nguyên '{r.id}' ({norm.code})")
             cost = _m3({t: qty * unit_price[t] for t in TIERS})
@@ -136,6 +137,9 @@ def calculate(req: CalcRequest, catalog: Catalog, today: date, stale_after_days:
                 work=item.work,
                 norm_code=norm.code,
                 norm_name=norm.name,
+                label=catalog.work_labels.get(f"{item.surface}:{item.work}", norm.name)
+                if catalog.surface_map.get(f"{item.surface}:{item.work}") == norm.code
+                else norm.name,
                 quantity=str(item.quantity),
                 unit=norm.unit,
                 resources=resources,

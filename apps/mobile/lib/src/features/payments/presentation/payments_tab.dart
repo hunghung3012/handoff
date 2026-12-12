@@ -182,7 +182,7 @@ class _ProgressTabState extends State<ProgressTab> {
     final i = l['index'] as int;
     final v = _edit[i] ?? (l['percent'] as num).toDouble();
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-      Text('${i + 1}. ${l['room']} · ${surfaceLabel[l['surface']]}: ${l['normName']} (${l['quantity']} ${l['unit']}) — ${v.round()}%'),
+      Text('${i + 1}. ${l['room']} · ${surfaceLabel[l['surface']]}: ${l['label'] ?? l['normName']} (${l['quantity']} ${l['unit']}) — ${v.round()}%'),
       if (widget.isContractor)
         Slider(value: v, max: 100, divisions: 20, label: '${v.round()}%', onChanged: (x) => setState(() => _edit[i] = x))
       else

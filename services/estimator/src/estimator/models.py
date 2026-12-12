@@ -63,6 +63,7 @@ class CalcLine(BaseModel):
     work: str
     norm_code: str
     norm_name: str
+    label: str = Field(description="Tên công việc hiển thị cho khách (nhãn trong catalog.works, không có thì tên định mức)")
     quantity: str
     unit: str
     resources: list[ResourceLine]

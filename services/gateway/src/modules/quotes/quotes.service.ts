@@ -45,8 +45,8 @@ export function quotesService({ store }: Deps, onApproved: OnApproved = async ()
   function fromEstimate(e: Estimate, tier: Quote['priceTier']) {
     return {
       estimateId: e.id,
-      lines: e.result.lines.map(({ room, surface, work, normCode, normName, quantity, unit }) => ({
-        room, surface, work, normCode, normName, quantity, unit,
+      lines: e.result.lines.map(({ room, surface, work, normCode, normName, label, quantity, unit }) => ({
+        room, surface, work, normCode, normName, ...(label ? { label } : {}), quantity, unit,
       })),
       totals: e.result.totals,
       warnings: e.result.warnings,

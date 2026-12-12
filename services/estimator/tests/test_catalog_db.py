@@ -48,4 +48,5 @@ def test_calc_with_real_catalog_warns_provisional(catalog):
         catalog, date(2026, 12, 12), 180,
     )
     assert res.period == "2026Q3" and res.totals.total.median > 0
-    assert any("Đơn giá tạm 'labor_4_0'" in w for w in res.warnings)
+    assert any("Đơn giá tạm 'Nhân công bậc 4,0/7'" in w for w in res.warnings)
+    assert res.lines[0].label.startswith("Lát nền gạch")

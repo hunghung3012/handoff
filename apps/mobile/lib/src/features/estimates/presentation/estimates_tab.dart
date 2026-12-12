@@ -219,7 +219,7 @@ class EstimateView extends StatelessWidget {
         for (final l in res['lines'] as List)
           ListTile(
             dense: true,
-            title: Text('${l['room']} · ${surfaceLabel[l['surface']]} · ${l['normName']}'),
+            title: Text('${l['room']} · ${surfaceLabel[l['surface']]} · ${l['label'] ?? l['normName']}'),
             subtitle: Text('${l['quantity']} ${l['unit']} · ${l['normCode']}'),
             trailing: Text(vnd((l['directCost'] as Json)['median'] as num)),
           ),

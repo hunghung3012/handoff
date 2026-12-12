@@ -59,6 +59,7 @@ class QuoteLine(BaseModel):
     work: str
     norm_code: str
     norm_name: str
+    label: str | None = None
     quantity: str
     unit: str
 
@@ -217,7 +218,7 @@ def _lines_table(st, lines: list[QuoteLine]) -> Table:
         rows.append([
             Paragraph(str(i), st["cell"]),
             Paragraph(_esc(ln.room), st["cell"]),
-            Paragraph(f"{SURFACE.get(ln.surface, ln.surface)}: {_esc(ln.norm_name)}", st["cell"]),
+            Paragraph(f"{SURFACE.get(ln.surface, ln.surface)}: {_esc(ln.label or ln.norm_name)}", st["cell"]),
             Paragraph(ln.norm_code, st["cell"]),
             Paragraph(f"{ln.quantity} {ln.unit}", st["cellr"]),
         ])

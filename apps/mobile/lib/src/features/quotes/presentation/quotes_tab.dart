@@ -162,7 +162,7 @@ class QuotesTabState extends State<QuotesTab> {
         expandedCrossAxisAlignment: CrossAxisAlignment.start,
         children: [
           for (final l in q['lines'] as List)
-            Text('• ${l['room']} · ${surfaceLabel[l['surface']]}: ${l['normName']} — ${l['quantity']} ${l['unit']}'),
+            Text('• ${l['room']} · ${surfaceLabel[l['surface']]}: ${l['label'] ?? l['normName']} — ${l['quantity']} ${l['unit']}'),
           const SizedBox(height: 8),
           Text('Trước thuế: ${vnd((totals['preTax'] as Json)[tier] as num)} · VAT: ${vnd((totals['vat'] as Json)[tier] as num)}'),
           Text('Tổng (mức ${tierLabel[tier]}): ${vnd(q['amountVnd'] as num)}', style: const TextStyle(fontWeight: FontWeight.bold)),

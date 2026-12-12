@@ -46,6 +46,7 @@ class Catalog:
         self.norms: dict[str, Norm] = {}
         self.surface_map: dict[str, str] = {}
         self.work_labels: dict[str, str] = {}
+        self.resource_names: dict[str, str] = {}
         self.price_tables: list[PriceTable] = []
         self.source = "files"
         if data_dir is not None:
@@ -71,6 +72,8 @@ class Catalog:
                 other_material_pct=Decimal(om), other_machine_pct=Decimal(oh),
                 complete=not any(i.startswith("chưa ánh xạ") for i in issues), issues=tuple(issues),
             )
+        for rid, name in conn.execute(f"SELECT id, name FROM {schema}.resources").fetchall():
+            cat.resource_names[rid] = name
         for surface, work, code, label in conn.execute(
             f"SELECT surface, work, norm_code, label FROM {schema}.works"
         ).fetchall():
