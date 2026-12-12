@@ -37,7 +37,7 @@ step(`khách ${clientId}`);
 
 const { project, invite } = await api('POST', '/v1/projects', THO, {
   clientId,
-  name: 'Nhà anh An – phòng ngủ (mẫu)',
+  name: process.env.SEED_NAME ?? 'Nhà anh An – phòng ngủ (mẫu)',
   address: 'Cầu Giấy, Hà Nội',
   region: 'ha-noi',
   rooms: [{ name: 'Phòng ngủ (phong2)' }],
