@@ -13,6 +13,7 @@ src/
     auth.ts               # dev auth + Firebase auth, requireRole()
     errors.ts             # AppError + error handler chuẩn
     rate-limit.ts         # giới hạn tần suất theo khoá (uid), cửa sổ trượt, RAM
+    text.ts               # fold(): bỏ dấu tiếng Việt để tìm không dấu
     phone.ts              # chuẩn hoá SĐT VN về E.164
     state-machine.ts      # assertTransition()
   geo/                    # bản đồ dùng chung (ADR-0008): place.ts (kiểu Place + PlaceInput Zod), provider.ts (GeoProvider),
@@ -29,6 +30,7 @@ src/
     geo/                  # /v1/geo/reverse, /v1/geo/search qua GeoProvider, giới hạn tần suất / người dùng
     auth/                 # /v1/auth/config, /v1/me, /v1/auth/register (chọn vai trò lần đầu, Firebase)
     health/               # GET /health
+    catalog/              # C1: /v1/catalog/categories|materials (estimator) + /v1/me/materials (vật liệu thợ tự nhập)
     clients/              # A3: khách hàng của thợ
     profiles/             # A2: hồ sơ thợ (/v1/me/profile, logo), thẻ thợ cho khách của dự án
     projects/             # B1: dự án (tạo kèm lời mời)

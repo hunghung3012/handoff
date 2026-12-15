@@ -12,6 +12,12 @@ export interface PythonServices {
   measure(body: unknown): Promise<unknown>;
   /** estimator: công việc theo bề mặt + giá vật liệu chính. */
   catalogWorks(region: string): Promise<unknown>;
+  /** estimator C1: nhóm vật liệu + bộ lọc. */
+  materialCategories(region: string): Promise<unknown>;
+  /** estimator C1: tìm vật liệu; `query` là query string đã mã hoá (snake_case). */
+  materials(query: string): Promise<unknown>;
+  /** estimator C1: chi tiết 1 vật liệu. Không có → NOT_FOUND. */
+  material(id: string, region: string): Promise<unknown>;
   /** estimator: chênh lệch tiền phát sinh (thêm − bớt). */
   quoteDelta(body: unknown): Promise<unknown>;
   /** estimator: PDF báo giá / hợp đồng / biên bản (E6, H2). */
@@ -86,6 +92,19 @@ export function createPythonServices(config: Config, fetchImpl: typeof fetch = f
       call(config.ESTIMATOR_URL, '/contract/value', { method: 'POST', body: JSON.stringify(body) }) as Promise<{ change_orders_vnd: number; total_vnd: number }>,
     quoteDelta: (body) => call(config.ESTIMATOR_URL, '/quote/delta', { method: 'POST', body: JSON.stringify(body) }),
     catalogWorks: (region) => call(config.ESTIMATOR_URL, `/catalog/works?region=${encodeURIComponent(region)}`),
+    materialCategories: (region) =>
+      call(config.ESTIMATOR_URL, `/catalog/material-categories?region=${encodeURIComponent(region)}`),
+    materials: (query) => call(config.ESTIMATOR_URL, `/catalog/materials?${query}`),
+    material: async (id, region) => {
+      try {
+        return await call(config.ESTIMATOR_URL, `/catalog/materials/${encodeURIComponent(id)}?region=${encodeURIComponent(region)}`);
+      } catch (e) {
+        if (e instanceof AppError && (e.details as { status?: number } | undefined)?.status === 404) {
+          throw new AppError('NOT_FOUND', e.message);
+        }
+        throw e;
+      }
+    },
     measure: (body) =>
       call(config.VISION_URL, '/measure', { method: 'POST', body: JSON.stringify(body) }, 15 * 60_000),
   };

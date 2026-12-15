@@ -2,6 +2,7 @@ import type {
   AppUser,
   ChangeOrder,
   Client,
+  ContractorMaterial,
   ContractorProfile,
   Estimate,
   Invite,
@@ -70,6 +71,14 @@ export interface Store {
     get(uid: string): Promise<ContractorProfile | undefined>;
     /** Tạo hoặc cập nhật hồ sơ của uid. */
     upsert(uid: string, data: Omit<ContractorProfile, 'id' | 'createdAt' | 'updatedAt'>): Promise<ContractorProfile>;
+  };
+  /** C1: vật liệu thợ tự nhập. */
+  contractorMaterials: {
+    create(m: Omit<ContractorMaterial, 'id' | 'createdAt'>): Promise<ContractorMaterial>;
+    get(id: string): Promise<ContractorMaterial | undefined>;
+    listByContractor(contractorId: string): Promise<ContractorMaterial[]>;
+    update(id: string, patch: Partial<ContractorMaterial>): Promise<ContractorMaterial>;
+    remove(id: string): Promise<void>;
   };
   transaction<T>(fn: (s: Store) => Promise<T>): Promise<T>;
 }

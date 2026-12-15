@@ -5,7 +5,7 @@ import type { AuthUser } from '../../shared/auth.js';
 import { AppError } from '../../shared/errors.js';
 import { sha256 } from '../../shared/hash.js';
 import { assertTransition, type Transitions } from '../../shared/state-machine.js';
-import type { Estimate, Project, Quote, QuoteStatus, QuoteTerms } from '../../store/types.js';
+import type { Estimate, Project, Quote, QuoteLineMaterial, QuoteStatus, QuoteTerms } from '../../store/types.js';
 import { moveProject } from '../projects/projects.transitions.js';
 import { CreateQuoteBody, DEFAULT_TERMS, RespondBody, Terms, UpdateQuoteBody } from './quotes.schema.js';
 
@@ -41,13 +41,38 @@ export function quotesService({ store }: Deps, onApproved: OnApproved = async ()
     return e;
   }
 
+  /** C1: sản phẩm đã chọn trong dòng dự toán → thông tin in lên báo giá (bỏ đơn giá, giữ nguồn giá). */
+  function chosenMaterials(resources: unknown[]): QuoteLineMaterial[] {
+    const out: QuoteLineMaterial[] = [];
+    for (const r of resources as { id: string; material?: Record<string, unknown> | null }[]) {
+      const m = r.material;
+      if (!m) continue;
+      out.push({
+        resourceId: r.id,
+        name: String(m.name),
+        ...(m.brand ? { brand: String(m.brand) } : {}),
+        ...(m.spec ? { spec: String(m.spec) } : {}),
+        ...(m.sizeLabel ? { sizeLabel: String(m.sizeLabel) } : {}),
+        ...(m.category ? { category: String(m.category) } : {}),
+        source: String(m.source),
+        custom: Boolean(m.custom),
+        verified: Boolean(m.verified),
+      });
+    }
+    return out;
+  }
+
   /** Sao chép (snapshot) dòng + tổng của dự toán vào báo giá: dự toán sau này đổi không ảnh hưởng. */
   function fromEstimate(e: Estimate, tier: Quote['priceTier']) {
     return {
       estimateId: e.id,
-      lines: e.result.lines.map(({ room, surface, work, normCode, normName, label, quantity, unit }) => ({
-        room, surface, work, normCode, normName, ...(label ? { label } : {}), quantity, unit,
-      })),
+      lines: e.result.lines.map(({ room, surface, work, normCode, normName, label, quantity, unit, resources }) => {
+        const materials = chosenMaterials(resources);
+        return {
+          room, surface, work, normCode, normName, ...(label ? { label } : {}), quantity, unit,
+          ...(materials.length ? { materials } : {}),
+        };
+      }),
       totals: e.result.totals,
       warnings: e.result.warnings,
       priceTier: tier,

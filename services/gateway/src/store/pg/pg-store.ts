@@ -93,6 +93,7 @@ const DEFS = {
   photos: { table: 'photos' },
   contractors: { table: 'contractors', json: ['logo', 'officeLocation'] },
   users: { table: 'users' },
+  contractorMaterials: { table: 'contractor_materials', json: ['photo'], numbers: ['unitPriceVnd'] },
 } satisfies Record<string, TableDef>;
 
 /** Store trên 1 executor (pool hoặc transaction). */
@@ -215,6 +216,17 @@ function storeOn(db: Db, schema: string, root: Kysely<any>): Store {
           .returningAll()
           .executeTakeFirstOrThrow();
         return fromDb(DEFS.users, row);
+      },
+    },
+    contractorMaterials: {
+      ...t<any>(DEFS.contractorMaterials),
+      listByContractor: (cid: string) => t<any>(DEFS.contractorMaterials).where('contractorId', cid),
+      async get(id: string) {
+        if (!isUuid(id)) return undefined;
+        return fromDb(DEFS.contractorMaterials, await q().selectFrom('contractor_materials').selectAll().where('id', '=', id).executeTakeFirst());
+      },
+      async remove(id: string) {
+        if (isUuid(id)) await q().deleteFrom('contractor_materials').where('id', '=', id).execute();
       },
     },
     contractors: {

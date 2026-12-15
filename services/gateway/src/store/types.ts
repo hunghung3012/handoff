@@ -138,6 +138,8 @@ export interface EstimateItem {
   surface: Surface;
   work: string;
   priceOverrides: Record<string, PriceOverride>;
+  /** C1: tài nguyên → vật liệu đã chọn (bản cũ không có). */
+  materials?: Record<string, { materialId: string } | { contractorMaterialId: string }>;
 }
 
 /** Kết quả /quote/calc (đã camelCase). Tiền: số nguyên đồng, do estimator tính. */
@@ -207,6 +209,19 @@ export interface QuoteTerms {
   notes: string;
 }
 
+/** C1: sản phẩm đã chọn của 1 hạng mục, in lên báo giá cho khách (không có đơn giá nhập của thợ). */
+export interface QuoteLineMaterial {
+  resourceId: string;
+  name: string;
+  brand?: string | null;
+  spec?: string | null;
+  sizeLabel?: string | null;
+  category?: string;
+  source: string;
+  custom: boolean;
+  verified: boolean;
+}
+
 export interface QuoteLine {
   room: string;
   surface: Surface;
@@ -216,6 +231,7 @@ export interface QuoteLine {
   label?: string;
   quantity: string;
   unit: string;
+  materials?: QuoteLineMaterial[];
 }
 
 /** E1/E3/E5. Sau approved là BẤT BIẾN (snapshotHash), sửa = version mới, sau ký = phát sinh. */
@@ -372,6 +388,28 @@ export interface ContractorProfile {
   logo?: { publicId: string; version: number; format: string };
   createdAt: string;
   updatedAt: string;
+}
+
+/**
+ * C1: vật liệu thợ tự nhập (giá đại lý, hàng tồn…). Dùng khi lập dự toán như sản phẩm trong catalog;
+ * estimator tính tiền, báo giá ghi "Giá thợ nhập". Đơn vị = đơn vị của nhóm (server đặt, không lấy từ app).
+ */
+export interface ContractorMaterial {
+  id: string;
+  contractorId: string;
+  categoryId: string;
+  name: string;
+  brand?: string;
+  spec?: string;
+  unit: string;
+  /** đ/đơn vị, chưa VAT. */
+  unitPriceVnd: number;
+  /** Nguồn giá: "báo giá đại lý X ngày …". */
+  note?: string;
+  /** Ảnh sản phẩm trên Cloudinary (ADR-0007). */
+  photo?: { publicId: string; version: number; format: string };
+  createdAt: string;
+  updatedAt?: string;
 }
 
 /** Tài khoản đăng nhập thật (Firebase): id = uid Firebase. Vai trò do người dùng chọn 1 lần, server giữ. */

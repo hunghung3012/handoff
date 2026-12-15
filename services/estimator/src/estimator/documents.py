@@ -62,6 +62,18 @@ class Money3(BaseModel):
     max: int
 
 
+class LineMaterial(BaseModel):
+    """C1: sản phẩm đã chọn cho hạng mục (in tên + nguồn giá, không in đơn giá nhập)."""
+
+    name: str
+    brand: str | None = None
+    spec: str | None = None
+    size_label: str | None = None
+    source: str
+    custom: bool = False
+    verified: bool = True
+
+
 class QuoteLine(BaseModel):
     room: str
     surface: str
@@ -71,6 +83,7 @@ class QuoteLine(BaseModel):
     label: str | None = None
     quantity: str
     unit: str
+    materials: list[LineMaterial] = []
 
 
 class PlanItem(BaseModel):
@@ -248,13 +261,22 @@ def _parties(st, doc: QuoteDoc | AcceptanceDoc) -> list:
     ]
 
 
+def _material(m: LineMaterial) -> str:
+    """'Vật liệu: Gạch ceramic 60x60 (NPG, 600x600 mm) – nguồn giá: Công bố giá …, tr. 66'."""
+    extra = ", ".join(_esc(x) for x in (m.brand, m.size_label or m.spec) if x)
+    flag = "" if m.verified or m.custom else " (giá chưa kiểm chứng)"
+    return (f"Vật liệu: {_esc(m.name)}" + (f" ({extra})" if extra else "")
+            + f" – nguồn giá: {_esc(m.source)}{flag}")
+
+
 def _lines_table(st, lines: list[QuoteLine]) -> Table:
     rows = [[Paragraph(h, st["cellb"]) for h in ("#", AREA_LABEL, "Hạng mục", "Mã định mức", "Khối lượng")]]
     for i, ln in enumerate(lines, start=1):
         rows.append([
             Paragraph(str(i), st["cell"]),
             Paragraph(_esc(ln.room), st["cell"]),
-            Paragraph(f"{SURFACE.get(ln.surface, ln.surface)}: {_esc(ln.label or ln.norm_name)}", st["cell"]),
+            Paragraph(f"{SURFACE.get(ln.surface, ln.surface)}: {_esc(ln.label or ln.norm_name)}"
+                      + "".join(f"<br/><font size=7>{_material(m)}</font>" for m in ln.materials), st["cell"]),
             Paragraph(ln.norm_code, st["cell"]),
             Paragraph(f"{ln.quantity} {ln.unit}", st["cellr"]),
         ])

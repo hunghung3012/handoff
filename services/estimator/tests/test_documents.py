@@ -78,3 +78,17 @@ def test_logo_download_failure_does_not_block_pdf():
             "quote": QUOTE}
     r = client.post("/documents/quote", json=body)
     assert r.status_code == 200 and "BÁO GIÁ" in text_of(r.content)
+
+
+def test_quote_pdf_prints_chosen_materials_with_price_source():
+    q = {**QUOTE, "lines": [{**QUOTE["lines"][0], "materials": [
+        {"name": "Gạch lát ceramic 60*60 cm", "brand": "NPG Hưng Yên", "size_label": "600x600 mm",
+         "source": "Công bố giá 03.02/2026/CBGVL-SXD, tr. 65", "custom": False, "verified": True},
+        {"name": "Keo dán Viglacera", "source": "Giá thợ nhập: đại lý", "custom": True, "verified": False},
+    ]}]}
+    r = client.post("/documents/quote", json={**PARTIES, "quote": q})
+    assert r.status_code == 200, r.text
+    t = " ".join(text_of(r.content).split())
+    assert "Vật liệu: Gạch lát ceramic 60*60 cm (NPG Hưng Yên, 600x600 mm)" in t
+    assert "nguồn giá: Công bố giá 03.02/2026/CBGVL-SXD, tr. 65" in t
+    assert "nguồn giá: Giá thợ nhập: đại lý" in t and "chưa kiểm chứng" not in t

@@ -299,6 +299,27 @@ export const MIGRATIONS: { name: string; up: (s: string) => string }[] = [
       ALTER TABLE ${s}.contractors ADD COLUMN office_location ${s}.place;
     `,
   },
+  {
+    // C1: vật liệu thợ tự nhập (giá đại lý…), dùng như sản phẩm catalog khi lập dự toán.
+    name: '0008_contractor_materials',
+    up: (s) => `
+      CREATE TABLE ${s}.contractor_materials (
+        id uuid PRIMARY KEY,
+        contractor_id text NOT NULL,
+        category_id text NOT NULL,
+        name text NOT NULL CHECK (length(name) BETWEEN 1 AND 200),
+        brand text,
+        spec text,
+        unit text NOT NULL,
+        unit_price_vnd bigint NOT NULL CHECK (unit_price_vnd > 0),
+        note text,
+        photo jsonb,
+        created_at timestamptz NOT NULL DEFAULT now(),
+        updated_at timestamptz
+      );
+      CREATE INDEX contractor_materials_contractor ON ${s}.contractor_materials (contractor_id);
+    `,
+  },
 ];
 
 /** Tạo schema nếu chưa có rồi chạy các migration chưa chạy, mỗi cái trong 1 transaction. */

@@ -40,7 +40,8 @@ export const fakePython: PythonServices = {
   },
   // Giả estimator: mỗi dòng 100.000đ/đơn vị khối lượng; tổng cố định để test luồng, không test công thức.
   quoteCalc: async (body) => {
-    const b = body as { region?: string; items: { room: string; surface: string; work: string; quantity: string; price_overrides?: object }[]; markup?: object };
+    type Choice = { material_id?: string; custom?: { name: string; note?: string | null } };
+    const b = body as { region?: string; items: { room: string; surface: string; work: string; quantity: string; price_overrides?: object; materials?: Record<string, Choice> }[]; markup?: object };
     const m3 = (x: number) => ({ min: Math.round(x * 0.8), median: Math.round(x), max: Math.round(x * 1.5) });
     return {
       echoed: body,
@@ -48,7 +49,14 @@ export const fakePython: PythonServices = {
       period: '2026Q1',
       lines: b.items.map((it) => ({
         room: it.room, surface: it.surface, work: it.work, norm_code: 'AK.TEST', norm_name: 'test',
-        quantity: it.quantity, unit: 'm2', resources: [], direct_cost: m3(Number(it.quantity) * 100000),
+        quantity: it.quantity, unit: 'm2', direct_cost: m3(Number(it.quantity) * 100000),
+        // Như estimator: tài nguyên có vật liệu đã chọn mang theo `material` (giá thật do estimator tính).
+        resources: Object.entries(it.materials ?? {}).map(([id, c]) => ({
+          id, kind: 'material',
+          material: c.custom
+            ? { id: null, name: c.custom.name, custom: true, source: `Giá thợ nhập${c.custom.note ? `: ${c.custom.note}` : ''}`, verified: false, category: 'Gạch lát nền', unit_price: 1 }
+            : { id: c.material_id, name: `SP ${c.material_id}`, brand: 'NPG', size_label: '600x600 mm', custom: false, source: 'Công bố giá MẪU, tr. 1', verified: true, category: 'Gạch lát nền', unit_price: 1 },
+        })),
       })),
       totals: { direct: m3(1), overhead: m3(1), profit: m3(1), pre_tax: m3(1), vat: m3(1), total: { min: 4000000, median: 4848133, max: 7000000 } },
       markup: { overhead_pct: '10', profit_pct: '8', vat_pct: '10' },
@@ -83,6 +91,24 @@ export const fakePython: PythonServices = {
     region, period: '2026Q1',
     items: [{ surface: 'floor', work: 'tile', norm_code: 'AK.51240', norm_name: 'Lát nền', unit: 'm2', materials: [] }],
   }),
+  // Giả estimator C1: 2 nhóm (gạch lát → tile_floor, keo dán gạch chỉ để xem), 1 sản phẩm.
+  materialCategories: async (region) => ({
+    region, period: '2026Q3',
+    items: [
+      { id: 'gach-lat-nen', name: 'Gạch lát nền', unit: 'm2', resource_id: 'tile_floor', resource_name: 'Gạch lát nền', count: 1, selectable_count: 1, brands: ['NPG'], sizes: ['600x600 mm'], price: { min: 158000, max: 158000 }, group_price: { min: 180000, median: 260000, max: 450000 } },
+      { id: 'keo-dan-gach', name: 'Keo dán gạch', unit: 'kg', resource_id: null, resource_name: null, count: 0, selectable_count: 0, brands: [], sizes: [], price: null, group_price: null },
+    ],
+  }),
+  materials: async (query) => {
+    const q = new URLSearchParams(query);
+    const item = { id: 'gach-lat-nen:abc', category_id: 'gach-lat-nen', name: 'Gạch lát ceramic 60*60 cm', unit: 'm2', unit_price: 158000, selectable: true, source: { label: 'Công bố giá MẪU, tr. 1' } };
+    const hit = !q.get('category') || q.get('category') === 'gach-lat-nen';
+    return { total: hit ? 1 : 0, offset: Number(q.get('offset') ?? 0), items: hit ? [item] : [], echoed: query };
+  },
+  material: async (id) => {
+    if (id !== 'gach-lat-nen:abc') throw new AppError('NOT_FOUND', `Không tìm thấy vật liệu '${id}'`);
+    return { id, name: 'Gạch lát ceramic 60*60 cm', group_price: { min: 180000, median: 260000, max: 450000 } };
+  },
   geometryAreas: async (body) => {
     // Như estimator /geometry/areas nhưng làm tròn bằng toFixed: chỉ để test luồng gateway.
     const r = (body as { rooms: { room: string; length_m: string; width_m: string; height_m: string; openings: { width_m: string; height_m: string; count: number }[] }[] }).rooms[0]!;

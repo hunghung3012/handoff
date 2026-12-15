@@ -4,6 +4,7 @@ import type { AuthUser } from '../../shared/auth.js';
 import { camelize } from '../../shared/case.js';
 import { AppError } from '../../shared/errors.js';
 import type { CalcResult, Estimate, RoomAreas, Surface } from '../../store/types.js';
+import { catalogService } from '../catalog/catalog.service.js';
 import type { CreateEstimateBody } from './estimates.schema.js';
 
 /** Bề mặt → diện tích nào của số đo đã xác nhận (tường = đã trừ cửa). */
@@ -17,7 +18,9 @@ const AREA_OF: Record<Surface, keyof RoomAreas> = {
  * C2 + D2: thợ chọn công việc cho từng bề mặt của phòng → khối lượng lấy từ số đo ĐÃ XÁC NHẬN →
  * estimator /quote/calc tính tiền → lưu thành dự toán. Gateway không cộng/nhân tiền (ADR-0002).
  */
-export function estimatesService({ store, python }: Deps) {
+export function estimatesService(deps: Deps) {
+  const { store, python } = deps;
+  const catalog = catalogService(deps);
   return {
     async catalog(user: AuthUser, projectId: string) {
       const p = await ownedProject(store, user, projectId);
@@ -43,15 +46,21 @@ export function estimatesService({ store, python }: Deps) {
         }
         items.push({ ...it, roomName: room.name, quantity: m.areas[AREA_OF[it.surface]], measurementId: m.id });
       }
-      const raw = await python.quoteCalc({
-        region: p.region,
-        items: items.map((it) => ({
+      const calcItems = [];
+      for (const it of items) {
+        calcItems.push({
           room: it.roomName,
           surface: it.surface,
           work: it.work,
           quantity: it.quantity,
           price_overrides: it.priceOverrides,
-        })),
+          // C1: estimator kiểm vật liệu đúng nhóm / đơn vị và tính tiền; gateway chỉ tra vật liệu thợ nhập.
+          materials: await catalog.toEstimatorChoices(user.uid, it.materials),
+        });
+      }
+      const raw = await python.quoteCalc({
+        region: p.region,
+        items: calcItems,
         markup: {
           overhead_pct: body.markup.overheadPct,
           profit_pct: body.markup.profitPct,

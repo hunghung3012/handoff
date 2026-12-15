@@ -6,6 +6,12 @@ export const PriceOverrideBody = z
   .object({ min: Vnd, median: Vnd, max: Vnd, reason: z.string().trim().min(1, 'Ghi đè giá phải có lý do') })
   .refine((p) => p.min <= p.median && p.median <= p.max, 'Cần min ≤ median ≤ max');
 
+/** C1: vật liệu chọn cho 1 tài nguyên: sản phẩm catalog hoặc vật liệu thợ tự nhập (giá lấy từ DB, không từ app). */
+export const MaterialRefBody = z.union([
+  z.object({ materialId: z.string().min(1) }).strict(),
+  z.object({ contractorMaterialId: z.string().min(1) }).strict(),
+]);
+
 export const CreateEstimateBody = z.object({
   items: z
     .array(
@@ -14,6 +20,8 @@ export const CreateEstimateBody = z.object({
         surface: z.enum(['floor', 'wall', 'ceiling']),
         work: z.string().min(1),
         priceOverrides: z.record(z.string(), PriceOverrideBody).default({}),
+        /** tài nguyên định mức (vd. tile_floor) → vật liệu đã chọn. */
+        materials: z.record(z.string(), MaterialRefBody).default({}),
       }),
     )
     .min(1),

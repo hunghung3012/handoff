@@ -7,6 +7,7 @@ import type {
   AppUser,
   ChangeOrder,
   Client,
+  ContractorMaterial,
   ContractorProfile,
   Estimate,
   Invite,
@@ -101,6 +102,7 @@ export function createMemoryStore(file?: string): Store {
   const clients = table<Client>(db, 'clients', save);
   const projects = table<Project>(db, 'projects', save);
   const invites = table<Invite>(db, 'invites', save);
+  const materials = table<ContractorMaterial>(db, 'contractorMaterials', save);
   const keyed = <T extends { id: string; createdAt: string; updatedAt: string }>(name: string) => keyedTable<T>(db, name, save);
   const scoped = <T extends Row & { projectId: string }>(name: string) => {
     const t = table<T>(db, name, save);
@@ -131,6 +133,14 @@ export function createMemoryStore(file?: string): Store {
         invites
           .all()
           .filter((i) => (phone && i.phoneE164 === phone) || (email && i.emailLower === email)),
+    },
+    contractorMaterials: {
+      ...materials,
+      listByContractor: async (cid) => materials.all().filter((m) => m.contractorId === cid),
+      async remove(id) {
+        db.contractorMaterials?.delete(id);
+        save();
+      },
     },
     measurements: scoped<Measurement>('measurements'),
     estimates: scoped<Estimate>('estimates'),

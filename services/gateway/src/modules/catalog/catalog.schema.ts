@@ -1,0 +1,31 @@
+import { z } from 'zod';
+
+const Bool = z.enum(['true', 'false']).transform((v) => v === 'true');
+
+/** GET /v1/catalog/materials: lọc như estimator + phân trang theo trang (1, 2, …). */
+export const MaterialQuery = z.object({
+  region: z.string().default('ha-noi'),
+  category: z.string().optional(),
+  q: z.string().trim().max(100).optional(),
+  brand: z.string().optional(),
+  size: z.string().optional(),
+  min: z.coerce.number().int().nonnegative().optional(),
+  max: z.coerce.number().int().nonnegative().optional(),
+  resourceId: z.string().optional(),
+  selectable: Bool.optional(),
+  page: z.coerce.number().int().min(1).default(1),
+  pageSize: z.coerce.number().int().min(1).max(50).default(20),
+});
+export type MaterialQuery = z.infer<typeof MaterialQuery>;
+
+/** Vật liệu thợ tự nhập. Đơn vị lấy theo nhóm (server), không nhận từ app. */
+export const ContractorMaterialBody = z.object({
+  categoryId: z.string().min(1),
+  name: z.string().trim().min(1).max(200),
+  brand: z.string().trim().max(120).optional(),
+  spec: z.string().trim().max(200).optional(),
+  unitPriceVnd: z.number().int().positive().max(1_000_000_000),
+  note: z.string().trim().max(300).optional(),
+});
+export type ContractorMaterialBody = z.infer<typeof ContractorMaterialBody>;
+export const ContractorMaterialPatch = ContractorMaterialBody.partial();
