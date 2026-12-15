@@ -36,6 +36,7 @@ class ClientsScreen extends StatelessWidget {
                   ]),
                 ),
           floatingActionButton: FloatingActionButton(
+            heroTag: 'fab-clients',
             onPressed: () => _showCreate(context),
             child: const Icon(Icons.person_add),
           ),

@@ -105,7 +105,7 @@ class _ChangeOrdersTabState extends State<ChangeOrdersTab> {
           ]),
         ),
         floatingActionButton: widget.canCreate
-            ? FloatingActionButton.extended(onPressed: _create, icon: const Icon(Icons.add), label: const Text('Lập phát sinh'))
+            ? FloatingActionButton.extended(heroTag: 'fab-change-orders', onPressed: _create, icon: const Icon(Icons.add), label: const Text('Lập phát sinh'))
             : null,
       );
 

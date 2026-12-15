@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 
 import '../../core/network/api_exception.dart';
 import '../../core/result/result.dart';
+import '../utils/notify.dart';
 
 /// Báo tiến độ 0–1 (vd. từ Dio onSendProgress). Không gọi → thanh chạy liên tục.
 typedef ProgressCallback = void Function(double fraction);
@@ -63,19 +64,19 @@ class BackgroundTasks extends ChangeNotifier {
   }) async {
     final id = _nextId++;
     _running[id] = TaskInfo(id, label);
-    notifyListeners();
+    _notify();
     late Result<T> r;
     try {
       r = await work((f) {
         if (!_running.containsKey(id)) return;
         _running[id] = TaskInfo(id, label, f.clamp(0.0, 1.0));
-        notifyListeners();
+        _notify();
       });
     } on Object catch (e) {
       r = Err(ApiException('TASK_FAILED', '$e'));
     } finally {
       _running.remove(id);
-      notifyListeners();
+      _notify();
     }
     if (!silent && !_outcomes.isClosed) {
       _outcomes.add(
@@ -93,8 +94,16 @@ class BackgroundTasks extends ChangeNotifier {
     return r;
   }
 
+  bool _disposed = false;
+
+  /// Báo thanh tiến trình; hoãn tới cuối frame nếu đang build (common/utils/notify.dart).
+  void _notify() => notifyOutsideBuild(() {
+        if (!_disposed) notifyListeners();
+      });
+
   @override
   void dispose() {
+    _disposed = true;
     _outcomes.close();
     super.dispose();
   }
