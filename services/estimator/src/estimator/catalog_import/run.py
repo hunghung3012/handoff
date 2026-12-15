@@ -3,6 +3,7 @@
     uv run --extra import python -m estimator.catalog_import.run migrate
     uv run --extra import python -m estimator.catalog_import.run norms <parquet CWICR tiếng Việt>
     uv run --extra import python -m estimator.catalog_import.run prices
+    uv run --extra import python -m estimator.catalog_import.run materials   (chỉ dựng lại danh mục vật liệu C1)
 
 Cấu hình: data/catalog/catalog.json (tài liệu nguồn, ánh xạ tên tài nguyên, công việc theo bề mặt, quy tắc lấy giá,
 giá tạm). DATABASE_URL đọc từ services/estimator/.env. Chạy lại được: mỗi lệnh xoá dữ liệu cũ của phần mình rồi ghi lại
@@ -23,6 +24,7 @@ from psycopg.types.json import Jsonb
 
 from ..config import REPO_ROOT, get_settings
 from ..db import connect, migrate
+from ..materials import Category, PublishedRow, build_materials
 from .parse import grade_of, norm_unit, parse_price, summarize
 
 CONFIG = REPO_ROOT / "data" / "catalog" / "catalog.json"
@@ -284,6 +286,48 @@ def import_prices() -> None:
         ).fetchall()
         if missing:
             print("  ! công việc chọn được còn thiếu giá:", ", ".join(m[0] for m in missing))
+        import_materials(cur, schema, cfg)
+    conn.close()
+
+
+def import_materials(cur, schema: str, cfg: dict) -> None:
+    """C1: published_prices → material_categories + materials (xoá rồi ghi lại, cùng transaction của lệnh gọi)."""
+    cats = [Category.from_config(c, i) for i, c in enumerate(cfg["material_categories"])]
+    rows = [
+        PublishedRow(id=r[0], document_id=r[1], page=r[2], grp=r[3], name=r[4], unit=r[5], spec=r[6],
+                     manufacturer=r[7], price=Decimal(r[8]))
+        for r in cur.execute(
+            f"""SELECT id, document_id, page, grp, name, unit, spec, manufacturer, price_vnd
+                FROM {schema}.published_prices WHERE price_vnd IS NOT NULL ORDER BY id"""
+        ).fetchall()
+    ]
+    mats = build_materials(rows, cats)
+    cur.execute(f"DELETE FROM {schema}.materials")
+    cur.execute(f"DELETE FROM {schema}.material_categories")
+    cur.executemany(
+        f"INSERT INTO {schema}.material_categories (id, name, resource_id, unit, sort) VALUES (%s,%s,%s,%s,%s)",
+        [(c.id, c.name, c.resource_id, c.unit, c.sort) for c in cats],
+    )
+    cur.executemany(
+        f"""INSERT INTO {schema}.materials (id, category_id, published_price_id, document_id, page, name, brand, spec,
+              size_label, source_unit, source_price, unit, unit_price, conversion, vat_included, verified, issues, search)
+            VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)""",
+        [(m.id, m.category_id, m.published_price_id, m.document_id, m.page, m.name, m.brand, m.spec, m.size_label,
+          m.source_unit, m.source_price, m.unit, m.unit_price, m.conversion, m.vat_included, m.verified,
+          Jsonb(list(m.issues)), m.search) for m in mats],
+    )
+    for c in cats:
+        ms = [m for m in mats if m.category_id == c.id]
+        ok = sum(m.verified for m in ms)
+        sel = sum(m.unit_price is not None for m in ms)
+        print(f"  vật liệu {c.id}: {len(ms)} sp, {sel} chọn được, {ok} đã kiểm chứng")
+
+
+def rebuild_materials() -> None:
+    conn, schema = _conn()
+    migrate(conn, schema)
+    with conn.transaction(), conn.cursor() as cur:
+        import_materials(cur, schema, load_config())
     conn.close()
 
 
@@ -297,6 +341,8 @@ def main() -> None:
         import_norms(Path(sys.argv[2]))
     elif cmd == "prices":
         import_prices()
+    elif cmd == "materials":
+        rebuild_materials()
     else:
         sys.exit(__doc__)
 

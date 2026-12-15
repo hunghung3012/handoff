@@ -145,6 +145,29 @@
      "units": {"tấm": 0.335931}}
   ],
 
+  "$material_categories": "C1: nhóm vật liệu chọn được, dựng từ published_prices (estimator/materials.py). resource_id: tài nguyên định mức mà vật liệu thay giá (trống = chỉ để xem). unit: đơn vị quy đổi = đơn vị tài nguyên. Regex chạy trên 'nhóm + tên' chữ thường.",
+  "material_categories": [
+    {"id": "gach-lat-nen", "name": "Gạch lát nền", "resource_id": "tile_floor", "unit": "m2", "documents": ["hn-cbg-2026q3-pl1", "hn-cbg-2026q3-pl2"],
+     "match": "gạch.*(lát|granite|porcelain|ceramic|nền)", "exclude": "chống trơn|vỉa|block|terrazzo|bê tông|xi măng|đất nung|tự chèn|bông|thẻ|ngoài trời|nghệ thuật|keo|vữa|^(?!.*lát).*ốp"},
+    {"id": "gach-op-tuong", "name": "Gạch ốp tường", "resource_id": "tile_wall", "unit": "m2", "documents": ["hn-cbg-2026q3-pl1", "hn-cbg-2026q3-pl2"],
+     "match": "gạch.*ốp", "exclude": "ngoài|cổ|đất nung|thẻ|keo|vữa"},
+    {"id": "son-noi-that", "name": "Sơn phủ nội thất", "resource_id": "paint_interior", "unit": "lít", "documents": ["hn-cbg-2026q3-pl1", "hn-cbg-2026q3-pl2"],
+     "match": "sơn.*nội thất", "exclude": "lót|ngoại|gỗ|sắt|epoxy|chống thấm|kháng kiềm"},
+    {"id": "son-lot-noi-that", "name": "Sơn lót nội thất", "resource_id": "primer_interior", "unit": "lít", "documents": ["hn-cbg-2026q3-pl1", "hn-cbg-2026q3-pl2"],
+     "match": "(sơn lót|kháng kiềm).*nội thất", "exclude": "ngoại|gỗ|sắt|epoxy|đường"},
+    {"id": "son-ngoai-that", "name": "Sơn phủ ngoại thất", "resource_id": "paint_exterior", "unit": "lít", "documents": ["hn-cbg-2026q3-pl1", "hn-cbg-2026q3-pl2"],
+     "match": "sơn.*ngoại thất", "exclude": "lót|nội|gỗ|sắt|epoxy|chống thấm|kháng kiềm"},
+    {"id": "son-lot-ngoai-that", "name": "Sơn lót ngoại thất", "resource_id": "primer_exterior", "unit": "lít", "documents": ["hn-cbg-2026q3-pl1", "hn-cbg-2026q3-pl2"],
+     "match": "(sơn lót|kháng kiềm).*ngoại thất", "exclude": "nội|gỗ|sắt|epoxy|đường"},
+    {"id": "bot-ba-noi-that", "name": "Bột bả nội thất", "resource_id": "putty_interior", "unit": "kg", "documents": ["hn-cbg-2026q3-pl1", "hn-cbg-2026q3-pl2"],
+     "match": "(bột bả|bột trét|bả).*nội", "exclude": "^(?!.*nội).*ngoại"},
+    {"id": "tam-thach-cao", "name": "Tấm thạch cao", "resource_id": "gypsum_board_9mm", "unit": "m2", "documents": ["hn-cbg-2026q3-pl1", "hn-cbg-2026q3-pl2"],
+     "match": "tấm.*(thạch cao|tiêu chuẩn|chịu ẩm|chống cháy|standard|shield|ultralight)", "exclude": "pvc|palazo|thả|xi măng|cemboard|vật tư|khung|thanh"},
+    {"id": "xi-mang", "name": "Xi măng", "resource_id": "cement_pcb30", "unit": "kg", "documents": ["hn-cbg-2026q3-pl1", "hn-cbg-2026q3-pl2"],
+     "match": "xi măng.*pc[bs] ?[0-9]+", "exclude": "rời|jumbo|xỉ|chống thấm|gốc|pha|sơn|keo|vữa"},
+    {"id": "keo-dan-gach", "name": "Keo dán gạch", "unit": "kg", "documents": ["hn-cbg-2026q3-pl1", "hn-cbg-2026q3-pl2"],
+     "match": "keo dán gạch|vữa keo dán", "exclude": "chà ron|chít mạch"}
+  ],
   "provisional_prices": [
     {"resource_id": "cement_white", "min": 3500, "median": 4200, "max": 5000,
      "note": "Không có xi măng trắng trong công bố quý III/2026 (Phụ lục 1, 2). Số mẫu cũ, cần nguồn."},
