@@ -75,6 +75,11 @@ Estimator: `GET /catalog/material-categories`, `GET /catalog/materials`, `GET /c
 - [x] Widget: màn chọn (danh sách, nhãn nguồn, cờ, giá nhóm, tải thêm, tìm, lọc, chi tiết, chọn / không chọn được)
   (`apps/mobile/test/material_picker_test.dart`).
 
+## Thử nhanh
+`cd services/gateway; pnpm seed:materials` (stack đang chạy, đăng nhập ảo bật): dự án "Nhà anh An – phòng khách
+(mẫu chọn vật liệu)", 4 hạng mục đã chọn sản phẩm (gạch, bột bả, sơn lót, sơn phủ) + 1 vật liệu thợ tự nhập (sơn trần),
+báo giá đã gửi (chưa duyệt).
+
 ## Ngoài phạm vi
 - Phát sinh (F3) chọn vật liệu; ảnh sản phẩm của công bố giá; quy đổi kg ↔ lít cho sơn (cần tỉ trọng từng sản phẩm);
   vữa / keo dán gạch thay vữa lót (định mức khác); so sánh phương án (C4); AI gợi ý (C5).

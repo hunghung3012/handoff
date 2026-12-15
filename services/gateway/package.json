@@ -15,6 +15,7 @@
     "test:pg": "vitest run --mode pg",
     "smoke:cloudinary": "tsx --env-file-if-exists=.env scripts/cloudinary-smoke.ts",
     "seed:demo": "tsx scripts/seed-demo.ts",
+    "seed:materials": "tsx scripts/seed-materials-demo.ts",
     "firebase:check": "tsx --env-file-if-exists=.env scripts/firebase-check.ts",
     "firebase:sms-vn": "tsx --env-file-if-exists=.env scripts/firebase-sms-region.ts",
     "db:migrate": "tsx --env-file-if-exists=.env src/store/pg/migrate-cli.ts",
