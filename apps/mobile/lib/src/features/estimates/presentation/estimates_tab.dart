@@ -30,18 +30,25 @@ class EstimatesTab extends StatefulWidget {
 
 class _EstimatesTabState extends State<EstimatesTab> {
   final _repo = getIt<EstimatesRepository>();
-  List<Room> _rooms = [];
-  List<Json> _works = [];
-  List<Json> _estimates = [];
+  /// Khu vực đã đo + công việc + dự toán đã lưu + nhóm vật liệu: 4 request chạy song song, có cache.
+  late final _loader = AsyncLoader<_EstData>(
+    _fetch,
+    cacheKey: 'estimates:${widget.projectId}',
+    cache: getIt<SwrCache>(),
+    tasks: getIt<BackgroundTasks>(),
+    label: 'Tải dự toán',
+  );
+  List<Room> get _rooms => _loader.data?.rooms ?? const [];
+  List<Json> get _works => _loader.data?.works ?? const [];
+  List<Json> get _estimates => _loader.data?.estimates ?? const [];
   final Map<String, EstimateSelection> _sel = {};
 
   /// C1: nhóm vật liệu theo tài nguyên định mức (tên nhóm + khoảng giá để so sánh).
-  Map<String, MaterialCategory> _catByResource = {};
+  Map<String, MaterialCategory> get _catByResource => _loader.data?.cats ?? const {};
 
   /// Kết quả tính thử của từng hạng mục (estimator): chi phí + chênh so với trung vị khi đã chọn vật liệu.
   final Map<String, Json> _preview = {};
   final _markup = [TextEditingController(text: '10'), TextEditingController(text: '8'), TextEditingController(text: '10')];
-  String? _error;
   bool _busy = false;
 
   @override
@@ -50,22 +57,35 @@ class _EstimatesTabState extends State<EstimatesTab> {
     _load();
   }
 
-  Future<void> _load() async {
-    final rooms = await getIt<RoomsRepository>().list(widget.projectId);
-    final cat = await _repo.catalog(widget.projectId);
-    final ests = await _repo.list(widget.projectId);
-    final cats = await getIt<CatalogRepository>().categories();
-    if (!mounted) return;
-    if (cats case Ok(:final value)) {
-      _catByResource = {for (final c in value) if (c.resourceId != null) c.resourceId!: c};
-    }
-    setState(() {
-      _error = null;
-      rooms.when(ok: (v) => _rooms = v.where((r) => r.measurement?.areas != null).toList(), err: (e) => _error = e.message);
-      cat.when(ok: (v) => _works = [for (final w in v['items'] as List) w as Json], err: (e) => _error = e.message);
-      ests.when(ok: (v) => _estimates = v, err: (e) => _error = e.message);
-    });
+  @override
+  void dispose() {
+    _loader.dispose();
+    super.dispose();
   }
+
+  Future<Result<_EstData>> _fetch() async {
+    final (rooms, cat, ests, cats) = await (
+      getIt<RoomsRepository>().list(widget.projectId),
+      _repo.catalog(widget.projectId),
+      _repo.list(widget.projectId),
+      getIt<CatalogRepository>().categories(),
+    ).wait;
+    final err = [rooms, cat, ests].whereType<Err<Object?>>().firstOrNull;
+    if (err != null) return Err(err.error);
+    return Ok((
+      rooms: [for (final r in (rooms as Ok<List<Room>>).value) if (r.measurement?.areas != null) r],
+      works: [for (final w in (cat as Ok<Json>).value['items'] as List) w as Json],
+      estimates: (ests as Ok<List<Json>>).value,
+      // Nhóm vật liệu lỗi thì chỉ mất phần chọn vật liệu, dự toán vẫn dùng được.
+      cats: {
+        if (cats case Ok(:final value))
+          for (final c in value)
+            if (c.resourceId != null) c.resourceId!: c,
+      },
+    ));
+  }
+
+  Future<void> _load() => _loader.load();
 
   String _key(String roomId, Json w) => '$roomId:${w['surface']}:${w['work']}';
 
@@ -193,10 +213,10 @@ class _EstimatesTabState extends State<EstimatesTab> {
       );
 
   @override
-  Widget build(BuildContext context) => RefreshIndicator(
-        onRefresh: _load,
-        child: ListView(padding: const EdgeInsets.all(12), children: [
-          if (_error != null) ListTile(leading: const Icon(Icons.error_outline), title: Text(_error!)),
+  Widget build(BuildContext context) => AsyncView(
+        loader: _loader,
+        skeleton: const SkeletonList.cards(count: 2, lines: 5),
+        builder: (_, _) => ListView(padding: const EdgeInsets.all(12), children: [
           if (_rooms.isEmpty) const ListTile(title: Text('Chưa có ${L.areaLower} nào có số đo đã xác nhận (tab ${L.area}).')),
           for (final r in _rooms)
             Card(
@@ -369,3 +389,5 @@ class EstimateView extends StatelessWidget {
     );
   }
 }
+
+typedef _EstData = ({List<Room> rooms, List<Json> works, List<Json> estimates, Map<String, MaterialCategory> cats});

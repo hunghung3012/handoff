@@ -23,9 +23,17 @@ class RoomsTab extends StatefulWidget {
 
 class _RoomsTabState extends State<RoomsTab> {
   final _repo = getIt<RoomsRepository>();
-  List<Room> _rooms = [];
-  List<PhotoRef> _roomPhotos = [];
-  String? _error;
+
+  /// Khu vực + ảnh (tải song song; có cache: quay lại tab hiện ngay rồi làm mới nền).
+  late final _loader = AsyncLoader<({List<Room> rooms, List<PhotoRef> photos})>(
+    _fetch,
+    cacheKey: 'rooms:${widget.projectId}',
+    cache: getIt<SwrCache>(),
+    tasks: getIt<BackgroundTasks>(),
+    label: 'Tải khu vực',
+  );
+  List<Room> get _rooms => _loader.data?.rooms ?? const [];
+  List<PhotoRef> get _roomPhotos => _loader.data?.photos ?? const [];
   Timer? _poll;
 
   @override
@@ -37,17 +45,21 @@ class _RoomsTabState extends State<RoomsTab> {
   @override
   void dispose() {
     _poll?.cancel();
+    _loader.dispose();
     super.dispose();
   }
 
+  Future<Result<({List<Room> rooms, List<PhotoRef> photos})>> _fetch() async {
+    final (r, ph) = await (_repo.list(widget.projectId), _repo.photos(widget.projectId)).wait;
+    return switch (r) {
+      Ok(:final value) => Ok((rooms: value, photos: ph is Ok<List<PhotoRef>> ? ph.value : const <PhotoRef>[])),
+      Err(:final error) => Err(error),
+    };
+  }
+
   Future<void> _load() async {
-    final r = await _repo.list(widget.projectId);
-    final ph = await _repo.photos(widget.projectId);
+    await _loader.load();
     if (!mounted) return;
-    setState(() {
-      r.when(ok: (v) => (_rooms = v, _error = null), err: (e) => _error = e.message);
-      ph.when(ok: (v) => _roomPhotos = v, err: (_) {});
-    });
     // Còn số đo đang chạy (MoGe CPU ~1–2 phút) → hỏi lại sau 3 giây.
     _poll?.cancel();
     if (_rooms.any((x) => x.latest?.isProcessing ?? false)) {
@@ -161,11 +173,17 @@ class _RoomsTabState extends State<RoomsTab> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-        body: RefreshIndicator(
-          onRefresh: _load,
-          child: ListView(padding: const EdgeInsets.only(bottom: 80), children: [
-            if (_error != null) ListTile(leading: const Icon(Icons.error_outline), title: Text(_error!)),
-            if (_rooms.isEmpty && _error == null) const ListTile(title: Text(L.noAreas)),
+        body: AsyncView(
+          loader: _loader,
+          skeleton: const SkeletonList.cards(lines: 2, thumbs: true),
+          isEmpty: (d) => d.rooms.isEmpty,
+          empty: EmptyState(
+            message: L.noAreas,
+            icon: Icons.meeting_room_outlined,
+            actionLabel: widget.canEdit ? L.addArea : null,
+            onAction: widget.canEdit ? _addRoom : null,
+          ),
+          builder: (_, _) => ListView(padding: const EdgeInsets.only(bottom: 80), children: [
             for (final r in _rooms) _roomCard(r),
           ]),
         ),

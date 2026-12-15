@@ -5,6 +5,7 @@ phiên, bản đồ); `common/` là thứ màn hình dùng lại. Import gọn: 
 
 | Thư mục | Thành phần | Dùng khi |
 |---|---|---|
+| `state/` | `AsyncLoader<T>` (trạng thái tải: lần đầu / có dữ liệu / đang làm mới / lỗi; cache SWR qua `cacheKey`), `AsyncView<T>` (khung chờ sau 150 ms → dữ liệu / `EmptyState` chỉ khi đã tải xong / `ErrorState` + Thử lại / dải lỗi khi làm mới hỏng; kéo để làm mới), `SkeletonList.tiles/.cards`, `SwrCache` | MỌI màn tải dữ liệu. Không tự viết `CircularProgressIndicator` hay "Không có dữ liệu" nữa |
 | `task/` | `BackgroundTasks` (GetIt) — `run(label, (onProgress) => …, success:, silent:, retryable:)` | mọi việc chạy lâu: tải ảnh, đo MoGe, tạo PDF. Tự hiện thanh trên cùng + báo xong / lỗi + Thử lại |
 | `upload/` | `UploadController` (hàng đợi: từng file chờ / % / xong / lỗi / huỷ, thử lại từng file, song song 2), `UploadProgressTile` (ảnh nhỏ cục bộ + vòng % / ✓ / ⚠ Thử lại), `UploadProgressList`, `showUploadSheet` | mọi chỗ tải file lên: ảnh đo khu vực, logo, ảnh vật liệu. Cả lượt là 1 tác vụ nền → thanh trên cùng hiện % tổng |
 | `widgets/` | `AppShell` (đặt 1 lần ở `MaterialApp.builder`), `GlobalTopProgressBar`, `TaskFeedback` | đã gắn sẵn ở `app.dart`, màn hình không cần thêm gì |
@@ -19,6 +20,23 @@ final r = await getIt<BackgroundTasks>().run(
   success: (v) => 'Đã tải lên ${v.length} ảnh',
 );
 ```
+Ví dụ màn danh sách (khung chờ → dữ liệu / rỗng / lỗi, cache theo dự án):
+```dart
+late final _loader = AsyncLoader<List<Json>>(
+  () => _repo.list(widget.projectId),            // nhiều request: chạy song song bằng (a, b).wait
+  cacheKey: 'quotes:${widget.projectId}', cache: getIt<SwrCache>(), tasks: getIt<BackgroundTasks>(),
+);
+// initState: _loader.load();  dispose: _loader.dispose();  sau khi sửa: _loader.load()
+AsyncView(
+  loader: _loader,
+  skeleton: const SkeletonList.cards(lines: 3),   // khớp bố cục thật
+  isEmpty: (v) => v.isEmpty,
+  empty: EmptyState(message: 'Chưa có báo giá.', actionLabel: 'Lập báo giá', onAction: …),
+  builder: (_, items) => ListView(children: [...]),
+)
+```
+Cache tự xoá sau mỗi lần ghi thành công (`ApiClient.onWrite`), nên không bao giờ hiện dữ liệu cũ sau khi sửa.
+
 Ví dụ tải ảnh có ô xem trước + % từng ảnh:
 ```dart
 final up = UploadController<PhotoRef>(

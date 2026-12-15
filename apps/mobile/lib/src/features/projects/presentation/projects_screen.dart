@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../../common/common.dart';
 import '../../../core/di/injector.dart';
 import '../../../core/maps/maps.dart';
 import '../../clients/data/clients_repository.dart';
@@ -20,8 +21,13 @@ class ProjectsScreen extends StatefulWidget {
 
 class _ProjectsScreenState extends State<ProjectsScreen> {
   final _repo = getIt<ProjectsRepository>();
-  List<Project> _items = [];
-  String? _error;
+  late final _loader = AsyncLoader<List<Project>>(
+    _repo.list,
+    cacheKey: 'projects',
+    cache: getIt<SwrCache>(),
+    tasks: getIt<BackgroundTasks>(),
+    label: 'Tải dự án',
+  );
 
   @override
   void initState() {
@@ -29,10 +35,13 @@ class _ProjectsScreenState extends State<ProjectsScreen> {
     _load();
   }
 
-  Future<void> _load() async {
-    final r = await _repo.list();
-    setState(() => r.when(ok: (v) => (_items = v, _error = null), err: (e) => _error = e.message));
+  @override
+  void dispose() {
+    _loader.dispose();
+    super.dispose();
   }
+
+  Future<void> _load() => _loader.load();
 
   Future<void> _create() async {
     final clients = await getIt<ClientsRepository>().list();
@@ -108,12 +117,18 @@ class _ProjectsScreenState extends State<ProjectsScreen> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-        body: RefreshIndicator(
-          onRefresh: _load,
-          child: ListView(children: [
-            if (_error != null) ListTile(leading: const Icon(Icons.error_outline), title: Text(_error!)),
-            if (_items.isEmpty && _error == null) const ListTile(title: Text('Chưa có dự án.')),
-            for (final p in _items)
+        body: AsyncView(
+          loader: _loader,
+          skeleton: const SkeletonList.tiles(),
+          isEmpty: (items) => items.isEmpty,
+          empty: EmptyState(
+            icon: Icons.home_work_outlined,
+            message: widget.canCreate ? 'Chưa có dự án. Tạo dự án đầu tiên để mời khách.' : 'Chưa có dự án. Chấp nhận lời mời của thợ để xem dự án.',
+            actionLabel: widget.canCreate ? 'Tạo dự án' : null,
+            onAction: widget.canCreate ? _create : null,
+          ),
+          builder: (_, items) => ListView(children: [
+            for (final p in items)
               ListTile(
                 leading: const Icon(Icons.home_work_outlined),
                 title: Text(p.name),

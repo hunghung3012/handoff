@@ -54,6 +54,9 @@ class _MaterialPickerScreenState extends State<MaterialPickerScreen> {
   int _total = 0;
   int _page = 1;
   bool _loading = false;
+
+  /// Đã có kết quả tìm lần đầu: trước đó hiện khung chờ, không nói "không có sản phẩm".
+  bool _loaded = false;
   String? _error;
 
   /// Nhóm đang áp dụng (chọn ở bộ lọc, hoặc nhóm duy nhất của tài nguyên).
@@ -96,6 +99,7 @@ class _MaterialPickerScreenState extends State<MaterialPickerScreen> {
       _loading = false;
       r.when(
         ok: (p) {
+          _loaded = true;
           _items = more ? [..._items, ...p.items] : p.items;
           _mine = p.mine;
           _total = p.total;
@@ -216,9 +220,11 @@ class _MaterialPickerScreenState extends State<MaterialPickerScreen> {
               style: Theme.of(context).textTheme.bodySmall,
             ),
           ),
-        if (_error != null) ListTile(leading: const Icon(Icons.error_outline), title: Text(_error!)),
+        if (_error != null && _loaded) ListTile(leading: const Icon(Icons.error_outline), title: Text(_error!)),
         Expanded(
-          child: ListView(padding: const EdgeInsets.only(bottom: 24), children: [
+          child: !_loaded
+              ? (_error != null ? ErrorState(message: _error!, onRetry: _init) : const SkeletonList.tiles())
+              : ListView(padding: const EdgeInsets.only(bottom: 24), children: [
             if (_mine.isNotEmpty) ...[
               const _Section('Vật liệu của tôi (giá thợ nhập)'),
               for (final m in _mine) MaterialCard(item: m, current: widget.current, selectMode: widget.selectMode, onTap: () => _open(m)),

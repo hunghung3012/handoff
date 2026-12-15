@@ -49,6 +49,10 @@ class _ProfileScreenState extends State<ProfileScreen> {
   bool _exists = false;
   bool _busy = false;
 
+  /// Chưa tải xong lần đầu → khung chờ (không hiện form trống như thể chưa có hồ sơ).
+  bool _loaded = false;
+  String? _loadError;
+
   static const _labels = {
     'displayName': 'Tên hiển thị (bắt buộc)',
     'phone': 'Số điện thoại',
@@ -65,12 +69,22 @@ class _ProfileScreenState extends State<ProfileScreen> {
   }
 
   Future<void> _load() async {
-    final r = await _repo.get();
+    setState(() => _loadError = null);
+    final r = await getIt<BackgroundTasks>().run('Tải hồ sơ', (_) => _repo.get(), silent: true);
     if (!mounted) return;
-    r.when(
-      ok: (p) => setState(() => _fill(p)),
-      err: (e) => setState(() => _exists = false),
-    );
+    setState(() {
+      switch (r) {
+        case Ok(:final value):
+          _fill(value);
+          _loaded = true;
+        // 404 = chưa có hồ sơ: form trống là đúng. Lỗi khác (mạng…) → báo + Thử lại.
+        case Err(:final error) when error.status == 404:
+          _exists = false;
+          _loaded = true;
+        case Err(:final error):
+          _loadError = error.message;
+      }
+    });
   }
 
   void _fill(Json p) {
@@ -128,7 +142,16 @@ class _ProfileScreenState extends State<ProfileScreen> {
   }
 
   @override
-  Widget build(BuildContext context) => ListView(padding: const EdgeInsets.all(16), children: [
+  Widget build(BuildContext context) {
+    if (!_loaded) {
+      return _loadError != null
+          ? ErrorState(message: _loadError!, onRetry: _load)
+          : const SkeletonList.cards(count: 1, lines: 7);
+    }
+    return _form(context);
+  }
+
+  Widget _form(BuildContext context) => ListView(padding: const EdgeInsets.all(16), children: [
         Text('Thông tin này in lên báo giá, hợp đồng và biên bản.', style: Theme.of(context).textTheme.bodySmall),
         const SizedBox(height: 8),
         for (final e in _f.entries)
