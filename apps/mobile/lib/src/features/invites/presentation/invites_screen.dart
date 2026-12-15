@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../../common/common.dart';
 import '../../../core/di/injector.dart';
 import '../data/invites_repository.dart';
 import '../domain/invite.dart';
@@ -13,8 +14,13 @@ class InvitesScreen extends StatefulWidget {
 
 class _InvitesScreenState extends State<InvitesScreen> {
   final _repo = getIt<InvitesRepository>();
-  List<Invite> _items = [];
-  String? _error;
+  late final _loader = AsyncLoader<List<Invite>>(
+    _repo.mine,
+    cacheKey: 'invites:mine',
+    cache: getIt<SwrCache>(),
+    tasks: getIt<BackgroundTasks>(),
+    label: 'Tải lời mời',
+  );
 
   @override
   void initState() {
@@ -22,10 +28,13 @@ class _InvitesScreenState extends State<InvitesScreen> {
     _load();
   }
 
-  Future<void> _load() async {
-    final r = await _repo.mine();
-    setState(() => r.when(ok: (v) => (_items = v, _error = null), err: (e) => _error = e.message));
+  @override
+  void dispose() {
+    _loader.dispose();
+    super.dispose();
   }
+
+  Future<void> _load() => _loader.load();
 
   Future<void> _respond(Invite i, bool accept) async {
     final r = accept ? await _repo.accept(i.id) : await _repo.decline(i.id);
@@ -36,12 +45,13 @@ class _InvitesScreenState extends State<InvitesScreen> {
   }
 
   @override
-  Widget build(BuildContext context) => RefreshIndicator(
-        onRefresh: _load,
-        child: ListView(children: [
-          if (_error != null) ListTile(leading: const Icon(Icons.error_outline), title: Text(_error!)),
-          if (_items.isEmpty && _error == null) const ListTile(title: Text('Không có lời mời nào đang chờ.')),
-          for (final i in _items)
+  Widget build(BuildContext context) => AsyncView(
+        loader: _loader,
+        skeleton: const SkeletonList.tiles(count: 3),
+        isEmpty: (items) => items.isEmpty,
+        empty: const EmptyState(icon: Icons.mail_outline, message: 'Không có lời mời nào đang chờ.'),
+        builder: (_, items) => ListView(children: [
+          for (final i in items)
             Card(
               child: ListTile(
                 title: Text(i.projectName),

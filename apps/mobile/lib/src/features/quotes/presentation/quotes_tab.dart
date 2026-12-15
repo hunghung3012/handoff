@@ -1,8 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../../../common/common.dart';
 import '../../../core/di/injector.dart';
-import '../../../common/utils/download/download_pdf.dart';
-import '../../../common/utils/money.dart';
 import '../../../core/result/result.dart';
 import '../../estimates/presentation/estimates_tab.dart' show surfaceLabel;
 import '../data/quotes_repository.dart';
@@ -34,8 +33,13 @@ class QuotesTab extends StatefulWidget {
 
 class QuotesTabState extends State<QuotesTab> {
   final _repo = getIt<QuotesRepository>();
-  List<Json> _quotes = [];
-  String? _error;
+  late final _loader = AsyncLoader<List<Json>>(
+    () => _repo.list(widget.projectId),
+    cacheKey: 'quotes:${widget.projectId}',
+    cache: getIt<SwrCache>(),
+    tasks: getIt<BackgroundTasks>(),
+    label: 'Tải báo giá',
+  );
 
   @override
   void initState() {
@@ -43,11 +47,13 @@ class QuotesTabState extends State<QuotesTab> {
     reload();
   }
 
-  Future<void> reload() async {
-    final r = await _repo.list(widget.projectId);
-    if (!mounted) return;
-    setState(() => r.when(ok: (v) => (_quotes = v, _error = null), err: (e) => _error = e.message));
+  @override
+  void dispose() {
+    _loader.dispose();
+    super.dispose();
   }
+
+  Future<void> reload() => _loader.load();
 
   Future<void> _do(Future<Result<Json>> call, String ok) async {
     final r = await call;
@@ -132,16 +138,18 @@ class QuotesTabState extends State<QuotesTab> {
   }
 
   @override
-  Widget build(BuildContext context) => RefreshIndicator(
-        onRefresh: reload,
-        child: ListView(padding: const EdgeInsets.all(12), children: [
-          if (_error != null) ListTile(leading: const Icon(Icons.error_outline), title: Text(_error!)),
-          if (_quotes.isEmpty && _error == null)
-            ListTile(
-                title: Text(widget.isContractor
-                    ? 'Chưa có báo giá. Vào tab Dự toán, mở 1 dự toán → "Lập báo giá".'
-                    : 'Thợ chưa gửi báo giá.')),
-          for (final q in _quotes) _card(q),
+  Widget build(BuildContext context) => AsyncView(
+        loader: _loader,
+        skeleton: const SkeletonList.cards(count: 2, lines: 6),
+        isEmpty: (q) => q.isEmpty,
+        empty: EmptyState(
+          icon: Icons.description_outlined,
+          message: widget.isContractor
+              ? 'Chưa có báo giá. Vào tab Dự toán, mở 1 dự toán → "Lập báo giá".'
+              : 'Thợ chưa gửi báo giá.',
+        ),
+        builder: (_, quotes) => ListView(padding: const EdgeInsets.all(12), children: [
+          for (final q in quotes) _card(q),
         ]),
       );
 
@@ -153,7 +161,7 @@ class QuotesTabState extends State<QuotesTab> {
     final id = q['id'] as String;
     return Card(
       child: ExpansionTile(
-        initiallyExpanded: q == _quotes.first,
+        initiallyExpanded: q == _loader.data?.first,
         title: Text('Báo giá v${q['version']} · ${vnd(q['amountVnd'] as num)}'),
         subtitle: Text('${quoteStatusLabel[st] ?? st}'
             '${q['validUntil'] != null && st == 'sent' ? ' · hạn ${(q['validUntil'] as String).substring(0, 10)}' : ''}'),

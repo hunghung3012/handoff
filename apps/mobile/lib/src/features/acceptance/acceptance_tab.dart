@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../common/common.dart';
 import '../../core/di/injector.dart';
 import '../../core/network/api_client.dart';
 import '../../core/result/result.dart';
@@ -40,8 +41,14 @@ class AcceptanceTab extends StatefulWidget {
 
 class _AcceptanceTabState extends State<AcceptanceTab> {
   final _repo = getIt<AcceptanceRepository>();
-  List<Json> _items = [];
-  String? _error;
+  late final _loader = AsyncLoader<List<Json>>(
+    () => _repo.list(widget.projectId),
+    cacheKey: 'punch-items:${widget.projectId}',
+    cache: getIt<SwrCache>(),
+    tasks: getIt<BackgroundTasks>(),
+    label: 'Tải nghiệm thu',
+  );
+  List<Json> get _items => _loader.data ?? const [];
 
   @override
   void initState() {
@@ -49,11 +56,13 @@ class _AcceptanceTabState extends State<AcceptanceTab> {
     _load();
   }
 
-  Future<void> _load() async {
-    final r = await _repo.list(widget.projectId);
-    if (!mounted) return;
-    setState(() => r.when(ok: (v) => (_items = v, _error = null), err: (e) => _error = e.message));
+  @override
+  void dispose() {
+    _loader.dispose();
+    super.dispose();
   }
+
+  Future<void> _load() => _loader.load();
 
   Future<void> _after(Result<Json> r, String ok, {bool projectChanged = false}) async {
     if (!mounted) return;
@@ -97,9 +106,10 @@ class _AcceptanceTabState extends State<AcceptanceTab> {
     final st = p?['status'] as String?;
     final isClient = !widget.isContractor;
     return Scaffold(
-      body: RefreshIndicator(
-        onRefresh: _load,
-        child: ListView(padding: const EdgeInsets.fromLTRB(12, 12, 12, 80), children: [
+      body: AsyncView(
+        loader: _loader,
+        skeleton: const SkeletonList.tiles(count: 4),
+        builder: (_, _) => ListView(padding: const EdgeInsets.fromLTRB(12, 12, 12, 80), children: [
           if (st == 'warranty' || st == 'closed')
             Card(
               child: ListTile(
@@ -108,7 +118,6 @@ class _AcceptanceTabState extends State<AcceptanceTab> {
                 subtitle: Text('Bàn giao ngày ${(p['handedOverAt'] as String?)?.substring(0, 10) ?? '?'}'),
               ),
             ),
-          if (_error != null) ListTile(leading: const Icon(Icons.error_outline), title: Text(_error!)),
           if (_items.isEmpty) const ListTile(title: Text('Chưa có lỗi nào được ghi.')),
           for (final it in _items)
             Card(

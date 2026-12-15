@@ -37,6 +37,10 @@ lib/
   `getIt<BackgroundTasks>().run('Nhãn', (onProgress) => repo.x(..., onProgress: onProgress), success: (v) => '…')`.
   Tự có: thanh mảnh màu chủ đạo trên cùng màn hình (chạy liên tục; theo % khi Dio báo được), SnackBar xong,
   SnackBar lỗi màu đỏ + "Thử lại". Không chặn thao tác; tác vụ vẫn chạy khi chuyển màn. Đừng tự hiện SnackBar lặp lại.
+- **Tải dữ liệu cho màn** (`common/state/`): `AsyncLoader` + `AsyncView` — khung chờ khớp bố cục (chỉ hiện sau 150 ms),
+  "rỗng" chỉ khi đã tải xong (có nút hành động), lỗi + Thử lại, có dữ liệu mà làm mới thì giữ nội dung (thanh trên
+  cùng). Cache stale-while-revalidate (`SwrCache`, khoá theo dự án) xoá sau mỗi lần ghi. Nhiều request của 1 màn chạy
+  song song. Chi tiết dự án chỉ dựng tab khi đã có dự án (trước đây tab dựng 2 lần → tải 2 lần).
 - `AppShell` gắn 1 lần ở `MaterialApp.builder` (`app.dart`), màn hình không cần thêm widget.
 - `context.toast('…')` cho báo ngắn tại chỗ; `downloadPdf(...)`, `vnd(...)` ở `common/utils`.
 - Đang dùng: tải ảnh đo + AI đo (theo dõi tới khi job xong), logo hồ sơ thợ, tải PDF báo giá / hợp đồng / biên bản.

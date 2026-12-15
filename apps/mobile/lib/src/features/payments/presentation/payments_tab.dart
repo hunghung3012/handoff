@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../../../common/common.dart';
 import '../../../core/di/injector.dart';
-import '../../../common/utils/money.dart';
 import '../../../core/result/result.dart';
 import '../../estimates/presentation/estimates_tab.dart' show surfaceLabel;
 import '../data/payments_repository.dart';
@@ -35,8 +35,13 @@ class PaymentsTab extends StatefulWidget {
 
 class _PaymentsTabState extends State<PaymentsTab> {
   final _repo = getIt<PaymentsRepository>();
-  List<Json> _items = [];
-  String? _error;
+  late final _loader = AsyncLoader<List<Json>>(
+    () => _repo.milestones(widget.projectId),
+    cacheKey: 'milestones:${widget.projectId}',
+    cache: getIt<SwrCache>(),
+    tasks: getIt<BackgroundTasks>(),
+    label: 'Tải đợt thanh toán',
+  );
 
   @override
   void initState() {
@@ -44,11 +49,13 @@ class _PaymentsTabState extends State<PaymentsTab> {
     _load();
   }
 
-  Future<void> _load() async {
-    final r = await _repo.milestones(widget.projectId);
-    if (!mounted) return;
-    setState(() => r.when(ok: (v) => (_items = v, _error = null), err: (e) => _error = e.message));
+  @override
+  void dispose() {
+    _loader.dispose();
+    super.dispose();
   }
+
+  Future<void> _load() => _loader.load();
 
   Future<void> _pay(Json m) async {
     final c = TextEditingController();
@@ -68,12 +75,13 @@ class _PaymentsTabState extends State<PaymentsTab> {
   }
 
   @override
-  Widget build(BuildContext context) => RefreshIndicator(
-        onRefresh: _load,
-        child: ListView(padding: const EdgeInsets.all(12), children: [
-          if (_error != null) ListTile(leading: const Icon(Icons.error_outline), title: Text(_error!)),
-          if (_items.isEmpty && _error == null) const ListTile(title: Text('Lịch thanh toán có sau khi khách duyệt báo giá.')),
-          for (final m in _items)
+  Widget build(BuildContext context) => AsyncView(
+        loader: _loader,
+        skeleton: const SkeletonList.tiles(count: 4),
+        isEmpty: (items) => items.isEmpty,
+        empty: const EmptyState(icon: Icons.payments_outlined, message: 'Lịch thanh toán có sau khi khách duyệt báo giá.'),
+        builder: (_, items) => ListView(padding: const EdgeInsets.all(12), children: [
+          for (final m in items)
             Card(
               child: ListTile(
                 leading: CircleAvatar(child: Text('${m['seq']}')),
@@ -111,8 +119,18 @@ class ProgressTab extends StatefulWidget {
 
 class _ProgressTabState extends State<ProgressTab> {
   final _repo = getIt<PaymentsRepository>();
-  Json? _p;
-  String? _error;
+  /// Tiến độ; trước khi ký server trả 409 → không phải lỗi mà là "chưa có tiến độ" (hiện thông điệp của server).
+  late final _loader = AsyncLoader<({Json? progress, String? notice})>(
+    () async => switch (await _repo.progress(widget.projectId)) {
+      Ok(:final value) => Ok((progress: value, notice: null)),
+      Err(:final error) when error.status == 409 => Ok((progress: null, notice: error.message)),
+      Err(:final error) => Err(error),
+    },
+    cacheKey: 'progress:${widget.projectId}',
+    cache: getIt<SwrCache>(),
+    tasks: getIt<BackgroundTasks>(),
+    label: 'Tải tiến độ',
+  );
   final Map<int, double> _edit = {};
   final _note = TextEditingController();
 
@@ -122,13 +140,16 @@ class _ProgressTabState extends State<ProgressTab> {
     _load();
   }
 
+  @override
+  void dispose() {
+    _loader.dispose();
+    _note.dispose();
+    super.dispose();
+  }
+
   Future<void> _load() async {
-    final r = await _repo.progress(widget.projectId);
-    if (!mounted) return;
-    setState(() {
-      _edit.clear();
-      r.when(ok: (v) => (_p = v, _error = null), err: (e) => _error = e.message);
-    });
+    await _loader.load();
+    if (mounted) setState(_edit.clear);
   }
 
   Future<void> _save() async {
@@ -145,13 +166,17 @@ class _ProgressTabState extends State<ProgressTab> {
   }
 
   @override
-  Widget build(BuildContext context) {
-    final p = _p;
-    return RefreshIndicator(
-      onRefresh: _load,
-      child: ListView(padding: const EdgeInsets.all(12), children: [
-        if (_error != null) ListTile(leading: const Icon(Icons.info_outline), title: Text(_error!)),
-        if (p != null) ...[
+  Widget build(BuildContext context) => AsyncView(
+        loader: _loader,
+        skeleton: const SkeletonList.cards(count: 2, lines: 4),
+        isEmpty: (d) => d.progress == null,
+        empty: EmptyState(icon: Icons.timeline_outlined, message: _loader.data?.notice ?? 'Chưa có tiến độ.'),
+        builder: (context, d) => _body(context, d.progress!),
+      );
+
+  Widget _body(BuildContext context, Json p) {
+    return ListView(padding: const EdgeInsets.all(12), children: [
+        ...[
           Text('Hoàn thành chung: ${p['overallPct']}%', style: Theme.of(context).textTheme.titleLarge),
           const SizedBox(height: 4),
           LinearProgressIndicator(value: (double.tryParse(p['overallPct'] as String) ?? 0) / 100, minHeight: 8),
@@ -174,8 +199,7 @@ class _ProgressTabState extends State<ProgressTab> {
               ].join(' · ')),
             ),
         ],
-      ]),
-    );
+      ]);
   }
 
   Widget _line(Json l) {

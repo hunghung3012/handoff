@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
+import '../../../common/common.dart';
 import '../../../core/di/injector.dart';
 import '../domain/client.dart';
 import 'clients_cubit.dart';
@@ -15,14 +16,22 @@ class ClientsScreen extends StatelessWidget {
       create: (_) => ClientsCubit(getIt())..load(),
       child: BlocBuilder<ClientsCubit, ClientsState>(
         builder: (context, s) => Scaffold(
-          body: s.loading && s.items.isEmpty
-              ? const Center(child: CircularProgressIndicator())
+          body: !s.loaded
+              // Chưa tải xong lần nào: khung chờ (hoặc lỗi + Thử lại), KHÔNG nói "chưa có khách hàng".
+              ? (s.error != null && !s.loading
+                  ? ErrorState(message: s.error!, onRetry: context.read<ClientsCubit>().load)
+                  : const SkeletonList.tiles())
               : RefreshIndicator(
                   onRefresh: context.read<ClientsCubit>().load,
                   child: ListView(children: [
                     if (s.error != null) ListTile(leading: const Icon(Icons.error_outline), title: Text(s.error!)),
                     if (s.items.isEmpty && s.error == null)
-                      const ListTile(title: Text('Chưa có khách hàng. Bấm + để thêm.')),
+                      EmptyState(
+                        icon: Icons.people_outline,
+                        message: 'Chưa có khách hàng.',
+                        actionLabel: 'Thêm khách hàng',
+                        onAction: () => _showCreate(context),
+                      ),
                     for (final c in s.items) _ClientTile(c),
                   ]),
                 ),

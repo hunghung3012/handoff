@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../../common/common.dart';
 import '../../core/di/injector.dart';
-import '../../common/utils/money.dart';
 import '../../core/network/api_client.dart';
 import '../../core/i18n/labels.dart';
 import '../../core/result/result.dart';
@@ -46,8 +46,14 @@ class ChangeOrdersTab extends StatefulWidget {
 
 class _ChangeOrdersTabState extends State<ChangeOrdersTab> {
   final _repo = getIt<ChangeOrdersRepository>();
-  List<Json> _items = [];
-  String? _error;
+  late final _loader = AsyncLoader<List<Json>>(
+    () => _repo.list(widget.projectId),
+    cacheKey: 'change-orders:${widget.projectId}',
+    cache: getIt<SwrCache>(),
+    tasks: getIt<BackgroundTasks>(),
+    label: 'Tải phát sinh',
+  );
+  List<Json> get _items => _loader.data ?? const [];
 
   @override
   void initState() {
@@ -55,11 +61,13 @@ class _ChangeOrdersTabState extends State<ChangeOrdersTab> {
     _load();
   }
 
-  Future<void> _load() async {
-    final r = await _repo.list(widget.projectId);
-    if (!mounted) return;
-    setState(() => r.when(ok: (v) => (_items = v, _error = null), err: (e) => _error = e.message));
+  @override
+  void dispose() {
+    _loader.dispose();
+    super.dispose();
   }
+
+  Future<void> _load() => _loader.load();
 
   Future<void> _act(Json c, String action, String ok) async {
     final r = await _repo.act(c['id'] as String, action);
@@ -87,11 +95,12 @@ class _ChangeOrdersTabState extends State<ChangeOrdersTab> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-        body: RefreshIndicator(
-          onRefresh: _load,
-          child: ListView(padding: const EdgeInsets.fromLTRB(12, 12, 12, 80), children: [
-            if (_error != null) ListTile(leading: const Icon(Icons.error_outline), title: Text(_error!)),
-            if (_items.isEmpty && _error == null) const ListTile(title: Text('Chưa có phát sinh.')),
+        body: AsyncView(
+          loader: _loader,
+          skeleton: const SkeletonList.cards(count: 2, lines: 3),
+          isEmpty: (items) => items.isEmpty,
+          empty: const EmptyState(icon: Icons.add_road_outlined, message: 'Chưa có phát sinh.'),
+          builder: (_, _) => ListView(padding: const EdgeInsets.fromLTRB(12, 12, 12, 80), children: [
             for (final c in _items) _card(c),
           ]),
         ),

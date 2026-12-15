@@ -33,7 +33,7 @@ class ApiClient {
       _run(() => _dio.get(path), parse);
 
   Future<Result<T>> post<T>(String path, Object? body, T Function(dynamic json) parse) =>
-      _run(() => _dio.post(path, data: body), parse);
+      _write(() => _dio.post(path, data: body), parse);
 
   /// Tải nội dung nhị phân (PDF). [onProgress] 0–1 nếu server báo độ dài.
   Future<Result<Uint8List>> getBytes(String path, {void Function(double)? onProgress}) => _run(
@@ -46,13 +46,13 @@ class ApiClient {
       );
 
   Future<Result<T>> patch<T>(String path, Object? body, T Function(dynamic json) parse) =>
-      _run(() => _dio.patch(path, data: body), parse);
+      _write(() => _dio.patch(path, data: body), parse);
 
   /// Xoá (204, không có body).
-  Future<Result<void>> delete(String path) => _run(() => _dio.delete<void>(path), (_) {});
+  Future<Result<void>> delete(String path) => _write(() => _dio.delete<void>(path), (_) {});
 
   Future<Result<T>> put<T>(String path, Object? body, T Function(dynamic json) parse) =>
-      _run(() => _dio.put(path, data: body), parse);
+      _write(() => _dio.put(path, data: body), parse);
 
   /// multipart/form-data (ảnh). Trường file tên `file`, lặp lại cho nhiều ảnh.
   Future<Result<T>> upload<T>(
@@ -63,7 +63,7 @@ class ApiClient {
     void Function(double fraction)? onProgress,
     CancelToken? cancelToken,
   }) =>
-      _run(
+      _write(
         () => _dio.post(
           path,
           cancelToken: cancelToken,
@@ -76,6 +76,15 @@ class ApiClient {
         ),
         parse,
       );
+
+  /// Gọi sau mỗi lần ghi thành công (POST/PATCH/PUT/DELETE, tải file): vd. xoá cache đọc (SwrCache).
+  void Function()? onWrite;
+
+  Future<Result<T>> _write<T>(Future<Response> Function() call, T Function(dynamic) parse) async {
+    final r = await _run(call, parse);
+    if (r is Ok) onWrite?.call();
+    return r;
+  }
 
   Future<Result<T>> _run<T>(Future<Response> Function() call, T Function(dynamic) parse) async {
     try {

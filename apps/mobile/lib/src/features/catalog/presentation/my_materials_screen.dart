@@ -22,9 +22,22 @@ class MyMaterialsScreen extends StatefulWidget {
 class _MyMaterialsScreenState extends State<MyMaterialsScreen> {
   late final CatalogRepository _repo = widget.repo ?? getIt<CatalogRepository>();
   final _tasks = getIt<BackgroundTasks>();
-  List<MaterialItem> _items = [];
-  List<MaterialCategory> _cats = [];
-  String? _error;
+  /// Nhóm vật liệu + vật liệu của tôi (2 request song song, có cache).
+  late final _loader = AsyncLoader<({List<MaterialCategory> cats, List<MaterialItem> items})>(
+    () async {
+      final (cats, mine) = await (_repo.categories(), _repo.mine()).wait;
+      return switch ((cats, mine)) {
+        (Ok(value: final c), Ok(value: final m)) => Ok((cats: c, items: m)),
+        (Err(:final error), _) || (_, Err(:final error)) => Err(error),
+      };
+    },
+    cacheKey: 'materials:mine',
+    cache: getIt<SwrCache>(),
+    tasks: getIt<BackgroundTasks>(),
+    label: 'Tải vật liệu',
+  );
+  List<MaterialItem> get _items => _loader.data?.items ?? const [];
+  List<MaterialCategory> get _cats => _loader.data?.cats ?? const [];
 
   @override
   void initState() {
@@ -32,14 +45,15 @@ class _MyMaterialsScreenState extends State<MyMaterialsScreen> {
     _load();
   }
 
+  @override
+  void dispose() {
+    _loader.dispose();
+    super.dispose();
+  }
+
   Future<void> _load() async {
-    final r = await _tasks.run('Tải vật liệu', (_) async {
-      final cats = await _repo.categories();
-      if (cats case Ok(:final value)) _cats = value;
-      return _repo.mine();
-    }, silent: true);
-    if (!mounted) return;
-    setState(() => r.when(ok: (v) => (_items = v, _error = null), err: (e) => _error = e.message));
+    await _loader.load();
+    if (mounted) setState(() {}); // nút "Thêm vật liệu" cần danh sách nhóm
   }
 
   Future<void> _edit([MaterialItem? m]) async {
@@ -98,15 +112,21 @@ class _MyMaterialsScreenState extends State<MyMaterialsScreen> {
           icon: const Icon(Icons.add),
           label: const Text('Thêm vật liệu'),
         ),
-        body: RefreshIndicator(
-          onRefresh: _load,
-          child: ListView(padding: const EdgeInsets.only(bottom: 88), children: [
+        body: AsyncView(
+          loader: _loader,
+          skeleton: const SkeletonList.tiles(count: 4),
+          builder: (_, _) => ListView(padding: const EdgeInsets.only(bottom: 88), children: [
             const Padding(
               padding: EdgeInsets.all(12),
               child: Text('Giá bạn tự nhập (vd. báo giá đại lý), chưa VAT. Báo giá cho khách sẽ ghi nguồn "Giá thợ nhập".'),
             ),
-            if (_error != null) ListTile(leading: const Icon(Icons.error_outline), title: Text(_error!)),
-            if (_items.isEmpty && _error == null) const ListTile(title: Text('Chưa có vật liệu nào.')),
+            if (_items.isEmpty)
+              EmptyState(
+                icon: Icons.inventory_2_outlined,
+                message: 'Chưa có vật liệu nào.',
+                actionLabel: _cats.isEmpty ? null : 'Thêm vật liệu',
+                onAction: _cats.isEmpty ? null : _edit,
+              ),
             for (final m in _items)
               Column(children: [
                 MaterialCard(item: m, selectMode: false, onTap: () => _edit(m)),

@@ -1,11 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
+import '../../../common/common.dart';
 import '../../../core/di/injector.dart';
-import '../../../common/utils/download/download_pdf.dart';
 import '../../../core/i18n/labels.dart';
 import '../../../core/maps/maps.dart';
-import '../../../common/utils/money.dart';
 import '../../../core/session/session_cubit.dart';
 import '../../acceptance/acceptance_tab.dart';
 import '../../change_orders/change_orders_tab.dart';
@@ -38,7 +37,15 @@ class ProjectDetailScreen extends StatefulWidget {
 }
 
 class _ProjectDetailScreenState extends State<ProjectDetailScreen> {
-  Map<String, dynamic>? _project;
+  /// Dự án (trạng thái, hợp đồng, vị trí). Có cache: mở lại dự án hiện ngay rồi làm mới nền.
+  late final _loader = AsyncLoader<Map<String, dynamic>>(
+    () => getIt<ProjectsRepository>().get(widget.projectId),
+    cacheKey: 'project:${widget.projectId}',
+    cache: getIt<SwrCache>(),
+    tasks: getIt<BackgroundTasks>(),
+    label: 'Tải dự án',
+  );
+  Map<String, dynamic>? get _project => _loader.data;
 
   /// Đổi key → tab con dựng lại và tải lại dữ liệu (sau khi trạng thái dự án đổi).
   int _gen = 0;
@@ -46,14 +53,23 @@ class _ProjectDetailScreenState extends State<ProjectDetailScreen> {
   @override
   void initState() {
     super.initState();
+    _loader.addListener(_rebuild);
     _loadProject();
   }
 
-  Future<void> _loadProject() async {
-    final r = await getIt<ProjectsRepository>().get(widget.projectId);
-    if (!mounted) return;
-    r.when(ok: (p) => setState(() => _project = p), err: (_) {});
+  void _rebuild() {
+    if (mounted) setState(() {});
   }
+
+  @override
+  void dispose() {
+    _loader
+      ..removeListener(_rebuild)
+      ..dispose();
+    super.dispose();
+  }
+
+  Future<void> _loadProject() => _loader.load();
 
   void _changed() {
     _loadProject();
@@ -62,6 +78,16 @@ class _ProjectDetailScreenState extends State<ProjectDetailScreen> {
 
   @override
   Widget build(BuildContext context) {
+    // Tab chỉ dựng khi đã có dự án: tránh dựng tab với trạng thái rỗng rồi dựng lại (tải 2 lần) khi dự án về.
+    if (_project == null) {
+      final err = _loader.value.error;
+      return Scaffold(
+        appBar: AppBar(title: Text(widget.title)),
+        body: err != null && !_loader.value.loading
+            ? ErrorState(message: err.message, onRetry: _loadProject)
+            : const SkeletonList.cards(lines: 2, thumbs: true),
+      );
+    }
     final isContractor = context.watch<SessionCubit>().state.user?.role == UserRole.contractor;
     final id = widget.projectId;
     final st = _project?['status'] as String?;
