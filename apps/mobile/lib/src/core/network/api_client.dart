@@ -61,10 +61,12 @@ class ApiClient {
     required List<(List<int> bytes, String filename)> files,
     required T Function(dynamic json) parse,
     void Function(double fraction)? onProgress,
+    CancelToken? cancelToken,
   }) =>
       _run(
         () => _dio.post(
           path,
+          cancelToken: cancelToken,
           data: FormData.fromMap({
             ...fields,
             'file': [for (final (b, name) in files) MultipartFile.fromBytes(b, filename: name)],

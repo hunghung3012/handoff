@@ -3,6 +3,8 @@ library;
 
 export 'extension/context_x.dart';
 export 'task/background_tasks.dart';
+export 'upload/upload_controller.dart';
+export 'upload/upload_widgets.dart';
 export 'utils/download/download_pdf.dart';
 export 'utils/money.dart';
 export 'widgets/app_shell.dart';

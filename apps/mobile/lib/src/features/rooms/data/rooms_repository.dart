@@ -1,5 +1,7 @@
 import 'dart:typed_data';
 
+import 'package:dio/dio.dart' show CancelToken;
+
 import '../../../core/network/api_client.dart';
 import '../../../core/network/api_exception.dart';
 import '../../../core/result/result.dart';
@@ -41,9 +43,11 @@ class RoomsRepository {
     String? roomId,
     required List<(Uint8List, String)> files,
     void Function(double fraction)? onProgress,
+    CancelToken? cancelToken,
   }) =>
       _api.upload(
         '/v1/projects/$projectId/photos',
+        cancelToken: cancelToken,
         fields: {'kind': kind, 'roomId': ?roomId},
         files: [for (final (b, name) in files) (b, name)],
         onProgress: onProgress,

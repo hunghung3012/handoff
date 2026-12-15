@@ -1,5 +1,7 @@
 import 'dart:typed_data';
 
+import 'package:dio/dio.dart' show CancelToken;
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:handoff_mobile/src/common/common.dart';
@@ -60,7 +62,7 @@ class _FakeRepo implements CatalogRepository {
   Future<Result<MaterialItem>> saveMine({String? id, required String categoryId, required String name, String? brand, String? spec, required int unitPriceVnd, String? note}) async =>
       throw UnimplementedError();
   @override
-  Future<Result<MaterialItem>> uploadPhoto(String id, Uint8List bytes, String filename, {void Function(double)? onProgress}) async =>
+  Future<Result<MaterialItem>> uploadPhoto(String id, Uint8List bytes, String filename, {void Function(double)? onProgress, CancelToken? cancelToken}) async =>
       throw UnimplementedError();
 }
 

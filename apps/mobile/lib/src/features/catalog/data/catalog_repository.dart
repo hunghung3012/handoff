@@ -1,5 +1,7 @@
 import 'dart:typed_data';
 
+import 'package:dio/dio.dart' show CancelToken;
+
 import '../../../core/network/api_client.dart';
 import '../../../core/result/result.dart';
 import '../domain/material.dart';
@@ -58,8 +60,15 @@ class CatalogRepository {
 
   Future<Result<void>> deleteMine(String id) => _api.delete('/v1/me/materials/$id');
 
-  Future<Result<MaterialItem>> uploadPhoto(String id, Uint8List bytes, String filename, {void Function(double)? onProgress}) =>
+  Future<Result<MaterialItem>> uploadPhoto(
+    String id,
+    Uint8List bytes,
+    String filename, {
+    void Function(double)? onProgress,
+    CancelToken? cancelToken,
+  }) =>
       _api.upload(
+        cancelToken: cancelToken,
         '/v1/me/materials/$id/photo',
         fields: const {},
         files: [(bytes, filename)],

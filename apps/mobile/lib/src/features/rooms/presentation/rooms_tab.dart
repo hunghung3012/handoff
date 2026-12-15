@@ -89,39 +89,65 @@ class _RoomsTabState extends State<RoomsTab> {
     final req = await showDialog<_PhotoRequest>(context: context, builder: (_) => const _PhotoDialog());
     if (req == null) return;
     final tasks = getIt<BackgroundTasks>();
-    // 1) Tải ảnh: thanh trên cùng chạy theo % gửi lên; xong / lỗi (+ Thử lại) do TaskFeedback báo.
-    final up = await tasks.run(
-      'Tải ${req.photos.length} ảnh',
-      (onProgress) =>
-          _repo.uploadPhotos(widget.projectId, kind: 'measure', roomId: room.id, files: req.photos, onProgress: onProgress),
+    // 1) Tải ảnh (common/upload): mỗi ảnh 1 request → % từng ảnh, huỷ / thử lại từng ảnh; thanh trên cùng hiện % tổng.
+    final upload = UploadController<PhotoRef>(
+      tasks: tasks,
+      upload: (f, onProgress, cancel) async => switch (await _repo.uploadPhotos(
+        widget.projectId,
+        kind: 'measure',
+        roomId: room.id,
+        files: [(f.bytes, f.name)],
+        onProgress: onProgress,
+        cancelToken: cancel,
+      )) {
+        Ok(:final value) => Ok(value.first),
+        Err(:final error) => Err(error),
+      },
+    );
+    // 2) Đủ 2 ảnh (kể cả sau khi Thử lại 1 ảnh lỗi) → AI đo.
+    var measuring = false;
+    void maybeMeasure() {
+      if (measuring || upload.busy || upload.doneCount < 2) return;
+      measuring = true;
+      upload.removeListener(maybeMeasure);
+      _measure(room, req, upload.results.take(2).toList());
+    }
+
+    upload.addListener(maybeMeasure);
+    if (mounted) unawaited(showUploadSheet(context, upload, title: 'Ảnh đo "${room.name}"', retryLabel: 'Tải lại ảnh đo'));
+    await upload.start(
+      [for (final (b, name) in req.photos) UploadFile(name, b)],
+      label: 'Tải ${req.photos.length} ảnh đo',
       success: (v) => 'Đã tải lên ${v.length} ảnh, AI bắt đầu đo',
     );
-    if (up case Ok(:final value) when value.length == 2) {
-      // 2) AI đo (~1–2 phút): tác vụ nền chạy tới khi job xong kể cả khi rời màn này; xong thì báo.
-      unawaited(tasks
-          .run(
-            'Đo "${room.name}" bằng ảnh',
-            (_) async => switch (await _repo.measureFromPhotos(
-              widget.projectId,
-              room.id,
-              photoIds: [for (final p in value) p.id],
-              markerMm: req.markerMm,
-              knownLengthM: req.knownLengthM,
-              knownSide: req.knownSide,
-            )) {
-              Ok(value: final m) => await _repo.waitMeasured(m.id),
-              final Err<Measurement> e => e,
-            },
-            success: (m) => 'Đo xong "${room.name}": ${m.dims}. Bấm Xác nhận để dùng',
-            retryable: false,
-          )
-          .then((_) {
-        if (mounted) _load();
-      }));
-      // Hiện trạng thái "đang đo" ngay (thẻ khu vực tự hỏi lại mỗi 3 giây).
-      await Future<void>.delayed(const Duration(seconds: 1));
-      if (mounted) await _load();
-    }
+    maybeMeasure();
+  }
+
+  /// AI đo (~1–2 phút): tác vụ nền chạy tới khi job xong kể cả khi rời màn này; xong thì báo.
+  Future<void> _measure(Room room, _PhotoRequest req, List<PhotoRef> photos) async {
+    unawaited(getIt<BackgroundTasks>()
+        .run(
+          'Đo "${room.name}" bằng ảnh',
+          (_) async => switch (await _repo.measureFromPhotos(
+            widget.projectId,
+            room.id,
+            photoIds: [for (final p in photos) p.id],
+            markerMm: req.markerMm,
+            knownLengthM: req.knownLengthM,
+            knownSide: req.knownSide,
+          )) {
+            Ok(value: final m) => await _repo.waitMeasured(m.id),
+            final Err<Measurement> e => e,
+          },
+          success: (m) => 'Đo xong "${room.name}": ${m.dims}. Bấm Xác nhận để dùng',
+          retryable: false,
+        )
+        .then((_) {
+      if (mounted) _load();
+    }));
+    // Hiện trạng thái "đang đo" ngay (thẻ khu vực tự hỏi lại mỗi 3 giây).
+    await Future<void>.delayed(const Duration(seconds: 1));
+    if (mounted) await _load();
   }
 
   Future<void> _confirm(Measurement m) async {
