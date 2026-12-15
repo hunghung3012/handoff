@@ -89,6 +89,14 @@ describe('C1: danh mục vật liệu', () => {
     expect(sent[1].materials.paintInterior.custom).toMatchObject({ name: 'Gạch Viglacera', unitPrice: '210000', unit: 'm2', note: 'đại lý' });
     expect(e.json().items[0].materials).toEqual({ tile_floor: { materialId: 'gach-lat-nen:abc' } });
 
+    // Tính thử: cùng body, có kết quả, không lưu dự toán.
+    const before = (await app.inject({ url, headers: THO })).json().items.length;
+    const pv = await post(app, `${url}/preview`, THO, { items: [{ roomId, surface: 'floor', work: 'tile', materials: { tile_floor: { materialId: 'gach-lat-nen:abc' } } }] });
+    expect(pv.statusCode).toBe(200);
+    expect(pv.json().lines[0].resources[0].material.name).toBe('SP gach-lat-nen:abc');
+    expect((await app.inject({ url, headers: THO })).json().items).toHaveLength(before);
+    expect((await post(app, `${url}/preview`, KHACH, { items: [{ roomId, surface: 'floor', work: 'tile' }] })).statusCode).toBe(403);
+
     const q = await post(app, `/v1/projects/${project.id}/quotes`, THO, { estimateId: e.json().id });
     const lines = q.json().lines;
     expect(lines[0].materials).toEqual([{

@@ -20,6 +20,11 @@ export async function estimatesRoutes(app: FastifyInstance, deps: Deps) {
     svc.catalog(requireUser(req, 'contractor'), req.params.id),
   );
 
+  /** C1: tính thử (không lưu), cùng body với tạo dự toán. */
+  app.post<P>('/v1/projects/:id/estimates/preview', async (req) =>
+    svc.preview(requireUser(req, 'contractor'), req.params.id, CreateEstimateBody.parse(req.body)),
+  );
+
   app.post<P>('/v1/projects/:id/estimates', async (req, reply) => {
     reply.status(201);
     return svc.create(requireUser(req, 'contractor'), req.params.id, CreateEstimateBody.parse(req.body));

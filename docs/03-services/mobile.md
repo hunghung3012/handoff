@@ -41,6 +41,11 @@ lib/
 - `context.toast('…')` cho báo ngắn tại chỗ; `downloadPdf(...)`, `vnd(...)` ở `common/utils`.
 - Đang dùng: tải ảnh đo + AI đo (theo dõi tới khi job xong), logo hồ sơ thợ, tải PDF báo giá / hợp đồng / biên bản.
 
+## Vật liệu (C1)
+`features/catalog/`: `CatalogRepository` (`/v1/catalog/*`, `/v1/me/materials`), `pickMaterial(context, resourceId:)`
+→ `MaterialItem?` (màn "Chọn vật liệu"), `MyMaterialsScreen`. Dự toán gửi `MaterialItem.toRef()` (chỉ id).
+Chi tiết: [docs/01-requirements/features/c1-material-catalog.md](../01-requirements/features/c1-material-catalog.md).
+
 ## Bản đồ
 Module `lib/src/core/maps/` (import `core/maps/maps.dart`), đăng ký sẵn trong DI:
 | Thành phần | Dùng khi |

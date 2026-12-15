@@ -3,6 +3,7 @@ import 'package:image_picker/image_picker.dart';
 
 import '../../common/common.dart';
 import '../../core/di/injector.dart';
+import '../catalog/presentation/my_materials_screen.dart';
 import '../../core/maps/maps.dart';
 import '../../core/network/api_client.dart';
 import '../../core/result/result.dart';
@@ -136,6 +137,12 @@ class _ProfileScreenState extends State<ProfileScreen> {
         if (_office != null) PlacePreview(place: _office!, height: 120),
         const SizedBox(height: 12),
         FilledButton(onPressed: _busy ? null : _save, child: Text(_busy ? 'Đang lưu…' : 'Lưu hồ sơ')),
+        const SizedBox(height: 8),
+        OutlinedButton.icon(
+          onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const MyMaterialsScreen())),
+          icon: const Icon(Icons.inventory_2_outlined),
+          label: const Text('Vật liệu của tôi (giá thợ nhập) · xem công bố giá'),
+        ),
         const Divider(height: 32),
         Row(children: [
           if (_logoUrl != null)

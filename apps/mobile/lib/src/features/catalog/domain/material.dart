@@ -1,0 +1,185 @@
+import 'package:equatable/equatable.dart';
+
+typedef Json = Map<String, dynamic>;
+
+/// Khoảng giá thấp / giữa / cao (đồng), do estimator tính.
+class PriceRange extends Equatable {
+  const PriceRange(this.min, this.median, this.max);
+  final int min;
+  final int median;
+  final int max;
+
+  static PriceRange? tryParse(Object? j) => j is Map
+      ? PriceRange((j['min'] as num).toInt(), (j['median'] as num? ?? j['min'] as num).toInt(), (j['max'] as num).toInt())
+      : null;
+
+  @override
+  List<Object?> get props => [min, median, max];
+}
+
+/// C1: nhóm vật liệu + bộ lọc của nhóm.
+class MaterialCategory extends Equatable {
+  const MaterialCategory({
+    required this.id,
+    required this.name,
+    required this.unit,
+    this.resourceId,
+    this.resourceName,
+    this.brands = const [],
+    this.sizes = const [],
+    this.groupPrice,
+  });
+
+  final String id;
+  final String name;
+  final String unit;
+
+  /// Tài nguyên định mức mà nhóm thay giá; null = chỉ để xem.
+  final String? resourceId;
+  final String? resourceName;
+  final List<String> brands;
+  final List<String> sizes;
+
+  /// Khoảng giá thấp/giữa/cao của tài nguyên (mốc so sánh).
+  final PriceRange? groupPrice;
+
+  factory MaterialCategory.fromJson(Json j) => MaterialCategory(
+        id: j['id'] as String,
+        name: j['name'] as String,
+        unit: j['unit'] as String,
+        resourceId: j['resourceId'] as String?,
+        resourceName: j['resourceName'] as String?,
+        brands: [for (final b in (j['brands'] as List? ?? const [])) b as String],
+        sizes: [for (final s in (j['sizes'] as List? ?? const [])) s as String],
+        groupPrice: PriceRange.tryParse(j['groupPrice']),
+      );
+
+  @override
+  List<Object?> get props => [id, name, unit, resourceId];
+}
+
+/// Một vật liệu: sản phẩm trong công bố giá, hoặc vật liệu thợ tự nhập ([custom]).
+class MaterialItem extends Equatable {
+  const MaterialItem({
+    required this.id,
+    required this.categoryId,
+    required this.name,
+    required this.unit,
+    required this.custom,
+    required this.selectable,
+    required this.verified,
+    required this.sourceLabel,
+    this.category,
+    this.brand,
+    this.spec,
+    this.sizeLabel,
+    this.unitPrice,
+    this.conversion,
+    this.issues = const [],
+    this.photoUrl,
+    this.note,
+  });
+
+  final String id;
+  final String categoryId;
+  final String? category;
+  final String name;
+  final String? brand;
+  final String? spec;
+  final String? sizeLabel;
+  final String unit;
+
+  /// đ/[unit], chưa VAT. null: chưa quy đổi được đơn vị → không chọn được.
+  final int? unitPrice;
+  final bool custom;
+  final bool selectable;
+  final bool verified;
+
+  /// "Công bố giá 03.02/2026/CBGVL-SXD, tr. 66" hoặc "Giá thợ nhập".
+  final String sourceLabel;
+  final String? conversion;
+  final List<String> issues;
+  final String? photoUrl;
+  final String? note;
+
+  /// Sản phẩm công bố giá (từ /v1/catalog/materials).
+  factory MaterialItem.fromJson(Json j) => MaterialItem(
+        id: j['id'] as String,
+        categoryId: j['categoryId'] as String,
+        category: j['category'] as String?,
+        name: j['name'] as String,
+        brand: j['brand'] as String?,
+        spec: j['spec'] as String?,
+        sizeLabel: j['sizeLabel'] as String?,
+        unit: j['unit'] as String,
+        unitPrice: (j['unitPrice'] ?? j['unitPriceVnd']) as int?,
+        custom: j['custom'] as bool? ?? false,
+        selectable: j['selectable'] as bool? ?? false,
+        verified: j['verified'] as bool? ?? false,
+        sourceLabel: ((j['source'] as Map?)?['label'] as String?) ?? (j['custom'] == true ? 'Giá thợ nhập' : 'Công bố giá'),
+        conversion: j['conversion'] as String?,
+        issues: [for (final i in (j['issues'] as List? ?? const [])) i as String],
+        photoUrl: j['photoUrl'] as String?,
+        note: j['note'] as String?,
+      );
+
+  /// Gửi gateway khi lập dự toán: chỉ id (giá do server lấy).
+  Json toRef() => custom ? {'contractorMaterialId': id} : {'materialId': id};
+
+  String get subtitle => [brand, sizeLabel ?? spec].whereType<String>().where((s) => s.isNotEmpty).join(' · ');
+
+  @override
+  List<Object?> get props => [id, custom];
+}
+
+/// Một trang kết quả tìm kiếm: sản phẩm công bố (phân trang) + vật liệu của thợ khớp bộ lọc.
+class MaterialSearchResult {
+  const MaterialSearchResult({required this.items, required this.mine, required this.total, required this.page});
+  final List<MaterialItem> items;
+  final List<MaterialItem> mine;
+  final int total;
+  final int page;
+}
+
+/// Bộ lọc màn chọn vật liệu.
+class MaterialFilter extends Equatable {
+  const MaterialFilter({this.q, this.category, this.brand, this.size, this.min, this.max, this.resourceId});
+  final String? q;
+  final String? category;
+  final String? brand;
+  final String? size;
+  final int? min;
+  final int? max;
+  final String? resourceId;
+
+  MaterialFilter copyWith({
+    String? Function()? q,
+    String? Function()? category,
+    String? Function()? brand,
+    String? Function()? size,
+    int? Function()? min,
+    int? Function()? max,
+  }) =>
+      MaterialFilter(
+        q: q != null ? q() : this.q,
+        category: category != null ? category() : this.category,
+        brand: brand != null ? brand() : this.brand,
+        size: size != null ? size() : this.size,
+        min: min != null ? min() : this.min,
+        max: max != null ? max() : this.max,
+        resourceId: resourceId,
+      );
+
+  Map<String, String> toQuery() => {
+        if (q != null && q!.trim().isNotEmpty) 'q': q!.trim(),
+        'category': ?category,
+        'brand': ?brand,
+        'size': ?size,
+        if (min != null) 'min': '$min',
+        if (max != null) 'max': '$max',
+        'resourceId': ?resourceId,
+      };
+
+  @override
+  List<Object?> get props => [q, category, brand, size, min, max, resourceId];
+}

@@ -161,8 +161,19 @@ class QuotesTabState extends State<QuotesTab> {
         expandedAlignment: Alignment.centerLeft,
         expandedCrossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          for (final l in q['lines'] as List)
+          for (final l in q['lines'] as List) ...[
             Text('• ${l['room']} · ${surfaceLabel[l['surface']]}: ${l['label'] ?? l['normName']} — ${l['quantity']} ${l['unit']}'),
+            // C1: sản phẩm đã chọn + nguồn giá (khách xem được; không có đơn giá nhập của thợ).
+            for (final m in (l['materials'] as List? ?? const []))
+              Padding(
+                padding: const EdgeInsets.only(left: 16),
+                child: Text(
+                  '↳ Vật liệu: ${m['name']}${[m['brand'], m['sizeLabel'] ?? m['spec']].whereType<String>().map((x) => ' · $x').join()}'
+                  ' (nguồn giá: ${m['source']}${m['verified'] == false && m['custom'] != true ? ', chưa kiểm chứng' : ''})',
+                  style: Theme.of(context).textTheme.bodySmall,
+                ),
+              ),
+          ],
           const SizedBox(height: 8),
           Text('Trước thuế: ${vnd((totals['preTax'] as Json)[tier] as num)} · VAT: ${vnd((totals['vat'] as Json)[tier] as num)}'),
           Text('Tổng (mức ${tierLabel[tier]}): ${vnd(q['amountVnd'] as num)}', style: const TextStyle(fontWeight: FontWeight.bold)),

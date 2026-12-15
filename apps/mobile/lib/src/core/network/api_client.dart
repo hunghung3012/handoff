@@ -48,6 +48,9 @@ class ApiClient {
   Future<Result<T>> patch<T>(String path, Object? body, T Function(dynamic json) parse) =>
       _run(() => _dio.patch(path, data: body), parse);
 
+  /// Xoá (204, không có body).
+  Future<Result<void>> delete(String path) => _run(() => _dio.delete<void>(path), (_) {});
+
   Future<Result<T>> put<T>(String path, Object? body, T Function(dynamic json) parse) =>
       _run(() => _dio.put(path, data: body), parse);
 

@@ -1,9 +1,11 @@
 import '../../../core/network/api_client.dart';
+import '../../catalog/domain/material.dart';
+
+export '../../catalog/domain/material.dart' show Json;
 import '../../../core/result/result.dart';
 
-typedef Json = Map<String, dynamic>;
 
-/// Một hạng mục thợ chọn: phòng + bề mặt + công việc, có thể ghi đè giá vật liệu (kèm lý do).
+/// Một hạng mục thợ chọn: phòng + bề mặt + công việc; mỗi vật liệu có thể chọn sản phẩm (C1) HOẶC ghi đè giá.
 class EstimateSelection {
   EstimateSelection({required this.roomId, required this.surface, required this.work, Map<String, Json>? overrides})
       : overrides = overrides ?? {};
@@ -14,7 +16,16 @@ class EstimateSelection {
   /// resourceId → {min, median, max, reason}
   final Map<String, Json> overrides;
 
-  Json toJson() => {'roomId': roomId, 'surface': surface, 'work': work, 'priceOverrides': overrides};
+  /// C1: resourceId → vật liệu đã chọn (gửi id, giá do server lấy).
+  final Map<String, MaterialItem> materials = {};
+
+  Json toJson() => {
+        'roomId': roomId,
+        'surface': surface,
+        'work': work,
+        'priceOverrides': overrides,
+        'materials': {for (final e in materials.entries) e.key: e.value.toRef()},
+      };
 }
 
 /// C2 + D2. Dự toán là nội bộ của thợ; tiền do estimator tính, app chỉ hiển thị.
@@ -28,6 +39,15 @@ class EstimatesRepository {
   Future<Result<List<Json>>> list(String projectId) =>
       _api.get('/v1/projects/$projectId/estimates', (j) => [for (final e in j['items'] as List) e as Json]);
 
+  Json _body(List<EstimateSelection> items, num overheadPct, num profitPct, num vatPct) => {
+        'items': [for (final i in items) i.toJson()],
+        'markup': {'overheadPct': overheadPct, 'profitPct': profitPct, 'vatPct': vatPct},
+      };
+
+  /// Tính thử (không lưu): kết quả estimator (dòng, tài nguyên, vật liệu + chênh so với trung vị).
+  Future<Result<Json>> preview(String projectId, List<EstimateSelection> items, {num overheadPct = 10, num profitPct = 8, num vatPct = 10}) =>
+      _api.post('/v1/projects/$projectId/estimates/preview', _body(items, overheadPct, profitPct, vatPct), (j) => j as Json);
+
   Future<Result<Json>> create(
     String projectId,
     List<EstimateSelection> items, {
@@ -37,10 +57,7 @@ class EstimatesRepository {
   }) =>
       _api.post(
         '/v1/projects/$projectId/estimates',
-        {
-          'items': [for (final i in items) i.toJson()],
-          'markup': {'overheadPct': overheadPct, 'profitPct': profitPct, 'vatPct': vatPct},
-        },
+        _body(items, overheadPct, profitPct, vatPct),
         (j) => j as Json,
       );
 }
