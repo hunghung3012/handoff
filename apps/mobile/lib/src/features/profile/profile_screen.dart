@@ -1,3 +1,6 @@
+import 'dart:async';
+
+import 'package:dio/dio.dart' show CancelToken;
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 
@@ -18,8 +21,10 @@ class ProfileRepository {
 
   Future<Result<Json>> save(Json body) => _api.put('/v1/me/profile', body, (j) => j as Json);
 
-  Future<Result<Json>> uploadLogo(List<int> bytes, String filename, {void Function(double)? onProgress}) => _api.upload(
+  Future<Result<Json>> uploadLogo(List<int> bytes, String filename, {void Function(double)? onProgress, CancelToken? cancelToken}) =>
+      _api.upload(
         '/v1/me/profile/logo',
+        cancelToken: cancelToken,
         fields: const {},
         files: [(bytes, filename)],
         onProgress: onProgress,
@@ -109,15 +114,17 @@ class _ProfileScreenState extends State<ProfileScreen> {
   Future<void> _logo() async {
     final f = await ImagePicker().pickImage(source: ImageSource.gallery, maxWidth: 1200);
     if (f == null) return;
-    final bytes = await f.readAsBytes();
-    final r = await getIt<BackgroundTasks>().run(
-      'Tải logo',
-      (onProgress) => _repo.uploadLogo(bytes, f.name, onProgress: onProgress),
-      success: (_) => 'Đã tải logo lên',
+    final upload = UploadController<Json>(
+      tasks: getIt<BackgroundTasks>(),
+      upload: (file, onProgress, cancel) => _repo.uploadLogo(file.bytes, file.name, onProgress: onProgress, cancelToken: cancel),
     );
-    // Báo xong / lỗi + Thử lại do TaskFeedback lo; ở đây chỉ cập nhật ảnh.
-    if (!mounted) return;
-    if (r case Ok(:final value)) setState(() => _fill(value));
+    // Hồ sơ cập nhật khi logo xong (kể cả sau khi bấm Thử lại trên ô ảnh).
+    upload.addListener(() {
+      if (mounted && !upload.busy && upload.results.isNotEmpty) setState(() => _fill(upload.results.last));
+    });
+    if (mounted) unawaited(showUploadSheet(context, upload, title: 'Logo', retryLabel: 'Tải lại logo'));
+    // Báo xong / lỗi + Thử lại do TaskFeedback lo.
+    await upload.start([UploadFile(f.name, await f.readAsBytes())], label: 'Tải logo', success: (_) => 'Đã tải logo lên');
   }
 
   @override

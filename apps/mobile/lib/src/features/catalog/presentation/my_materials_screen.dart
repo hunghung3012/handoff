@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 
@@ -68,9 +70,15 @@ class _MyMaterialsScreenState extends State<MyMaterialsScreen> {
   Future<void> _photo(MaterialItem m) async {
     final f = await ImagePicker().pickImage(source: ImageSource.gallery, maxWidth: 1200);
     if (f == null) return;
-    final bytes = await f.readAsBytes();
-    await _tasks.run('Tải ảnh vật liệu', (p) => _repo.uploadPhoto(m.id, bytes, f.name, onProgress: p), success: (_) => 'Đã tải ảnh lên');
-    await _load();
+    final upload = UploadController<MaterialItem>(
+      tasks: _tasks,
+      upload: (file, onProgress, cancel) => _repo.uploadPhoto(m.id, file.bytes, file.name, onProgress: onProgress, cancelToken: cancel),
+    );
+    upload.addListener(() {
+      if (mounted && !upload.busy && upload.results.isNotEmpty) _load();
+    });
+    if (mounted) unawaited(showUploadSheet(context, upload, title: 'Ảnh "${m.name}"', retryLabel: 'Tải lại ảnh vật liệu'));
+    await upload.start([UploadFile(f.name, await f.readAsBytes())], label: 'Tải ảnh vật liệu', success: (_) => 'Đã tải ảnh lên');
   }
 
   @override

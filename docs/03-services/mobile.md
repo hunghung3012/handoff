@@ -40,6 +40,11 @@ lib/
 - `AppShell` gắn 1 lần ở `MaterialApp.builder` (`app.dart`), màn hình không cần thêm widget.
 - `context.toast('…')` cho báo ngắn tại chỗ; `downloadPdf(...)`, `vnd(...)` ở `common/utils`.
 - Đang dùng: tải ảnh đo + AI đo (theo dõi tới khi job xong), logo hồ sơ thợ, tải PDF báo giá / hợp đồng / biên bản.
+- **Tải file lên** (`common/upload/`): `UploadController` theo dõi từng file (chờ, đang tải %, xong, lỗi, huỷ),
+  thử lại / huỷ từng file; `showUploadSheet` hiện ô ảnh xem trước + vòng %; cả lượt chạy qua `BackgroundTasks` nên
+  thanh trên cùng hiện % tổng và có thông báo. Ảnh HEIC trên web không xem trước được → ô hiện tên file.
+  Đang dùng: ảnh đo khu vực (đủ 2 ảnh → tự chạy AI đo), logo, ảnh vật liệu thợ nhập. Thử % rõ: DevTools → Network →
+  Slow 3G.
 
 ## Vật liệu (C1)
 `features/catalog/`: `CatalogRepository` (`/v1/catalog/*`, `/v1/me/materials`), `pickMaterial(context, resourceId:)`
