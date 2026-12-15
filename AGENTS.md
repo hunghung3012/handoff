@@ -46,7 +46,10 @@ File này dành cho AI coding agent (Claude Code, Copilot, Cursor…) và ngư�
 - Thư mục, file Node/Flutter route: `kebab-case`; Python: `snake_case`; Dart file: `snake_case.dart`.
 - Mỗi module/feature tự chứa: model, repository/service, route/screen, test của nó.
 - Commit: `feat:`, `fix:`, `refactor:`, `docs:`, `test:`, `chore:` + phạm vi, ví dụ `feat(gateway): accept invite`.
-- Nhánh: `feature/<mã-nghiệp-vụ>-<tên>`, ví dụ `feature/A6-accept-invite`.
+- Nhánh: `feature/<mã-nghiệp-vụ>-<tên>`, ví dụ `feature/A6-accept-invite`; sửa lỗi: `fix/<mã>-<tên>`.
+- **Quy trình nhánh** (từ 2026-12-15, chi tiết [CONTRIBUTING.md](CONTRIBUTING.md)): `main` luôn chạy được.
+  Mỗi chức năng / sửa lỗi làm trên nhánh riêng tách từ `main` mới nhất → commit nhỏ → `scripts/test-all.ps1` xanh →
+  `git merge --no-ff` về `main` → push `main` (và nhánh). Không commit thẳng lên `main`.
 - Ghi mã nghiệp vụ (A1, E5…) trong commit/PR để nối code ↔ yêu cầu.
 - Không dùng EventBus ở Flutter: dùng stream của repository hoặc state của Cubit.
 
