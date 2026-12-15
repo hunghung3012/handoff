@@ -3,7 +3,7 @@
 from decimal import Decimal
 from typing import Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 
 Surface = Literal["floor", "wall", "ceiling"]
 Tier = Literal["min", "median", "max"]
@@ -18,6 +18,32 @@ class PriceOverride(BaseModel):
     reason: str = Field(min_length=1)
 
 
+class CustomMaterial(BaseModel):
+    """C1: vật liệu do thợ tự nhập (giá đại lý…). Gateway lấy từ hồ sơ thợ, không lấy từ app."""
+
+    id: str | None = None
+    name: str = Field(min_length=1)
+    brand: str | None = None
+    spec: str | None = None
+    category_id: str
+    unit: str
+    unit_price: Decimal = Field(gt=0, description="đ/đơn vị, chưa VAT")
+    note: str | None = None
+
+
+class MaterialChoice(BaseModel):
+    """C1: vật liệu chọn cho 1 tài nguyên của hạng mục: sản phẩm trong catalog HOẶC vật liệu thợ tự nhập."""
+
+    material_id: str | None = None
+    custom: CustomMaterial | None = None
+
+    @model_validator(mode="after")
+    def _one(self) -> "MaterialChoice":
+        if (self.material_id is None) == (self.custom is None):
+            raise ValueError("Chọn đúng 1: material_id hoặc custom")
+        return self
+
+
 class CalcItem(BaseModel):
     room: str
     surface: Surface
@@ -25,6 +51,8 @@ class CalcItem(BaseModel):
     quantity: Decimal = Field(gt=0, description="Khối lượng theo đơn vị của định mức (m2)")
     norm_code: str | None = Field(default=None, description="Bỏ trống thì tra theo surface_map")
     price_overrides: dict[str, PriceOverride] = {}
+    # C1: tài nguyên → vật liệu đã chọn (giá sản phẩm thay khoảng giá của nhóm). Không dùng cùng price_overrides.
+    materials: dict[str, MaterialChoice] = {}
 
 
 class Markup(BaseModel):
@@ -46,6 +74,26 @@ class Money3(BaseModel):
     max: int
 
 
+class ChosenMaterial(BaseModel):
+    """Vật liệu đã chọn, in lên báo giá / PDF và để khách xem. Tiền là số nguyên đồng."""
+
+    id: str | None
+    name: str
+    brand: str | None = None
+    spec: str | None = None
+    size_label: str | None = None
+    category: str
+    custom: bool
+    source: str = Field(description="vd. 'Công bố giá 03.02/2026/CBGVL-SXD, tr. 67' hoặc 'Giá thợ nhập'")
+    conversion: str
+    vat_included: bool
+    verified: bool
+    issues: list[str] = []
+    unit_price: int
+    group_unit_price: Money3 | None = Field(None, description="khoảng giá thấp/giữa/cao của nhóm để so sánh")
+    diff_vs_median: int | None = Field(None, description="chênh chi phí so với dùng giá trung vị nhóm (đồng)")
+
+
 class ResourceLine(BaseModel):
     id: str
     kind: Literal["material", "labor", "machine", "other_material", "other_machine"]
@@ -55,6 +103,7 @@ class ResourceLine(BaseModel):
     cost: Money3
     price_source: str
     overridden: bool = False
+    material: ChosenMaterial | None = None
 
 
 class CalcLine(BaseModel):

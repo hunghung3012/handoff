@@ -30,6 +30,7 @@ uv sync --extra import
 uv run python -m estimator.catalog_import.run migrate
 uv run python -m estimator.catalog_import.run norms <VN_vi_workitems_costs_resources_DDC_CWICR.parquet>
 uv run python -m estimator.catalog_import.run prices      # đọc PDF trong data/raw/prices/... (gitignore)
+uv run python -m estimator.catalog_import.run materials   # chỉ dựng lại danh mục vật liệu C1 (prices cũng chạy bước này)
 ```
 
 Cấu hình nhập: `data/catalog/catalog.json` (tài liệu nguồn, ánh xạ tên tài nguyên → id, công việc theo bề mặt,
@@ -49,8 +50,24 @@ Hiện có (2026-12-12):
   ca máy cắt gạch, máy trộn (cần QĐ 2037/QĐ-SXD), vữa (cần cấp phối), xi măng trắng, giấy ráp, khung trần thạch cao.
 - Phần máy khác (% máy chính) được tính như vật liệu khác.
 
+### Danh mục vật liệu (C1)
+`catalog.material_categories` + `catalog.materials` (migration 0002), dựng bằng `estimator/materials.py` từ
+`published_prices` theo quy tắc `material_categories` trong `catalog.json` (regex trên "nhóm + tên"; 1 dòng có thể
+thuộc nhiều nhóm, vd. gạch ốp lát). Mỗi nhóm gắn 1 tài nguyên định mức (`resource_id`) và đơn vị của nó; nhóm không
+gắn tài nguyên (keo dán gạch) chỉ để xem.
+- **Quy đổi** về đơn vị tài nguyên, lưu câu giải thích `conversion`: đ/viên|tấm ÷ diện tích (kích thước đọc từ
+  tên/quy cách: "60*60 cm", "1220x2440x9mm"; số ≤ 120 không ghi đơn vị coi là cm), đ/bao|lon|thùng ÷ quy cách
+  ("Bao 40 Kg", "thùng 18L"), đ/tấn ÷ 1000. **Không** đổi kg ↔ lít (cần tỉ trọng) → `unit_price = NULL`: xem được,
+  không chọn được.
+- **Cờ** `verified=false` + `issues`: đơn vị ghi kích thước / trống (giả định đ/m²), giá lệch > 4× trung vị nhóm
+  (thử "giá theo cả thùng" → chia quy cách), quy cách hộp mâu thuẫn kích thước.
+- Giá công bố **chưa VAT** (`vat_included=false`). Id vật liệu = `<nhóm>:<sha1 dòng>` ổn định qua các lần nhập lại.
+- Dữ liệu 2026-12-15: 271 sản phẩm / 10 nhóm, 196 chọn được (gạch lát 20, gạch ốp 22, sơn phủ nội thất 36/76,
+  tấm thạch cao 10…). Khoảng giá thấp/giữa/cao của tài nguyên (`prices`) giữ nguyên làm mốc so sánh.
+
 ## Dữ liệu mẫu (files)
 - `data/norms/*.json`: mã định mức → danh sách tài nguyên + hệ số. Mẫu: AK.51240 (lát nền), AK.84xxx (sơn), AK.825xx (bả). Đối chiếu văn bản gốc trước khi dùng thật.
+- `data/materials/*.json`: nhóm + vật liệu mẫu (cùng tài nguyên `tile`, `paint` của định mức mẫu) cho test C1.
 - `data/prices/*.json`: giá tài nguyên theo khu vực + quý, có `source` và `as_of`. Giá quá 180 ngày → cờ `stale`.
 - `surface_map.json`: (bề mặt, loại công việc) → mã định mức.
 
@@ -58,6 +75,15 @@ Hiện có (2026-12-12):
 - `GET /health`
 - `POST /quote/calc`: hạng mục + khu vực → BOQ chi tiết + tổng min/median/max.
 - `GET /catalog/works?region=`: công việc chọn được theo bề mặt (`surface_map`) + vật liệu chính và giá hiện hành.
+- `GET /catalog/material-categories?region=`: nhóm vật liệu + bộ lọc (hãng, kích thước, khoảng giá) + khoảng giá nhóm.
+- `GET /catalog/materials?category&q&brand&size&min&max&resource_id&selectable&offset&limit`: tìm không dấu (mọi từ
+  phải có), đã kiểm chứng trước rồi giá tăng dần.
+- `GET /catalog/materials/{id}?region=`: chi tiết + văn bản nguồn + khoảng giá nhóm.
+- `/quote/calc`, `/quote/delta`: mỗi hạng mục có thể kèm `materials: {resource_id: {material_id} | {custom: {...}}}`.
+  Giá sản phẩm thay cả 3 mức; dòng tài nguyên có `material` (tên, hãng, quy cách, nguồn, cách quy đổi, cờ,
+  `group_unit_price`, `diff_vs_median` = chênh chi phí so với giá trung vị nhóm). Sai nhóm / sai đơn vị / không quy đổi
+  được / vật liệu không có / dùng cùng `price_overrides` cho 1 tài nguyên → 422 kèm thông điệp. Vật liệu chưa kiểm
+  chứng hoặc thợ tự nhập → cảnh báo trong `warnings`.
 - `POST /geometry/areas`: số đo phòng (dài, rộng, cao, cửa) → diện tích sàn, trần, chu vi, tường thô, cửa, tường thực
   (chuỗi decimal 2 số lẻ). Cửa cao hơn trần hoặc tổng cửa ≥ tường → 422.
 - `POST /quote/delta`: `{region, markup, add_items[], remove_items[]}` → tổng phần thêm − tổng phần bớt (cùng công thức `/quote/calc`, gồm chung + lãi + VAT).

@@ -6,6 +6,8 @@ from datetime import date
 from decimal import Decimal
 from pathlib import Path
 
+from .materials import Category, Material
+
 
 @dataclass(frozen=True)
 class NormResource:
@@ -48,6 +50,10 @@ class Catalog:
         self.work_labels: dict[str, str] = {}
         self.resource_names: dict[str, str] = {}
         self.price_tables: list[PriceTable] = []
+        # C1: danh mục vật liệu chọn được (theo thứ tự nhóm) + văn bản nguồn để hiện "Sở XD HN … trang …".
+        self.material_categories: dict[str, Category] = {}
+        self.materials: dict[str, Material] = {}
+        self.documents: dict[str, dict] = {}
         self.source = "files"
         if data_dir is not None:
             self._load(data_dir)
@@ -79,6 +85,26 @@ class Catalog:
         ).fetchall():
             cat.surface_map[f"{surface}:{work}"] = code
             cat.work_labels[f"{surface}:{work}"] = label
+        for did, title, doc_no, issued_on, url in conn.execute(
+            f"SELECT id, title, doc_no, issued_on, url FROM {schema}.documents"
+        ).fetchall():
+            cat.documents[did] = {"id": did, "title": title, "doc_no": doc_no,
+                                  "issued_on": issued_on.isoformat() if issued_on else None, "url": url}
+        for cid, name, rid, unit, sort in conn.execute(
+            f"SELECT id, name, resource_id, unit, sort FROM {schema}.material_categories ORDER BY sort"
+        ).fetchall():
+            cat.material_categories[cid] = Category(id=cid, name=name, unit=unit, match="", sort=sort, resource_id=rid)
+        for r in conn.execute(
+            f"""SELECT id, category_id, published_price_id, document_id, page, name, brand, spec, size_label, source_unit,
+                       source_price, unit, unit_price, conversion, vat_included, verified, issues
+                FROM {schema}.materials"""
+        ).fetchall():
+            cat.materials[r[0]] = Material(
+                id=r[0], category_id=r[1], published_price_id=r[2], document_id=r[3], page=r[4], name=r[5], brand=r[6],
+                spec=r[7], size_label=r[8], source_unit=r[9], source_price=Decimal(r[10]), unit=r[11],
+                unit_price=Decimal(r[12]) if r[12] is not None else None, conversion=r[13], vat_included=r[14],
+                verified=r[15], issues=tuple(r[16]),
+            )
         tables = conn.execute(f"SELECT id, region, period, as_of FROM {schema}.price_tables").fetchall()
         for tid, region, period, as_of in tables:
             prices: dict[str, dict[str, Decimal]] = {}
@@ -103,6 +129,7 @@ class Catalog:
         return cat
 
     def _load(self, data_dir: Path) -> None:
+        self._load_materials(data_dir)
         for path in sorted((data_dir / "norms").glob("*.json")):
             raw = json.loads(path.read_text(encoding="utf-8"))
             for n in raw["norms"]:
@@ -133,6 +160,31 @@ class Catalog:
                     },
                 )
             )
+
+    def _load_materials(self, data_dir: Path) -> None:
+        for path in sorted((data_dir / "materials").glob("*.json")):
+            raw = json.loads(path.read_text(encoding="utf-8"))
+            for i, c in enumerate(raw.get("categories", [])):
+                self.material_categories[c["id"]] = Category.from_config(c, len(self.material_categories) + i)
+            for d in raw.get("documents", []):
+                self.documents[d["id"]] = d
+            for m in raw.get("materials", []):
+                self.materials[m["id"]] = Material(
+                    id=m["id"], category_id=m["category_id"], published_price_id=None, document_id=m.get("document_id"),
+                    page=m.get("page"), name=m["name"], brand=m.get("brand"), spec=m.get("spec"),
+                    size_label=m.get("size_label"), source_unit=m.get("source_unit"),
+                    source_price=Decimal(m["source_price"]), unit=m["unit"],
+                    unit_price=Decimal(m["unit_price"]) if m.get("unit_price") is not None else None,
+                    conversion=m["conversion"], vat_included=bool(m.get("vat_included", False)),
+                    verified=bool(m["verified"]), issues=tuple(m.get("issues", ())),
+                )
+
+    def source_label(self, m: Material) -> str:
+        """'Sở XD … 03.02/2026/CBGVL-SXD, tr. 67' — nguồn giá hiện cho thợ và khách."""
+        d = self.documents.get(m.document_id or "")
+        if not d:
+            return "Công bố giá"
+        return f"Công bố giá {d.get('doc_no') or d['title']}" + (f", tr. {m.page}" if m.page else "")
 
     def find_norm(self, surface: str, work: str, code: str | None) -> Norm | None:
         code = code or self.surface_map.get(f"{surface}:{work}")

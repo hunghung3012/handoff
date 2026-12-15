@@ -50,3 +50,17 @@ def test_calc_with_real_catalog_warns_provisional(catalog):
     assert res.period == "2026Q3" and res.totals.total.median > 0
     assert any("Đơn giá tạm 'Nhân công bậc 4,0/7'" in w for w in res.warnings)
     assert res.lines[0].label.startswith("Lát nền gạch")
+
+
+def test_materials_from_published_prices(catalog):
+    # C1: danh mục vật liệu dựng từ công bố 03.02/2026 (lệnh import materials).
+    cats = catalog.material_categories
+    assert cats["gach-lat-nen"].resource_id == "tile_floor" and cats["keo-dan-gach"].resource_id is None
+    tiles = [m for m in catalog.materials.values() if m.category_id == "gach-lat-nen"]
+    assert len(tiles) >= 10 and any(m.verified for m in tiles)
+    # Tấm thạch cao 1220x2440 công bố theo tấm → đ/m².
+    board = next(m for m in catalog.materials.values() if m.category_id == "tam-thach-cao" and "UltraLight" in m.name)
+    assert board.source_unit == "Tấm" and round(board.unit_price) == round(board.source_price / Decimal("2.9768"))
+    assert "03.02/2026/CBGVL-SXD" in catalog.source_label(board)
+    # Sơn bán theo kg không chọn được cho định mức tính lít.
+    assert any(m.unit_price is None for m in catalog.materials.values() if m.category_id == "son-noi-that")

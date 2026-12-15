@@ -1,0 +1,37 @@
+{
+  "$comment": "Vật liệu MẪU cho test/CI (CATALOG_SOURCE=files), cùng tài nguyên với data/norms/finishing.json. Dữ liệu thật: catalog.materials trong Postgres (lệnh import materials).",
+  "categories": [
+    {"id": "gach-lat-nen", "name": "Gạch lát nền", "resource_id": "tile", "unit": "m2", "match": "gạch.*lát"},
+    {"id": "son-noi-that", "name": "Sơn phủ nội thất", "resource_id": "paint", "unit": "lít", "match": "sơn.*nội thất"},
+    {"id": "keo-dan-gach", "name": "Keo dán gạch", "unit": "kg", "match": "keo dán gạch"}
+  ],
+  "materials": [
+    {"id": "gach-lat-nen:mau-600", "category_id": "gach-lat-nen", "document_id": "mau-cbg", "page": 1,
+     "name": "Gạch lát ceramic 60*60 cm", "brand": "NPG Hưng Yên", "size_label": "600x600 mm",
+     "source_unit": "m2", "source_price": "158000", "unit": "m2", "unit_price": "158000",
+     "conversion": "Giá công bố 158.000 đ/m2", "verified": true},
+    {"id": "gach-lat-nen:mau-800", "category_id": "gach-lat-nen", "document_id": "mau-cbg", "page": 1,
+     "name": "Gạch Granite KT 80*80cm", "size_label": "800x800 mm",
+     "source_unit": "m2", "source_price": "285000", "unit": "m2", "unit_price": "285000",
+     "conversion": "Giá công bố 285.000 đ/m2", "verified": true},
+    {"id": "gach-lat-nen:mau-ttc", "category_id": "gach-lat-nen", "document_id": "mau-cbg", "page": 2,
+     "name": "Gạch lát Ceramic in KTS", "size_label": "600x600 mm",
+     "source_unit": "600x600", "source_price": "352800", "unit": "m2", "unit_price": "352800",
+     "conversion": "Giá công bố 352.800 (đơn vị ghi '600x600', giả định đ/m²)", "verified": false,
+     "issues": ["Đơn vị ghi '600x600', đã giả định giá theo m²"]},
+    {"id": "son-noi-that:mau-a", "category_id": "son-noi-that", "document_id": "mau-cbg", "page": 3,
+     "name": "Sơn nội thất lau chùi hiệu quả", "brand": "OPTEX",
+     "source_unit": "lít", "source_price": "132917", "unit": "lít", "unit_price": "132917",
+     "conversion": "Giá công bố 132.917 đ/lít", "verified": true},
+    {"id": "son-noi-that:mau-kg", "category_id": "son-noi-that", "document_id": "mau-cbg", "page": 3,
+     "name": "Sơn mịn nội thất (bán theo kg)", "source_unit": "Kg", "source_price": "45000", "unit": "lít",
+     "unit_price": null, "conversion": "Giá công bố 45.000 đ/Kg", "verified": false,
+     "issues": ["Không quy đổi được đơn vị 'Kg' sang lít"]},
+    {"id": "keo-dan-gach:mau", "category_id": "keo-dan-gach", "document_id": "mau-cbg", "page": 4,
+     "name": "Keo dán gạch Conmik Bond 322", "source_unit": "KG", "source_price": "5200", "unit": "kg",
+     "unit_price": "5200", "conversion": "Giá công bố 5.200 đ/kg", "verified": true}
+  ],
+  "documents": [
+    {"id": "mau-cbg", "title": "Công bố giá MẪU (test)", "doc_no": "MẪU", "issued_on": "2026-01-15", "url": null}
+  ]
+}

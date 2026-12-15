@@ -1,7 +1,9 @@
 from datetime import date
+from decimal import Decimal
 from functools import lru_cache
+from typing import Annotated
 
-from fastapi import Depends, FastAPI, HTTPException, Response
+from fastapi import Depends, FastAPI, HTTPException, Query, Response
 
 from .catalog import Catalog
 from .config import get_settings
@@ -15,6 +17,7 @@ from .documents import (
 )
 from .engine import EstimateError, calculate, calculate_delta
 from .geometry import AreasRequest, AreasResponse, GeometryError, areas
+from .materials import Material, search
 from .models import CalcRequest, CalcResponse, DeltaRequest, DeltaResponse
 from .money import (
     ContractValueRequest,
@@ -103,6 +106,83 @@ def catalog_works(region: str = "ha-noi") -> dict:
              "verified": norm.verified, "materials": materials}
         )
     return {"region": region, "period": table.period if table else None, "items": items}
+
+
+def _material_view(catalog: Catalog, m: Material) -> dict:
+    cat = catalog.material_categories.get(m.category_id)
+    return {
+        "id": m.id, "category_id": m.category_id, "category": cat.name if cat else m.category_id,
+        "resource_id": cat.resource_id if cat else None, "name": m.name, "brand": m.brand, "spec": m.spec,
+        "size_label": m.size_label, "unit": m.unit,
+        "unit_price": int(m.unit_price) if m.unit_price is not None else None,
+        "selectable": m.unit_price is not None and cat is not None and cat.resource_id is not None,
+        "source_unit": m.source_unit, "source_price": int(m.source_price), "conversion": m.conversion,
+        "vat_included": m.vat_included, "verified": m.verified, "issues": list(m.issues),
+        "source": {"document_id": m.document_id, "page": m.page, "label": catalog.source_label(m)},
+    }
+
+
+@app.get("/catalog/material-categories", dependencies=[Depends(require_internal_key)])
+def material_categories(region: str = "ha-noi") -> dict:
+    """C1: nhóm vật liệu + bộ lọc (hãng, kích thước, khoảng giá) + khoảng giá thấp/giữa/cao của tài nguyên."""
+    catalog = get_catalog()
+    table = catalog.price_table(region, None)
+    items = []
+    for c in catalog.material_categories.values():
+        ms = [m for m in catalog.materials.values() if m.category_id == c.id]
+        prices = [m.unit_price for m in ms if m.unit_price is not None]
+        group = table.prices.get(c.resource_id) if table and c.resource_id else None
+        items.append({
+            "id": c.id, "name": c.name, "unit": c.unit, "resource_id": c.resource_id,
+            "resource_name": catalog.resource_names.get(c.resource_id) if c.resource_id else None,
+            "count": len(ms), "selectable_count": sum(m.unit_price is not None for m in ms) if c.resource_id else 0,
+            "brands": sorted({m.brand for m in ms if m.brand}),
+            "sizes": sorted({m.size_label for m in ms if m.size_label}, key=lambda x: (len(x), x)),
+            "price": {"min": int(min(prices)), "max": int(max(prices))} if prices else None,
+            "group_price": {t: int(group[t]) for t in ("min", "median", "max")} if group else None,
+        })
+    return {"region": region, "period": table.period if table else None, "items": items}
+
+
+@app.get("/catalog/materials", dependencies=[Depends(require_internal_key)])
+def materials_list(
+    category: str | None = None,
+    q: Annotated[str | None, Query(max_length=100)] = None,
+    brand: str | None = None,
+    size: str | None = None,
+    price_min: Annotated[Decimal | None, Query(alias="min", ge=0)] = None,
+    price_max: Annotated[Decimal | None, Query(alias="max", ge=0)] = None,
+    resource_id: str | None = None,
+    selectable: bool = False,
+    offset: Annotated[int, Query(ge=0)] = 0,
+    limit: Annotated[int, Query(ge=1, le=100)] = 30,
+) -> dict:
+    """C1: tìm vật liệu (không dấu), lọc nhóm / hãng / kích thước / khoảng giá; resource_id → chỉ nhóm thay được tài nguyên đó."""
+    catalog = get_catalog()
+    cats = None
+    if resource_id:
+        cats = {c.id for c in catalog.material_categories.values() if c.resource_id == resource_id}
+    found = search(
+        list(catalog.materials.values()), q=q, category_id=category, category_ids=cats, brand=brand, size=size,
+        price_min=price_min, price_max=price_max, selectable_only=selectable,
+    )
+    return {"total": len(found), "offset": offset, "items": [_material_view(catalog, m) for m in found[offset:offset + limit]]}
+
+
+@app.get("/catalog/materials/{material_id}", dependencies=[Depends(require_internal_key)])
+def material_detail(material_id: str, region: str = "ha-noi") -> dict:
+    """C1: chi tiết 1 vật liệu + văn bản nguồn + khoảng giá nhóm để so sánh."""
+    catalog = get_catalog()
+    m = catalog.materials.get(material_id)
+    if m is None:
+        raise HTTPException(status_code=404, detail=f"Không tìm thấy vật liệu '{material_id}'")
+    v = _material_view(catalog, m)
+    table = catalog.price_table(region, None)
+    rid = v["resource_id"]
+    group = table.prices.get(rid) if table and rid else None
+    v["group_price"] = {t: int(group[t]) for t in ("min", "median", "max")} if group else None
+    v["document"] = catalog.documents.get(m.document_id or "")
+    return v
 
 
 @app.post("/payments/schedule", response_model=ScheduleResponse, dependencies=[Depends(require_internal_key)])

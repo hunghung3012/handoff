@@ -3,13 +3,17 @@
 from datetime import date
 from decimal import ROUND_HALF_UP, Decimal
 
-from .catalog import Catalog
+from .catalog import Catalog, Norm, NormResource
+from .materials import unit_of
 from .models import (
+    CalcItem,
     CalcLine,
     CalcRequest,
     CalcResponse,
+    ChosenMaterial,
     DeltaRequest,
     DeltaResponse,
+    MaterialChoice,
     Money3,
     ResourceLine,
     Totals,
@@ -39,6 +43,45 @@ def _add(*parts: Money3) -> Money3:
     return Money3(**{t: sum(getattr(p, t) for p in parts) for t in TIERS})
 
 
+def _choose_material(
+    catalog: Catalog, item: CalcItem, norm: Norm, r: NormResource, choice: MaterialChoice
+) -> tuple[Decimal, ChosenMaterial]:
+    """Vật liệu đã chọn → đơn giá dùng để tính. Sai nhóm / sai đơn vị / không quy đổi được → EstimateError rõ ràng."""
+    rname = catalog.resource_names.get(r.id, r.id)
+    where = f"'{rname}' của hạng mục {item.room} – {item.surface}:{item.work} ({norm.code})"
+    if choice.material_id:
+        m = catalog.materials.get(choice.material_id)
+        if m is None:
+            raise EstimateError(f"Không tìm thấy vật liệu '{choice.material_id}' (catalog có thể đã nhập lại, chọn lại)")
+        cat = catalog.material_categories.get(m.category_id)
+        if cat is None or cat.resource_id != r.id:
+            group = cat.name if cat else m.category_id
+            raise EstimateError(f"'{m.name}' thuộc nhóm '{group}', không dùng cho {where}")
+        if m.unit_price is None:
+            raise EstimateError(f"'{m.name}' chưa quy đổi được giá sang {r.unit} ({m.conversion}), chọn sản phẩm khác")
+        if unit_of(m.unit) != unit_of(r.unit):
+            raise EstimateError(f"'{m.name}' tính theo {m.unit}, định mức cần {r.unit}")
+        return m.unit_price, ChosenMaterial(
+            id=m.id, name=m.name, brand=m.brand, spec=m.spec, size_label=m.size_label, category=cat.name,
+            custom=False, source=catalog.source_label(m), conversion=m.conversion, vat_included=m.vat_included,
+            verified=m.verified, issues=list(m.issues), unit_price=to_vnd(m.unit_price),
+        )
+    c = choice.custom
+    assert c is not None
+    cat = catalog.material_categories.get(c.category_id)
+    if cat is None or cat.resource_id != r.id:
+        group = cat.name if cat else c.category_id
+        raise EstimateError(f"Vật liệu tự nhập '{c.name}' thuộc nhóm '{group}', không dùng cho {where}")
+    if unit_of(c.unit) != unit_of(r.unit):
+        raise EstimateError(f"Vật liệu tự nhập '{c.name}' tính theo {c.unit}, định mức cần {r.unit}")
+    return c.unit_price, ChosenMaterial(
+        id=c.id, name=c.name, brand=c.brand, spec=c.spec, category=cat.name, custom=True,
+        source="Giá thợ nhập" + (f": {c.note}" if c.note else ""), conversion=f"Thợ nhập {to_vnd(c.unit_price):,} đ/{c.unit}".replace(",", "."),
+        vat_included=False, verified=False, issues=["Giá do thợ nhập, chưa đối chiếu công bố"],
+        unit_price=to_vnd(c.unit_price),
+    )
+
+
 def calculate(req: CalcRequest, catalog: Catalog, today: date, stale_after_days: int) -> CalcResponse:
     table = catalog.price_table(req.region, req.period)
     if table is None:
@@ -64,13 +107,31 @@ def calculate(req: CalcRequest, catalog: Catalog, today: date, stale_after_days:
         if not norm.verified:
             warnings.append(f"Định mức {norm.code} chưa đối chiếu văn bản gốc")
 
+        materials_in_norm = {r.id for r in norm.resources if r.kind == "material"}
+        for rid in item.materials:
+            if rid not in materials_in_norm:
+                name = catalog.resource_names.get(rid, rid)
+                raise EstimateError(f"Hạng mục {item.surface}:{item.work} ({norm.code}) không dùng vật liệu '{name}'")
+            if rid in item.price_overrides:
+                raise EstimateError(f"'{rid}': chỉ chọn vật liệu HOẶC ghi đè giá, không cả hai")
+
         resources: list[ResourceLine] = []
         material_cost = {t: Decimal(0) for t in TIERS}
         machine_cost = {t: Decimal(0) for t in TIERS}
         for r in norm.resources:
             qty = item.quantity * r.coef
             override = item.price_overrides.get(r.id)
-            if override:
+            chosen: ChosenMaterial | None = None
+            if (choice := item.materials.get(r.id)) is not None:
+                price, chosen = _choose_material(catalog, item, norm, r, choice)
+                unit_price = {t: price for t in TIERS}
+                source = chosen.source
+                if (group := table.prices.get(r.id)) is not None:
+                    chosen.group_unit_price = _m3(group)
+                    chosen.diff_vs_median = to_vnd(qty * (price - group["median"]))
+                if not chosen.verified:
+                    warnings.append(f"Vật liệu '{chosen.name}' chưa kiểm chứng: {'; '.join(chosen.issues)}")
+            elif override:
                 unit_price = {t: getattr(override, t) for t in TIERS}
                 source = f"Thợ ghi đè: {override.reason}"
             elif r.id in table.prices:
@@ -99,6 +160,7 @@ def calculate(req: CalcRequest, catalog: Catalog, today: date, stale_after_days:
                     cost=cost,
                     price_source=source,
                     overridden=override is not None,
+                    material=chosen,
                 )
             )
 
