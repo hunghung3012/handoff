@@ -167,7 +167,7 @@ class _AcceptanceTabState extends State<AcceptanceTab> {
         ]),
       ),
       floatingActionButton: isClient && (st == 'in_progress' || st == 'acceptance')
-          ? FloatingActionButton.extended(onPressed: _add, icon: const Icon(Icons.report_outlined), label: const Text('Ghi lỗi'))
+          ? FloatingActionButton.extended(heroTag: 'fab-acceptance', onPressed: _add, icon: const Icon(Icons.report_outlined), label: const Text('Ghi lỗi'))
           : null,
     );
   }

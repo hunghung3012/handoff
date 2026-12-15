@@ -108,6 +108,7 @@ class _MyMaterialsScreenState extends State<MyMaterialsScreen> {
           ],
         ),
         floatingActionButton: FloatingActionButton.extended(
+          heroTag: 'fab-my-materials',
           onPressed: _cats.isEmpty ? null : _edit,
           icon: const Icon(Icons.add),
           label: const Text('Thêm vật liệu'),

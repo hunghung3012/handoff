@@ -3,6 +3,7 @@ import 'package:flutter/foundation.dart';
 import '../../core/network/api_exception.dart';
 import '../../core/result/result.dart';
 import '../task/background_tasks.dart';
+import '../utils/notify.dart';
 import 'swr_cache.dart';
 
 /// Trạng thái tải dữ liệu của 1 màn: chưa có gì / đang tải / có dữ liệu / lỗi. [refreshing] = có dữ liệu mà đang làm mới.
@@ -45,7 +46,10 @@ class AsyncLoader<T> extends ChangeNotifier implements ValueListenable<LoadState
 
   void _set(LoadState<T> s) {
     _state = s;
-    if (!_disposed) notifyListeners();
+    // load() thường được gọi ở initState (đang build) → hoãn báo tới cuối frame.
+    notifyOutsideBuild(() {
+      if (!_disposed) notifyListeners();
+    });
   }
 
   /// Tải (lần đầu) hoặc làm mới (giữ dữ liệu đang hiện). Lần gọi mới hơn thắng nếu chồng nhau.

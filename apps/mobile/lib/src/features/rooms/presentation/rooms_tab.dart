@@ -189,6 +189,7 @@ class _RoomsTabState extends State<RoomsTab> {
         ),
         floatingActionButton: widget.canEdit
             ? FloatingActionButton.extended(
+                heroTag: 'fab-rooms',
                 onPressed: _addRoom, icon: const Icon(Icons.add), label: const Text(L.addArea))
             : null,
       );

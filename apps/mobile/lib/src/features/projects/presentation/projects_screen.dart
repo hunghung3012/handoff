@@ -141,7 +141,7 @@ class _ProjectsScreenState extends State<ProjectsScreen> {
           ]),
         ),
         floatingActionButton: widget.canCreate
-            ? FloatingActionButton(onPressed: _create, child: const Icon(Icons.add))
+            ? FloatingActionButton(heroTag: 'fab-projects', onPressed: _create, child: const Icon(Icons.add))
             : null,
       );
 }

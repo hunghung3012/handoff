@@ -70,3 +70,12 @@ File nguồn (không lên git): `data/raw/prices/ha-noi-2026q3/*.pdf`, parquet C
 ./scripts/db.ps1 status
 cd services/gateway; pnpm test:pg     # cả bộ test gateway trên Postgres (schema tạm, tự xoá)
 ```
+
+## Sự cố thường gặp
+
+**localhost:5173 trắng trơn** (thấy thanh tải của Flutter rồi trắng, console không có "Starting application from
+main method"): cửa sổ `flutter web :5173` đang phục vụ bản biên dịch hỏng. Hay gặp khi chạy `flutter build web`
+(hoặc `flutter clean`) trong `apps/mobile` lúc dev server đang chạy — hai bên dùng chung `.dart_tool/`.
+Cách xử lý: đóng cửa sổ `flutter web :5173` rồi chạy lại `./scripts/dev.ps1` (hoặc chỉ lệnh `flutter run -d web-server …`
+trong cửa sổ đó), đợi biên dịch xong rồi Ctrl+Shift+R. Muốn đo bản release thì tắt dev server trước khi build.
+Bản debug tải ~820 file JS nên mở lần đầu mất ~10 giây là bình thường.
