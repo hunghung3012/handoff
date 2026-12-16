@@ -92,3 +92,11 @@ def test_quote_pdf_prints_chosen_materials_with_price_source():
     assert "Vật liệu: Gạch lát ceramic 60*60 cm (NPG Hưng Yên, 600x600 mm)" in t
     assert "nguồn giá: Công bố giá 03.02/2026/CBGVL-SXD, tr. 65" in t
     assert "nguồn giá: Giá thợ nhập: đại lý" in t and "chưa kiểm chứng" not in t
+
+
+def test_quote_pdf_prints_title_intro_and_schedule():
+    """Trường như Proposal của app cũ: tên báo giá, lời giới thiệu, thời gian thi công dự kiến."""
+    q = {**QUOTE, "terms": {**QUOTE["terms"], "title": "Sơn lại phòng ngủ", "intro": "Kính gửi anh Nam, em gửi báo giá.",
+                            "start_date": "2027-01-05", "end_date": "2027-01-20"}}
+    t = text_of(client.post("/documents/quote", json={**PARTIES, "quote": q}).content)
+    assert "Sơn lại phòng ngủ" in t and "Kính gửi anh Nam" in t and "05/01/2027 – 20/01/2027" in t

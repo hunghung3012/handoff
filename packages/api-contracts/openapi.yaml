@@ -112,6 +112,10 @@ components:
         validDays: { type: integer, default: 15 }
         exclusions: { type: string }
         notes: { type: string }
+        title: { type: string, description: "Tên báo giá (như Proposal app cũ), in lên PDF" }
+        intro: { type: string, description: "Lời giới thiệu gửi khách, in dưới phần các bên" }
+        startDate: { type: string, description: "YYYY-MM-DD hoặc rỗng: dự kiến khởi công" }
+        endDate: { type: string, description: "YYYY-MM-DD hoặc rỗng: dự kiến xong, không trước startDate" }
     Invite:
       type: object
       required: [id, projectId, contractorId, clientId, status, createdAt]
@@ -406,6 +410,10 @@ paths:
                 priceTier: { type: string, enum: [min, median, max], default: median }
                 terms: { $ref: "#/components/schemas/QuoteTerms" }
       responses: { "201": { description: Quote }, "409": { description: Đã có báo giá mở / đã duyệt / dự án đã ký } }
+  /v1/quotes:
+    get:
+      summary: "Tab Báo giá: mọi báo giá của mọi dự án mình thấy (khách không thấy nháp), mới nhất trước"
+      responses: { "200": { description: "{ items: (Quote & { projectName, projectAddress, projectStatus })[] }" } }
   /v1/quotes/{id}:
     parameters: [{ name: id, in: path, required: true, schema: { type: string } }]
     get: { summary: Một báo giá, responses: { "200": { description: Quote } } }

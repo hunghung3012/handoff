@@ -209,6 +209,11 @@ export interface QuoteTerms {
   validDays: number;
   exclusions: string;
   notes: string;
+  /** Như Proposal của app cũ: tên báo giá, lời giới thiệu, thời gian thi công dự kiến (YYYY-MM-DD, '' = chưa định). */
+  title: string;
+  intro: string;
+  startDate: string;
+  endDate: string;
 }
 
 /** C1: sản phẩm đã chọn của 1 hạng mục, in lên báo giá cho khách (không có đơn giá nhập của thợ). */
