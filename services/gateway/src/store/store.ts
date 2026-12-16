@@ -26,7 +26,7 @@ export interface ProjectScoped<T extends { id: string; projectId: string; create
 
 /**
  * Repository chung. Service chỉ biết interface này, không biết là RAM hay Firestore.
- * Thêm collection mới: thêm nhóm hàm ở đây + cài ở memory-store và firestore-store.
+ * Thêm collection mới: thêm nhóm hàm ở đây + cài ở memory-store và pg-store (+ migration).
  */
 export interface Store {
   clients: {

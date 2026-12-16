@@ -11,7 +11,8 @@ const Env = z.object({
     .transform((v) => v === 'true'),
   // Firebase Admin đọc GOOGLE_APPLICATION_CREDENTIALS (đường dẫn service account JSON trong .secrets/).
   FIREBASE_PROJECT_ID: z.string().default(''),
-  STORAGE_MODE: z.enum(['memory', 'file', 'postgres', 'firestore']).default('memory'),
+  // Firestore bỏ theo ADR-0006 (dữ liệu nghiệp vụ ở Postgres).
+  STORAGE_MODE: z.enum(['memory', 'file', 'postgres']).default('memory'),
   DATABASE_URL: z.string().default(''),
   DB_SCHEMA: z.string().default('app'),
   // Ảnh (ADR-0007). Thiếu 1 trong 3 → FakeStorage (RAM, chỉ cho test/dev).

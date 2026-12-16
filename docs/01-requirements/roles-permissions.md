@@ -11,7 +11,8 @@
 | Đợt thanh toán | Xác nhận đã nhận | Báo đã trả | – |
 | Punch list | Báo đã sửa | Tạo, đóng, mở lại | – |
 
-Kiểm tra quyền ở gateway (`src/shared/auth.ts`) và ở `infra/firebase/firestore.rules` (khách chỉ đọc trực tiếp khi `clientUid == request.auth.uid`).
+Kiểm tra quyền chỉ ở gateway (`src/shared/auth.ts`, `src/shared/access.ts`): app không đọc DB trực tiếp (ADR-0006).
+Quản trị (J1): `ADMIN_UIDS` / đăng nhập ảo vai admin ([ADR-0009](../04-decisions/0009-admin-by-uid-allowlist.md)).
 
 ## Cách đăng nhập theo vai (A1, A4)
 | Vai | Cách đăng nhập hợp lệ | Kiểm ở đâu |

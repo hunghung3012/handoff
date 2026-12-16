@@ -12,13 +12,14 @@
 | 7. Nghiệm thu | Punch list, biên bản, bảo hành, đánh giá | H1–H4 | |
 | 8. AI phụ | AI kiểm tra báo giá, gợi ý vật liệu, chat | E2, C5, I1 | |
 
-## Trạng thái (2026-12-12, AUTH_MODE=dev, STORAGE_MODE=file)
-Đã chạy được trên máy thật, chưa nối Firebase:
-- Giai đoạn 1: khách, dự án, lời mời ✅ (chưa demo 2 tài khoản bằng Firebase Auth)
-- Giai đoạn 3: đo phòng MoGe-2 thật (phong2 < 2% khi biết 1 cạnh), xác nhận/sửa số đo, trừ cửa ✅
-- Giai đoạn 2 (phần luồng): chọn công việc theo bề mặt → dự toán lưu theo dự án ✅; **định mức + bảng giá vẫn là số mẫu**
-- Giai đoạn 4: báo giá version, gửi, duyệt, khoá snapshot ✅ (chưa PDF)
-- Giai đoạn 6: tiến độ, đợt thanh toán 30/40/25 + giữ 5%, phát sinh ✅
-- Giai đoạn 7: punch list, bàn giao → bảo hành, đóng dự án ✅ (chưa biên bản PDF, bảo hành H3, đánh giá H4)
-Còn lại: Firebase (A1, A4, Storage), dữ liệu định mức/giá thật (D1, J1), PDF (E6, H2), retexture (C3), AI phụ (E2, C5, I1).
+## Trạng thái (2026-12-16, Postgres + Cloudinary + Firebase Auth)
+Nguồn chi tiết: cột Trạng thái trong [bảng nghiệp vụ](../01-requirements/business-table.md) (cập nhật cùng commit).
+- Giai đoạn 0–4 ✅: khách, dự án, lời mời (Firebase Auth: SĐT test chạy thật), đo phòng MoGe-2 (phong2 < 2%),
+  dự toán theo định mức TT12/2021 + giá Sở XD Hà Nội quý III/2026, báo giá version / duyệt / khoá, PDF báo giá + hợp đồng.
+- Giai đoạn 5: C3 xem trước vật liệu ✅ (retexture đúng tỉ lệ, so trước/sau); C4 so sánh phương án chưa làm.
+- Giai đoạn 6 ✅: tiến độ + ảnh, phát sinh (giảm trừ vào đợt chưa trả), đợt thanh toán + ảnh chuyển khoản.
+- Giai đoạn 7: punch list + ảnh, bàn giao, biên bản PDF ✅; H3 bảo hành, H4 đánh giá thợ chưa làm.
+- J1 nạp công bố giá qua màn quản trị ✅.
 
+Còn lại: C4, D3 (hao hụt theo cắt gạch), H3, H4, E7 (chat), AI phụ (E2, C5, I1), P3 (A8, B6, F2).
+Dữ liệu: 58 mã định mức chưa đối chiếu văn bản gốc; giá nhân công / ca máy còn tạm (cần QĐ 2036, 2037/QĐ-SXD).

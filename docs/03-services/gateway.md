@@ -24,7 +24,6 @@ src/
     store.ts              # interface Store (repository)
     memory-store.ts       # STORAGE_MODE=memory (RAM) | file (RAM + ghi .data/db.json)
     pg/                   # STORAGE_MODE=postgres: pg-store.ts, migrations.ts, migrate-cli, import-json-cli
-    firestore-store.ts    # bỏ (ADR-0006), giữ tới khi xoá
   clients/                # HTTP client gọi estimator, vision
   modules/
     geo/                  # /v1/geo/reverse, /v1/geo/search qua GeoProvider, giới hạn tần suất / người dùng

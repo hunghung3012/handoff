@@ -39,7 +39,7 @@ File này dành cho AI coding agent (Claude Code, Copilot, Cursor…) và ngư�
 | Công thức dự toán, định mức | `services/estimator/src/estimator/` + `data/norms/` |
 | Đo phòng, retexture | `services/vision/src/vision/` |
 | Hợp đồng API | `packages/api-contracts/openapi.yaml` |
-| Quy tắc Firestore | `infra/firebase/firestore.rules` |
+| Bảng nghiệp vụ, migration | `services/gateway/src/store/pg/` |
 
 ## 4. Quy ước
 

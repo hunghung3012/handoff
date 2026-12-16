@@ -27,7 +27,6 @@ import { roomsRoutes } from './modules/rooms/rooms.routes.js';
 import { registerAuth } from './shared/auth.js';
 import { createFirebaseVerifier } from './shared/token-verifier.js';
 import { errorHandler } from './shared/errors.js';
-import { createFirestoreStore } from './store/firestore-store.js';
 import { createMemoryStore } from './store/memory-store.js';
 import { createPgStore } from './store/pg/pg-store.js';
 import type { Store } from './store/store.js';
@@ -41,11 +40,8 @@ function createFileStorage(config: Config): FileStorage {
 async function createStore(config: Config): Promise<Store & { close?: () => Promise<void> }> {
   if (config.STORAGE_MODE === 'memory') return createMemoryStore();
   if (config.STORAGE_MODE === 'file') return createMemoryStore(config.DATA_FILE);
-  if (config.STORAGE_MODE === 'postgres') {
-    if (!config.DATABASE_URL) throw new Error('STORAGE_MODE=postgres cần DATABASE_URL (xem docs/setup/local-environment.md)');
-    return createPgStore(config.DATABASE_URL, config.DB_SCHEMA);
-  }
-  return createFirestoreStore();
+  if (!config.DATABASE_URL) throw new Error('STORAGE_MODE=postgres cần DATABASE_URL (xem docs/setup/local-environment.md)');
+  return createPgStore(config.DATABASE_URL, config.DB_SCHEMA);
 }
 
 export async function buildApp(overrides: Partial<Deps> = {}, logger: boolean | object = false) {
