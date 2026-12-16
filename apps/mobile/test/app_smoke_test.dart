@@ -27,10 +27,16 @@ void main() {
   testWidgets('đã đăng nhập (thợ): trang chủ + đổi tab + mở dự án — không lỗi Hero trùng tag, không trắng', (t) async {
     await _boot(t, user: const SessionUser(uid: 'tho1', role: UserRole.contractor, dev: true));
     expect(find.text('Dự án'), findsWidgets);
-    for (final tab in ['Khách hàng', 'Hồ sơ', 'Dự án']) {
+    for (final tab in ['Khách hàng', 'Dự án']) {
       await t.tap(find.text(tab).last);
       await t.pump(const Duration(milliseconds: 400));
     }
+    // ⚙ mở sheet cài đặt (hồ sơ, đăng xuất) như header app cũ.
+    await t.tap(find.byKey(const Key('open-settings')));
+    await t.pump(const Duration(milliseconds: 400));
+    expect(find.byKey(const Key('sign-out')), findsOneWidget);
+    await t.tapAt(const Offset(10, 10));
+    await t.pump(const Duration(milliseconds: 400));
     // Mở 1 dự án (route mới có hiệu ứng Hero): trước đây các nút "+" của các tab trùng tag → ném lỗi.
     GoRouter.of(t.element(find.byType(Scaffold).first)).push('/projects/p1?name=Thu');
     for (var i = 0; i < 6; i++) {

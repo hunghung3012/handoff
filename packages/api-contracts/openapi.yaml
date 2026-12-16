@@ -147,7 +147,11 @@ paths:
   /v1/projects:
     get:
       summary: "Thợ: dự án của mình. Khách: dự án đã chấp nhận lời mời"
-      responses: { "200": { description: "{ items: Project[] }" } }
+      description: >-
+        Mỗi dự án kèm tóm tắt cho thẻ dự án: counterpartName (thợ xem: tên khách trong danh bạ; khách xem: tên đơn vị/thợ),
+        valueVnd + valueSource (contract | quote | estimate) chọn từ giá trị HĐ, báo giá mới nhất (khách không thấy nháp),
+        dự toán mới nhất mức trung vị (chỉ thợ). Không tính lại tiền.
+      responses: { "200": { description: "{ items: (Project & { counterpartName?, valueVnd?, valueSource? })[] }" } }
     post:
       summary: "B1: tạo dự án + lời mời pending"
       requestBody:

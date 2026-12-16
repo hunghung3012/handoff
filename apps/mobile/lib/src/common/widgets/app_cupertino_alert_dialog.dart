@@ -30,7 +30,7 @@ class AppCupertinoAlertDialog extends StatelessWidget {
     return CupertinoAlertDialog(
       title: AppText(
         title,
-        textCase: TextCaseType.capitalized,
+        textCase: TextCaseType.none, // app cũ: capitalized (chữ Anh)
         textColor: titleColor ?? ColorName.primary,
         fontSize: 18,
         padding: EdgeInsets.symmetric(horizontal: 16.w, vertical: 10.h),

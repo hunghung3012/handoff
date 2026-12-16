@@ -102,43 +102,60 @@ class _ProjectDetailScreenState extends State<ProjectDetailScreen> {
         (
           'Dự toán',
           (ctx) => EstimatesTab(
-                key: ValueKey('est$_gen$st'),
-                canEdit: beforeContract,
-                projectId: id,
-                onCreateQuote: (e) async {
-                  final r = await getIt<QuotesRepository>().create(id, e['id'] as String);
-                  if (!ctx.mounted) return;
-                  r.when(
-                    ok: (_) {
-                      _changed();
-                      DefaultTabController.of(ctx).animateTo(2);
-                    },
-                    err: (err) => ScaffoldMessenger.of(ctx).showSnackBar(SnackBar(content: Text(err.message))),
-                  );
+            key: ValueKey('est$_gen$st'),
+            canEdit: beforeContract,
+            projectId: id,
+            onCreateQuote: (e) async {
+              final r = await getIt<QuotesRepository>().create(id, e['id'] as String);
+              if (!ctx.mounted) return;
+              r.when(
+                ok: (_) {
+                  _changed();
+                  DefaultTabController.of(ctx).animateTo(2);
                 },
-              ),
+                err: (err) => ScaffoldMessenger.of(ctx).showSnackBar(SnackBar(content: Text(err.message))),
+              );
+            },
+          ),
         ),
       // C5: khách xem đề xuất vật liệu thợ đã chốt (thợ dùng chat AI trong tab Dự toán).
       if (!isContractor) ('Đề xuất', (_) => ProposalsTab(key: ValueKey('prop$_gen'), projectId: id)),
-      ('Báo giá', (_) => QuotesTab(key: ValueKey('quotes$_gen'), projectId: id, isContractor: isContractor, onChanged: _changed)),
-      ('Tiến độ', (_) => ProgressTab(key: ValueKey('prog$_gen$st'), projectId: id, isContractor: isContractor && building, onChanged: _changed)),
-      ('Thanh toán', (_) => PaymentsTab(key: ValueKey('pay$_gen'), projectId: id, isContractor: isContractor, onChanged: _changed)),
-      ('Phát sinh', (_) => ChangeOrdersTab(
-            key: ValueKey('co$_gen$st'),
-            projectId: id,
-            isContractor: isContractor,
-            canCreate: isContractor && (building || st == 'acceptance'),
-            onChanged: _changed,
-          )),
+      (
+        'Báo giá',
+        (_) => QuotesTab(key: ValueKey('quotes$_gen'), projectId: id, isContractor: isContractor, onChanged: _changed),
+      ),
+      (
+        'Tiến độ',
+        (_) => ProgressTab(
+          key: ValueKey('prog$_gen$st'),
+          projectId: id,
+          isContractor: isContractor && building,
+          onChanged: _changed,
+        ),
+      ),
+      (
+        'Thanh toán',
+        (_) => PaymentsTab(key: ValueKey('pay$_gen'), projectId: id, isContractor: isContractor, onChanged: _changed),
+      ),
+      (
+        'Phát sinh',
+        (_) => ChangeOrdersTab(
+          key: ValueKey('co$_gen$st'),
+          projectId: id,
+          isContractor: isContractor,
+          canCreate: isContractor && (building || st == 'acceptance'),
+          onChanged: _changed,
+        ),
+      ),
       (
         'Nghiệm thu',
         (_) => AcceptanceTab(
-              key: ValueKey('acc$_gen${_project?['status']}'),
-              projectId: id,
-              isContractor: isContractor,
-              project: _project,
-              onChanged: _changed,
-            ),
+          key: ValueKey('acc$_gen${_project?['status']}'),
+          projectId: id,
+          isContractor: isContractor,
+          project: _project,
+          onChanged: _changed,
+        ),
       ),
     ];
     final p = _project;
@@ -147,15 +164,18 @@ class _ProjectDetailScreenState extends State<ProjectDetailScreen> {
       length: tabs.length,
       child: Scaffold(
         appBar: AppBar(
-          title: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text(widget.title),
-            if (p != null)
-              Text(
-                '${projectStatusLabel[p['status']] ?? p['status']}'
-                '${contract != null ? ' · HĐ ${vnd((contract['totalVnd'] ?? contract['amountVnd']) as num)}' : ''}',
-                style: Theme.of(context).textTheme.bodySmall,
-              ),
-          ]),
+          title: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(widget.title),
+              if (p != null)
+                Text(
+                  '${projectStatusLabel[p['status']] ?? p['status']}'
+                  '${contract != null ? ' · HĐ ${vnd((contract['totalVnd'] ?? contract['amountVnd']) as num)}' : ''}',
+                  style: Theme.of(context).textTheme.bodySmall,
+                ),
+            ],
+          ),
           actions: [
             if (!isContractor)
               IconButton(
@@ -178,11 +198,15 @@ class _ProjectDetailScreenState extends State<ProjectDetailScreen> {
           ],
           bottom: TabBar(isScrollable: true, tabs: [for (final t in tabs) Tab(text: t.$1)]),
         ),
-        body: Column(children: [
-          // Vị trí công trình (module bản đồ dùng chung): bản đồ nhỏ chỉ xem + chỉ đường.
-          if (Place.tryParse(p?['location']) case final loc?) PlacePreview(place: loc, height: 120),
-          Expanded(child: Builder(builder: (ctx) => TabBarView(children: [for (final t in tabs) t.$2(ctx)]))),
-        ]),
+        body: Column(
+          children: [
+            // Vị trí công trình (module bản đồ dùng chung): bản đồ nhỏ chỉ xem + chỉ đường.
+            if (Place.tryParse(p?['location']) case final loc?) PlacePreview(place: loc, height: 120),
+            Expanded(
+              child: Builder(builder: (ctx) => TabBarView(children: [for (final t in tabs) t.$2(ctx)])),
+            ),
+          ],
+        ),
       ),
     );
   }
