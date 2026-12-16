@@ -8,7 +8,11 @@ export interface Client {
   phoneE164?: string;
   emailLower?: string;
   linkedUid?: string;
+  /** Danh bạ của thợ (như app cũ): địa chỉ, ghi chú. Thợ tự đặt, chỉ thợ đó thấy. */
+  address?: string;
+  note?: string;
   createdAt: string;
+  updatedAt?: string;
 }
 
 export type ProjectStatus =
@@ -463,6 +467,8 @@ export interface AppUser {
   phoneE164?: string;
   emailLower?: string;
   displayName?: string;
+  /** Khách tự khai (hồ sơ của chính khách): địa chỉ. Tên thật dùng displayName. */
+  address?: string;
   createdAt: string;
   updatedAt: string;
 }

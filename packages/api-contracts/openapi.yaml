@@ -35,6 +35,10 @@ components:
         phoneE164: { type: string, example: "+84901234567" }
         emailLower: { type: string }
         linkedUid: { type: string }
+        address: { type: string, description: "Danh bạ của thợ (thợ tự đặt)" }
+        note: { type: string }
+        selfName: { type: string, description: "Tên khách tự khai trong hồ sơ của mình (khi đã có tài khoản)" }
+        selfAddress: { type: string }
         createdAt: { type: string, format: date-time }
     Project:
       type: object
@@ -148,6 +152,22 @@ paths:
       responses:
         "201": { description: Đã tạo, content: { application/json: { schema: { $ref: "#/components/schemas/Client" } } } }
         "409": { description: Trùng SĐT/email, content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+  /v1/clients/{id}:
+    parameters: [{ name: id, in: path, required: true, schema: { type: string } }]
+    get: { summary: "Một khách (kèm selfName / selfAddress)", responses: { "200": { description: Client } } }
+    patch:
+      summary: "A3: thợ sửa danh bạ (tên, SĐT, email, địa chỉ, ghi chú; '' = xoá). Đổi SĐT/email → lời mời đang chờ đổi theo"
+      requestBody: { content: { application/json: { schema: { type: object, properties: { name: { type: string }, phone: { type: string }, email: { type: string }, address: { type: string }, note: { type: string } } } } } }
+      responses: { "200": { description: Client }, "400": { description: Không còn SĐT lẫn email }, "409": { description: Trùng SĐT/email khách khác } }
+    delete:
+      summary: "Xoá khách chưa có dự án"
+      responses: { "204": { description: Đã xoá }, "409": { description: Khách đang có dự án } }
+  /v1/me/client-profile:
+    get: { summary: "Khách: hồ sơ của mình { displayName, address, phone }", responses: { "200": { description: OK } } }
+    put:
+      summary: "Khách tự sửa tên thật, địa chỉ (SĐT đăng nhập không sửa)"
+      requestBody: { content: { application/json: { schema: { type: object, required: [displayName], properties: { displayName: { type: string }, address: { type: string } } } } } }
+      responses: { "200": { description: OK } }
   /v1/projects:
     get:
       summary: "Thợ: dự án của mình. Khách: dự án đã chấp nhận lời mời"

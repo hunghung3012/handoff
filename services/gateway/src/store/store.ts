@@ -38,6 +38,8 @@ export interface Store {
     listByContractor(contractorId: string): Promise<Client[]>;
     findByIdentity(contractorId: string, phone?: string, email?: string): Promise<Client | undefined>;
     update(id: string, patch: Partial<Client>): Promise<Client>;
+    /** Chỉ xoá khách chưa gắn dự án nào (service kiểm). */
+    remove(id: string): Promise<void>;
   };
   projects: {
     create(p: Omit<Project, 'id' | 'createdAt'>): Promise<Project>;
