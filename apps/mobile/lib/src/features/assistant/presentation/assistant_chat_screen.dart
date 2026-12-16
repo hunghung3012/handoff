@@ -624,3 +624,7 @@ class _InputBar extends StatelessWidget {
     );
   }
 }
+
+/// Mở chat AI của dự án; trả về danh sách vật liệu khi thợ bấm "Áp vào dự toán".
+Future<List<ProposalLine>?> openAssistantChat(BuildContext context, String projectId) =>
+    Navigator.of(context).push<List<ProposalLine>>(MaterialPageRoute(builder: (_) => AssistantChatScreen(projectId: projectId)));

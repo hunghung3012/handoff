@@ -17,6 +17,7 @@ class _FilterChip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => GestureDetector(
+    behavior: HitTestBehavior.opaque, // AppText bỏ qua chạm (IgnorePointer)
     onTap: onTap,
     child: AnimatedContainer(
       duration: const Duration(milliseconds: 200),

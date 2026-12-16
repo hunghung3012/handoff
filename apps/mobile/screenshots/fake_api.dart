@@ -21,12 +21,18 @@ Future<void> shootApp(
   Future<void> Function(WidgetTester t)? before,
 }) async {
   await bootWithFakeApi(routes, role: role);
-  await shoot(t, name, const HandoffApp(), wrap: false, before: (t) async {
-    if (location != '/') {
-      GoRouter.of(t.element(find.byType(Scaffold).first)).push(location);
-      await settle(t);
-    }
-    if (before != null) await before(t);
-  });
+  await shoot(
+    t,
+    name,
+    const HandoffApp(),
+    wrap: false,
+    before: (t) async {
+      if (location != '/') {
+        GoRouter.of(t.element(find.byType(Scaffold).first)).push(location);
+        await settle(t);
+      }
+      if (before != null) await before(t);
+    },
+  );
   await getIt<SessionCubit>().close();
 }

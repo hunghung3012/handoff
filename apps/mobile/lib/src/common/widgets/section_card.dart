@@ -55,6 +55,7 @@ class SectionCard extends StatelessWidget {
               ?trailing,
               if (actionLabel != null)
                 GestureDetector(
+                  behavior: HitTestBehavior.opaque, // AppText bỏ qua chạm (IgnorePointer)
                   onTap: onActionTap,
                   child: AppText(actionLabel, fontSize: 16, fontWeight: FontWeight.w700, textColor: ColorName.gray77),
                 ),
@@ -135,6 +136,7 @@ class InfoChip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => GestureDetector(
+    behavior: HitTestBehavior.opaque,
     onTap: onTap,
     child: Container(
       padding: EdgeInsets.symmetric(horizontal: 14.w, vertical: 10.h),

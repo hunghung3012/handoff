@@ -81,6 +81,7 @@ class _NewProjectSheetState extends State<NewProjectSheet> {
         children: [
           _label('Khách hàng'),
           GestureDetector(
+            behavior: HitTestBehavior.opaque, // AppText bỏ qua chạm (IgnorePointer)
             key: const Key('pick-client'),
             onTap: _pickClient,
             child: Container(

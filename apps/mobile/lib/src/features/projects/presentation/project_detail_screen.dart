@@ -82,6 +82,15 @@ class _ProjectDetailScreenState extends State<ProjectDetailScreen> {
     if (i >= 0) DefaultTabController.of(ctx).animateTo(i);
   }
 
+  final _estimatesKey = GlobalKey<EstimatesTabState>();
+
+  /// Menu + → Dự toán mới (app cũ: New estimate mở chat AI): sang tab Dự toán và mở chat AI.
+  Future<void> _newEstimate(BuildContext ctx, List<_Tab> tabs) async {
+    _goTo(ctx, tabs, _Tab.estimates);
+    await Future<void>.delayed(const Duration(milliseconds: 350));
+    await _estimatesKey.currentState?.openBuilder(fromChat: true);
+  }
+
   /// Menu + → Báo giá mới: lập báo giá nháp từ dự toán mới nhất (E1), rồi mở tab Báo giá.
   Future<void> _newQuote(BuildContext ctx, List<_Tab> tabs) async {
     final ests = await getIt<EstimatesRepository>().list(widget.projectId);
@@ -95,8 +104,14 @@ class _ProjectDetailScreenState extends State<ProjectDetailScreen> {
     await _createQuote(ctx, tabs, newest);
   }
 
-  Future<void> _createQuote(BuildContext ctx, List<_Tab> tabs, Map<String, dynamic> estimate) async {
-    final r = await getIt<QuotesRepository>().create(widget.projectId, estimate['id'] as String);
+  /// "Chuyển thành báo giá" (app cũ: Convert to proposal): báo giá nháp từ dự toán ở mức giá chọn (E1).
+  Future<void> _createQuote(
+    BuildContext ctx,
+    List<_Tab> tabs,
+    Map<String, dynamic> estimate, [
+    String tier = 'median',
+  ]) async {
+    final r = await getIt<QuotesRepository>().create(widget.projectId, estimate['id'] as String, priceTier: tier);
     if (!ctx.mounted) return;
     r.when(
       ok: (_) {
@@ -183,10 +198,11 @@ class _ProjectDetailScreenState extends State<ProjectDetailScreen> {
         canEdit: isContractor && beforeContract,
       ),
       _Tab.estimates => EstimatesTab(
-        key: ValueKey('est$_gen$stCode'),
+        key: _estimatesKey,
         canEdit: beforeContract,
         projectId: id,
-        onCreateQuote: (e) => _createQuote(ctx, tabs, e),
+        location: p['address'] as String?,
+        onCreateQuote: (e, tier) => _createQuote(ctx, tabs, e, tier),
       ),
       _Tab.proposals => ProposalsTab(key: ValueKey('prop$_gen'), projectId: id),
       _Tab.quotes => QuotesTab(
@@ -274,7 +290,7 @@ class _ProjectDetailScreenState extends State<ProjectDetailScreen> {
                           itemBuilder: (_) => [
                             PullDownMenuItem(
                               enabled: beforeContract,
-                              onTap: () => _goTo(ctx, tabs, _Tab.estimates),
+                              onTap: () => _newEstimate(ctx, tabs),
                               title: 'Dự toán mới',
                               iconWidget: Assets.icons.icEstimate.svg(color: ColorName.primary, width: 20.w),
                             ),
