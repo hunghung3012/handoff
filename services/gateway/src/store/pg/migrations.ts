@@ -402,6 +402,32 @@ export const MIGRATIONS: { name: string; up: (s: string) => string }[] = [
     name: '0014_estimate_name',
     up: (s) => `ALTER TABLE ${s}.estimates ADD COLUMN name text CHECK (length(name) BETWEEN 1 AND 60);`,
   },
+  {
+    // H3: yêu cầu bảo hành (khách báo trong hạn, thợ nhận / từ chối / xử lý, khách xác nhận).
+    name: '0015_warranty_claims',
+    up: (s) => `
+      CREATE TABLE ${s}.warranty_claims (
+        id uuid PRIMARY KEY,
+        project_id uuid NOT NULL REFERENCES ${s}.projects(id) ON DELETE CASCADE,
+        seq int NOT NULL,
+        status text NOT NULL CHECK (status IN ('open','accepted','rejected','resolved','closed')),
+        note text NOT NULL CHECK (length(note) BETWEEN 1 AND 2000),
+        location text,
+        photo_id uuid REFERENCES ${s}.photos(id) ON DELETE SET NULL,
+        visit_at timestamptz,
+        contractor_note text,
+        resolve_note text,
+        resolve_photo_id uuid REFERENCES ${s}.photos(id) ON DELETE SET NULL,
+        reject_reason text,
+        reopen_count int NOT NULL DEFAULT 0,
+        resolved_at timestamptz,
+        closed_at timestamptz,
+        created_by text NOT NULL,
+        created_at timestamptz NOT NULL DEFAULT now(),
+        UNIQUE (project_id, seq)
+      );
+    `,
+  },
 ];
 
 /** Tạo schema nếu chưa có rồi chạy các migration chưa chạy, mỗi cái trong 1 transaction. */

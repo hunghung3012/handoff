@@ -498,6 +498,20 @@ paths:
       summary: "H1: khách ghi lỗi (dự án in_progress | acceptance). Ảnh: tải trước (kind=handover) rồi gửi photoId"
       requestBody: { content: { application/json: { schema: { type: object, required: [note], properties: { note: { type: string }, location: { type: string }, photoId: { type: string } } } } } }
       responses: { "201": { description: "PunchItem (open)" } }
+  /v1/projects/{id}/warranty-claims:
+    parameters: [{ name: id, in: path, required: true, schema: { type: string } }]
+    get: { summary: "H3: yêu cầu bảo hành của dự án (mới nhất trước), kèm photo / resolvePhoto", responses: { "200": { description: "{ items: WarrantyClaim[] }" } } }
+    post:
+      summary: "H3: khách báo bảo hành (dự án warranty, chưa quá warrantyUntil). Ảnh: tải trước kind=handover"
+      requestBody: { content: { application/json: { schema: { type: object, required: [note], properties: { note: { type: string }, location: { type: string }, photoId: { type: string } } } } } }
+      responses: { "201": { description: "WarrantyClaim (open)" }, "409": { description: Không trong thời gian bảo hành } }
+  /v1/warranty-claims/{id}/{action}:
+    post:
+      summary: "H3: accept {visitAt?, note?} | reject {reason} | resolve {note?, photoId?} (thợ); close | reopen (khách)"
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+        - { name: action, in: path, required: true, schema: { type: string, enum: [accept, reject, resolve, close, reopen] } }
+      responses: { "200": { description: WarrantyClaim }, "409": { description: INVALID_TRANSITION } }
   /v1/punch-items/{id}/fix:
     post: { summary: "open → fixed (thợ, note?, photoId? kind handover|progress)", parameters: [{ name: id, in: path, required: true, schema: { type: string } }], responses: { "200": { description: PunchItem } } }
   /v1/punch-items/{id}/close:

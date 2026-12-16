@@ -45,7 +45,7 @@ Cột **Trạng thái code**: `todo` / `wip` / `done` / `stub`. Cập nhật khi
 | G3 | Giữ lại bảo hành (đợt 5%, đến hạn khi đóng dự án) | HT | PY | P2 | OCE | done |
 | H1 | Punch list + nhận bàn giao (→ bảo hành), đóng dự án | KH → T | N | P1 | OCE | done (ảnh lỗi / ảnh đã sửa trên Cloudinary) |
 | H2 | Biên bản nghiệm thu PDF | KH, T | N + PY /documents/acceptance | P2 | OCE | done (chưa ký điện tử) |
-| H3 | Bảo hành | KH → T | N | P2 | OCE | todo |
+| H3 | Bảo hành | KH → T | N | P2 | OCE | done (khách báo trong hạn + ảnh, thợ nhận hẹn ngày / từ chối có lý do / xử lý, khách xác nhận; chặn đóng dự án) |
 | H4 | Đánh giá thợ | KH | N | P2 | Mới | todo |
 | I1 | Trợ lý chat AI cho thợ | T | LLM + tool /quote/calc | P3 | App cũ, CAC2 | todo |
 | J1 | Admin: nạp giá Sở XD | AD | PY catalog_import prices (PDF → bảng) + POST /admin/price-imports, GW /v1/admin/*, màn quản trị | P2 | Mới, OCE | done (xem trước rồi nạp, [ADR-0009](../04-decisions/0009-admin-by-uid-allowlist.md)) |
