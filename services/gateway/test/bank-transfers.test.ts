@@ -120,7 +120,10 @@ describe('G4: yêu cầu chuyển khoản + đối soát tự động', () => {
     expect(r1.statusCode).toBe(200);
     expect(r1.json()).toEqual({ success: true });
     let d = (await app.inject({ url: `/v1/bank-transfers/${req.id}`, headers: THO })).json();
-    expect(d.request).toMatchObject({ status: 'partial', receivedVnd: 1000000, remainingVnd: 500000 });
+    expect(d.request).toMatchObject({ status: 'partial', receivedVnd: 1000000, remainingVnd: 500000, qrAmountVnd: 500000 });
+    // Chuyển thiếu → QR mới chỉ đúng phần còn thiếu, cùng mã.
+    expect(parseTlv(d.request.qrPayload)['54']).toBe('500000');
+    expect(parseTlv(parseTlv(d.request.qrPayload)['62']!)['08']).toBe(req.code);
 
     // SePay gửi lại đúng giao dịch đó → vẫn 200, không cộng thêm.
     expect((await hook(first)).json()).toEqual({ success: true });
@@ -136,9 +139,24 @@ describe('G4: yêu cầu chuyển khoản + đối soát tự động', () => {
 
     // Paid rồi không huỷ được.
     expect((await app.inject({ method: 'POST', url: `/v1/bank-transfers/${req.id}/cancel`, headers: THO })).statusCode).toBe(409);
+
+    // Biên nhận PDF từ dữ liệu SePay (gateway gửi estimator; fakePython trả lại JSON để kiểm).
+    const pdf = await app.inject({ url: `/v1/bank-transfers/${req.id}/receipt.pdf`, headers: THO });
+    expect(pdf.statusCode).toBe(200);
+    expect(pdf.headers['content-disposition']).toContain(`bien-nhan-${req.code}.pdf`);
+    const sent = JSON.parse(pdf.body.replace('%PDF-fake receipt ', ''));
+    expect(sent).toMatchObject({ code: req.code, requested_vnd: 1500000, received_vnd: 1500000, account_no: '0123456789' });
+    expect(sent.transactions[0]).toMatchObject({ provider: 'sepay', provider_tx_id: String(first.id), reference_code: first.referenceCode, amount_vnd: 1000000 });
+    expect(sent.fingerprint).toMatch(/^[0-9a-f]{64}$/);
   });
 
-  it('sai mã → vào hàng chờ, thợ gán tay; tiền ra / tài khoản khác → bỏ qua; thừa tiền → overpaid', async () => {
+  it('chưa đủ tiền → chưa lập biên nhận', async () => {
+    const app = await testApp({ env: ENV });
+    const req = (await app.inject({ method: 'POST', url: '/v1/bank-transfers', headers: THO, payload: { amountVnd: 2000, description: 'x' } })).json();
+    expect((await app.inject({ url: `/v1/bank-transfers/${req.id}/receipt.pdf`, headers: THO })).statusCode).toBe(409);
+  });
+
+  it('sai mã → vào hàng chờ, thợ gán tay; tiền ra / tài khoản khác → bỏ qua; chuyển dư → vẫn paid + sổ tiền thừa', async () => {
     const app = await testApp({ env: ENV });
     const req = (await app.inject({ method: 'POST', url: '/v1/bank-transfers', headers: THO, payload: { amountVnd: 2000, description: 'thử' } })).json();
     const sim = (payload: object) => app.inject({ method: 'POST', url: '/v1/dev/bank-transfers/simulate', headers: THO, payload });
@@ -156,7 +174,40 @@ describe('G4: yêu cầu chuyển khoản + đối soát tự động', () => {
     expect((await app.inject({ method: 'POST', url: `/v1/bank-transactions/${wrong.tx.id}/assign`, headers: THO, payload: { requestId: req.id } })).statusCode).toBe(409);
 
     const over = (await sim({ content: req.code, amountVnd: 1000 })).json();
-    expect(over.request).toMatchObject({ status: 'overpaid', receivedVnd: 2500, overVnd: 500 });
+    expect(over.request).toMatchObject({ status: 'paid', receivedVnd: 2500, overVnd: 500, overpayment: { status: 'open', amountVnd: 500 } });
+
+    const resolve = (payload: object) => app.inject({ method: 'POST', url: `/v1/bank-transfers/${req.id}/overpayment`, headers: THO, payload });
+    expect((await resolve({ action: 'refunded', note: 'Đã hoàn tiền mặt' })).json().overpayment).toMatchObject({ status: 'refunded', amountVnd: 500, note: 'Đã hoàn tiền mặt', resolvedBy: 'tho1' });
+    expect((await resolve({ action: 'credited' })).statusCode).toBe(409);
+
+    // Khách chuyển thêm sau khi thợ đã xử lý → sổ tiền thừa mở lại với số mới.
+    const more = (await sim({ content: req.code, amountVnd: 300 })).json();
+    expect(more.request).toMatchObject({ status: 'paid', overVnd: 800, overpayment: { status: 'open', amountVnd: 800 } });
+  });
+
+  it('SSE: thợ nhận sự kiện khi tiền vào, không cần hỏi lại', async () => {
+    const app = await testApp({ env: ENV });
+    await app.listen({ port: 0, host: '127.0.0.1' });
+    try {
+      const base = `http://127.0.0.1:${(app.server.address() as { port: number }).port}`;
+      const req = (await app.inject({ method: 'POST', url: '/v1/bank-transfers', headers: THO, payload: { amountVnd: 2000, description: 'sse' } })).json();
+      const ctl = new AbortController();
+      const res = await fetch(`${base}/v1/bank-transfers/events`, { headers: THO, signal: ctl.signal });
+      expect(res.headers.get('content-type')).toContain('text/event-stream');
+      const reader = res.body!.pipeThrough(new TextDecoderStream()).getReader();
+      let buf = '';
+      const until = async (s: string) => {
+        while (!buf.includes(s)) buf += (await reader.read()).value ?? '';
+      };
+      await until('event: ready');
+      await app.inject({ method: 'POST', url: '/v1/dev/bank-transfers/simulate', headers: THO, payload: { content: req.code, amountVnd: 2000 } });
+      await until('"status":"paid"');
+      expect(buf).toContain(`"requestId":"${req.id}"`);
+      expect(buf).toContain('"type":"transaction"');
+      ctl.abort();
+    } finally {
+      await app.close();
+    }
   });
 
   it('huỷ yêu cầu → tiền chuyển sau đó không khớp', async () => {

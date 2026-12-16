@@ -12,9 +12,11 @@ from .documents import (
     AcceptanceDoc,
     ContractDoc,
     QuoteDoc,
+    ReceiptDoc,
     render_acceptance,
     render_contract,
     render_quote,
+    render_receipt,
 )
 from .engine import EstimateError, calculate, calculate_delta
 from .geometry import AreasRequest, AreasResponse, GeometryError, areas
@@ -325,3 +327,8 @@ def document_contract(d: ContractDoc) -> Response:
 def document_acceptance(d: AcceptanceDoc) -> Response:
     """H2: PDF biên bản nghiệm thu, bàn giao."""
     return Response(render_acceptance(d), media_type="application/pdf")
+
+@app.post("/documents/receipt", dependencies=[Depends(require_internal_key)])
+def document_receipt(d: ReceiptDoc) -> Response:
+    """G4: PDF biên nhận chuyển khoản (dữ liệu giao dịch SePay)."""
+    return Response(render_receipt(d), media_type="application/pdf")

@@ -98,7 +98,7 @@ const DEFS = {
   contractors: { table: 'contractors', json: ['logo', 'officeLocation', 'specialties'] },
   users: { table: 'users' },
   contractorMaterials: { table: 'contractor_materials', json: ['photo'], numbers: ['unitPriceVnd'] },
-  transferRequests: { table: 'transfer_requests', json: ['bank'] },
+  transferRequests: { table: 'transfer_requests', json: ['bank', 'overpayment'] },
   bankTransactions: { table: 'bank_transactions', json: ['raw'] },
 } satisfies Record<string, TableDef>;
 

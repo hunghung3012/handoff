@@ -17,8 +17,14 @@ thanh toán ra mã QR đúng số tiền + nội dung, server tự xác nhận k
   trả `200 {"success": true}` như SePay yêu cầu.
 - **Chống trùng**: `UNIQUE (provider, provider_tx_id)`; webhook gửi lại → bỏ qua, vẫn trả success.
 - **Đối soát**: tổng các khoản đã khớp so với số yêu cầu do estimator tính (`/payments/reconcile`, luật 1) →
-  `pending → partial → paid | overpaid`. Không khớp mã / yêu cầu đã huỷ → hàng chờ "chưa khớp", thợ gán tay.
-  Tiền ra hoặc tài khoản lạ → `ignored`.
+  `pending → partial → paid`. Chuyển thiếu: sinh lại QR đúng phần còn thiếu (cùng mã). Chuyển dư: vẫn `paid`,
+  phần thừa vào sổ tiền thừa để thợ ghi "đã hoàn" hoặc "trừ lần sau" (chưa làm ví tích điểm: cần quy định riêng).
+  Không khớp mã / yêu cầu đã huỷ → hàng chờ "chưa khớp", thợ gán tay. Tiền ra hoặc tài khoản lạ → `ignored`.
+- **Đẩy trạng thái bằng SSE** (`GET /v1/bank-transfers/events`, kênh theo uid thợ + số tài khoản), không polling.
+  Chọn SSE thay WebSocket vì chỉ cần server → app một chiều, chạy trên HTTP thường, qua được proxy/đường hầm.
+  Bus sự kiện trong 1 tiến trình; chạy nhiều bản gateway thì đổi sang Postgres LISTEN/NOTIFY, giữ interface.
+- **Biên nhận PDF** (estimator `/documents/receipt`) từ dữ liệu ngân hàng: giờ giao dịch, ngân hàng, mã tham chiếu
+  (`referenceCode`) + id SePay, nội dung, số tiền, số tiền bằng chữ, mã SHA-256 của nội dung. Ghi rõ không thay hoá đơn GTGT.
 - **Adapter**: `IncomingTx` trung lập; SePay là 1 adapter, bộ giả lập (dev) là adapter thứ 2 đi chung đường xử lý.
   Tài khoản nhận qua interface `BankAccountSource` (tạm đọc `.env`, sau đọc hồ sơ thợ).
 - Trang test `GET /dev/bank-transfers` + `POST /v1/dev/bank-transfers/simulate` chỉ bật khi đăng nhập ảo được phép.

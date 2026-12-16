@@ -59,8 +59,12 @@ Các đợt chưa trả không đủ → `changeOrder.deduction.refundVnd` là t
 Code: `services/gateway/src/modules/payments/payments.service.ts`.
 
 ## Yêu cầu chuyển khoản (`transfer_request`, G4)
-`pending → partial | paid | overpaid | cancelled`, `partial → paid | overpaid`, `paid → overpaid`.
+`pending → partial | paid | cancelled`, `partial → paid`.
 Chỉ hệ thống đổi theo đối soát (estimator `/payments/reconcile`: tổng giao dịch đã khớp so với số yêu cầu); thợ chỉ huỷ khi `pending`.
+- Chuyển thiếu → `partial`, `qrPayload` đổi sang QR mới đúng phần còn thiếu (`qrAmountVnd`), cùng mã nội dung.
+- Chuyển đủ hoặc dư → `paid`. Dư → `overpayment` (sổ tiền thừa) `open → refunded | credited` do thợ ghi;
+  khách chuyển thêm sau khi đã xử lý → mở lại `open` với số thừa mới.
+- Biên nhận PDF chỉ lập khi `paid`.
 Giao dịch ngân hàng (`bank_transaction`): `unmatched → matched` (tự khớp mã, hoặc thợ gán tay), `ignored` (tiền ra / tài khoản khác).
 (provider, providerTxId) duy nhất: webhook gửi lại không cộng tiền lần nữa. [ADR-0011](../04-decisions/0011-vietqr-bank-transfer-webhook.md).
 Code: `services/gateway/src/modules/bank-transfers/bank-transfers.service.ts`.
