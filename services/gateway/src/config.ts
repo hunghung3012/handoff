@@ -31,6 +31,8 @@ const Env = z.object({
   DATA_FILE: z.string().default('.data/db.json'),
   ESTIMATOR_URL: z.string().default('http://localhost:8001'),
   VISION_URL: z.string().default('http://localhost:8002'),
+  // C5 trợ lý vật liệu (services/assistant).
+  ASSISTANT_URL: z.string().default('http://localhost:8003'),
   INTERNAL_KEY: z.string().default(''),
   // Quản trị (J1 nạp giá): uid tài khoản admin, cách nhau dấu phẩy. Đăng nhập ảo vai 'admin' cũng là admin (chỉ dev).
   ADMIN_UIDS: z

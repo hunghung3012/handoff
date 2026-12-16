@@ -536,3 +536,60 @@ export interface Review {
   updatedAt?: string;
   createdAt: string;
 }
+
+export type AssistantStage = 'gather' | 'review' | 'offer_image' | 'done';
+
+/** C5: 1 dòng vật liệu đề xuất (khu vực · bề mặt · công việc · tài nguyên định mức → sản phẩm). Không có tiền. */
+export interface ProposalItem {
+  roomId: string;
+  surface: Surface;
+  work: string;
+  resourceId: string;
+  /** Sản phẩm catalog HOẶC vật liệu thợ tự nhập. */
+  materialId?: string;
+  contractorMaterialId?: string;
+  reason?: string;
+  alternatives?: string[];
+  /** Thợ tự sửa trên giao diện: AI không được ghi đè. */
+  editedByUser?: boolean;
+}
+
+/** Phần nội dung 1 tin nhắn của trợ lý (theo kiểu tin nhắn app cũ: text / inquiry / …). */
+export type AssistantContent =
+  | { type: 'text'; text: string }
+  | { type: 'inquiry'; questions: { id: string; text: string; options: string[] }[] }
+  | { type: 'materials'; items: ProposalItem[]; dropped: string[] }
+  | { type: 'image_offer'; options: string[] }
+  | { type: 'image'; photoId: string; caption: string; placeholder: boolean }
+  | { type: 'observation'; text: string };
+
+export interface AssistantMessage {
+  id: string;
+  role: 'user' | 'assistant';
+  at: string;
+  text?: string;
+  photoId?: string;
+  event?: string;
+  contents?: AssistantContent[];
+  promptVersion?: string;
+  model?: string;
+}
+
+/**
+ * C5: hội thoại gợi ý vật liệu của thợ trong dự án. proposal = danh sách hiện tại (AI đề xuất + thợ sửa).
+ * finalized: thợ chốt gửi khách → khách xem được (chỉ đọc).
+ */
+export interface AssistantConversation {
+  id: string;
+  projectId: string;
+  createdBy: string;
+  title?: string;
+  status: 'active' | 'finalized';
+  stage: AssistantStage;
+  messages: AssistantMessage[];
+  proposal: ProposalItem[];
+  imagePhotoId?: string;
+  finalizedAt?: string;
+  updatedAt?: string;
+  createdAt: string;
+}

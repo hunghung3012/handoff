@@ -94,6 +94,7 @@ const DEFS = {
   previews: { table: 'previews', json: ['surfaces', 'applied', 'notes'] },
   warrantyClaims: { table: 'warranty_claims' },
   reviews: { table: 'reviews' },
+  assistantConversations: { table: 'assistant_conversations', json: ['messages', 'proposal'] },
   contractors: { table: 'contractors', json: ['logo', 'officeLocation', 'specialties'] },
   users: { table: 'users' },
   contractorMaterials: { table: 'contractor_materials', json: ['photo'], numbers: ['unitPriceVnd'] },
@@ -199,6 +200,7 @@ function storeOn(db: Db, schema: string, root: Kysely<any>): Store {
     punchItems: scoped<any>(DEFS.punchItems),
     previews: scoped<any>(DEFS.previews),
     warrantyClaims: scoped<any>(DEFS.warrantyClaims),
+    assistantConversations: scoped<any>(DEFS.assistantConversations),
     reviews: {
       ...scoped<any>(DEFS.reviews),
       listByContractor: (cid: string) => t<any>(DEFS.reviews).where('contractorId', cid),

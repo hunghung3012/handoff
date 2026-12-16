@@ -137,6 +137,18 @@ export function catalogService({ store, python, files }: Deps) {
     },
 
     /** Lựa chọn vật liệu của 1 hạng mục → payload estimator (vật liệu thợ nhập lấy giá từ DB, không từ app). */
+    /** C5: vật liệu (catalog hoặc thợ tự nhập) → dạng hiển thị như màn chọn vật liệu, kèm resourceId. null nếu không có. */
+    async refView(uid: string, ref: { materialId?: string; contractorMaterialId?: string }, region = 'ha-noi') {
+      try {
+        if (ref.materialId) return camelize<Record<string, unknown>>(await python.material(ref.materialId, region));
+        if (ref.contractorMaterialId) return view(await own(uid, ref.contractorMaterialId), (await categories()).items);
+      } catch (e) {
+        if (e instanceof AppError && e.code === 'NOT_FOUND') return null;
+        throw e;
+      }
+      return null;
+    },
+
     async toEstimatorChoices(uid: string, materials: Record<string, { materialId: string } | { contractorMaterialId: string }>) {
       const out: Record<string, unknown> = {};
       for (const [rid, ref] of Object.entries(materials)) {
