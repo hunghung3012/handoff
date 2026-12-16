@@ -76,11 +76,12 @@ class _ProposalEditorScreenState extends State<ProposalEditorScreen> {
       if (w case Ok(:final value)) {
         _works = {for (final x in (value['items'] as List).cast<Json>()) '${x['surface']}:${x['work']}': x};
       }
-      if (c case Ok(:final value))
+      if (c case Ok(:final value)) {
         _resourceNames = {
           for (final x in value)
             if (x.resourceId != null) x.resourceId!: x.name,
         };
+      }
       if (r case Ok(:final value)) _rooms = value;
     });
   }
