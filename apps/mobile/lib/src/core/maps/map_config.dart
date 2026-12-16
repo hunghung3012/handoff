@@ -87,7 +87,7 @@ Future<void> _open(String url) => launchUrl(Uri.parse(url), mode: LaunchMode.ext
 
 /// Cấu hình bản đồ dùng chung, đọc từ --dart-define (AppConfig). Không hard-code token.
 class MapConfig {
-  const MapConfig({required this.tiles, this.defaultCenter = hanoi, this.defaultZoom = 16});
+  const MapConfig({required this.tiles, this.defaultCenter = hanoi, this.defaultZoom = 16, this.previewMaps = true});
 
   static const userAgentPackageName = 'vn.handoff.handoff_mobile';
   static const hanoi = GeoPoint(21.0285, 105.8542);
@@ -96,10 +96,16 @@ class MapConfig {
   final GeoPoint defaultCenter;
   final double defaultZoom;
 
+  /// Thẻ xem trước địa điểm ([PlacePreview]) có vẽ bản đồ nhỏ không. false → chỉ địa chỉ + nút chỉ đường.
+  /// Màn chọn vị trí (nhập địa chỉ) luôn có bản đồ. Tắt mặc định: ảnh nền Mapbox từ mạng máy dev mất 2,5–9 s/ô,
+  /// dải bản đồ xám nhiều giây làm màn chi tiết dự án trông như chưa tải xong. Bật: --dart-define MAP_PREVIEW=true.
+  final bool previewMaps;
+
   /// Có token Mapbox công khai (pk.*) → Mapbox; chưa có → OpenStreetMap (chỉ dev, theo chính sách OSM).
   factory MapConfig.fromEnvironment() => MapConfig(
         tiles: AppConfig.mapboxPublicToken.startsWith('pk.')
             ? MapboxTiles(AppConfig.mapboxPublicToken, style: AppConfig.mapboxStyle)
             : const OsmTiles(),
+        previewMaps: AppConfig.mapPreview,
       );
 }

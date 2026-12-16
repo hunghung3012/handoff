@@ -2,9 +2,12 @@
 #   -NoApp       không chạy Flutter
 #   -WebPort N   Flutter chạy dạng web-server ở cổng cố định (mở bằng trình duyệt bất kỳ), mặc định 5173
 #   -Chrome      Flutter tự mở Chrome (cổng ngẫu nhiên, có hot reload)
-#   -Auth dev|firebase   đăng nhập ảo (mặc định) hoặc Firebase thật (docs/setup/firebase.md); firebase vẫn cho đăng nhập ảo
-#                        trừ khi thêm -NoDevLogin
-param([switch]$NoApp, [int]$WebPort = 5173, [switch]$Chrome, [ValidateSet('dev', 'firebase')][string]$Auth = 'dev', [switch]$NoDevLogin)
+#   -Auth firebase|dev   Firebase thật (mặc định, docs/setup/firebase.md) hoặc chỉ đăng nhập ảo; firebase vẫn có nút
+#                        đăng nhập ảo trừ khi thêm -NoDevLogin. Phiên đăng nhập giữ 10 giờ (SESSION_HOURS / SESSION_MAX_HOURS).
+#   -DebugBuild  Flutter chạy bản debug (hot reload, nhưng tải ~27 MB / ~250 file JS, mở trang ~12 s, mọi màn dựng chậm).
+#                Mặc định chạy bản release: nhanh, không hot reload (sửa code xong chạy lại script).
+#   Bản đồ nhỏ trong thẻ địa chỉ (chi tiết dự án, hồ sơ) tắt mặc định; bật: MAP_PREVIEW=true trong .secrets/local.env.
+param([switch]$NoApp, [int]$WebPort = 5173, [switch]$Chrome, [ValidateSet('dev', 'firebase')][string]$Auth = 'firebase', [switch]$NoDevLogin, [switch]$DebugBuild)
 $root = Split-Path -Parent $PSScriptRoot
 # Cấu hình riêng của máy (gitignored): .secrets/local.env dạng KEY=VALUE, ví dụ PG_HOME, MAPBOX_PUBLIC_TOKEN.
 # Biến môi trường đã đặt sẵn được ưu tiên hơn file.
@@ -20,6 +23,8 @@ if (Test-Path $localEnv) {
 try { & "$PSScriptRoot/db.ps1" start } catch { Write-Warning "Không bật được PostgreSQL: $_ (STORAGE_MODE=postgres sẽ lỗi)" }
 # Cửa sổ con kế thừa biến môi trường: gateway đọc AUTH_MODE/ALLOW_DEV_LOGIN (ưu tiên hơn .env).
 $env:AUTH_MODE = $Auth
+# Phiên đăng nhập (giờ): app (SESSION_HOURS) và gateway (SESSION_MAX_HOURS) dùng chung 1 số, mặc định 10.
+if ($env:SESSION_HOURS) { $env:SESSION_MAX_HOURS = $env:SESSION_HOURS }
 $env:ALLOW_DEV_LOGIN = if ($Auth -eq 'firebase' -and $NoDevLogin) { 'false' } else { 'true' }
 $sa = Join-Path $root '.secrets/firebase-admin.json'
 if ($Auth -eq 'firebase') {
@@ -38,9 +43,12 @@ Open 'gateway :8080'   "$root/services/gateway"   'pnpm dev'
 # Token Mapbox công khai cho ảnh nền bản đồ (ADR-0008), đọc từ biến môi trường nếu có.
 $defines = " --dart-define AUTH_MODE=$Auth"
 if ($env:MAPBOX_PUBLIC_TOKEN) { $defines += " --dart-define MAPBOX_PUBLIC_TOKEN=$($env:MAPBOX_PUBLIC_TOKEN)" }
+if ($env:MAP_PREVIEW -eq 'true') { $defines += ' --dart-define MAP_PREVIEW=true' }
+if ($env:SESSION_HOURS) { $defines += " --dart-define SESSION_HOURS=$($env:SESSION_HOURS)" }
+if (-not $DebugBuild -and -not $Chrome) { $defines += ' --release' }
 if (-not $NoApp) {
   if ($Chrome) { Open 'flutter web' "$root/apps/mobile" "flutter run -d chrome$defines" }
   else { Open "flutter web :$WebPort" "$root/apps/mobile" "flutter run -d web-server --web-port $WebPort --web-hostname localhost$defines" }
 }
 Write-Host 'Kiểm tra: http://localhost:8080/health'
-if (-not $NoApp -and -not $Chrome) { Write-Host "App: http://localhost:$WebPort (Flutter biên dịch lần đầu ~1 phút)" }
+if (-not $NoApp -and -not $Chrome) { Write-Host "App: http://localhost:$WebPort (Flutter biên dịch ~1-2 phút$(if (-not $DebugBuild) { ', bản release' }))" }

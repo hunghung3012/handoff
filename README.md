@@ -71,8 +71,9 @@ Cần: Node 20+ (có pnpm qua `corepack enable`), Python 3.11+ với [uv](https:
 ./scripts/dev.ps1        # bật Postgres + mở 4 cửa sổ: estimator :8001, vision :8002, gateway :8080, Flutter web :5173
 ```
 
-Mở **http://localhost:5173** (lần đầu Flutter biên dịch ~1 phút). Tuỳ chọn: `-WebPort 3000`, `-Chrome` (tự mở Chrome,
-có hot reload), `-NoApp` (chỉ backend). Kiểm tra backend: http://localhost:8080/health.
+Mở **http://localhost:5173** (Flutter biên dịch bản release ~1–2 phút; đăng nhập Firebase thật, vẫn có nút đăng nhập ảo).
+Tuỳ chọn: `-WebPort 3000`, `-DebugBuild` (bản debug, chậm hơn nhiều), `-Chrome` (tự mở Chrome, debug, có hot reload),
+`-Auth dev` (chỉ đăng nhập ảo), `-NoApp` (chỉ backend). Kiểm tra backend: http://localhost:8080/health.
 
 Đăng nhập dev (`AUTH_MODE=dev`, chưa dùng Firebase): chọn **Thợ** → User ID `tho1`; hoặc **Khách hàng** → `kh1`,
 SĐT `0901234567` (coi như đã OTP). Khách chỉ thấy dự án sau khi chấp nhận lời mời khớp SĐT/email.

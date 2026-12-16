@@ -34,10 +34,16 @@ Future<void> configureDependencies() async {
   final prefs = await SharedPreferences.getInstance();
   getIt
     ..registerSingleton<KeyValueStore>(PrefsKeyValueStore(prefs))
-    ..registerSingleton(SessionCubit(getIt()))
+    // Trước SessionCubit: phiên hết hạn lúc mở app cần đăng xuất Firebase.
+    ..registerSingleton(FirebaseAuthService())
+    ..registerSingleton(SessionCubit(
+      getIt(),
+      maxAge: Duration(hours: AppConfig.sessionHours),
+      // Hết phiên: đăng xuất cả Firebase, không thì app vẫn gửi ID token cũ.
+      onExpire: AppConfig.authMode == 'firebase' ? () => getIt<FirebaseAuthService>().signOut() : null,
+    ))
     // Tác vụ nền dùng chung (common/task): thanh tiến trình trên cùng + báo kết quả.
     ..registerSingleton(BackgroundTasks())
-    ..registerSingleton(FirebaseAuthService())
     // Cache đọc kiểu stale-while-revalidate (common/state); xoá sau mỗi lần ghi thành công.
     ..registerSingleton(SwrCache())
     ..registerSingleton(ApiClient(

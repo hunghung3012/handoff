@@ -73,15 +73,25 @@ Module `lib/src/core/maps/` (import `core/maps/maps.dart`), đăng ký sẵn tro
 | Thành phần | Dùng khi |
 |---|---|
 | `GeoPoint`, `Place`, `PlaceSource` | model vị trí, khớp kiểu `place` ở gateway (`Place.fromJson` / `toJson` / `tryParse`) |
-| `MapConfig` | ảnh nền (Mapbox nếu có `MAPBOX_PUBLIC_TOKEN`, không thì OSM), kiểu `MAPBOX_STYLE`, tâm mặc định Hà Nội |
+| `MapConfig` | ảnh nền (Mapbox nếu có `MAPBOX_PUBLIC_TOKEN`, không thì OSM), kiểu `MAPBOX_STYLE`, tâm mặc định Hà Nội, `previewMaps` (`MAP_PREVIEW`) |
 | `AppMap` | mọi bản đồ: `center` (tâm lúc mở), `markers: [MapMarker(p)]`, `interactive`, `zoomButtons`, `controller`, `onTap`, `onMoved`, `overlays`; tự ghi nguồn |
 | `MapMarker(p, draggable:, onDrag:, onDragEnd:)` | ghim **gắn với toạ độ** (đầu nhọn neo đúng điểm, `pinAlignment`), phóng / kéo bản đồ không lệch |
 | `pickLocation(context, initial:, startWithGps:, title:)` | chọn 1 địa điểm → `Place?`. Đổi điểm: chạm bản đồ, kéo ghim, tìm, GPS. Phóng / kéo bản đồ không đổi điểm; nút "Về ghim" căn lại |
-| `PlacePreview(place:)` | thẻ bản đồ nhỏ chỉ xem + nút "Chỉ đường" (Google Maps) |
+| `PlacePreview(place:)` | thẻ địa chỉ + nút "Chỉ đường" (Google Maps); có bản đồ nhỏ chỉ khi `MAP_PREVIEW=true` |
 | `LocationService` | vị trí hiện tại (xin quyền), ném `LocationFailure` có thông điệp tiếng Việt |
 | `GeocodingRepository` | `reverse` / `search` qua gateway `/v1/geo/*` |
 
 Ví dụ đã dùng: tạo dự án (`pickLocation`), chi tiết dự án (`PlacePreview`), hồ sơ thợ (vị trí văn phòng).
+
+**Bản đồ chỉ bật ở màn chọn vị trí** (hung chốt 16/12/2026): ảnh nền Mapbox từ mạng máy dev mất 2,5–9 s mỗi ô, dải
+bản đồ 120 px tải ~24 ô nên xám nhiều giây, làm màn chi tiết dự án trông như chưa tải xong. Thẻ `PlacePreview` vì vậy
+mặc định không vẽ bản đồ. Code giữ nguyên; bật lại: `MAP_PREVIEW=true` trong `.secrets/local.env` (dev.ps1 truyền
+`--dart-define MAP_PREVIEW=true`).
+
+## Phiên đăng nhập
+`SessionCubit` lưu phiên (ảo hoặc Firebase) trong máy kèm giờ đăng nhập; hết `SESSION_HOURS` (mặc định 10 giờ) thì
+đăng xuất cả Firebase và về màn đăng nhập (cả khi đang mở app). Phiên lưu từ bản cũ (chưa có giờ đăng nhập) coi như hết
+hạn. Gateway chặn cùng mốc (`SESSION_MAX_HOURS`, docs/03-services/gateway.md#xác-thực).
 Thêm tính năng có vị trí: thêm trường `Place?` vào model, gọi `pickLocation` để chọn, `PlacePreview`/`AppMap` để hiện.
 Test: truyền `geocoding`, `location`, `config` giả vào `LocationPickerDialog` / `AppMap` (xem `test/maps_test.dart`).
 Không gọi `flutter_map`, `geolocator` hay URL Mapbox trực tiếp ngoài `core/maps`.

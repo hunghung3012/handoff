@@ -219,4 +219,18 @@ void main() {
     expect(find.text('Chỉ đường'), findsOneWidget);
     expect(find.byType(AppMap), findsOneWidget);
   });
+
+  testWidgets('PlacePreview tắt bản đồ (previewMaps=false): chỉ địa chỉ + chỉ đường, không gọi ảnh nền', (t) async {
+    await t.pumpWidget(const MaterialApp(
+      home: Scaffold(
+        body: PlacePreview(
+          place: Place(point: GeoPoint(21, 105), addressText: 'Công trình A'),
+          config: MapConfig(tiles: _NoTiles(), previewMaps: false),
+        ),
+      ),
+    ));
+    expect(find.text('Công trình A'), findsOneWidget);
+    expect(find.text('Chỉ đường'), findsOneWidget);
+    expect(find.byType(AppMap), findsNothing);
+  });
 }

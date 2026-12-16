@@ -11,6 +11,10 @@ const Env = z.object({
     .transform((v) => v === 'true'),
   // Firebase Admin đọc GOOGLE_APPLICATION_CREDENTIALS (đường dẫn service account JSON trong .secrets/).
   FIREBASE_PROJECT_ID: z.string().default(''),
+  // Phiên đăng nhập Firebase tối đa (giờ, tính từ lúc đăng nhập); app tự đăng xuất cùng mốc (SESSION_HOURS).
+  SESSION_MAX_HOURS: z.coerce.number().positive().default(10),
+  // Nhớ kết quả "token bị thu hồi / tài khoản bị khoá chưa" theo uid (giây): khỏi hỏi Firebase ở mọi request.
+  AUTH_REVOCATION_CHECK_S: z.coerce.number().int().nonnegative().default(300),
   // Firestore bỏ theo ADR-0006 (dữ liệu nghiệp vụ ở Postgres).
   STORAGE_MODE: z.enum(['memory', 'file', 'postgres']).default('memory'),
   DATABASE_URL: z.string().default(''),

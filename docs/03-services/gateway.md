@@ -52,6 +52,15 @@ test/                     # vitest, gọi app.inject()
 ## Đăng nhập
 Xem [docs/setup/firebase.md](../setup/firebase.md): `AUTH_MODE=dev|firebase`, `ALLOW_DEV_LOGIN`, bảng `users`.
 
+### Xác thực
+`shared/token-verifier.ts` kiểm ID token Firebase ở mọi request:
+- Chữ ký + hạn token: tại chỗ (`verifyIdToken` không `checkRevoked`, chứng chỉ Google đã cache), không gọi mạng.
+- Phiên tối đa `SESSION_MAX_HOURS` (mặc định 10) tính từ `auth_time` (lúc đăng nhập, giữ nguyên khi token tự làm mới):
+  quá thì 401, app cũng tự đăng xuất cùng mốc (`SESSION_HOURS`).
+- Token bị thu hồi / tài khoản bị khoá: hỏi Firebase (`getUser`) **tối đa 1 lần mỗi uid trong `AUTH_REVOCATION_CHECK_S`**
+  (mặc định 300 s). Trước đây `verifyIdToken(token, true)` hỏi ở mọi request: đo 16/12/2026 mất ~300 ms/lần (lần đầu
+  ~800 ms) trong khi API chỉ 10–50 ms. Đổi lại: token bị thu hồi còn dùng được tối đa 5 phút.
+
 ## Dev auth
 Header `X-Dev-User: <uid>:<role>[:<phone>][:<email>]`, role = `contractor` | `client`.
 Ví dụ khách: `X-Dev-User: kh1:client:+84901234567:an@example.com`.

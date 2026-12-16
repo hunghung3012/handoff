@@ -55,7 +55,10 @@ export async function buildApp(overrides: Partial<Deps> = {}, logger: boolean | 
     python: overrides.python ?? createPythonServices(config),
     files: overrides.files ?? createFileStorage(config),
     geo: overrides.geo ?? createGeoProvider(config),
-    verifier: overrides.verifier ?? createFirebaseVerifier(config.FIREBASE_PROJECT_ID || undefined),
+    verifier: overrides.verifier ?? createFirebaseVerifier(config.FIREBASE_PROJECT_ID || undefined, {
+        maxSessionMs: config.SESSION_MAX_HOURS * 3_600_000,
+        revocationTtlMs: config.AUTH_REVOCATION_CHECK_S * 1000,
+      }),
   };
 
   const app = Fastify({ logger });

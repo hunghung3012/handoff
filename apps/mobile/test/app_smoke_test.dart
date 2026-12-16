@@ -38,5 +38,7 @@ void main() {
     }
     expect(find.text('Thu'), findsOneWidget);
     expect(t.takeException(), isNull);
+    // Phiên có hẹn giờ hết hạn (10 giờ): đóng cubit để huỷ hẹn giờ trước khi test kết thúc.
+    await getIt<SessionCubit>().close();
   });
 }
