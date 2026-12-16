@@ -85,3 +85,75 @@ Map<String, dynamic> sampleEstimate({String id = 'e1', String? name = 'Dự án 
     },
   },
 };
+
+Map<String, dynamic> sampleQuote({
+  String id = 'q1',
+  String status = 'draft',
+  int version = 1,
+  Map<String, dynamic>? terms,
+}) => {
+  'id': id,
+  'projectId': 'p1',
+  'projectName': 'Sơn phòng ngủ nhà anh Nam',
+  'version': version,
+  'status': status,
+  'priceTier': 'median',
+  'amountVnd': 25404192,
+  'createdAt': '2026-12-01T08:00:00Z',
+  'totals': sampleEstimate()['result']['totals'],
+  'lines': [
+    {
+      'room': 'Phòng ngủ',
+      'surface': 'wall',
+      'label': 'Sơn tường 2 lớp',
+      'normName': 'Sơn tường',
+      'quantity': '36.00',
+      'unit': 'm2',
+      'materials': [
+        {'name': 'Sơn nội thất cao cấp'},
+      ],
+    },
+    {
+      'room': 'Phòng ngủ',
+      'surface': 'ceiling',
+      'label': 'Sơn trần 2 lớp',
+      'normName': 'Sơn trần',
+      'quantity': '12.00',
+      'unit': 'm2',
+    },
+  ],
+  'terms': {
+    'paymentPlan': [
+      {
+        'name': 'Đặt cọc',
+        'percent': 30,
+        'trigger': {'type': 'signing'},
+      },
+      {
+        'name': 'Xong 50%',
+        'percent': 40,
+        'trigger': {'type': 'progress', 'percent': 50},
+      },
+      {
+        'name': 'Hoàn thành',
+        'percent': 25,
+        'trigger': {'type': 'progress', 'percent': 100},
+      },
+      {
+        'name': 'Giữ bảo hành',
+        'percent': 5,
+        'trigger': {'type': 'status', 'status': 'closed'},
+        'retention': true,
+      },
+    ],
+    'warrantyMonths': 12,
+    'validDays': 15,
+    'exclusions': 'Không gồm điện nước',
+    'notes': '',
+    'title': '',
+    'intro': '',
+    'startDate': '',
+    'endDate': '',
+    ...?terms,
+  },
+};

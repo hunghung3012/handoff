@@ -11,6 +11,11 @@ class QuotesRepository {
   Future<Result<List<Json>>> list(String projectId) =>
       _api.get('/v1/projects/$projectId/quotes', (j) => [for (final q in j['items'] as List) q as Json]);
 
+  /// Tab Báo giá: mọi báo giá của mọi dự án (kèm projectName, projectAddress, projectStatus), mới nhất trước.
+  Future<Result<List<Json>>> listAll() => _api.get('/v1/quotes', (j) => [for (final q in j['items'] as List) q as Json]);
+
+  Future<Result<Json>> get(String id) => _api.get('/v1/quotes/$id', (j) => j as Json);
+
   Future<Result<Json>> create(String projectId, String estimateId, {String priceTier = 'median'}) => _api.post(
       '/v1/projects/$projectId/quotes', {'estimateId': estimateId, 'priceTier': priceTier}, (j) => j as Json);
 

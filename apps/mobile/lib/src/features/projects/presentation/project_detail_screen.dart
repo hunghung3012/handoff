@@ -26,9 +26,12 @@ import 'projects_screen.dart' show StatusBottomSheet;
 /// Chi tiết dự án (chép bố cục project_detail_page của app cũ): nút ‹ ⋮ + tròn, tên to, nhãn trạng thái + vị trí,
 /// TabBar gạch chân, nội dung mỗi tab là thẻ trắng. Tab theo nghiệp vụ Handoff; thợ sửa được, khách chỉ xem / duyệt.
 class ProjectDetailScreen extends StatefulWidget {
-  const ProjectDetailScreen({super.key, required this.projectId, required this.title});
+  const ProjectDetailScreen({super.key, required this.projectId, required this.title, this.initialTab});
   final String projectId;
   final String title;
+
+  /// Tab mở sẵn (tên trong [_Tab], vd. 'changeOrders' khi bấm "Tạo phát sinh" ở tab Báo giá toàn cục).
+  final String? initialTab;
 
   @override
   State<ProjectDetailScreen> createState() => _ProjectDetailScreenState();
@@ -209,6 +212,7 @@ class _ProjectDetailScreenState extends State<ProjectDetailScreen> {
         key: ValueKey('quotes$_gen'),
         projectId: id,
         isContractor: isContractor,
+        onCreateChangeOrder: isContractor ? () => _goTo(ctx, tabs, _Tab.changeOrders) : null,
         onChanged: _changed,
       ),
       _Tab.changeOrders => ChangeOrdersTab(
@@ -239,8 +243,10 @@ class _ProjectDetailScreenState extends State<ProjectDetailScreen> {
       ),
     };
     final createdAt = DateTime.tryParse('${p['createdAt']}');
+    final start = tabs.indexWhere((t) => t.name == widget.initialTab);
     return DefaultTabController(
       length: tabs.length,
+      initialIndex: start < 0 ? 0 : start,
       child: Builder(
         builder: (ctx) => Scaffold(
           backgroundColor: const Color(0xFFF8F8F8),

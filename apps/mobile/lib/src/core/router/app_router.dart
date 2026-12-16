@@ -25,6 +25,7 @@ GoRouter buildRouter(SessionCubit session) => GoRouter(
           builder: (_, s) => ProjectDetailScreen(
             projectId: s.pathParameters['id']!,
             title: s.uri.queryParameters['name'] ?? 'Dự án',
+            initialTab: s.uri.queryParameters['tab'],
           ),
         ),
       ],

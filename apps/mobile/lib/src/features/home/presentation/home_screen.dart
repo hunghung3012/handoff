@@ -5,9 +5,11 @@ import '../../../core/session/session_cubit.dart';
 import '../../clients/presentation/clients_screen.dart';
 import '../../invites/presentation/invites_screen.dart';
 import '../../projects/presentation/projects_screen.dart';
+import '../../quotes/presentation/quotes_screen.dart';
 
 /// Màn chính (chép từ home_page của app cũ): IndexedStack + BottomNavigationBar cố định.
-/// Thợ: Dự án · Khách hàng. Khách: Lời mời · Dự án. Hồ sơ / đăng xuất ở nút ⚙ trên header.
+/// Thợ: Dự án · Báo giá · Khách hàng (app cũ: Projects · Invoices · Proposals · Clients; Hoá đơn làm sau).
+/// Khách: Lời mời · Dự án · Báo giá. Hồ sơ / đăng xuất ở nút ⚙ trên header.
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
   @override
@@ -22,8 +24,16 @@ class _HomeScreenState extends State<HomeScreen> {
     final user = context.watch<SessionCubit>().state.user!;
     final isContractor = user.role == UserRole.contractor;
     final tabs = isContractor
-        ? const [(Icons.work, 'Dự án', ProjectsScreen(canCreate: true)), (Icons.people, 'Khách hàng', ClientsScreen())]
-        : const [(Icons.mail, 'Lời mời', InvitesScreen()), (Icons.work, 'Dự án', ProjectsScreen(canCreate: false))];
+        ? <(IconData, String, Widget)>[
+            (Icons.work, 'Dự án', const ProjectsScreen(canCreate: true)),
+            (Icons.description, 'Báo giá', QuotesScreen(isContractor: true, onNew: () => setState(() => _tab = 0))),
+            (Icons.people, 'Khách hàng', const ClientsScreen()),
+          ]
+        : <(IconData, String, Widget)>[
+            (Icons.mail, 'Lời mời', const InvitesScreen()),
+            (Icons.work, 'Dự án', const ProjectsScreen(canCreate: false)),
+            (Icons.description, 'Báo giá', const QuotesScreen(isContractor: false)),
+          ];
     return Scaffold(
       body: IndexedStack(index: _tab, children: [for (final t in tabs) t.$3]),
       bottomNavigationBar: BottomNavigationBar(
