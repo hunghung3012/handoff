@@ -8,6 +8,7 @@ import { AppError } from '../../shared/errors.js';
 import { normalizeEmail, normalizePhoneVN } from '../../shared/identity.js';
 import { sha256Hex } from '../../storage/file-storage.js';
 import type { ContractorProfile } from '../../store/types.js';
+import { CONTRACTOR_SPECIALTIES, SPECIALTY_IDS } from './specialties.js';
 
 type P = { Params: { id: string } };
 
@@ -24,12 +25,29 @@ const ProfileBody = z.object({
     .trim()
     .regex(/^\d{10}(-\d{3})?$/, 'Mã số thuế: 10 số hoặc 10 số-3 số')
     .optional(),
+  /** Khu vực giá mặc định: id trong GET /v1/profile-options (regions). */
+  priceRegion: z.string().trim().min(1).max(40).optional(),
+  specialties: z.array(z.enum(SPECIALTY_IDS)).max(SPECIALTY_IDS.length).default([]),
 });
+
+type Region = { id: string; name: string; period: string; as_of: string; verified: boolean };
 
 const LOGO_FORMATS = new Set(['png', 'jpg', 'jpeg', 'webp']);
 
 /** A2: hồ sơ thợ (tên, đơn vị, liên hệ, MST, logo). In lên báo giá/hợp đồng; khách của dự án xem được. */
-export async function profilesRoutes(app: FastifyInstance, { store, files }: Deps) {
+export async function profilesRoutes(app: FastifyInstance, { store, files, python }: Deps) {
+  async function regions() {
+    return ((await python.catalogRegions()) as { items: Region[] }).items.map((r) => ({
+      id: r.id, name: r.name, period: r.period, asOf: r.as_of, verified: r.verified,
+    }));
+  }
+
+  /** Lựa chọn cho form hồ sơ: khu vực có bảng giá (estimator) + danh mục chuyên môn. */
+  app.get('/v1/profile-options', async (req) => {
+    requireUser(req, 'contractor', 'client');
+    return { regions: await regions(), specialties: CONTRACTOR_SPECIALTIES };
+  });
+
   function view(p: ContractorProfile) {
     return { ...p, ...(p.logo ? { logoUrl: files.thumbnailUrl(p.logo).url } : {}) };
   }
@@ -48,6 +66,9 @@ export async function profilesRoutes(app: FastifyInstance, { store, files }: Dep
     const emailLower = b.email ? normalizeEmail(b.email) : undefined;
     if (b.phone && !phoneE164) throw new AppError('VALIDATION_ERROR', 'SĐT không hợp lệ');
     if (b.email && !emailLower) throw new AppError('VALIDATION_ERROR', 'Email không hợp lệ');
+    if (b.priceRegion && !(await regions()).some((r) => r.id === b.priceRegion)) {
+      throw new AppError('VALIDATION_ERROR', `Khu vực giá '${b.priceRegion}' chưa có bảng giá`);
+    }
     const cur = await store.contractors.get(u.uid);
     return view(
       await store.contractors.upsert(u.uid, {
@@ -58,6 +79,8 @@ export async function profilesRoutes(app: FastifyInstance, { store, files }: Dep
         ...(b.address ? { address: b.address } : {}),
         ...(b.officeLocation ? { officeLocation: toPlace(b.officeLocation) } : {}),
         ...(b.taxCode ? { taxCode: b.taxCode } : {}),
+        ...(b.priceRegion ? { priceRegion: b.priceRegion } : {}),
+        specialties: [...new Set(b.specialties)],
         ...(cur?.logo ? { logo: cur.logo } : {}),
       }),
     );

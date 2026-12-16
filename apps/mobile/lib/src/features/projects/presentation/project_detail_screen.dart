@@ -10,6 +10,7 @@ import '../../acceptance/acceptance_tab.dart';
 import '../../change_orders/change_orders_tab.dart';
 import '../../estimates/presentation/estimates_tab.dart';
 import '../../payments/presentation/payments_tab.dart';
+import '../../profile/profile_screen.dart';
 import '../../quotes/data/quotes_repository.dart';
 import '../../quotes/presentation/quotes_tab.dart';
 import '../../rooms/presentation/rooms_tab.dart';
@@ -153,6 +154,12 @@ class _ProjectDetailScreenState extends State<ProjectDetailScreen> {
               ),
           ]),
           actions: [
+            if (!isContractor)
+              IconButton(
+                tooltip: 'Thợ phụ trách',
+                icon: const Icon(Icons.engineering_outlined),
+                onPressed: () => showContractorCard(context, id),
+              ),
             if (contract != null)
               IconButton(
                 tooltip: 'Hợp đồng PDF',

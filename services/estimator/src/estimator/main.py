@@ -79,6 +79,24 @@ def geometry_areas(req: AreasRequest) -> AreasResponse:
         raise HTTPException(status_code=422, detail=str(e)) from e
 
 
+# Tên hiển thị khu vực giá (id = region của bảng giá). Khu vực chưa có tên → hiện id.
+REGION_NAMES = {"ha-noi": "Hà Nội", "ho-chi-minh": "TP Hồ Chí Minh", "da-nang": "Đà Nẵng", "hai-phong": "Hải Phòng"}
+
+
+@app.get("/catalog/regions", dependencies=[Depends(require_internal_key)])
+def catalog_regions() -> dict:
+    """A2: khu vực có bảng giá (thợ chọn khu vực giá mặc định), kèm kỳ giá mới nhất."""
+    latest: dict[str, object] = {}
+    for t in get_catalog().price_tables:
+        cur = latest.get(t.region)
+        if cur is None or (t.as_of, t.period) > (cur.as_of, cur.period):
+            latest[t.region] = t
+    return {"items": [
+        {"id": r, "name": REGION_NAMES.get(r, r), "period": t.period, "as_of": t.as_of.isoformat(), "verified": t.verified}
+        for r, t in sorted(latest.items())
+    ]}
+
+
 @app.get("/catalog/works", dependencies=[Depends(require_internal_key)])
 def catalog_works(region: str = "ha-noi") -> dict:
     """C2: công việc chọn được cho từng bề mặt (surface_map) + vật liệu chính và giá hiện hành để ghi đè."""

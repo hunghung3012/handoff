@@ -12,7 +12,7 @@ Place (kiểu địa điểm dùng chung, Postgres DOMAIN `place` trên jsonb, A
 ```
 users/{uid}                  role(contractor|client), phoneE164?, emailLower?, displayName? (uid Firebase; vai trò chọn 1 lần)
 contractors/{uid}            displayName, phoneE164?, emailLower?, companyName?, address?, officeLocation?:Place, taxCode?,
-                             logo?{publicId,version,format},
+                             logo?{publicId,version,format}, priceRegion? (khu vực giá mặc định), specialties[]? (chuyên môn),
                              createdAt, updatedAt
 contractor_materials/{id}    contractorId, categoryId (nhóm C1), name, brand?, spec?, unit (theo nhóm), unitPriceVnd (chưa VAT),
                              note? (nguồn giá), photo?{publicId,version,format}, createdAt, updatedAt?

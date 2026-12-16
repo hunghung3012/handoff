@@ -417,6 +417,10 @@ export interface ContractorProfile {
   /** Vị trí văn phòng / xưởng (cùng bộ chọn địa điểm với dự án). */
   officeLocation?: Place;
   taxCode?: string;
+  /** Khu vực giá mặc định (region của bảng giá estimator): dự án mới lấy khu vực này nếu không chọn. */
+  priceRegion?: string;
+  /** Chuyên môn (mã trong CONTRACTOR_SPECIALTIES): hiện trên thẻ thợ cho khách. */
+  specialties?: string[];
   /** Logo trên Cloudinary (ADR-0007). */
   logo?: { publicId: string; version: number; format: string };
   createdAt: string;

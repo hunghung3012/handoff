@@ -74,6 +74,7 @@ gắn tài nguyên (keo dán gạch) chỉ để xem.
 ## API
 - `GET /health`
 - `POST /quote/calc`: hạng mục + khu vực → BOQ chi tiết + tổng min/median/max.
+- `GET /catalog/regions`: khu vực có bảng giá + kỳ giá mới nhất (`{items: [{id, name, period, as_of, verified}]}`), cho hồ sơ thợ.
 - `GET /catalog/works?region=`: công việc chọn được theo bề mặt (`surface_map`) + vật liệu chính và giá hiện hành.
 - `GET /catalog/material-categories?region=`: nhóm vật liệu + bộ lọc (hãng, kích thước, khoảng giá) + khoảng giá nhóm.
 - `GET /catalog/materials?category&q&brand&size&min&max&resource_id&selectable&offset&limit`: tìm không dấu (mọi từ
