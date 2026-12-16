@@ -8,6 +8,7 @@ import '../../../core/di/injector.dart';
 import '../../../core/result/result.dart';
 import '../../../core/session/session_cubit.dart';
 import '../../admin/admin_prices_screen.dart';
+import '../../profile/client_profile_screen.dart';
 import '../../profile/profile_screen.dart';
 
 /// Nút ⚙ trên header (app cũ để TODO): tài khoản, hồ sơ thợ, nạp công bố giá (quản trị), đăng xuất.
@@ -98,7 +99,12 @@ class _SettingsSheetState extends State<SettingsSheet> {
               nav.pop();
               pushWithHeader<void>(nav.context, 'Hồ sơ thợ', const ProfileScreen());
             }, key: const Key('open-profile')),
-          if (_admin)
+          if (!isContractor)
+          _row(Icons.badge_outlined, 'Hồ sơ của tôi', () {
+            nav.pop();
+            pushWithHeader<void>(nav.context, 'Hồ sơ của tôi', const ClientProfileScreen());
+          }, key: const Key('open-client-profile')),
+        if (_admin)
             _row(Icons.admin_panel_settings_outlined, 'Nạp công bố giá', () {
               nav.pop();
               nav.push(MaterialPageRoute<void>(builder: (_) => const AdminPricesScreen()));

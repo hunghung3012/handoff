@@ -6,6 +6,7 @@ import '../../../core/di/injector.dart';
 import '../../../core/maps/maps.dart';
 import '../../clients/data/clients_repository.dart';
 import '../../clients/domain/client.dart';
+import '../../clients/presentation/clients_screen.dart' show ClientSheet;
 import '../../profile/profile_screen.dart';
 import '../domain/project.dart';
 
@@ -36,6 +37,12 @@ class _OverviewTabState extends State<OverviewTab> {
     }
   }
 
+  /// App cũ: nút Edit trên thẻ Client details.
+  Future<void> _editClient() async {
+    final c = await ClientSheet.show(context, repo: widget.clients ?? getIt<ClientsRepository>(), client: _client);
+    if (c != null && mounted) setState(() => _client = c);
+  }
+
   String _vnd(num? v) => v == null ? '-' : 'VND ${v.toDouble().formattedPrice}';
 
   @override
@@ -64,9 +71,19 @@ class _OverviewTabState extends State<OverviewTab> {
         if (widget.isContractor)
           SectionCard(
             title: 'Thông tin khách',
+            actionLabel: _client == null ? null : 'Sửa',
+            onActionTap: _editClient,
             child: Column(
               children: [
                 DetailRow(icon: Icons.person_outline_rounded, label: _client?.name ?? 'Đang tải…'),
+                if (_client?.differentSelfName != null) ...[
+                  SizedBox(height: 6.h),
+                  Padding(
+                    padding: EdgeInsets.only(left: 38.w),
+                    child: AppText('Khách tự đặt: ${_client!.differentSelfName}',
+                        fontSize: 13, textColor: ColorName.primary, textAlign: TextAlign.left),
+                  ),
+                ],
                 SizedBox(height: 18.h),
                 DetailRow(
                   icon: Icons.phone_outlined,

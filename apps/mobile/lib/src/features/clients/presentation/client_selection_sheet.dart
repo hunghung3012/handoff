@@ -72,17 +72,25 @@ class _ClientSelectionSheetState extends State<ClientSelectionSheet> {
             ),
           ),
           if (_all == null && _error == null)
-            Padding(padding: EdgeInsets.symmetric(vertical: 40.h), child: const Center(child: CircularProgressIndicator()))
+            Padding(
+              padding: EdgeInsets.symmetric(vertical: 40.h),
+              child: const Center(child: CircularProgressIndicator()),
+            )
           else if (_error != null)
             AppText(_error, textColor: Colors.red, padding: EdgeInsets.all(24.w), maxLines: 3)
           else if (clients.isEmpty)
             Padding(
               padding: EdgeInsets.symmetric(vertical: 30.h),
-              child: Column(children: [
-                Icon(Icons.person_off_outlined, size: 48.w, color: Colors.grey),
-                SizedBox(height: 12.h),
-                AppText(_all!.isEmpty ? 'Chưa có khách. Thêm ở tab Khách hàng.' : 'Không tìm thấy khách', textColor: Colors.grey),
-              ]),
+              child: Column(
+                children: [
+                  Icon(Icons.person_off_outlined, size: 48.w, color: Colors.grey),
+                  SizedBox(height: 12.h),
+                  AppText(
+                    _all!.isEmpty ? 'Chưa có khách. Thêm ở tab Khách hàng.' : 'Không tìm thấy khách',
+                    textColor: Colors.grey,
+                  ),
+                ],
+              ),
             )
           else
             Flexible(
@@ -106,37 +114,42 @@ class _ClientRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => GestureDetector(
-        onTap: () => Navigator.pop(context, client),
-        child: Container(
-          padding: EdgeInsets.all(16.r),
-          decoration: BoxDecoration(
-            color: Colors.grey.shade50,
-            borderRadius: BorderRadius.circular(12.r),
-            border: Border.all(color: Colors.grey.shade200),
-          ),
-          child: Row(children: [
-            Container(
-              width: 40.w,
-              height: 40.w,
-              decoration: BoxDecoration(color: ColorName.primary.withValues(alpha: 0.1), shape: BoxShape.circle),
-              child: Center(
-                child: AppText(
-                  client.name.isNotEmpty ? client.name.characters.first.toUpperCase() : '?',
-                  textColor: ColorName.primary,
-                  fontWeight: FontWeight.bold,
-                ),
+    onTap: () => Navigator.pop(context, client),
+    child: Container(
+      padding: EdgeInsets.all(16.r),
+      decoration: BoxDecoration(
+        color: Colors.grey.shade50,
+        borderRadius: BorderRadius.circular(12.r),
+        border: Border.all(color: Colors.grey.shade200),
+      ),
+      child: Row(
+        children: [
+          Container(
+            width: 40.w,
+            height: 40.w,
+            decoration: BoxDecoration(color: ColorName.primary.withValues(alpha: 0.1), shape: BoxShape.circle),
+            child: Center(
+              child: AppText(
+                client.name.isNotEmpty ? client.name.characters.first.toUpperCase() : '?',
+                textColor: ColorName.primary,
+                fontWeight: FontWeight.bold,
               ),
             ),
-            SizedBox(width: 12.w),
-            Expanded(
-              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          ),
+          SizedBox(width: 12.w),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
                 AppText(client.name, fontWeight: FontWeight.bold, fontSize: 15, textAlign: TextAlign.left),
                 if (client.phone?.isNotEmpty == true) AppText(client.phone, fontSize: 12, textColor: Colors.grey),
                 if (client.email?.isNotEmpty == true) AppText(client.email, fontSize: 12, textColor: Colors.grey),
-              ]),
+              ],
             ),
-            const Icon(Icons.arrow_forward_ios_rounded, size: 16, color: Colors.grey),
-          ]),
-        ),
-      );
+          ),
+          const Icon(Icons.arrow_forward_ios_rounded, size: 16, color: Colors.grey),
+        ],
+      ),
+    ),
+  );
 }
