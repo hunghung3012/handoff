@@ -21,7 +21,7 @@ Code: `services/gateway/src/modules/projects/projects.transitions.ts`. Ai đổi
 | contracted → in_progress | thợ cập nhật tiến độ lần đầu |
 | in_progress → acceptance | tiến độ chung đạt 100% |
 | acceptance → warranty | khách nhận bàn giao, mọi punch item `closed` (ghi `handedOverAt`, `warrantyUntil` = + `warrantyMonths`) |
-| warranty → closed | thợ đóng dự án → đợt giữ lại bảo hành đến hạn |
+| warranty → closed | thợ đóng dự án (không còn yêu cầu bảo hành đang xử lý) → đợt giữ lại bảo hành đến hạn |
 | surveying, quoted → cancelled | thợ huỷ |
 
 ## Báo giá (`quote`)
@@ -67,6 +67,12 @@ Code: `services/gateway/src/modules/rooms/rooms.service.ts`.
 `processing → done | failed`. Job nền gọi vision `/retexture`; `done` có ảnh trước/sau (ảnh dự án kind `preview`).
 Thợ chủ hoặc khách đã chấp nhận tạo được. Chỉ để xem: không đổi dự toán, báo giá.
 Code: `services/gateway/src/modules/previews/previews.service.ts`.
+
+## Yêu cầu bảo hành (`warranty_claim`, H3)
+`open → accepted → resolved → closed`, `open → rejected`, `resolved → accepted` (khách: chưa đạt, `reopenCount`+1).
+Khách tạo khi dự án `warranty` và chưa quá `warrantyUntil`; thợ nhận (hẹn `visitAt`) / từ chối (bắt buộc lý do) /
+báo đã xử lý; khách `closed` hoặc mở lại. Còn yêu cầu `open | accepted | resolved` thì thợ **chưa đóng dự án** được.
+Code: `services/gateway/src/modules/warranty/warranty.service.ts`.
 
 ## Punch item
 `open → fixed → closed`, `fixed → open` (khách mở lại). Khách ghi khi dự án `in_progress | acceptance`; thợ `fixed`, khách `closed` / mở lại.

@@ -24,6 +24,7 @@ import { previewsRoutes } from './modules/previews/previews.routes.js';
 import { profilesRoutes } from './modules/profiles/profiles.routes.js';
 import { quotesRoutes } from './modules/quotes/quotes.routes.js';
 import { roomsRoutes } from './modules/rooms/rooms.routes.js';
+import { warrantyRoutes } from './modules/warranty/warranty.routes.js';
 import { registerAuth } from './shared/auth.js';
 import { createFirebaseVerifier } from './shared/token-verifier.js';
 import { errorHandler } from './shared/errors.js';
@@ -90,6 +91,7 @@ export async function buildApp(overrides: Partial<Deps> = {}, logger: boolean | 
   await app.register(paymentsRoutes, deps);
   await app.register(changeOrdersRoutes, deps);
   await app.register(acceptanceRoutes, deps);
+  await app.register(warrantyRoutes, deps);
   await app.register(documentsRoutes, deps);
   await app.register(geoRoutes, deps);
   await app.register(adminRoutes, deps);

@@ -5,6 +5,7 @@ import '../../core/di/injector.dart';
 import '../../core/network/api_client.dart';
 import '../../core/photos/project_photos_repository.dart';
 import '../../core/result/result.dart';
+import 'warranty_section.dart';
 
 typedef Json = Map<String, dynamic>;
 
@@ -116,6 +117,16 @@ class _AcceptanceTabState extends State<AcceptanceTab> {
                 subtitle: Text('Bàn giao ngày ${(p['handedOverAt'] as String?)?.substring(0, 10) ?? '?'}'),
               ),
             ),
+          if (st == 'warranty' || st == 'closed') ...[
+            WarrantySection(
+              key: ValueKey('warranty-$st'),
+              projectId: widget.projectId,
+              isContractor: widget.isContractor,
+              canCreate: st == 'warranty',
+            ),
+            const Divider(height: 24),
+            Text('Lỗi khi nghiệm thu', style: Theme.of(context).textTheme.titleMedium),
+          ],
           if (_items.isEmpty) const ListTile(title: Text('Chưa có lỗi nào được ghi.')),
           for (final it in _items)
             Card(

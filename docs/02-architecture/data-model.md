@@ -41,6 +41,8 @@ projects/{projectId}         contractorId, clientId, clientUid?, name, address, 
   previews/{id}              C3: roomId?, sourcePhotoId, surfaces{floor?,wall?,ceiling?: mã mẫu}, status(processing|done|failed),
                              beforePhotoId?, afterPhotoId? (photos kind=preview), applied[{surface,textureId,coveragePct}], notes[],
                              mode?, error?, createdBy, finishedAt?
+  warrantyClaims/{id}        H3: seq, status(open|accepted|rejected|resolved|closed), note, location?, photoId?, visitAt?,
+                             contractorNote?, resolveNote?, resolvePhotoId?, rejectReason?, reopenCount, resolvedAt?, closedAt?
   punchItems/{id}            seq, status, note, location?, photoId?, fixNote?, fixPhotoId? (photos kind=handover|progress), legacyPhoto?/legacyFixPhoto? (chuỗi cũ), fixedAt?, closedAt?, reopenCount, createdBy
 invites/{inviteId}           projectId, contractorId, clientId, phoneE164?, emailLower?, status, createdAt, respondedAt?
 norms (data/norms/*.json)    nằm trong repo, estimator đọc

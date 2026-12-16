@@ -7,6 +7,7 @@ import { assertTransition, type Transitions } from '../../shared/state-machine.j
 import type { PhotoKind, PunchItem, PunchStatus } from '../../store/types.js';
 import { paymentsService } from '../payments/payments.service.js';
 import { photosService } from '../photos/photos.service.js';
+import { PENDING_WARRANTY } from '../warranty/warranty.service.js';
 import { moveProject } from '../projects/projects.transitions.js';
 
 /** docs/01-requirements/state-machines.md#punch-item */
@@ -132,6 +133,11 @@ export function acceptanceService(deps: Deps) {
     /** Thợ đóng dự án (hết bảo hành): đợt giữ lại bảo hành đến hạn. */
     async closeProject(user: AuthUser, projectId: string) {
       const p = await ownedProject(store, user, projectId);
+      // H3: còn yêu cầu bảo hành chưa xong thì chưa đóng dự án.
+      const pending = (await store.warrantyClaims.listByProject(p.id)).filter((c) => PENDING_WARRANTY.includes(c.status));
+      if (pending.length) {
+        throw new AppError('CONFLICT', `Còn ${pending.length} yêu cầu bảo hành chưa xong`, { items: pending.map((c) => c.seq) });
+      }
       return store.transaction(async (s) => {
         const moved = await moveProject(s, p, 'closed');
         const done = await s.projects.update(moved.id, { closedAt: new Date().toISOString() });

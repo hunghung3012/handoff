@@ -493,3 +493,29 @@ export interface RetexturePreview {
   createdAt: string;
   finishedAt?: string;
 }
+
+export type WarrantyStatus = 'open' | 'accepted' | 'rejected' | 'resolved' | 'closed';
+
+/**
+ * H3: khách báo lỗi trong hạn bảo hành → thợ nhận (hẹn ngày) hoặc từ chối (có lý do) → thợ báo đã xử lý
+ * → khách xác nhận đạt (closed) hoặc chưa đạt (về accepted). Ảnh: id ảnh dự án kind 'handover'.
+ */
+export interface WarrantyClaim {
+  id: string;
+  projectId: string;
+  seq: number;
+  status: WarrantyStatus;
+  note: string;
+  location?: string;
+  photoId?: string;
+  visitAt?: string;
+  contractorNote?: string;
+  resolveNote?: string;
+  resolvePhotoId?: string;
+  rejectReason?: string;
+  reopenCount: number;
+  resolvedAt?: string;
+  closedAt?: string;
+  createdBy: string;
+  createdAt: string;
+}
