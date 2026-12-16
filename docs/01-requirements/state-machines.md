@@ -58,6 +58,13 @@ Code: `services/gateway/src/modules/change-orders/change-orders.service.ts`.
 Các đợt chưa trả không đủ → `changeOrder.deduction.refundVnd` là tiền thợ hoàn cho khách (ngoài app).
 Code: `services/gateway/src/modules/payments/payments.service.ts`.
 
+## Yêu cầu chuyển khoản (`transfer_request`, G4)
+`pending → partial | paid | overpaid | cancelled`, `partial → paid | overpaid`, `paid → overpaid`.
+Chỉ hệ thống đổi theo đối soát (estimator `/payments/reconcile`: tổng giao dịch đã khớp so với số yêu cầu); thợ chỉ huỷ khi `pending`.
+Giao dịch ngân hàng (`bank_transaction`): `unmatched → matched` (tự khớp mã, hoặc thợ gán tay), `ignored` (tiền ra / tài khoản khác).
+(provider, providerTxId) duy nhất: webhook gửi lại không cộng tiền lần nữa. [ADR-0011](../04-decisions/0011-vietqr-bank-transfer-webhook.md).
+Code: `services/gateway/src/modules/bank-transfers/bank-transfers.service.ts`.
+
 ## Số đo (`measurement`)
 `processing → awaiting_confirmation → confirmed`, `processing → failed`. Sửa sau `confirmed` = bản mới.
 Nhập tay tạo thẳng ở `awaiting_confirmation` (vẫn phải xác nhận). Chỉ sửa phòng/số đo khi dự án `surveying` | `quoted`.

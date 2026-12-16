@@ -604,3 +604,72 @@ export interface AssistantConversation {
   updatedAt?: string;
   createdAt: string;
 }
+
+// ----------------------------------------------------------------------------- G4 chuyển khoản VietQR
+
+/** Tài khoản nhận tiền (của thợ). Hiện đọc từ .env; sau này lấy từ hồ sơ thợ. */
+export interface BankAccount {
+  /** Mã BIN ngân hàng 6 số theo NAPAS, vd. 970422 (MB). */
+  bin: string;
+  accountNo: string;
+  /** Tên chủ tài khoản, IN HOA không dấu như trên app ngân hàng. */
+  accountName: string;
+  /** Tên hiển thị, vd. "MB Bank". */
+  bankName?: string;
+}
+
+/** docs/01-requirements/state-machines.md#yêu-cầu-chuyển-khoản-transfer_request */
+export type TransferRequestStatus = 'pending' | 'partial' | 'paid' | 'overpaid' | 'cancelled';
+
+/** G4: thợ yêu cầu khách chuyển khoản 1 số tiền; khách quét VietQR; webhook ngân hàng tự đối soát. */
+export interface TransferRequest {
+  id: string;
+  createdAt: string;
+  updatedAt?: string;
+  /** uid thợ tạo yêu cầu. */
+  createdBy: string;
+  /** Sau này gắn dự án / đợt thanh toán; bản test để trống. */
+  projectId?: string;
+  milestoneId?: string;
+  /** Mã thanh toán duy nhất = nội dung chuyển khoản, vd. HD7K2Q9X. */
+  code: string;
+  amountVnd: number;
+  description: string;
+  bank: BankAccount;
+  /** Chuỗi VietQR (EMVCo) đã gồm số tiền + nội dung; app tự vẽ QR từ chuỗi này. */
+  qrPayload: string;
+  status: TransferRequestStatus;
+  receivedVnd: number;
+  remainingVnd: number;
+  overVnd: number;
+  paidAt?: string;
+  cancelledAt?: string;
+}
+
+export type BankTxProvider = 'sepay' | 'simulator';
+/** matched: khớp yêu cầu | unmatched: tiền vào nhưng không khớp mã (thợ gán tay) | ignored: tiền ra / sai tài khoản. */
+export type BankTxMatch = 'matched' | 'unmatched' | 'ignored';
+
+/** 1 giao dịch ngân hàng báo về (webhook). (provider, providerTxId) duy nhất → chống xử lý trùng. */
+export interface BankTransaction {
+  id: string;
+  createdAt: string;
+  provider: BankTxProvider;
+  providerTxId: string;
+  /** Tên ngân hàng SePay báo, vd. Vietcombank. */
+  gateway: string;
+  accountNumber: string;
+  direction: 'in' | 'out';
+  amountVnd: number;
+  content: string;
+  referenceCode?: string;
+  /** Giờ ngân hàng ghi nhận (ISO, đổi từ giờ VN). */
+  transactionAt: string;
+  /** Mã thanh toán tìm được trong nội dung. */
+  code?: string;
+  requestId?: string;
+  match: BankTxMatch;
+  note?: string;
+  /** Payload gốc để tra soát. */
+  raw: unknown;
+}

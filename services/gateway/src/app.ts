@@ -8,6 +8,7 @@ import type { Deps } from './deps.js';
 import { acceptanceRoutes } from './modules/acceptance/acceptance.routes.js';
 import { adminRoutes } from './modules/admin/admin.routes.js';
 import { assistantRoutes } from './modules/assistant/assistant.routes.js';
+import { bankTransfersRoutes } from './modules/bank-transfers/bank-transfers.routes.js';
 import { catalogRoutes } from './modules/catalog/catalog.routes.js';
 import { changeOrdersRoutes } from './modules/change-orders/change-orders.routes.js';
 import { documentsRoutes } from './modules/documents/documents.routes.js';
@@ -102,5 +103,7 @@ export async function buildApp(overrides: Partial<Deps> = {}, logger: boolean | 
   await app.register(geoRoutes, deps);
   await app.register(adminRoutes, deps);
   await app.register(assistantRoutes, deps);
+  // G4: chuyển khoản VietQR + webhook SePay (thử nghiệm, chưa gắn đợt thanh toán).
+  await app.register(bankTransfersRoutes, deps);
   return app;
 }

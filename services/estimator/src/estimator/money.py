@@ -4,11 +4,13 @@
   → tổng các đợt luôn đúng bằng giá trị hợp đồng (không lệch 1 đồng).
 - % hoàn thành chung = trung bình % từng hạng mục, trọng số = giá trị hạng mục.
 - Giá trị hợp đồng hiện tại = giá trị ký + Σ phát sinh đã duyệt.
+- G4: đối soát chuyển khoản = tổng đã nhận so với số yêu cầu (thiếu / đủ / thừa).
 - Phát sinh giảm trừ vào các đợt chưa trả theo thứ tự gateway đưa (đợt sau trước), mỗi đợt không âm;
   trừ hết các đợt mà vẫn còn thì phần còn lại là tiền thợ phải hoàn cho khách.
 """
 
 from decimal import ROUND_HALF_UP, Decimal
+from typing import Literal
 
 from pydantic import BaseModel, Field
 
@@ -105,6 +107,37 @@ def deduct(req: DeductRequest) -> DeductResponse:
         taken.append(t)
     return DeductResponse(amounts_vnd=amounts, deducted_vnd=taken, remaining_vnd=left)
 
+
+
+# ----------------------------------------------------------------------------- G4 đối soát chuyển khoản
+class ReconcileRequest(BaseModel):
+    """G4: số tiền yêu cầu và các khoản đã nhận (đã khớp mã thanh toán), số nguyên đồng."""
+
+    requested_vnd: int = Field(gt=0)
+    received_vnd: list[int] = Field(default_factory=list)
+
+
+class ReconcileResponse(BaseModel):
+    received_vnd: int
+    remaining_vnd: int = Field(description="còn thiếu (≥ 0)")
+    over_vnd: int = Field(description="chuyển thừa (≥ 0) → thợ xử lý (hoàn / trừ đợt sau)")
+    status: Literal["unpaid", "partial", "paid", "overpaid"]
+
+
+def reconcile(req: ReconcileRequest) -> ReconcileResponse:
+    if any(x <= 0 for x in req.received_vnd):
+        raise ScheduleError("Khoản nhận phải > 0")
+    got = sum(req.received_vnd)
+    diff = got - req.requested_vnd
+    if got == 0:
+        status = "unpaid"
+    elif diff < 0:
+        status = "partial"
+    elif diff == 0:
+        status = "paid"
+    else:
+        status = "overpaid"
+    return ReconcileResponse(received_vnd=got, remaining_vnd=max(-diff, 0), over_vnd=max(diff, 0), status=status)
 
 
 # ----------------------------------------------------------------------------- C4 so sánh phương án

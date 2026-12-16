@@ -465,6 +465,38 @@ paths:
       responses: { "200": { description: Milestone } }
   /v1/milestones/{id}/confirm:
     post: { summary: "G2: thợ xác nhận đã nhận (client_paid → confirmed)", parameters: [{ name: id, in: path, required: true, schema: { type: string } }], responses: { "200": { description: Milestone } } }
+  /v1/bank-transfers/config:
+    get: { summary: "G4: tài khoản nhận tiền, tiền tố mã, trạng thái cấu hình webhook (thợ)", responses: { "200": { description: "{ account: { bin, accountNo, accountName, bankName? } | null, codePrefix, webhook: { auth: apikey|hmac, configured, path } }" } } }
+  /v1/bank-transfers:
+    get: { summary: "G4: yêu cầu chuyển khoản thợ đã tạo (mới nhất trước)", responses: { "200": { description: "{ items: TransferRequest[] }" } } }
+    post:
+      summary: "G4: thợ tạo yêu cầu chuyển khoản → mã thanh toán + chuỗi VietQR (số tiền + nội dung = mã)"
+      requestBody: { content: { application/json: { schema: { type: object, required: [amountVnd, description], properties: { amountVnd: { type: integer, minimum: 1 }, description: { type: string, maxLength: 200 } } } } } }
+      responses: { "201": { description: "TransferRequest (id, code, amountVnd, description, bank, qrPayload, status pending|partial|paid|overpaid|cancelled, receivedVnd, remainingVnd, overVnd, paidAt?)" }, "409": { description: Chưa cấu hình tài khoản nhận } }
+  /v1/bank-transfers/unmatched:
+    get: { summary: "G4: tiền vào tài khoản nhận nhưng chưa khớp yêu cầu nào", responses: { "200": { description: "{ items: BankTransaction[] }" } } }
+  /v1/bank-transfers/{id}:
+    get: { summary: "G4: yêu cầu + các giao dịch đã khớp", parameters: [{ name: id, in: path, required: true, schema: { type: string } }], responses: { "200": { description: "{ request: TransferRequest, transactions: BankTransaction[] (provider, providerTxId, gateway, accountNumber, direction, amountVnd, content, referenceCode?, transactionAt, code?, match, note?) }" } } }
+  /v1/bank-transfers/{id}/qr.svg:
+    get: { summary: "G4: ảnh QR (SVG) của chuỗi VietQR", parameters: [{ name: id, in: path, required: true, schema: { type: string } }], responses: { "200": { description: image/svg+xml } } }
+  /v1/bank-transfers/{id}/cancel:
+    post: { summary: "G4: thợ huỷ yêu cầu (chỉ pending)", parameters: [{ name: id, in: path, required: true, schema: { type: string } }], responses: { "200": { description: TransferRequest }, "409": { description: Sai trạng thái } } }
+  /v1/bank-transactions/{txId}/assign:
+    post:
+      summary: "G4: thợ gán tay giao dịch chưa khớp vào 1 yêu cầu → đối soát lại"
+      parameters: [{ name: txId, in: path, required: true, schema: { type: string } }]
+      requestBody: { content: { application/json: { schema: { type: object, required: [requestId], properties: { requestId: { type: string } } } } } }
+      responses: { "200": { description: TransferRequest } }
+  /v1/webhooks/sepay:
+    post:
+      summary: "G4: webhook SePay (không dùng token người dùng). Xác thực Authorization: Apikey <key> hoặc X-SePay-Signature + X-SePay-Timestamp (HMAC-SHA256). Gửi lại cùng id → bỏ qua"
+      requestBody: { content: { application/json: { schema: { type: object, description: "Payload SePay: id, gateway, transactionDate, accountNumber, code?, content, transferType in|out, transferAmount, referenceCode?" } } } }
+      responses: { "200": { description: '{"success": true}' }, "401": { description: Sai key / chữ ký } }
+  /v1/dev/bank-transfers/simulate:
+    post:
+      summary: "G4 (chỉ dev): giả 1 giao dịch ngân hàng, xử lý như webhook thật"
+      requestBody: { content: { application/json: { schema: { type: object, required: [content, amountVnd], properties: { content: { type: string }, amountVnd: { type: integer }, providerTxId: { type: string }, direction: { type: string, enum: [in, out] }, accountNumber: { type: string } } } } } }
+      responses: { "200": { description: "{ duplicate, tx: BankTransaction, request?: TransferRequest }" } }
   /v1/projects/{id}/progress:
     parameters: [{ name: id, in: path, required: true, schema: { type: string } }]
     get:

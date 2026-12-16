@@ -43,6 +43,17 @@ const Env = z.object({
     .string()
     .default('')
     .transform((v) => v.split(',').map((x) => x.trim()).filter(Boolean)),
+  // G4 chuyển khoản VietQR (ADR-0011). Tài khoản nhận tiền: tạm 1 tài khoản trong .env, sau này lấy từ hồ sơ thợ.
+  VIETQR_BANK_BIN: z.string().regex(/^(\d{6})?$/, 'VIETQR_BANK_BIN là mã BIN 6 số (NAPAS)').default(''),
+  VIETQR_ACCOUNT_NO: z.string().regex(/^[0-9A-Za-z]{0,19}$/, 'VIETQR_ACCOUNT_NO chỉ gồm chữ/số, tối đa 19 ký tự').default(''),
+  VIETQR_ACCOUNT_NAME: z.string().default(''),
+  VIETQR_BANK_NAME: z.string().default(''),
+  // Tiền tố mã thanh toán (nội dung chuyển khoản), phải trùng cấu hình "Cấu trúc mã thanh toán" trên SePay.
+  PAYMENT_CODE_PREFIX: z.string().regex(/^[A-Z]{2,5}$/, 'PAYMENT_CODE_PREFIX: 2–5 chữ in hoa').default('HD'),
+  // Webhook SePay: xác thực bằng API Key (header "Authorization: Apikey ...") hoặc HMAC-SHA256 (X-SePay-Signature).
+  SEPAY_WEBHOOK_AUTH: z.enum(['apikey', 'hmac']).default('apikey'),
+  SEPAY_WEBHOOK_API_KEY: z.string().default(''),
+  SEPAY_WEBHOOK_SECRET: z.string().default(''),
   CORS_ORIGINS: z.string().default(''),
   LOG_LEVEL: z.string().default('info'),
 });

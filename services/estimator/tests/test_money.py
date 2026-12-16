@@ -94,3 +94,18 @@ def test_compare_needs_two_options_and_unique_lines():
     assert client.post("/estimates/compare", json={"options": [one]}).status_code == 422
     dup = {"name": "B", "total_vnd": 1, "lines": [{"key": "k", "label": "x", "amount_vnd": 1}] * 2}
     assert client.post("/estimates/compare", json={"options": [one, dup]}).status_code == 422
+
+
+def test_reconcile_bank_transfer_statuses():
+    def rec(received):
+        return client.post("/payments/reconcile", json={"requested_vnd": 1500000, "received_vnd": received}).json()
+
+    assert rec([]) == {"received_vnd": 0, "remaining_vnd": 1500000, "over_vnd": 0, "status": "unpaid"}
+    assert rec([1000000]) == {"received_vnd": 1000000, "remaining_vnd": 500000, "over_vnd": 0, "status": "partial"}
+    assert rec([1000000, 500000]) == {"received_vnd": 1500000, "remaining_vnd": 0, "over_vnd": 0, "status": "paid"}
+    assert rec([1500001]) == {"received_vnd": 1500001, "remaining_vnd": 0, "over_vnd": 1, "status": "overpaid"}
+
+
+def test_reconcile_rejects_bad_amounts():
+    assert client.post("/payments/reconcile", json={"requested_vnd": 0, "received_vnd": []}).status_code == 422
+    assert client.post("/payments/reconcile", json={"requested_vnd": 100, "received_vnd": [0]}).status_code == 422

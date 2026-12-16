@@ -48,6 +48,13 @@ export interface PythonServices {
     deducted_vnd: number[];
     remaining_vnd: number;
   }>;
+  /** estimator G4: đối soát chuyển khoản (tổng đã nhận so với số yêu cầu). */
+  paymentsReconcile(body: { requested_vnd: number; received_vnd: number[] }): Promise<{
+    received_vnd: number;
+    remaining_vnd: number;
+    over_vnd: number;
+    status: 'unpaid' | 'partial' | 'paid' | 'overpaid';
+  }>;
   /** estimator: % hoàn thành chung theo trọng số giá trị. */
   progressOverall(body: { lines: { weight_vnd: number; percent: string }[] }): Promise<{ overall_pct: string }>;
   /** estimator: giá trị HĐ + phát sinh. */
@@ -130,6 +137,10 @@ export function createPythonServices(config: Config, fetchImpl: typeof fetch = f
         deducted_vnd: number[];
         remaining_vnd: number;
       }>,
+    paymentsReconcile: (body) =>
+      call(config.ESTIMATOR_URL, '/payments/reconcile', { method: 'POST', body: JSON.stringify(body) }) as ReturnType<
+        PythonServices['paymentsReconcile']
+      >,
     progressOverall: (body) =>
       call(config.ESTIMATOR_URL, '/progress/overall', { method: 'POST', body: JSON.stringify(body) }) as Promise<{ overall_pct: string }>,
     contractValue: (body) =>

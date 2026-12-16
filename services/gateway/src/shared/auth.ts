@@ -27,7 +27,8 @@ declare module 'fastify' {
 const ROLES: readonly Role[] = ['contractor', 'client', 'admin'];
 
 /** Đường dẫn không cần đăng nhập. */
-const PUBLIC = new Set(['/health', '/v1/auth/config']);
+// Webhook SePay tự xác thực bằng API Key / HMAC (header Authorization không phải token Firebase); trang test G4 chỉ là HTML.
+const PUBLIC = new Set(['/health', '/v1/auth/config', '/v1/webhooks/sepay', '/dev/bank-transfers']);
 
 /** Dev: X-Dev-User: uid:role[:phone][:email]. Coi như đã xác thực. */
 function parseDevUser(header: string): AuthUser {

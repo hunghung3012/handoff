@@ -29,6 +29,8 @@ from .money import (
     DeductResponse,
     ProgressRequest,
     ProgressResponse,
+    ReconcileRequest,
+    ReconcileResponse,
     ScheduleError,
     ScheduleRequest,
     ScheduleResponse,
@@ -36,6 +38,7 @@ from .money import (
     contract_value,
     deduct,
     overall_progress,
+    reconcile,
     schedule,
 )
 from .security import require_internal_key
@@ -285,6 +288,15 @@ def payments_deduct(req: DeductRequest) -> DeductResponse:
     """F3: trừ phát sinh giảm vào các đợt chưa trả (thứ tự do gateway đưa), mỗi đợt không âm."""
     try:
         return deduct(req)
+    except ScheduleError as e:
+        raise HTTPException(status_code=422, detail=str(e)) from e
+
+
+@app.post("/payments/reconcile", response_model=ReconcileResponse, dependencies=[Depends(require_internal_key)])
+def payments_reconcile(req: ReconcileRequest) -> ReconcileResponse:
+    """G4: đối soát chuyển khoản: tổng đã nhận so với số yêu cầu (thiếu / đủ / thừa)."""
+    try:
+        return reconcile(req)
     except ScheduleError as e:
         raise HTTPException(status_code=422, detail=str(e)) from e
 
