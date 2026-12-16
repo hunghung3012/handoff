@@ -7,7 +7,7 @@ Ký hiệu dùng trong toàn bộ docs:
 | **OCE** | github.com/datadrivenconstruction/OpenConstructionERP | `tham_khao/oce` | version/snapshot/lock báo giá, change order, progress → thanh toán đợt, retention, punch list, warranty, cổng khách (portal), estimate_basis, cutting optimisation, price_index, voice capture |
 | **CWICR** | github.com/datadrivenconstruction/OpenConstructionEstimate-DDC-CWICR | `tham_khao/cwicr` | Định mức VN (TT 12/2021/TT-BXD, 4.299 mã, chỉ hệ số), cấu trúc công tác → tài nguyên, min/median/max |
 | **CAC2** | github.com/hao206/Construction-AI-Copilot-2 | `tham_khao/cac2` | LLM không tự tính, người xác nhận, override giá, cảnh báo giá cũ, hạng chất lượng, so phương án |
-| **App cũ** | contruction-estimator (Flutter, của hung) | `tham_khao/contruction-estimator` | Clean architecture, Cubit, Dio, Result, chuỗi estimate → proposal → change order → invoice, ProposalStatus + superseded, AI chat có "inquiry" |
+| **App cũ** | contruction-estimator (Flutter, của hung) | `tham_khao/contruction-estimator` | Clean architecture, Cubit, Dio, Result, chuỗi estimate → proposal → change order → invoice, ProposalStatus + superseded, AI chat có "inquiry". **Toàn bộ giao diện Flutter** chép / dựng theo app cũ (12/2026), bảng kiểm từng file: [old-app-ui-map.md](old-app-ui-map.md) |
 | **Đo phòng** | room_measure (của hung) | `D:\DATN\room_measure` | MoGe-2 đo D×R×C, marker ArUco, retexture đúng tỉ lệ, số liệu thực nghiệm |
 | **Mới** | Đề xuất trong quá trình thiết kế | | Lời mời khớp SĐT/email đã xác thực, AI kiểm tra báo giá, truyền sai số đo sang tiền, đánh giá thợ |
 

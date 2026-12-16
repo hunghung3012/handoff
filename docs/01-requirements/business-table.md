@@ -8,7 +8,7 @@ Cột **Trạng thái code**: `todo` / `wip` / `done` / `stub`. Cập nhật khi
 |---|---|---|---|---|---|---|
 | A1 | Đăng ký/đăng nhập thợ: Google hoặc SĐT OTP | T | Firebase Auth + N gán role (bảng users), kiểm provider | P1 | App cũ | done (SĐT test chạy thật; Google cần bấm popup) |
 | A2 | Hồ sơ thợ: tên, đơn vị, liên hệ, MST, logo (in lên PDF) | T | N + Cloudinary | P1 | App cũ | done (có khu vực giá mặc định cho dự án mới, chuyên môn; khách xem thẻ thợ) |
-| A3 | Thêm khách hàng (tên, SĐT, email), chuẩn hoá, chống trùng | T | N | P1 | App cũ + Mới | done |
+| A3 | Thêm khách hàng (tên, SĐT, email), chuẩn hoá, chống trùng | T | N | P1 | App cũ + Mới | done (danh bạ như app cũ: địa chỉ, ghi chú, sửa, xoá khách chưa có dự án; khách tự sửa tên thật + địa chỉ ở hồ sơ của mình) |
 | A4 | Khách đăng nhập chỉ bằng SĐT OTP | KH | Firebase Auth, N chặn provider khác | P1 | Mới | done (số test chạy thật) |
 | A5 | Tạo + khớp lời mời | HT | N | P1 | Mới, OCE portal | done |
 | A6 | Chấp nhận / từ chối lời mời | KH | N ghi clientUid | P1 | Mới | done |
@@ -24,7 +24,7 @@ Cột **Trạng thái code**: `todo` / `wip` / `done` / `stub`. Cập nhật khi
 | C2 | Chọn công việc theo bề mặt (+ ghi đè giá vật liệu có lý do) | T | N + PY /catalog/works | P1 | CAC2 | done (bản đơn giản, chưa catalog ảnh) |
 | C3 | Xem trước (retexture) | T, KH | PY /retexture + GW /v1/projects/{id}/previews (job nền, ảnh trước/sau lên Cloudinary) | P1 | Đo phòng | done (mẫu bề mặt tổng hợp, chưa nối giá) |
 | C4 | So sánh phương án | T, KH | PY /estimates/compare + GW /v1/projects/{id}/estimates/compare | P2 | CAC2 | done (thợ so 2–4 dự toán có tên theo dòng + tổng, 3 mức giá; khách xem qua báo giá) |
-| C5 | AI gợi ý vật liệu | T | LLM lọc catalog | PY services/assistant (LLM + công cụ catalog) + GW /v1/.../assistant | Mới | done (chat trong Dự toán: hỏi → gợi ý sản phẩm catalog → thợ sửa → ảnh minh hoạ tạm → áp vào dự toán / chốt cho khách xem; [ADR-0010](../04-decisions/0010-llm-provider-and-prompts.md)) |
+| C5 | AI gợi ý vật liệu | T | LLM lọc catalog | PY services/assistant (LLM + công cụ catalog) + GW /v1/.../assistant | Mới | done (chat trong Dự toán: hỏi → gợi ý sản phẩm catalog → thợ sửa → ảnh minh hoạ tạm → áp vào dự toán / chốt cho khách xem; [ADR-0010](../04-decisions/0010-llm-provider-and-prompts.md); giao diện + luồng chat của app cũ, mở lại cuộc gần nhất, xem lịch sử) |
 | D1 | Mapping bề mặt → mã định mức | AD | catalog.works + norms (TT 12/2021) | P1 | CWICR | done (58 mã AK, chưa đối chiếu gốc) |
 | D2 | Tính BOQ + khoảng giá, lưu dự toán theo dự án | HT | PY /quote/calc, N lưu | P1 | CWICR, OCE | done |
 | D3 | Hao hụt theo tối ưu cắt gạch | HT | PY | P2 | OCE | done (gạch sàn: số viên theo sơ đồ cắt khi biết D×R + kích thước viên; chưa tính vỡ, lát chéo, tường) |
@@ -32,7 +32,7 @@ Cột **Trạng thái code**: `todo` / `wip` / `done` / `stub`. Cập nhật khi
 | D5 | Cảnh báo giá cũ | HT | PY | P2 | CAC2, OCE | done (cờ stale) |
 | E1 | Lập báo giá từ dự toán, override có lý do | T | N + PY | P1 | App cũ, CAC2 | done |
 | E2 | AI kiểm tra báo giá | HT | PY /quote/check + LLM | P2 | Mới | todo |
-| E3 | Gửi báo giá / version mới, sửa điều khoản nháp | T | N state machine | P1 | App cũ, OCE | done |
+| E3 | Gửi báo giá / version mới, sửa điều khoản nháp | T | N state machine | P1 | App cũ, OCE | done (như Proposal app cũ: tên, lời giới thiệu, thời gian thi công; tab Báo giá toàn cục GET /v1/quotes) |
 | E4 | Khách xem dự án | KH | N + rules | P1 | OCE | done (API) |
 | E5 | Duyệt / từ chối / yêu cầu sửa | KH | N khoá snapshot (sha256) | P1 | App cũ, OCE | done |
 | E6 | Báo giá + hợp đồng PDF (lịch thanh toán, phát sinh) | HT | N gom dữ liệu, PY /documents (reportlab) | P1 | App cũ, OCE | done (tải trên web) |
