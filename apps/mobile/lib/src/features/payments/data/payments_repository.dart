@@ -20,11 +20,14 @@ class PaymentsRepository {
 
   Future<Result<Json>> progress(String projectId) => _api.get('/v1/projects/$projectId/progress', (j) => j as Json);
 
-  Future<Result<Json>> updateProgress(String projectId, Map<int, double> percents, {String? note}) => _api.put(
+  /// [photoIds]: ảnh tiến độ đã tải (ProjectPhotosRepository, kind progress).
+  Future<Result<Json>> updateProgress(String projectId, Map<int, double> percents, {String? note, List<String> photoIds = const []}) =>
+      _api.put(
         '/v1/projects/$projectId/progress',
         {
           'lines': [for (final e in percents.entries) {'index': e.key, 'percent': e.value}],
           'note': ?note,
+          if (photoIds.isNotEmpty) 'photoIds': photoIds,
         },
         (j) => j as Json,
       );

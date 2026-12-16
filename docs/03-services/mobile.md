@@ -55,6 +55,12 @@ lib/
 → `MaterialItem?` (màn "Chọn vật liệu"), `MyMaterialsScreen`. Dự toán gửi `MaterialItem.toRef()` (chỉ id).
 Chi tiết: [docs/01-requirements/features/c1-material-catalog.md](../01-requirements/features/c1-material-catalog.md).
 
+## Ảnh tiến độ, ảnh nghiệm thu (F1, H1)
+Ảnh chọn trong form được tải ngay lên dự án (`ProjectPhotosRepository`, `core/photos`) bằng `PhotoAttachController` +
+`PhotoAttachField` (common/upload), form gửi `photoIds` / `photoId`; nút lưu tắt khi ảnh còn đang tải. Tiến độ: kind
+`progress` (thợ). Ghi lỗi / báo đã sửa: kind `handover` (`PunchPhotoDialog`, 1 ảnh). Nhật ký và punch list hiện
+`PhotoThumbs` (bấm xem ảnh gốc).
+
 ## Xem trước vật liệu (C3)
 `features/previews/`: `PreviewsRepository` (`/v1/retexture/textures`, `/v1/projects/{id}/previews`, `waitDone`),
 `PreviewScreen` mở từ thẻ khu vực ("Xem trước vật liệu", thợ và khách, khi khu vực có ảnh). Chọn 1 ảnh + mẫu cho
