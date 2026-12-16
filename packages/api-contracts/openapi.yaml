@@ -368,10 +368,21 @@ paths:
       responses:
         "201": { description: "Estimate { id, projectId, items, markup, result: CalcResponse (camelCase), createdBy, createdAt }" }
         "409": { description: Phòng chưa có số đo đã xác nhận / dự án đã ký }
+  /v1/projects/{id}/estimates/compare:
+    post:
+      summary: "C4 (thợ): so 2–4 dự toán (phương án) theo dòng + tổng ở 1 mức giá; chênh so với phương án đầu do estimator tính"
+      parameters: [{ name: id, in: path, required: true, schema: { type: string } }]
+      requestBody: { content: { application/json: { schema: { type: object, required: [estimateIds], properties: { estimateIds: { type: array, minItems: 2, maxItems: 4, items: { type: string } }, tier: { type: string, enum: [min, median, max], default: median } } } } } }
+      responses: { "200": { description: "{ tier, options[{ id, name, createdAt, stalePrices, period }], rows[{ key, label, amountsVnd[], details[], diffsVnd[] }], totalsVnd[], totalDiffsVnd[], totalDiffPcts[], cheapest }" }, "400": { description: Trùng / ít hơn 2 }, "404": { description: Dự toán không thuộc dự án } }
   /v1/estimates/{id}:
     get:
       summary: Một dự toán (thợ chủ dự án)
       parameters: [{ name: id, in: path, required: true, schema: { type: string } }]
+      responses: { "200": { description: Estimate } }
+    patch:
+      summary: "C4: đặt tên phương án (dự toán đã lưu chỉ đổi được tên)"
+      parameters: [{ name: id, in: path, required: true, schema: { type: string } }]
+      requestBody: { content: { application/json: { schema: { type: object, required: [name], properties: { name: { type: string, maxLength: 60 } } } } } }
       responses: { "200": { description: Estimate } }
   /v1/projects/{id}/quotes:
     parameters: [{ name: id, in: path, required: true, schema: { type: string } }]

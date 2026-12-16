@@ -397,6 +397,11 @@ export const MIGRATIONS: { name: string; up: (s: string) => string }[] = [
         ADD COLUMN specialties jsonb;
     `,
   },
+  {
+    // C4: tên phương án của dự toán để so sánh.
+    name: '0014_estimate_name',
+    up: (s) => `ALTER TABLE ${s}.estimates ADD COLUMN name text CHECK (length(name) BETWEEN 1 AND 60);`,
+  },
 ];
 
 /** Tạo schema nếu chưa có rồi chạy các migration chưa chạy, mỗi cái trong 1 transaction. */

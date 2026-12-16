@@ -25,7 +25,7 @@ projects/{projectId}         contractorId, clientId, clientUid?, name, address, 
   measurements/{id}          roomId, status, source(photo|manual), lengthM, widthM, heightM, aiResult{...,errorPct,mode},
                              openings[{name,widthM,heightM,count}], areas{floorM2,ceilingM2,wallNetM2,...}, notes[],
                              error?, photoIds[]?, createdBy, confirmedBy?, confirmedAt?
-  estimates/{id}             items[{roomId, roomName, surface, work, quantity, measurementId, priceOverrides}],
+  estimates/{id}       name? (C4 phương án),       items[{roomId, roomName, surface, work, quantity, measurementId, priceOverrides}],
                              markup{overheadPct,profitPct,vatPct}, result (CalcResponse camelCase), createdBy
   quotes/{quoteId}           version, status, estimateId, priceTier(min|median|max), lines[] (snapshot từ dự toán), totals{},
                              warnings[], amountVnd (= totals.total[priceTier]), terms{paymentPlan[{name,percent,trigger,retention?}],

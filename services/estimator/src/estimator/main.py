@@ -21,6 +21,8 @@ from .geometry import AreasRequest, AreasResponse, GeometryError, areas
 from .materials import Material, search
 from .models import CalcRequest, CalcResponse, DeltaRequest, DeltaResponse
 from .money import (
+    CompareRequest,
+    CompareResponse,
     ContractValueRequest,
     ContractValueResponse,
     DeductRequest,
@@ -30,6 +32,7 @@ from .money import (
     ScheduleError,
     ScheduleRequest,
     ScheduleResponse,
+    compare,
     contract_value,
     deduct,
     overall_progress,
@@ -267,6 +270,15 @@ def progress_overall(req: ProgressRequest) -> ProgressResponse:
 def contract_value_endpoint(req: ContractValueRequest) -> ContractValueResponse:
     """F3: giá trị hợp đồng = giá trị ký + Σ phát sinh đã duyệt."""
     return contract_value(req)
+
+@app.post("/estimates/compare", response_model=CompareResponse, dependencies=[Depends(require_internal_key)])
+def estimates_compare(req: CompareRequest) -> CompareResponse:
+    """C4: so các phương án (dự toán) theo từng dòng + tổng, chênh so với phương án đầu."""
+    try:
+        return compare(req)
+    except ScheduleError as e:
+        raise HTTPException(status_code=422, detail=str(e)) from e
+
 
 @app.post("/payments/deduct", response_model=DeductResponse, dependencies=[Depends(require_internal_key)])
 def payments_deduct(req: DeductRequest) -> DeductResponse:

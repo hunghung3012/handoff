@@ -104,3 +104,71 @@ def deduct(req: DeductRequest) -> DeductResponse:
         amounts.append(a - t)
         taken.append(t)
     return DeductResponse(amounts_vnd=amounts, deducted_vnd=taken, remaining_vnd=left)
+
+
+
+# ----------------------------------------------------------------------------- C4 so sánh phương án
+class CompareLine(BaseModel):
+    key: str = Field(min_length=1, description="khoá dòng dùng chung giữa các phương án, vd. phòng|bề mặt|công việc")
+    label: str
+    amount_vnd: int = Field(ge=0)
+    detail: str | None = Field(default=None, description="vd. vật liệu đã chọn")
+
+
+class CompareOption(BaseModel):
+    name: str
+    lines: list[CompareLine]
+    total_vnd: int = Field(ge=0)
+
+
+class CompareRequest(BaseModel):
+    """Các phương án ở CÙNG mức giá (min | median | max). Phương án đầu là gốc để so."""
+
+    options: list[CompareOption] = Field(min_length=2, max_length=4)
+
+
+class CompareRow(BaseModel):
+    key: str
+    label: str
+    amounts_vnd: list[int | None]
+    details: list[str | None]
+    diffs_vnd: list[int | None] = Field(description="chênh so với phương án gốc; null nếu 1 bên không có dòng")
+
+
+class CompareResponse(BaseModel):
+    rows: list[CompareRow]
+    totals_vnd: list[int]
+    total_diffs_vnd: list[int]
+    total_diff_pcts: list[str | None] = Field(description="% chênh tổng so với gốc, 1 số lẻ; null nếu gốc = 0")
+    cheapest: int
+
+
+def compare(req: CompareRequest) -> CompareResponse:
+    keys: list[str] = []
+    labels: dict[str, str] = {}
+    by: list[dict[str, CompareLine]] = []
+    for o in req.options:
+        m = {}
+        for ln in o.lines:
+            if ln.key in m:
+                raise ScheduleError(f"Phương án '{o.name}' trùng dòng {ln.key}")
+            m[ln.key] = ln
+            if ln.key not in labels:
+                keys.append(ln.key)
+                labels[ln.key] = ln.label
+        by.append(m)
+    rows = []
+    for k in keys:
+        amounts = [m[k].amount_vnd if k in m else None for m in by]
+        base = amounts[0]
+        rows.append(CompareRow(
+            key=k, label=labels[k], amounts_vnd=amounts,
+            details=[m[k].detail if k in m else None for m in by],
+            diffs_vnd=[None if a is None or base is None else a - base for a in amounts],
+        ))
+    totals = [o.total_vnd for o in req.options]
+    base = Decimal(totals[0])
+    pcts = [None if base == 0 else str(((Decimal(t) - base) * HUNDRED / base).quantize(Decimal("0.1"), rounding=ROUND_HALF_UP))
+            for t in totals]
+    return CompareResponse(rows=rows, totals_vnd=totals, total_diffs_vnd=[t - totals[0] for t in totals],
+                           total_diff_pcts=pcts, cheapest=min(range(len(totals)), key=lambda i: totals[i]))
