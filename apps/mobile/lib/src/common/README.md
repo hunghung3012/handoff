@@ -12,6 +12,10 @@ phiên, bản đồ); `common/` là thứ màn hình dùng lại. Import gọn: 
 | `widgets/` | `AppShell` (đặt 1 lần ở `MaterialApp.builder`), `GlobalTopProgressBar`, `TaskFeedback` | đã gắn sẵn ở `app.dart`, màn hình không cần thêm gì |
 | `widgets/` | `BeforeAfterSlider(before:, after:, aspectRatio:)` — 2 ảnh cùng khung chồng nhau, kéo vạch để so | xem trước vật liệu (C3), so ảnh tiến độ |
 | `extension/` | `context.toast('…')` | báo ngắn tại chỗ |
+| `theme/` | `AppUiScope` (ScreenUtil khung 393×852 + `AppTheme` + bộ chữ Roboto), `AppTheme`, `DefaultTextTheme` | đã bọc ở `app.dart`; test dựng màn lẻ dùng `uiApp()` trong `test/helpers/ui.dart` |
+| `widgets/` | **Giao diện app cũ** (chép nguyên từ contruction-estimator): `AppText`, `AppButton` (thường / viền, loading), `AppCircleButton`, `AppTextField`, `AppCupertinoAlertDialog` | mọi màn làm theo app cũ. Kích thước dùng `.w/.h/.sp/.r` của flutter_screenutil như app cũ |
+| `gen/` | `ColorName` (bảng màu app cũ: primary #3B82F6, black07, gray55/77/99, grayE8/F0/F3, whiteEE…), `FontFamily.roboto`, `Assets.icons.icInvoice.svg(color:)` (10 icon SVG ở `assets/icons/`) | không viết mã màu tay trong màn hình |
+| `constants/`, `extension/` | `UIConst` (padding 16/12, bo góc nút 32), `double.formattedPrice` (19,440,000), `DateTime.localized`, `String.getTextByCasing`, `isNull/isNotNullOrBlank` | như app cũ |
 | `utils/` | `downloadPdf(context, path, filename)`, `vnd(số)` / tiền tệ, `download/save_file*` | tải file, định dạng tiền |
 
 Ví dụ tải ảnh có thanh tiến trình theo %:
@@ -52,3 +56,8 @@ Repository chỉ cần nhận `onProgress` + `cancelToken` và chuyển cho `Api
 từng file (server khử trùng theo sha256).
 
 Thêm thành phần mới: đặt đúng thư mục, export trong `common.dart`, thêm dòng vào bảng này, có test.
+
+## Giao diện app cũ
+Chép từ `tham_khao/contruction-estimator` (dự án cũ của hung). Đổi so với bản gốc: bỏ l10n (chữ tiếng Việt viết thẳng),
+`AppButton` mặc định không viết hoa từng chữ, `Assets` viết tay thay cho flutter_gen, theme lấy từ `AppUiScope`
+(không cần DI). `pull_down_button` (menu ▾ như app cũ) đã ngừng phát triển nhưng vẫn chạy với Flutter hiện tại.

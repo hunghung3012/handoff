@@ -471,6 +471,17 @@ export const MIGRATIONS: { name: string; up: (s: string) => string }[] = [
       CREATE INDEX assistant_conversations_project ON ${s}.assistant_conversations (project_id, created_at);
     `,
   },
+  {
+    // A3: danh bạ khách như app cũ (địa chỉ, ghi chú, sửa được); hồ sơ của chính khách (địa chỉ tự khai).
+    name: '0018_client_contact_fields',
+    up: (s) => `
+      ALTER TABLE ${s}.clients
+        ADD COLUMN address text CHECK (length(address) <= 300),
+        ADD COLUMN note text CHECK (length(note) <= 1000),
+        ADD COLUMN updated_at timestamptz;
+      ALTER TABLE ${s}.users ADD COLUMN address text CHECK (length(address) <= 300);
+    `,
+  },
 ];
 
 /** Tạo schema nếu chưa có rồi chạy các migration chưa chạy, mỗi cái trong 1 transaction. */

@@ -98,6 +98,11 @@ class Terms(BaseModel):
     valid_days: int
     exclusions: str = ""
     notes: str = ""
+    # Như Proposal của app cũ: tên báo giá, lời giới thiệu gửi khách, thời gian thi công dự kiến (YYYY-MM-DD).
+    title: str = ""
+    intro: str = ""
+    start_date: str = ""
+    end_date: str = ""
 
 
 class QuoteInfo(BaseModel):
@@ -296,10 +301,24 @@ def _totals_table(st, q: QuoteInfo) -> Table:
     return t
 
 
+def _schedule(t: Terms) -> str | None:
+    """'Thi công dự kiến: 05/01/2027 – 20/01/2027' (ngày ISO → dd/mm/yyyy)."""
+    def vn(d: str) -> str:
+        y, m, dd = d[:10].split("-")
+        return f"{dd}/{m}/{y}"
+    if t.start_date and t.end_date:
+        return f"Thi công dự kiến: {vn(t.start_date)} – {vn(t.end_date)}"
+    if t.start_date:
+        return f"Dự kiến khởi công: {vn(t.start_date)}"
+    return None
+
+
 def _terms(st, t: Terms) -> list:
     out = [Paragraph("Thanh toán theo đợt: " + "; ".join(f"{_esc(p.name)} {p.percent:g}%" for p in t.payment_plan),
                      st["p"]),
            Paragraph(f"Bảo hành: {t.warranty_months} tháng kể từ ngày bàn giao.", st["p"])]
+    if sched := _schedule(t):
+        out.append(Paragraph(sched, st["p"]))
     if t.exclusions:
         out.append(Paragraph(f"Không bao gồm: {_esc(t.exclusions)}", st["p"]))
     if t.notes:
@@ -346,8 +365,10 @@ def render_quote(d: QuoteDoc) -> bytes:
     story = [
         *_logo(d.contractor.logo_url),
         Paragraph(f"BÁO GIÁ THI CÔNG HOÀN THIỆN (phiên bản {q.version})", st["title"]),
+        *([Paragraph(_esc(q.terms.title), st["sub"])] if q.terms.title else []),
         Paragraph(f"Ngày gửi: {day(q.sent_at)} · Hiệu lực đến: {day(q.valid_until)}", st["sub"]),
         Spacer(1, 4 * mm), *_parties(st, d),
+        *([Paragraph(_esc(q.terms.intro), st["p"])] if q.terms.intro else []),
         Paragraph("Hạng mục", st["h"]), _lines_table(st, q.lines),
         Spacer(1, 3 * mm), _totals_table(st, q),
         Paragraph("Điều khoản", st["h"]), *_terms(st, q.terms),

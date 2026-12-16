@@ -16,6 +16,7 @@ export async function quotesRoutes(app: FastifyInstance, opts: Deps & { onApprov
   app.get<P>('/v1/projects/:id/quotes', async (req) => ({
     items: await svc.list(requireUser(req, 'contractor', 'client'), req.params.id),
   }));
+  app.get('/v1/quotes', async (req) => ({ items: await svc.listAll(requireUser(req, 'contractor', 'client')) }));
   app.get<P>('/v1/quotes/:id', async (req) => svc.get(requireUser(req, 'contractor', 'client'), req.params.id));
   app.patch<P>('/v1/quotes/:id', async (req) =>
     svc.update(requireUser(req, 'contractor'), req.params.id, UpdateQuoteBody.parse(req.body)),

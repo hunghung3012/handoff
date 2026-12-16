@@ -21,13 +21,27 @@ export const PaymentPlan = z
   // So sánh tỉ lệ (không phải tiền); chia tiền theo % do estimator làm.
   .refine((p) => Math.abs(p.reduce((s, x) => s + x.percent, 0) - 100) < 1e-9, 'Tổng % các đợt phải bằng 100');
 
-export const Terms = z.object({
+const IsoDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Ngày dạng YYYY-MM-DD');
+
+/** Điều khoản báo giá (không kèm kiểm chéo, để dùng .partial() khi sửa từng phần). */
+const TermsFields = z.object({
   paymentPlan: PaymentPlan,
   warrantyMonths: z.number().int().min(0).max(120),
   validDays: z.number().int().min(1).max(180),
   exclusions: z.string().max(2000),
   notes: z.string().max(2000),
+  // Như Proposal của app cũ (in lên PDF): tên báo giá, lời giới thiệu, thời gian thi công dự kiến.
+  // Không đặt .default ở đây: .partial() khi sửa sẽ điền '' và xoá giá trị cũ. Bản thiếu trường lấy DEFAULT_TERMS.
+  title: z.string().trim().max(200),
+  intro: z.string().max(2000),
+  startDate: IsoDate.or(z.literal('')),
+  endDate: IsoDate.or(z.literal('')),
 });
+
+export const Terms = TermsFields.refine(
+  (t) => !t.startDate || !t.endDate || t.startDate <= t.endDate,
+  'Ngày kết thúc phải sau ngày bắt đầu',
+);
 
 /** Mặc định 30/40/25 + giữ 5% bảo hành (đã chốt với hung). */
 export const DEFAULT_TERMS: QuoteTerms = {
@@ -41,18 +55,22 @@ export const DEFAULT_TERMS: QuoteTerms = {
   validDays: 15,
   exclusions: 'Không gồm điện, nước, đồ nội thất rời.',
   notes: '',
+  title: '',
+  intro: '',
+  startDate: '',
+  endDate: '',
 };
 
 export const CreateQuoteBody = z.object({
   estimateId: z.string().min(1),
   priceTier: z.enum(['min', 'median', 'max']).default('median'),
-  terms: Terms.partial().default({}),
+  terms: TermsFields.partial().default({}),
 });
 
 export const UpdateQuoteBody = z.object({
   estimateId: z.string().min(1).optional(),
   priceTier: z.enum(['min', 'median', 'max']).optional(),
-  terms: Terms.partial().optional(),
+  terms: TermsFields.partial().optional(),
 });
 
 export const ReviseQuoteBody = UpdateQuoteBody;

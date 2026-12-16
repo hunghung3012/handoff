@@ -92,4 +92,28 @@ describe('E1, E3, E5: báo giá', () => {
     const other = await post(app, `/v1/projects/${project.id}/quotes`, THO, { estimateId: 'khong-co' });
     expect(other.statusCode).toBe(404);
   });
+
+  it('tên, lời giới thiệu, thời gian thi công (như Proposal app cũ): giữ khi sửa phần khác, ngày sai → 400', async () => {
+    const app = await testApp();
+    const { project, estimate } = await setupEstimate(app);
+    const terms = { title: 'Sơn lại phòng ngủ', intro: 'Kính gửi anh Nam', startDate: '2027-01-05', endDate: '2027-01-20' };
+    const q = (await post(app, `/v1/projects/${project.id}/quotes`, THO, { estimateId: estimate.id, terms })).json();
+    expect(q.terms).toMatchObject(terms);
+    const upd = await app.inject({ method: 'PATCH', url: `/v1/quotes/${q.id}`, headers: THO, payload: { terms: { warrantyMonths: 24 } } });
+    expect(upd.json().terms).toMatchObject({ ...terms, warrantyMonths: 24 });
+    const bad = await app.inject({ method: 'PATCH', url: `/v1/quotes/${q.id}`, headers: THO, payload: { terms: { endDate: '2027-01-01' } } });
+    expect(bad.statusCode).toBe(400);
+  });
+
+  it('GET /v1/quotes: mọi báo giá kèm tên dự án; khách không thấy nháp', async () => {
+    const app = await testApp();
+    const { project, estimate } = await setupEstimate(app);
+    const q = (await post(app, `/v1/projects/${project.id}/quotes`, THO, { estimateId: estimate.id })).json();
+    const mine = (await app.inject({ url: '/v1/quotes', headers: THO })).json().items;
+    expect(mine).toHaveLength(1);
+    expect(mine[0]).toMatchObject({ id: q.id, projectName: 'Nhà anh An', status: 'draft' });
+    expect((await app.inject({ url: '/v1/quotes', headers: KHACH })).json().items).toHaveLength(0);
+    await post(app, `/v1/quotes/${q.id}/send`, THO);
+    expect((await app.inject({ url: '/v1/quotes', headers: KHACH })).json().items).toHaveLength(1);
+  });
 });

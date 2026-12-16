@@ -21,6 +21,12 @@ class ProfileRepository {
 
   Future<Result<Json>> save(Json body) => _api.put('/v1/me/profile', body, (j) => j as Json);
 
+  /// Khách: hồ sơ của chính mình (tên thật, địa chỉ; SĐT đăng nhập chỉ xem).
+  Future<Result<Json>> clientProfile() => _api.get('/v1/me/client-profile', (j) => j as Json);
+
+  Future<Result<Json>> saveClientProfile({required String displayName, String? address}) =>
+      _api.put('/v1/me/client-profile', {'displayName': displayName, 'address': ?address}, (j) => j as Json);
+
   /// Thẻ thợ của dự án (khách xem).
   Future<Result<Json>> contractorOf(String projectId) =>
       _api.get('/v1/projects/$projectId/contractor', (j) => j as Json);

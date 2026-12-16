@@ -32,7 +32,8 @@ export type OnApproved = (q: Quote, p: Project, s: Deps['store']) => Promise<voi
 /** E1, E3, E5: lập báo giá từ dự toán, gửi, version, khách duyệt/từ chối/yêu cầu sửa, khoá snapshot. */
 export function quotesService({ store }: Deps, onApproved: OnApproved = async () => {}) {
   function mergeTerms(base: QuoteTerms, patch: Partial<QuoteTerms> | undefined): QuoteTerms {
-    return Terms.parse({ ...base, ...(patch ?? {}) });
+    // DEFAULT_TERMS trước: báo giá lưu từ trước khi có trường mới (tên, lời giới thiệu, ngày) vẫn đủ trường.
+    return Terms.parse({ ...DEFAULT_TERMS, ...base, ...(patch ?? {}) });
   }
 
   async function estimateFor(p: Project, estimateId: string): Promise<Estimate> {
@@ -170,6 +171,23 @@ export function quotesService({ store }: Deps, onApproved: OnApproved = async ()
       const p = await projectForUser(store, user, projectId);
       const all = await Promise.all((await store.quotes.listByProject(p.id)).map(refresh));
       return all.filter((q) => visible(user, q)).sort((a, b) => b.version - a.version);
+    },
+
+    /**
+     * Tab Báo giá (app cũ: tab Proposals): mọi báo giá của mọi dự án mình thấy, mới nhất trước, kèm tên dự án.
+     * Thợ: dự án của mình. Khách: dự án đã chấp nhận lời mời (không thấy nháp).
+     */
+    async listAll(user: AuthUser) {
+      const projects =
+        user.role === 'contractor' ? await store.projects.listByContractor(user.uid) : await store.projects.listByClientUid(user.uid);
+      const all = await Promise.all(
+        projects.map(async (p) =>
+          (await Promise.all((await store.quotes.listByProject(p.id)).map(refresh)))
+            .filter((q) => visible(user, q))
+            .map((q) => ({ ...q, projectName: p.name, projectAddress: p.address, projectStatus: p.status })),
+        ),
+      );
+      return all.flat().sort((a, b) => b.createdAt.localeCompare(a.createdAt));
     },
 
     async get(user: AuthUser, id: string) {

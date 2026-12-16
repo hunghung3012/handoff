@@ -278,7 +278,7 @@ export const NGUOI_LA = { 'x-dev-user': 'kh2:client:0987654321' };
 type App = Awaited<ReturnType<typeof testApp>>;
 
 /** Thợ tạo khách + dự án 1 phòng, khách chấp nhận lời mời. */
-export async function setupProject(app: App) {
+export async function setupProject(app: App, { accept = true }: { accept?: boolean } = {}) {
   const client = await app.inject({
     method: 'POST', url: '/v1/clients', headers: THO, payload: { name: 'Anh An', phone: '0901234567' },
   });
@@ -288,8 +288,8 @@ export async function setupProject(app: App) {
       payload: { clientId: client.json().id, name: 'Nhà anh An', address: 'Cầu Giấy', rooms: [{ name: 'Phòng ngủ' }] },
     })
   ).json();
-  await app.inject({ method: 'POST', url: `/v1/invites/${created.invite.id}/accept`, headers: KHACH });
-  return { project: created.project as { id: string; rooms: { id: string; name: string }[] } };
+  if (accept) await app.inject({ method: 'POST', url: `/v1/invites/${created.invite.id}/accept`, headers: KHACH });
+  return { project: created.project as { id: string; rooms: { id: string; name: string }[] }, client: client.json() as { id: string } };
 }
 
 /** Chờ job xem trước (C3) xong. */

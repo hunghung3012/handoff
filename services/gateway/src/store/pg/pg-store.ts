@@ -159,6 +159,9 @@ function storeOn(db: Db, schema: string, root: Kysely<any>): Store {
           .executeTakeFirst();
         return fromDb(DEFS.clients, row);
       },
+      async remove(id: string) {
+        if (isUuid(id)) await q().deleteFrom('clients').where('id', '=', id).execute();
+      },
     },
     projects: {
       async create(data) {

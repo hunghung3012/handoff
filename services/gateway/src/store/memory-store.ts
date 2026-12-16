@@ -124,6 +124,10 @@ export function createMemoryStore(file?: string): Store {
               c.contractorId === cid &&
               ((phone && c.phoneE164 === phone) || (email && c.emailLower === email)),
           ),
+      async remove(id) {
+        db.clients?.delete(id);
+        save();
+      },
     },
     projects: {
       ...projects,
