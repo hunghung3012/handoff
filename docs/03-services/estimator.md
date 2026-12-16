@@ -74,6 +74,13 @@ gắn tài nguyên (keo dán gạch) chỉ để xem.
 ## API
 - `GET /health`
 - `POST /quote/calc`: hạng mục + khu vực → BOQ chi tiết + tổng min/median/max.
+- `GET /admin/price-tables`, `POST /admin/price-imports` (J1, cần `CATALOG_SOURCE=db` + `uv sync --extra import`):
+  `{region, period (2026Q4), as_of, issuer, doc_no?, issued_on?, documents: [{title, pdf_b64, url?}], apply}` →
+  `{table_id, applied, documents[{id, title, rows, priced}], prices[{resource_id, min, median, max, kept, dropped}],
+  unmatched_rules[], provisional[], missing_resources[]}`. Cùng code với lệnh `catalog_import.run prices`
+  (`catalog_import/prices.py`), quy tắc lấy giá ở `catalog.json` áp cho mọi PDF của lần nạp. `apply=false` chạy trong
+  transaction rồi rollback (xem trước); `apply=true` ghi bảng giá `<region>-<period>`, dựng lại vật liệu C1, xoá cache
+  catalog. Tài liệu mới id `<region>-<period>-<n>`.
 - `GET /catalog/regions`: khu vực có bảng giá + kỳ giá mới nhất (`{items: [{id, name, period, as_of, verified}]}`), cho hồ sơ thợ.
 - `GET /catalog/works?region=`: công việc chọn được theo bề mặt (`surface_map`) + vật liệu chính và giá hiện hành.
 - `GET /catalog/material-categories?region=`: nhóm vật liệu + bộ lọc (hãng, kích thước, khoảng giá) + khoảng giá nhóm.

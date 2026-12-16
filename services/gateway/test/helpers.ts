@@ -97,6 +97,17 @@ export const fakePython: PythonServices = {
   },
   // Giả estimator dựng PDF: trả '%PDF-' + JSON nhận được, để test kiểm dữ liệu gateway gửi đi.
   renderDocument: async (kind, body) => Buffer.from(`%PDF-fake ${kind} ${JSON.stringify(body)}`),
+  adminPriceTables: async () => ({ items: [{ id: 'ha-noi-2026q3', region: 'ha-noi', period: '2026Q3', as_of: '2026-10-15', note: 'x', published: 9, provisional: 7 }] }),
+  // Giả estimator J1: trả lại đầu vào để test kiểm gateway gửi gì.
+  adminPriceImport: async (body) => {
+    const b = body as { region: string; period: string; apply: boolean; documents: { title: string; pdf_b64: string }[] };
+    return {
+      table_id: `${b.region}-${b.period.toLowerCase()}`, applied: b.apply,
+      documents: b.documents.map((d, i) => ({ id: `${b.region}-${b.period.toLowerCase()}-${i + 1}`, title: d.title, rows: 10, priced: 8, bytes: Buffer.from(d.pdf_b64, 'base64').length })),
+      prices: [{ resource_id: 'tile_floor', min: 172000, median: 220000, max: 268000, kept: 3, dropped: 0 }],
+      unmatched_rules: ['paint'], provisional: ['labor_35'], missing_resources: [],
+    };
+  },
   catalogRegions: async () => ({
     items: [
       { id: 'ha-noi', name: 'Hà Nội', period: '2026Q1', as_of: '2026-03-31', verified: false },

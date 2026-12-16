@@ -25,7 +25,8 @@ from psycopg.types.json import Jsonb
 from ..config import REPO_ROOT, get_settings
 from ..db import connect, migrate
 from ..materials import Category, PublishedRow, build_materials
-from .parse import grade_of, norm_unit, parse_price, summarize
+from .parse import grade_of
+from .prices import PriceDoc, pdf_rows, write_documents, write_price_table
 
 CONFIG = REPO_ROOT / "data" / "catalog" / "catalog.json"
 
@@ -171,41 +172,6 @@ def import_norms(parquet: Path) -> None:
 
 
 # ----------------------------------------------------------------------------- giá
-COLS = ["stt", "grp", "name", "unit", "standard", "spec", "manufacturer", "origin", "condition", "transport", "note"]
-
-
-def pdf_rows(pdf_path: Path):
-    """Bảng trong PDF công bố giá → dòng có tên + giá. Ô trống kế thừa nhóm/nhà sản xuất của dòng trên (ô gộp)."""
-    import pdfplumber
-
-    grp = manufacturer = None
-    with pdfplumber.open(pdf_path) as pdf:
-        for page_no, page in enumerate(pdf.pages, start=1):
-            for table in page.extract_tables():
-                for row in table:
-                    cells = [(c or "").replace("\n", " ").strip() for c in row]
-                    if len(cells) < 5:
-                        continue
-                    d = dict(zip(COLS, cells[:-1], strict=False))
-                    grp = d.get("grp") or grp
-                    manufacturer = d.get("manufacturer") or manufacturer
-                    name = d.get("name") or ""
-                    if not name:
-                        continue
-                    yield {
-                        "page": page_no,
-                        "grp": grp,
-                        "name": name,
-                        "unit": d.get("unit") or None,
-                        "standard": d.get("standard") or None,
-                        "spec": d.get("spec") or None,
-                        "manufacturer": manufacturer,
-                        "origin": d.get("origin") or None,
-                        "price": parse_price(cells[-1]),
-                        "raw": cells,
-                    }
-
-
 def import_prices() -> None:
     cfg = load_config()
     conn, schema = _conn()
@@ -215,6 +181,7 @@ def import_prices() -> None:
         upsert_documents(cur, schema, cfg)
         upsert_resources(cur, schema, cfg)
         published: dict[str, list[dict]] = {}
+        docs = []
         for d in cfg["documents"]:
             if d["kind"] != "material_price" or not d.get("file"):
                 continue
@@ -223,69 +190,19 @@ def import_prices() -> None:
                 sys.exit(f"Thiếu file {path} (tải từ {d['url']})")
             rows = list(pdf_rows(path))
             published[d["id"]] = rows
-            cur.execute(f"DELETE FROM {schema}.published_prices WHERE document_id = %s", (d["id"],))
-            cur.executemany(
-                f"""INSERT INTO {schema}.published_prices (document_id, page, grp, name, unit, standard, spec,
-                      manufacturer, origin, price_vnd, raw) VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)""",
-                [(d["id"], r["page"], r["grp"], r["name"], r["unit"], r["standard"], r["spec"], r["manufacturer"],
-                  r["origin"], r["price"], Jsonb(r["raw"])) for r in rows],
-            )
-            print(f"{d['id']}: {len(rows)} dòng, {sum(r['price'] is not None for r in rows)} đọc được giá")
-
-        cur.execute(
-            f"""INSERT INTO {schema}.price_tables (id, region, period, as_of, note) VALUES (%s,%s,%s,%s,%s)
-                ON CONFLICT (id) DO UPDATE SET as_of=excluded.as_of""",
-            (pt["id"], pt["region"], pt["period"], pt["as_of"], "Giá vật liệu: Sở XD Hà Nội. Xem prices.basis/note."),
-        )
-        cur.execute(f"DELETE FROM {schema}.prices WHERE price_table_id = %s", (pt["id"],))
-        for rule in cfg["published_rules"]:
-            match = re.compile(rule["match"], re.IGNORECASE)
-            excl = re.compile(rule["exclude"], re.IGNORECASE) if rule.get("exclude") else None
-            spec = re.compile(rule["spec_match"], re.IGNORECASE) if rule.get("spec_match") else None
-            units = {norm_unit(k): Decimal(str(v)) for k, v in rule["units"].items()}
-            picked = []
-            for doc in rule["documents"]:
-                for r in published.get(doc, []):
-                    text = f"{r['grp'] or ''} {r['name']}"
-                    if r["price"] is None or not match.search(text) or (excl and excl.search(text)):
-                        continue
-                    if spec and not spec.search(r["spec"] or ""):
-                        continue
-                    factor = units.get(norm_unit(r["unit"]))
-                    if factor is None:
-                        continue
-                    picked.append((r, doc, r["price"] * factor))
-            if not picked:
-                print(f"  ! {rule['resource_id']}: không có dòng giá khớp quy tắc")
-                continue
-            s = summarize([v for *_, v in picked])
-            sources = [{"page": r["page"], "name": r["name"], "manufacturer": r["manufacturer"], "unit": r["unit"],
-                        "price": str(r["price"]), "per_unit": str(v.quantize(Decimal(1)))} for r, _, v in picked]
-            cur.execute(
-                f"""INSERT INTO {schema}.prices (price_table_id, resource_id, min, median, max, basis, document_id,
-                      sample_size, verified, note, sources) VALUES (%s,%s,%s,%s,%s,'published',%s,%s,%s,%s,%s)""",
-                (pt["id"], rule["resource_id"], s["min"], s["median"], s["max"], picked[0][1], s["kept"],
-                 s["kept"] >= 3,
-                 f"P10/trung vị/P90 của {s['kept']} sản phẩm trong công bố (bỏ {s['dropped']} giá lệch > 4 lần trung vị)",
-                 Jsonb(sources)),
-            )
-            print(f"  {rule['resource_id']}: {s['min']} / {s['median']} / {s['max']} ({s['kept']} sp)")
-        for p in cfg["provisional_prices"]:
-            cur.execute(
-                f"""INSERT INTO {schema}.prices (price_table_id, resource_id, min, median, max, basis, document_id,
-                      sample_size, verified, note) VALUES (%s,%s,%s,%s,%s,'provisional','handoff-provisional',0,false,%s)
-                    ON CONFLICT (price_table_id, resource_id) DO NOTHING""",
-                (pt["id"], p["resource_id"], p["min"], p["median"], p["max"], p["note"]),
-            )
-        missing = cur.execute(
-            f"""SELECT DISTINCT nr.resource_id FROM {schema}.norm_resources nr
-                JOIN {schema}.works w ON w.norm_code = nr.norm_code
-                WHERE NOT EXISTS (SELECT 1 FROM {schema}.prices p WHERE p.price_table_id = %s
-                                  AND p.resource_id = nr.resource_id)""",
-            (pt["id"],),
-        ).fetchall()
-        if missing:
-            print("  ! công việc chọn được còn thiếu giá:", ", ".join(m[0] for m in missing))
+            docs.append(PriceDoc(id=d["id"], title=d["title"], issuer=d["issuer"], rows=rows, doc_no=d.get("doc_no"),
+                                 issued_on=d.get("issued_on"), url=d.get("url"),
+                                 file_sha256=hashlib.sha256(path.read_bytes()).hexdigest(), note=d.get("note")))
+        for x in write_documents(cur, schema, docs):
+            print(f"{x['id']}: {x['rows']} dòng, {x['priced']} đọc được giá")
+        s = write_price_table(cur, schema, {**pt, "note": "Giá vật liệu: Sở XD Hà Nội. Xem prices.basis/note."},
+                              published, cfg)
+        for p in s.prices:
+            print(f"  {p['resource_id']}: {p['min']} / {p['median']} / {p['max']} ({p['kept']} sp)")
+        for r in s.unmatched_rules:
+            print(f"  ! {r}: không có dòng giá khớp quy tắc")
+        if s.missing_resources:
+            print("  ! công việc chọn được còn thiếu giá:", ", ".join(s.missing_resources))
         import_materials(cur, schema, cfg)
     conn.close()
 

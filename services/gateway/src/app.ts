@@ -6,6 +6,7 @@ import { loadConfig, type Config } from './config.js';
 import { createGeoProvider } from './geo/index.js';
 import type { Deps } from './deps.js';
 import { acceptanceRoutes } from './modules/acceptance/acceptance.routes.js';
+import { adminRoutes } from './modules/admin/admin.routes.js';
 import { catalogRoutes } from './modules/catalog/catalog.routes.js';
 import { changeOrdersRoutes } from './modules/change-orders/change-orders.routes.js';
 import { documentsRoutes } from './modules/documents/documents.routes.js';
@@ -95,5 +96,6 @@ export async function buildApp(overrides: Partial<Deps> = {}, logger: boolean | 
   await app.register(acceptanceRoutes, deps);
   await app.register(documentsRoutes, deps);
   await app.register(geoRoutes, deps);
+  await app.register(adminRoutes, deps);
   return app;
 }
