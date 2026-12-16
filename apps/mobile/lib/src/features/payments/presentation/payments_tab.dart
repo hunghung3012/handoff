@@ -60,20 +60,20 @@ class _PaymentsTabState extends State<PaymentsTab> {
   Future<void> _load() => _loader.load();
 
   Future<void> _pay(Json m) async {
-    final c = TextEditingController();
-    final note = await showDialog<String>(
+    final v = await showDialog<(List<String>, List<String>)>(
       context: context,
-      builder: (ctx) => AlertDialog(
-        title: Text('Báo đã trả: ${m['name']}'),
-        content: TextField(controller: c, decoration: const InputDecoration(labelText: 'Ghi chú (ngân hàng, mã giao dịch…)')),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Huỷ')),
-          FilledButton(onPressed: () => Navigator.pop(ctx, c.text.trim()), child: const Text('Đã chuyển')),
-        ],
+      builder: (_) => TextPhotoDialog(
+        title: 'Báo đã trả: ${m['name']}',
+        labels: const ['Ghi chú (ngân hàng, mã giao dịch…)'],
+        photoLabel: 'Ảnh chuyển khoản',
+        projectId: widget.projectId,
+        kind: 'payment',
+        okLabel: 'Đã chuyển',
       ),
     );
-    if (note == null || !mounted) return;
-    await _run(context, _repo.pay(m['id'] as String, note: note.isEmpty ? null : note), 'Đã báo thợ', _load);
+    if (v == null || !mounted) return;
+    final note = v.$1[0];
+    await _run(context, _repo.pay(m['id'] as String, note: note.isEmpty ? null : note, proofPhotoIds: v.$2), 'Đã báo thợ', _load);
   }
 
   @override
@@ -88,18 +88,21 @@ class _PaymentsTabState extends State<PaymentsTab> {
               child: ListTile(
                 leading: CircleAvatar(child: Text('${m['seq']}')),
                 title: Text('${m['name']}${m['percent'] != null ? ' (${m['percent']}%)' : ''} · ${vnd(m['amountVnd'] as num)}'),
-                subtitle: Text([
-                  milestoneStatusLabel[m['status']] ?? '${m['status']}',
-                  if (m['dueAt'] != null && const ['due', 'overdue'].contains(m['status'])) 'hạn ${_date(m['dueAt'])}',
-                  if (m['paidNote'] != null) 'ghi chú: ${m['paidNote']}',
-                  if (m['retention'] == true) 'giữ lại bảo hành, trả khi đóng dự án',
-                  // F3: phát sinh giảm đã trừ vào đợt này (số gốc + từng lần trừ, do estimator tính).
-                  if (m['originalAmountVnd'] != null)
-                    'gốc ${vnd(m['originalAmountVnd'] as num)}, ${[
-                      for (final a in (m['adjustments'] as List? ?? const []).cast<Map<String, dynamic>>())
-                        'trừ phát sinh #${a['changeOrderSeq']} ${vnd((a['amountVnd'] as num).abs())}',
-                    ].join(', ')}',
-                ].join(' · ')),
+                subtitle: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Text([
+                    milestoneStatusLabel[m['status']] ?? '${m['status']}',
+                    if (m['dueAt'] != null && const ['due', 'overdue'].contains(m['status'])) 'hạn ${_date(m['dueAt'])}',
+                    if (m['paidNote'] != null) 'ghi chú: ${m['paidNote']}',
+                    if (m['retention'] == true) 'giữ lại bảo hành, trả khi đóng dự án',
+                    // F3: phát sinh giảm đã trừ vào đợt này (số gốc + từng lần trừ, do estimator tính).
+                    if (m['originalAmountVnd'] != null)
+                      'gốc ${vnd(m['originalAmountVnd'] as num)}, ${[
+                        for (final a in (m['adjustments'] as List? ?? const []).cast<Map<String, dynamic>>())
+                          'trừ phát sinh #${a['changeOrderSeq']} ${vnd((a['amountVnd'] as num).abs())}',
+                      ].join(', ')}',
+                  ].join(' · ')),
+                  PhotoThumbs(photos: AttachedPhoto.listFrom(m['proofPhotos'])),
+                ]),
                 trailing: switch ((widget.isContractor, m['status'])) {
                   (false, 'due' || 'overdue') => FilledButton(onPressed: () => _pay(m), child: const Text('Đã trả')),
                   (true, 'client_paid') => FilledButton(

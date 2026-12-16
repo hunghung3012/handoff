@@ -77,3 +77,35 @@ describe('F1 + H1: ảnh tiến độ và punch list lên Cloudinary như ảnh 
     expect(JSON.stringify(legacy.json())).toContain('photoId');
   });
 });
+
+describe('G2 + F3: ảnh chuyển khoản và ảnh phát sinh lên Cloudinary', () => {
+  it('G2: khách tải ảnh chuyển khoản (kind payment) → báo đã trả kèm id → thợ thấy ảnh; chuỗi cũ → 400', async () => {
+    const app = await testApp();
+    const { project } = await setupContract(app);
+    const ms = (await app.inject({ url: `/v1/projects/${project.id}/milestones`, headers: KHACH })).json().items;
+    const legacy = await post(app, `/v1/milestones/${ms[0].id}/pay`, KHACH, { proofPhotos: ['data:image/jpeg;base64,AA'] });
+    expect(legacy.statusCode).toBe(400);
+    expect(JSON.stringify(legacy.json())).toContain('proofPhotoIds');
+    const [ck] = await upload(app, project.id, 'payment', KHACH, ['chuyen-khoan']);
+    const paid = await post(app, `/v1/milestones/${ms[0].id}/pay`, KHACH, { note: 'CK VCB', proofPhotoIds: [ck] });
+    expect(paid.json()).toMatchObject({ status: 'client_paid', proofPhotoIds: [ck], proofPhotos: [{ id: ck }] });
+    const seen = (await app.inject({ url: `/v1/projects/${project.id}/milestones`, headers: THO })).json().items[0];
+    expect(seen.proofPhotos[0].thumbUrl).toMatch(/^fake:\/\//);
+  });
+
+  it('F3: thợ gắn ảnh hiện trạng (survey/progress) vào phát sinh; ảnh chuyển khoản / chuỗi cũ bị từ chối', async () => {
+    const app = await testApp();
+    const { project, roomId } = await setupContract(app);
+    const [ht] = await upload(app, project.id, 'survey', THO, ['hien-trang']);
+    const lines = [{ changeType: 'add', roomId, surface: 'wall', work: 'paint', quantity: '5' }];
+    const co = await post(app, `/v1/projects/${project.id}/change-orders`, THO, { reason: 'Tường nứt', lines, photoIds: [ht] });
+    expect(co.statusCode).toBe(201);
+    expect(co.json().photoIds).toEqual([ht]);
+    const list = (await app.inject({ url: `/v1/projects/${project.id}/change-orders`, headers: THO })).json().items;
+    expect(list[0].photos[0]).toMatchObject({ id: ht });
+
+    const [ck] = await upload(app, project.id, 'payment', KHACH, ['ck2']);
+    expect((await post(app, `/v1/projects/${project.id}/change-orders`, THO, { reason: 'x', lines, photoIds: [ck] })).statusCode).toBe(400);
+    expect((await post(app, `/v1/projects/${project.id}/change-orders`, THO, { reason: 'x', lines, photos: ['a'] })).statusCode).toBe(400);
+  });
+});

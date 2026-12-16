@@ -5,6 +5,7 @@ import '../../core/di/injector.dart';
 import '../../core/network/api_client.dart';
 import '../../core/i18n/labels.dart';
 import '../../core/result/result.dart';
+import '../../core/photos/project_photos_repository.dart';
 import '../estimates/data/estimates_repository.dart';
 import '../estimates/presentation/estimates_tab.dart' show surfaceLabel;
 import '../rooms/data/rooms_repository.dart';
@@ -17,8 +18,11 @@ class ChangeOrdersRepository {
   Future<Result<List<Json>>> list(String projectId) =>
       _api.get('/v1/projects/$projectId/change-orders', (j) => [for (final c in j['items'] as List) c as Json]);
 
-  Future<Result<Json>> create(String projectId, String reason, List<Json> lines) =>
-      _api.post('/v1/projects/$projectId/change-orders', {'reason': reason, 'lines': lines}, (j) => j as Json);
+  /// [photoIds]: ảnh hiện trạng đã tải (kind survey).
+  Future<Result<Json>> create(String projectId, String reason, List<Json> lines, {List<String> photoIds = const []}) => _api.post(
+      '/v1/projects/$projectId/change-orders',
+      {'reason': reason, 'lines': lines, if (photoIds.isNotEmpty) 'photoIds': photoIds},
+      (j) => j as Json);
 
   /// send | cancel (thợ), approve | reject (khách)
   Future<Result<Json>> act(String id, String action, {String? note}) =>
@@ -82,12 +86,12 @@ class _ChangeOrdersTabState extends State<ChangeOrdersTab> {
     final works = (await getIt<EstimatesRepository>().catalog(widget.projectId))
         .when(ok: (v) => [for (final w in v['items'] as List) w as Json], err: (_) => <Json>[]);
     if (!mounted || works.isEmpty) return;
-    final res = await showDialog<(String, List<Json>)>(
+    final res = await showDialog<(String, List<Json>, List<String>)>(
       context: context,
-      builder: (_) => _CreateDialog(rooms: rooms, works: works),
+      builder: (_) => _CreateDialog(rooms: rooms, works: works, projectId: widget.projectId),
     );
     if (res == null) return;
-    final r = await _repo.create(widget.projectId, res.$1, res.$2);
+    final r = await _repo.create(widget.projectId, res.$1, res.$2, photoIds: res.$3);
     if (!mounted) return;
     r.when(ok: (_) {}, err: (e) => ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.message))));
     await _load();
@@ -123,6 +127,7 @@ class _ChangeOrdersTabState extends State<ChangeOrdersTab> {
           Text('Chênh lệch: ${d >= 0 ? '+' : ''}${vnd(d)}',
               style: TextStyle(fontWeight: FontWeight.bold, color: d >= 0 ? Colors.red.shade700 : Colors.green.shade700)),
           if (c['clientNote'] != null) Text('Khách ghi: ${c['clientNote']}'),
+          PhotoThumbs(photos: AttachedPhoto.listFrom(c['photos'])),
           if (c['deduction'] case final Map<String, dynamic> dd) ...[
             Text('Đã trừ ${vnd(dd['appliedVnd'] as num)} vào ${[
               for (final m in (dd['milestones'] as List).cast<Map<String, dynamic>>()) 'đợt ${m['seq']}',
@@ -147,7 +152,8 @@ class _ChangeOrdersTabState extends State<ChangeOrdersTab> {
 }
 
 class _CreateDialog extends StatefulWidget {
-  const _CreateDialog({required this.rooms, required this.works});
+  const _CreateDialog({required this.rooms, required this.works, required this.projectId});
+  final String projectId;
   final List<Room> rooms;
   final List<Json> works;
   @override
@@ -161,6 +167,28 @@ class _CreateDialogState extends State<_CreateDialog> {
   Room? _room;
   late Json _work = widget.works.first;
   final _qty = TextEditingController();
+
+  /// Ảnh hiện trạng (kind survey), tải ngay lên dự án.
+  late final _photos = PhotoAttachController(
+    tasks: getIt<BackgroundTasks>(),
+    label: 'Tải ảnh hiện trạng',
+    upload: (f, onProgress, cancel) => getIt<ProjectPhotosRepository>().upload(
+      widget.projectId,
+      kind: 'survey',
+      bytes: f.bytes,
+      filename: f.name,
+      onProgress: onProgress,
+      cancelToken: cancel,
+    ),
+  );
+
+  @override
+  void dispose() {
+    _photos.dispose();
+    _reason.dispose();
+    _qty.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) => AlertDialog(
@@ -218,18 +246,24 @@ class _CreateDialogState extends State<_CreateDialog> {
                 });
               },
             ),
+            const SizedBox(height: 8),
+            PhotoAttachField(controller: _photos, addLabel: 'Ảnh hiện trạng'),
           ]),
         ),
         actions: [
           TextButton(onPressed: () => Navigator.pop(context), child: const Text('Huỷ')),
-          FilledButton(
-            onPressed: _lines.isEmpty || _reason.text.trim().isEmpty
-                ? null
-                : () => Navigator.pop(context, (
-                      _reason.text.trim(),
-                      [for (final l in _lines) {...l}..remove('roomName')],
-                    )),
-            child: const Text('Tính + lưu nháp'),
+          ListenableBuilder(
+            listenable: _photos,
+            builder: (_, _) => FilledButton(
+              onPressed: _lines.isEmpty || _reason.text.trim().isEmpty || _photos.busy
+                  ? null
+                  : () => Navigator.pop(context, (
+                        _reason.text.trim(),
+                        [for (final l in _lines) {...l}..remove('roomName')],
+                        _photos.ids,
+                      )),
+              child: Text(_photos.busy ? 'Đang tải ảnh…' : 'Tính + lưu nháp'),
+            ),
           ),
         ],
       );

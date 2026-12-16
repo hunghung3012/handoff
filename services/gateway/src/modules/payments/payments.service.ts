@@ -108,6 +108,11 @@ export function paymentsService(deps: Deps) {
     return { appliedVnd: -co.deltaVnd - r.remaining_vnd, refundVnd: r.remaining_vnd, milestones: touched };
   }
 
+  /** Kèm ảnh chuyển khoản để app hiện (thu nhỏ + gốc ký 1 giờ). */
+  async function withProof(m: Milestone) {
+    return { ...m, proofPhotos: await photosService(deps).views(m.proofPhotoIds ?? []) };
+  }
+
   return {
     evaluate,
     deductChangeOrder,
@@ -130,7 +135,7 @@ export function paymentsService(deps: Deps) {
           trigger: x.trigger,
           ...(x.retention ? { retention: true } : {}),
           status: 'upcoming',
-          proofPhotos: [],
+          proofPhotoIds: [],
         });
       }
       await evaluate(p.id);
@@ -138,20 +143,23 @@ export function paymentsService(deps: Deps) {
 
     async list(user: AuthUser, projectId: string) {
       const p = await projectForUser(store, user, projectId);
-      return evaluate(p.id);
+      return Promise.all((await evaluate(p.id)).map(withProof));
     },
 
-    /** G2: khách báo đã chuyển tiền (kèm ảnh/ghi chú). */
-    async pay(user: AuthUser, id: string, body: { note?: string; proofPhotos: string[] }) {
+    /** G2: khách báo đã chuyển tiền (kèm ảnh chuyển khoản kind 'payment' / ghi chú). */
+    async pay(user: AuthUser, id: string, body: { note?: string; proofPhotoIds: string[] }) {
       const m = await loadMilestone(id);
       await clientProject(store, user, m.projectId);
       assertTransition(MILESTONE_TRANSITIONS, m.status, 'client_paid');
-      return store.milestones.update(m.id, {
-        status: 'client_paid',
-        paidAt: new Date().toISOString(),
-        paidNote: body.note,
-        proofPhotos: body.proofPhotos,
-      });
+      const proofPhotoIds = await photosService(deps).attach(m.projectId, body.proofPhotoIds, ['payment']);
+      return withProof(
+        await store.milestones.update(m.id, {
+          status: 'client_paid',
+          paidAt: new Date().toISOString(),
+          paidNote: body.note,
+          proofPhotoIds,
+        }),
+      );
     },
 
     /** G2: thợ xác nhận đã nhận tiền. */

@@ -74,11 +74,15 @@ class _AcceptanceTabState extends State<AcceptanceTab> {
   }
 
   /// Hộp nhập chữ + 1 ảnh (tải ngay lên, kind handover). Trả (các ô chữ, id ảnh?).
-  Future<(List<String>, String?)?> _askWithPhoto(String title, List<String> labels, String photoLabel) =>
-      showDialog<(List<String>, String?)>(
-        context: context,
-        builder: (_) => PunchPhotoDialog(title: title, labels: labels, photoLabel: photoLabel, projectId: widget.projectId),
-      );
+  Future<(List<String>, String?)?> _askWithPhoto(String title, List<String> labels, String photoLabel) async {
+    final v = await showDialog<(List<String>, List<String>)>(
+      context: context,
+      builder: (_) => TextPhotoDialog(
+        title: title, labels: labels, photoLabel: photoLabel, projectId: widget.projectId, kind: 'handover', maxPhotos: 1,
+      ),
+    );
+    return v == null ? null : (v.$1, v.$2.firstOrNull);
+  }
 
   Future<void> _add() async {
     final v = await _askWithPhoto('Ghi lỗi cần sửa', ['Mô tả lỗi', 'Vị trí (tuỳ chọn)'], 'Ảnh lỗi');
@@ -170,74 +174,3 @@ class _AcceptanceTabState extends State<AcceptanceTab> {
   }
 }
 
-/// H1: hộp ghi lỗi / báo đã sửa kèm 1 ảnh. Ảnh tải ngay lên dự án (kind handover); "OK" chờ ảnh tải xong.
-class PunchPhotoDialog extends StatefulWidget {
-  const PunchPhotoDialog({
-    super.key,
-    required this.title,
-    required this.labels,
-    required this.photoLabel,
-    required this.projectId,
-    this.photos,
-  });
-  final String title;
-  final List<String> labels;
-  final String photoLabel;
-  final String projectId;
-
-  /// Test truyền bộ điều khiển giả; mặc định tải qua ProjectPhotosRepository.
-  final PhotoAttachController? photos;
-
-  @override
-  State<PunchPhotoDialog> createState() => _PunchPhotoDialogState();
-}
-
-class _PunchPhotoDialogState extends State<PunchPhotoDialog> {
-  late final _fields = [for (final _ in widget.labels) TextEditingController()];
-  late final _photos = widget.photos ??
-      PhotoAttachController(
-        max: 1,
-        tasks: getIt<BackgroundTasks>(),
-        label: 'Tải ${widget.photoLabel.toLowerCase()}',
-        upload: (f, onProgress, cancel) => getIt<ProjectPhotosRepository>().upload(
-          widget.projectId,
-          kind: 'handover',
-          bytes: f.bytes,
-          filename: f.name,
-          onProgress: onProgress,
-          cancelToken: cancel,
-        ),
-      );
-
-  @override
-  void dispose() {
-    for (final c in _fields) {
-      c.dispose();
-    }
-    if (widget.photos == null) _photos.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) => AlertDialog(
-        title: Text(widget.title),
-        content: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-          for (final (i, l) in widget.labels.indexed) TextField(controller: _fields[i], decoration: InputDecoration(labelText: l)),
-          const SizedBox(height: 12),
-          PhotoAttachField(controller: _photos, addLabel: widget.photoLabel),
-        ]),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(context), child: const Text('Huỷ')),
-          ListenableBuilder(
-            listenable: _photos,
-            builder: (_, _) => FilledButton(
-              key: const Key('punch-ok'),
-              onPressed: _photos.busy
-                  ? null
-                  : () => Navigator.pop(context, ([for (final c in _fields) c.text.trim()], _photos.ids.firstOrNull)),
-              child: Text(_photos.busy ? 'Đang tải ảnh…' : 'OK'),
-            ),
-          ),
-        ],
-      );
-}

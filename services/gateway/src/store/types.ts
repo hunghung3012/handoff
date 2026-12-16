@@ -292,7 +292,10 @@ export interface Milestone {
   dueAt?: string;
   paidAt?: string;
   paidNote?: string;
-  proofPhotos: string[];
+  /** Ảnh chuyển khoản (G2): id ảnh dự án kind 'payment' (Cloudinary). */
+  proofPhotoIds: string[];
+  /** Bản cũ lưu chuỗi trước khi có Cloudinary. Chỉ đọc. */
+  legacyProofPhotos?: string[];
   confirmedAt?: string;
   createdAt: string;
 }
@@ -337,7 +340,10 @@ export interface ChangeOrder {
   status: ChangeOrderStatus;
   reason: string;
   lines: ChangeOrderLine[];
-  photos: string[];
+  /** Ảnh hiện trạng kèm phát sinh: id ảnh dự án kind 'survey' | 'progress' (Cloudinary). */
+  photoIds: string[];
+  /** Bản cũ lưu chuỗi trước khi có Cloudinary. Chỉ đọc. */
+  legacyPhotos?: string[];
   delta: Money3;
   /** delta ở mức giá của hợp đồng (priceTier của báo giá đã duyệt). */
   deltaVnd: number;
@@ -378,7 +384,8 @@ export interface PunchItem {
   createdAt: string;
 }
 /** preview: ảnh trước/sau của xem trước vật liệu (C3), do hệ thống tạo, không ai tải lên trực tiếp. */
-export type PhotoKind = 'measure' | 'survey' | 'progress' | 'handover' | 'preview';
+/** payment: ảnh chuyển khoản (G2, khách hoặc thợ tải). */
+export type PhotoKind = 'measure' | 'survey' | 'progress' | 'handover' | 'preview' | 'payment';
 
 /** Ảnh lưu ở Cloudinary (ADR-0007); ở đây chỉ metadata. Trùng nội dung (sha256) trong 1 dự án = 1 ảnh. */
 export interface Photo {

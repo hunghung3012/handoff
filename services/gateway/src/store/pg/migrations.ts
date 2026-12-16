@@ -375,6 +375,19 @@ export const MIGRATIONS: { name: string; up: (s: string) => string }[] = [
       ALTER TABLE ${s}.change_orders ADD COLUMN deduction jsonb;
     `,
   },
+  {
+    // G2 ảnh chuyển khoản (kind 'payment') và F3 ảnh phát sinh lên Cloudinary: lưu id ảnh thay vì chuỗi (ADR-0007).
+    name: '0012_payment_change_order_photo_ids',
+    up: (s) => `
+      ALTER TABLE ${s}.photos DROP CONSTRAINT photos_kind_check;
+      ALTER TABLE ${s}.photos ADD CONSTRAINT photos_kind_check
+        CHECK (kind IN ('measure','survey','progress','handover','preview','payment'));
+      ALTER TABLE ${s}.milestones RENAME COLUMN proof_photos TO legacy_proof_photos;
+      ALTER TABLE ${s}.milestones ADD COLUMN proof_photo_ids jsonb NOT NULL DEFAULT '[]';
+      ALTER TABLE ${s}.change_orders RENAME COLUMN photos TO legacy_photos;
+      ALTER TABLE ${s}.change_orders ADD COLUMN photo_ids jsonb NOT NULL DEFAULT '[]';
+    `,
+  },
 ];
 
 /** Tạo schema nếu chưa có rồi chạy các migration chưa chạy, mỗi cái trong 1 transaction. */

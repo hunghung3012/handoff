@@ -32,9 +32,9 @@ projects/{projectId}         contractorId, clientId, clientUid?, name, address, 
                              warrantyMonths, validDays, exclusions, notes}, sentAt?, validUntil?, respondedAt?, clientNote?,
                              approvedAt?, approvedBy?, snapshotHash?, previousId?, createdBy
   changeOrders/{id}          seq, status, reason, lines[{changeType: add|remove, roomId?, room, surface, work, quantity, priceOverrides}],
-                             photos[], delta{min,median,max}, deltaVnd (mức giá HĐ), deduction?{appliedVnd, refundVnd, milestones[]}, warnings[], sentAt?, respondedAt?, clientNote?
+                             photoIds[] (photos kind=survey|progress), legacyPhotos[]?, delta{min,median,max}, deltaVnd (mức giá HĐ), deduction?{appliedVnd, refundVnd, milestones[]}, warnings[], sentAt?, respondedAt?, clientNote?
   milestones/{id}            quoteId? | changeOrderId?, seq, name, percent?, amountVnd (estimator chia; F3 giảm trừ vào), originalAmountVnd?, adjustments[]?, trigger{type:signing|progress|status},
-                             retention?, status, dueAt?, paidAt?, paidNote?, proofPhotos[], confirmedAt?
+                             retention?, status, dueAt?, paidAt?, paidNote?, proofPhotoIds[] (photos kind=payment), legacyProofPhotos[]?, confirmedAt?
   progressUpdates/{id}       changes[{index, percent}], overallPct, note?, photoIds[] (photos kind=progress), legacyPhotos[]? (chuỗi cũ, chỉ đọc), createdBy   (project.progress giữ trạng thái hiện tại)
   photos/{id}                roomId?, kind(measure|survey|progress|handover|preview), publicId (Cloudinary), version, width?, height?,
                              bytes, format, sha256 (UNIQUE theo dự án), uploadedBy, takenAt?, hasMarker?

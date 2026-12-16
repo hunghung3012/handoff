@@ -263,7 +263,7 @@ paths:
               type: object
               required: [kind, file]
               properties:
-                kind: { type: string, enum: [measure, survey, progress, handover], description: "measure/survey/progress: chỉ thợ" }
+                kind: { type: string, enum: [measure, survey, progress, handover, payment], description: "measure/survey/progress: chỉ thợ; handover/payment: cả hai" }
                 roomId: { type: string }
                 takenAt: { type: string, format: date-time }
                 file: { type: array, items: { type: string, format: binary } }
@@ -418,7 +418,7 @@ paths:
     post:
       summary: "G2: khách báo đã trả (due|overdue → client_paid)"
       parameters: [{ name: id, in: path, required: true, schema: { type: string } }]
-      requestBody: { content: { application/json: { schema: { type: object, properties: { note: { type: string }, proofPhotos: { type: array, items: { type: string } } } } } } }
+      requestBody: { content: { application/json: { schema: { type: object, properties: { note: { type: string }, proofPhotoIds: { type: array, maxItems: 5, items: { type: string }, description: "Ảnh chuyển khoản đã tải (kind=payment). proofPhotos (chuỗi, kiểu cũ) → 400" } } } } } }
       responses: { "200": { description: Milestone } }
   /v1/milestones/{id}/confirm:
     post: { summary: "G2: thợ xác nhận đã nhận (client_paid → confirmed)", parameters: [{ name: id, in: path, required: true, schema: { type: string } }], responses: { "200": { description: Milestone } } }
@@ -468,7 +468,7 @@ paths:
                       work: { type: string }
                       quantity: { type: [string, number] }
                       priceOverrides: { type: object }
-                photos: { type: array, items: { type: string } }
+                photoIds: { type: array, maxItems: 10, items: { type: string }, description: "Ảnh hiện trạng đã tải (kind=survey|progress). photos (chuỗi, kiểu cũ) → 400. Danh sách trả photos[{ id, thumbUrl, url, expiresAt }]" }
       responses: { "201": { description: "ChangeOrder { seq, status: draft, delta{min,median,max}, deltaVnd, ... }" }, "409": { description: Dự án chưa ký / đã bàn giao } }
   /v1/change-orders/{id}:
     put: { summary: "Sửa nháp (tính lại chênh)", parameters: [{ name: id, in: path, required: true, schema: { type: string } }], responses: { "200": { description: ChangeOrder } } }
