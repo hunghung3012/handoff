@@ -438,8 +438,8 @@ paths:
               properties:
                 lines: { type: array, items: { type: object, required: [index, percent], properties: { index: { type: integer }, percent: { type: number } } } }
                 note: { type: string }
-                photos: { type: array, items: { type: string } }
-      responses: { "200": { description: như GET }, "409": { description: Dự án không ở contracted|in_progress } }
+                photoIds: { type: array, maxItems: 10, items: { type: string }, description: "Ảnh tiến độ đã tải qua POST /v1/projects/{id}/photos (kind=progress). Gửi photos (chuỗi, kiểu cũ) → 400" }
+      responses: { "200": { description: "như GET; history[].photos = [{ id, thumbUrl, url (1 giờ), expiresAt }]" }, "400": { description: Ảnh không phải kind=progress / gửi chuỗi ảnh kiểu cũ }, "404": { description: Ảnh không thuộc dự án }, "409": { description: Dự án không ở contracted|in_progress } }
   /v1/projects/{id}/change-orders:
     parameters: [{ name: id, in: path, required: true, schema: { type: string } }]
     get:
@@ -482,13 +482,13 @@ paths:
     post: { summary: "sent → rejected (khách)", parameters: [{ name: id, in: path, required: true, schema: { type: string } }], responses: { "200": { description: ChangeOrder } } }
   /v1/projects/{id}/punch-items:
     parameters: [{ name: id, in: path, required: true, schema: { type: string } }]
-    get: { summary: "H1: punch list của dự án", responses: { "200": { description: "{ items: PunchItem[] }" } } }
+    get: { summary: "H1: punch list của dự án", responses: { "200": { description: "{ items: (PunchItem & { photo, fixPhoto: { id, thumbUrl, url, expiresAt } | null })[] }" } } }
     post:
-      summary: "H1: khách ghi lỗi (dự án in_progress | acceptance)"
-      requestBody: { content: { application/json: { schema: { type: object, required: [note], properties: { note: { type: string }, location: { type: string }, photo: { type: string } } } } } }
+      summary: "H1: khách ghi lỗi (dự án in_progress | acceptance). Ảnh: tải trước (kind=handover) rồi gửi photoId"
+      requestBody: { content: { application/json: { schema: { type: object, required: [note], properties: { note: { type: string }, location: { type: string }, photoId: { type: string } } } } } }
       responses: { "201": { description: "PunchItem (open)" } }
   /v1/punch-items/{id}/fix:
-    post: { summary: "open → fixed (thợ, note?, photo?)", parameters: [{ name: id, in: path, required: true, schema: { type: string } }], responses: { "200": { description: PunchItem } } }
+    post: { summary: "open → fixed (thợ, note?, photoId? kind handover|progress)", parameters: [{ name: id, in: path, required: true, schema: { type: string } }], responses: { "200": { description: PunchItem } } }
   /v1/punch-items/{id}/close:
     post: { summary: "fixed → closed (khách)", parameters: [{ name: id, in: path, required: true, schema: { type: string } }], responses: { "200": { description: PunchItem } } }
   /v1/punch-items/{id}/reopen:

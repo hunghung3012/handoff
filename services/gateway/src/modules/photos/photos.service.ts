@@ -11,6 +11,14 @@ export const PHOTO_KINDS: PhotoKind[] = ['measure', 'survey', 'progress', 'hando
 const CONTRACTOR_ONLY: PhotoKind[] = ['measure', 'survey', 'progress'];
 const ACCEPTED_FORMATS = new Set(['jpg', 'jpeg', 'png', 'heic', 'heif', 'webp']);
 
+/** Ảnh gắn vào bản ghi, trả cho app. */
+export interface PhotoView {
+  id: string;
+  thumbUrl: string;
+  url: string;
+  expiresAt: string | null;
+}
+
 export interface UploadInput {
   kind: PhotoKind;
   roomId?: string;
@@ -71,6 +79,35 @@ export function photosService({ store, files }: Deps) {
     },
 
     withUrls,
+
+    /**
+     * Kiểm id ảnh gắn vào bản ghi khác (tiến độ, punch list…): thuộc dự án và đúng loại. Trả id (bỏ trùng, giữ thứ tự).
+     */
+    async attach(projectId: string, ids: string[], kinds: PhotoKind[]) {
+      const out: string[] = [];
+      for (const id of ids) {
+        if (out.includes(id)) continue;
+        const ph = await store.photos.get(id);
+        if (!ph || ph.projectId !== projectId) throw new AppError('NOT_FOUND', `Không tìm thấy ảnh ${id} trong dự án`);
+        if (!kinds.includes(ph.kind)) {
+          throw new AppError('VALIDATION_ERROR', `Ảnh ${id} là ảnh '${ph.kind}', cần ${kinds.join(' | ')}`);
+        }
+        out.push(id);
+      }
+      return out;
+    },
+
+    /** Ảnh để app hiện: thu nhỏ + gốc (URL ký 1 giờ). Ảnh đã xoá → bỏ qua. */
+    async views(ids: string[]) {
+      const out: PhotoView[] = [];
+      for (const id of ids) {
+        const ph = await store.photos.get(id);
+        if (!ph) continue;
+        const o = files.originalUrl(ph);
+        out.push({ id, thumbUrl: files.thumbnailUrl(ph).url, url: o.url, expiresAt: o.expiresAt });
+      }
+      return out;
+    },
 
     async list(user: AuthUser, projectId: string, filter: { kind?: string; roomId?: string }) {
       const p = await projectForUser(store, user, projectId);

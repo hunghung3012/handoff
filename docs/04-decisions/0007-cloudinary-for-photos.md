@@ -25,4 +25,8 @@ thẳng tới vision và không lưu lại.
 ## Hệ quả
 - Key Cloudinary ở `services/gateway/.env` + `.secrets/LOCAL_CREDENTIALS.md`, không commit.
 - Gói Free của Cloudinary đủ cho đồ án; ảnh test e2e nằm trong thư mục dự án test, xoá được bằng Media Library.
+- Bản ghi khác gắn ảnh bằng **id ảnh** (không lưu chuỗi ảnh): số đo `photoIds`, tiến độ F1 `photoIds` (kind `progress`),
+  punch list H1 `photoId` / `fixPhotoId` (kind `handover`, ảnh đã sửa nhận cả `progress`), xem trước C3 (kind `preview`,
+  hệ thống tạo). Gateway kiểm ảnh thuộc dự án + đúng loại (`photosService.attach`), trả `{ id, thumbUrl, url, expiresAt }`.
+  Cột chuỗi cũ đổi tên `legacy_*` (migration 0010), chỉ đọc. Còn lưu chuỗi: ảnh chuyển khoản G2, ảnh phát sinh F3.
 - Chưa làm: đọc EXIF thời điểm chụp ở server, ghi `has_marker` từ kết quả vision, xoá ảnh khi xoá dự án.

@@ -298,7 +298,10 @@ export interface ProgressUpdate {
   changes: { index: number; percent: number }[];
   overallPct: string;
   note?: string;
-  photos: string[];
+  /** Ảnh tiến độ: id ảnh dự án (kind 'progress', Cloudinary, ADR-0007). */
+  photoIds: string[];
+  /** Bản cũ lưu chuỗi (URL / data URL) trước khi có Cloudinary. Chỉ đọc. */
+  legacyPhotos?: string[];
   createdBy: string;
   createdAt: string;
 }
@@ -343,9 +346,13 @@ export interface PunchItem {
   status: PunchStatus;
   note: string;
   location?: string;
-  photo?: string;
+  /** Ảnh lỗi (khách chụp) và ảnh đã sửa (thợ): id ảnh dự án kind 'handover' (Cloudinary). */
+  photoId?: string;
   fixNote?: string;
-  fixPhoto?: string;
+  fixPhotoId?: string;
+  /** Bản cũ lưu chuỗi trước khi có Cloudinary. Chỉ đọc. */
+  legacyPhoto?: string;
+  legacyFixPhoto?: string;
   fixedAt?: string;
   closedAt?: string;
   reopenCount: number;

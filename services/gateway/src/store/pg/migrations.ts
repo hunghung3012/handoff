@@ -347,6 +347,20 @@ export const MIGRATIONS: { name: string; up: (s: string) => string }[] = [
       CREATE INDEX previews_project ON ${s}.previews (project_id, created_at);
     `,
   },
+  {
+    // F1, H1: ảnh tiến độ và ảnh punch list lên Cloudinary như ảnh dự án (ADR-0007): lưu id ảnh thay vì chuỗi.
+    // Cột chuỗi cũ giữ lại (đổi tên legacy_*) để không mất dữ liệu, chỉ đọc.
+    name: '0010_progress_punch_photo_ids',
+    up: (s) => `
+      ALTER TABLE ${s}.progress_updates RENAME COLUMN photos TO legacy_photos;
+      ALTER TABLE ${s}.progress_updates ADD COLUMN photo_ids jsonb NOT NULL DEFAULT '[]';
+      ALTER TABLE ${s}.punch_items RENAME COLUMN photo TO legacy_photo;
+      ALTER TABLE ${s}.punch_items RENAME COLUMN fix_photo TO legacy_fix_photo;
+      ALTER TABLE ${s}.punch_items
+        ADD COLUMN photo_id uuid REFERENCES ${s}.photos(id) ON DELETE SET NULL,
+        ADD COLUMN fix_photo_id uuid REFERENCES ${s}.photos(id) ON DELETE SET NULL;
+    `,
+  },
 ];
 
 /** Tạo schema nếu chưa có rồi chạy các migration chưa chạy, mỗi cái trong 1 transaction. */
