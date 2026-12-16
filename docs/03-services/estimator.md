@@ -89,6 +89,8 @@ gắn tài nguyên (keo dán gạch) chỉ để xem.
 - `POST /quote/delta`: `{region, markup, add_items[], remove_items[]}` → tổng phần thêm − tổng phần bớt (cùng công thức `/quote/calc`, gồm chung + lãi + VAT).
 - `POST /payments/schedule`: `{total_vnd, percents[]}` → `amounts_vnd[]`: làm tròn từng đợt, **đợt cuối nhận phần dư** để tổng đúng bằng giá trị hợp đồng. Tổng % ≠ 100 → 422.
 - `POST /progress/overall`: `{lines: [{weight_vnd, percent}]}` → `overall_pct` (trung bình có trọng số giá trị, 2 số lẻ).
+- `POST /payments/deduct` (F3): `{amounts_vnd[] (đợt chưa trả, theo thứ tự trừ), deduct_vnd > 0}` →
+  `{amounts_vnd[], deducted_vnd[], remaining_vnd}`: trừ lần lượt, mỗi đợt không âm; `remaining_vnd` = phần thợ hoàn.
 - `POST /contract/value`: `{base_vnd, change_orders_vnd[]}` → `{change_orders_vnd, total_vnd}`.
 - `POST /documents/quote | contract | acceptance`: dữ liệu (đã kiểm quyền, đã có số tiền) → PDF A4 tiếng Việt
   (reportlab, font Be Vietnam Pro – OFL, `services/estimator/assets/fonts`). Chỉ trình bày, không tính tiền.

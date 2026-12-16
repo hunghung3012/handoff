@@ -413,7 +413,7 @@ paths:
     get:
       summary: "G1: đợt thanh toán (sinh khi khách duyệt báo giá, số tiền do estimator chia). Đọc là mở đợt tới mốc / chuyển quá hạn"
       parameters: [{ name: id, in: path, required: true, schema: { type: string } }]
-      responses: { "200": { description: "{ items: Milestone[] } (seq, name, percent, amountVnd, trigger, retention?, status, dueAt?, paidAt?, paidNote?, confirmedAt?)" } }
+      responses: { "200": { description: "{ items: Milestone[] } (seq, name, percent, amountVnd, originalAmountVnd?, adjustments[{ changeOrderId, changeOrderSeq, amountVnd, at }]?, trigger, retention?, status (… | waived), dueAt?, paidAt?, paidNote?, confirmedAt?)" } }
   /v1/milestones/{id}/pay:
     post:
       summary: "G2: khách báo đã trả (due|overdue → client_paid)"
@@ -477,7 +477,7 @@ paths:
   /v1/change-orders/{id}/cancel:
     post: { summary: "draft|sent → cancelled (thợ)", parameters: [{ name: id, in: path, required: true, schema: { type: string } }], responses: { "200": { description: ChangeOrder } } }
   /v1/change-orders/{id}/approve:
-    post: { summary: "sent → approved (khách): cập nhật project.contract.totalVnd; tăng → sinh đợt thu riêng", parameters: [{ name: id, in: path, required: true, schema: { type: string } }], responses: { "200": { description: ChangeOrder } } }
+    post: { summary: "sent → approved (khách): cập nhật project.contract.totalVnd; tăng → sinh đợt thu riêng; giảm → trừ vào đợt chưa trả (đợt sau trước, giữ BH sau cùng; về 0 → waived), ChangeOrder.deduction = { appliedVnd, refundVnd, milestones[{ milestoneId, seq, amountVnd }] }", parameters: [{ name: id, in: path, required: true, schema: { type: string } }], responses: { "200": { description: ChangeOrder } } }
   /v1/change-orders/{id}/reject:
     post: { summary: "sent → rejected (khách)", parameters: [{ name: id, in: path, required: true, schema: { type: string } }], responses: { "200": { description: ChangeOrder } } }
   /v1/projects/{id}/punch-items:

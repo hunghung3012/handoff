@@ -123,6 +123,14 @@ class _ChangeOrdersTabState extends State<ChangeOrdersTab> {
           Text('Chênh lệch: ${d >= 0 ? '+' : ''}${vnd(d)}',
               style: TextStyle(fontWeight: FontWeight.bold, color: d >= 0 ? Colors.red.shade700 : Colors.green.shade700)),
           if (c['clientNote'] != null) Text('Khách ghi: ${c['clientNote']}'),
+          if (c['deduction'] case final Map<String, dynamic> dd) ...[
+            Text('Đã trừ ${vnd(dd['appliedVnd'] as num)} vào ${[
+              for (final m in (dd['milestones'] as List).cast<Map<String, dynamic>>()) 'đợt ${m['seq']}',
+            ].join(', ')}'),
+            if ((dd['refundVnd'] as num) > 0)
+              Text('Thợ hoàn cho khách ${vnd(dd['refundVnd'] as num)} (các đợt chưa trả không đủ để trừ)',
+                  style: TextStyle(color: Colors.orange.shade800)),
+          ],
           Wrap(spacing: 8, children: [
             if (widget.isContractor && st == 'draft') FilledButton(onPressed: () => _act(c, 'send', 'Đã gửi khách'), child: const Text('Gửi khách')),
             if (widget.isContractor && const ['draft', 'sent'].contains(st))

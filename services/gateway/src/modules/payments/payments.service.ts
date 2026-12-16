@@ -4,6 +4,7 @@ import type { AuthUser } from '../../shared/auth.js';
 import { AppError } from '../../shared/errors.js';
 import { assertTransition, type Transitions } from '../../shared/state-machine.js';
 import type {
+  ChangeOrder,
   Milestone,
   MilestoneStatus,
   MilestoneTrigger,
@@ -16,9 +17,9 @@ import { moveProject } from '../projects/projects.transitions.js';
 
 /** docs/01-requirements/state-machines.md#đợt-thanh-toán-payment_milestone */
 export const MILESTONE_TRANSITIONS: Transitions<MilestoneStatus> = {
-  upcoming: ['due'],
-  due: ['client_paid', 'overdue'],
-  overdue: ['client_paid'],
+  upcoming: ['due', 'waived'],
+  due: ['client_paid', 'overdue', 'waived'],
+  overdue: ['client_paid', 'waived'],
   client_paid: ['confirmed'],
 };
 
@@ -78,8 +79,38 @@ export function paymentsService(deps: Deps) {
     return (await store.milestones.get(id))!;
   }
 
+  /**
+   * F3: phát sinh giảm đã duyệt → trừ vào các đợt CHƯA TRẢ (upcoming | due | overdue): đợt thường từ đợt sau
+   * về trước, rồi tới đợt giữ bảo hành. Estimator trừ (mỗi đợt ≥ 0); đợt về 0 → waived. Không đủ thì phần còn
+   * lại là tiền thợ hoàn cho khách (refundVnd). Gọi trong transaction của việc duyệt phát sinh.
+   */
+  async function deductChangeOrder(co: ChangeOrder): Promise<NonNullable<ChangeOrder['deduction']>> {
+    if (co.deltaVnd >= 0) throw new AppError('VALIDATION_ERROR', 'Chỉ trừ đợt cho phát sinh giảm');
+    const unpaid = (await store.milestones.listByProject(co.projectId))
+      .filter((m) => m.status === 'upcoming' || m.status === 'due' || m.status === 'overdue')
+      .sort((a, b) => Number(a.retention ?? false) - Number(b.retention ?? false) || b.seq - a.seq);
+    const r = await python.paymentsDeduct({ amounts_vnd: unpaid.map((m) => m.amountVnd), deduct_vnd: -co.deltaVnd });
+    const now = new Date().toISOString();
+    const touched: { milestoneId: string; seq: number; amountVnd: number }[] = [];
+    for (const [i, m] of unpaid.entries()) {
+      const taken = r.deducted_vnd[i]!;
+      if (taken === 0) continue;
+      const amountVnd = r.amounts_vnd[i]!;
+      if (amountVnd === 0) assertTransition(MILESTONE_TRANSITIONS, m.status, 'waived');
+      await store.milestones.update(m.id, {
+        amountVnd,
+        originalAmountVnd: m.originalAmountVnd ?? m.amountVnd,
+        adjustments: [...(m.adjustments ?? []), { changeOrderId: co.id, changeOrderSeq: co.seq, amountVnd: -taken, at: now }],
+        ...(amountVnd === 0 ? { status: 'waived' as const } : {}),
+      });
+      touched.push({ milestoneId: m.id, seq: m.seq, amountVnd: -taken });
+    }
+    return { appliedVnd: -co.deltaVnd - r.remaining_vnd, refundVnd: r.remaining_vnd, milestones: touched };
+  }
+
   return {
     evaluate,
+    deductChangeOrder,
 
     /** Hook khi báo giá được duyệt: sinh lịch đợt theo điều khoản, tiền do estimator chia. */
     async onApproved(q: Quote, p: Project) {

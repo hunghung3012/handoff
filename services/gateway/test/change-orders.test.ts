@@ -34,6 +34,48 @@ describe('F3: phát sinh', () => {
     expect((await post(app, `/v1/change-orders/${co.json().id}/cancel`, THO)).json().error.code).toBe('INVALID_TRANSITION');
   });
 
+  it('bớt hạng mục → trừ vào đợt chưa trả từ đợt sau về trước, giữ số gốc + lịch sử; tổng đợt = giá trị HĐ', async () => {
+    const app = await testApp();
+    const { project, roomId } = await setupContract(app);
+    const rm = (await post(app, `/v1/projects/${project.id}/change-orders`, THO, {
+      reason: 'Bỏ sơn trần', lines: [{ changeType: 'remove', roomId, surface: 'ceiling', work: 'paint', quantity: '12' }],
+    })).json();
+    await post(app, `/v1/change-orders/${rm.id}/send`, THO);
+    const ok = (await post(app, `/v1/change-orders/${rm.id}/approve`, KHACH)).json();
+    // Đợt 3 (1.212.033, chưa tới mốc) bị trừ 1.200.000; đợt 1, 2 và giữ BH giữ nguyên.
+    expect(ok.deduction).toEqual({ appliedVnd: 1200000, refundVnd: 0, milestones: [{ milestoneId: expect.any(String), seq: 3, amountVnd: -1200000 }] });
+    const ms = (await app.inject({ url: `/v1/projects/${project.id}/milestones`, headers: KHACH })).json().items;
+    expect(ms.map((m: { amountVnd: number }) => m.amountVnd)).toEqual([1454440, 1939253, 12033, 242407]);
+    expect(ms[2]).toMatchObject({ originalAmountVnd: 1212033, status: 'upcoming', adjustments: [{ changeOrderId: rm.id, changeOrderSeq: 1, amountVnd: -1200000 }] });
+    const total = (await app.inject({ url: `/v1/projects/${project.id}`, headers: THO })).json().contract.totalVnd;
+    expect(ms.reduce((s: number, m: { amountVnd: number }) => s + m.amountVnd, 0)).toBe(total);
+  });
+
+  it('giảm nhiều hơn phần chưa trả → các đợt chưa trả về 0 (miễn), đợt đã trả giữ nguyên, phần dư = thợ hoàn', async () => {
+    const app = await testApp();
+    const { project, roomId } = await setupContract(app);
+    let ms = (await app.inject({ url: `/v1/projects/${project.id}/milestones`, headers: KHACH })).json().items;
+    await post(app, `/v1/milestones/${ms[0].id}/pay`, KHACH, { note: 'CK' });
+    await post(app, `/v1/milestones/${ms[0].id}/confirm`, THO);
+
+    const rm = (await post(app, `/v1/projects/${project.id}/change-orders`, THO, {
+      reason: 'Bỏ lát sàn', lines: [{ changeType: 'remove', roomId, surface: 'floor', work: 'tile', quantity: '40' }],
+    })).json();
+    await post(app, `/v1/change-orders/${rm.id}/send`, THO);
+    const ok = (await post(app, `/v1/change-orders/${rm.id}/approve`, KHACH)).json();
+    // Chưa trả: 1.939.253 + 1.212.033 + 242.407 = 3.393.693 < 4.000.000 → hoàn 606.307.
+    expect(ok.deduction).toMatchObject({ appliedVnd: 3393693, refundVnd: 606307 });
+    expect(ok.deduction.milestones.map((m: { seq: number }) => m.seq)).toEqual([3, 2, 4]); // giữ BH trừ sau cùng
+    ms = (await app.inject({ url: `/v1/projects/${project.id}/milestones`, headers: KHACH })).json().items;
+    expect(ms.map((m: { status: string; amountVnd: number }) => [m.status, m.amountVnd])).toEqual([
+      ['confirmed', 1454440], ['waived', 0], ['waived', 0], ['waived', 0],
+    ]);
+    // Đã trả 1.454.440, HĐ còn 848.133 → khớp phần hoàn.
+    expect((await app.inject({ url: `/v1/projects/${project.id}`, headers: THO })).json().contract.totalVnd).toBe(848133);
+    // Đợt miễn không trả được nữa.
+    expect((await post(app, `/v1/milestones/${ms[1].id}/pay`, KHACH)).json().error.code).toBe('INVALID_TRANSITION');
+  });
+
   it('bớt hạng mục → delta âm, không sinh đợt thu; từ chối / huỷ không đổi HĐ', async () => {
     const app = await testApp();
     const { project, roomId } = await setupContract(app);

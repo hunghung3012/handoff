@@ -30,6 +30,12 @@ export interface PythonServices {
   renderDocument(kind: 'quote' | 'contract' | 'acceptance', body: unknown): Promise<Buffer>;
   /** estimator: chia giá trị HĐ theo % đợt. */
   paymentsSchedule(body: { total_vnd: number; percents: string[] }): Promise<{ amounts_vnd: number[] }>;
+  /** estimator F3: trừ phát sinh giảm vào các đợt chưa trả (thứ tự gateway đưa), mỗi đợt ≥ 0. */
+  paymentsDeduct(body: { amounts_vnd: number[]; deduct_vnd: number }): Promise<{
+    amounts_vnd: number[];
+    deducted_vnd: number[];
+    remaining_vnd: number;
+  }>;
   /** estimator: % hoàn thành chung theo trọng số giá trị. */
   progressOverall(body: { lines: { weight_vnd: number; percent: string }[] }): Promise<{ overall_pct: string }>;
   /** estimator: giá trị HĐ + phát sinh. */
@@ -106,6 +112,12 @@ export function createPythonServices(config: Config, fetchImpl: typeof fetch = f
       call(config.ESTIMATOR_URL, '/geometry/areas', { method: 'POST', body: JSON.stringify(body) }),
     paymentsSchedule: (body) =>
       call(config.ESTIMATOR_URL, '/payments/schedule', { method: 'POST', body: JSON.stringify(body) }) as Promise<{ amounts_vnd: number[] }>,
+    paymentsDeduct: (body) =>
+      call(config.ESTIMATOR_URL, '/payments/deduct', { method: 'POST', body: JSON.stringify(body) }) as Promise<{
+        amounts_vnd: number[];
+        deducted_vnd: number[];
+        remaining_vnd: number;
+      }>,
     progressOverall: (body) =>
       call(config.ESTIMATOR_URL, '/progress/overall', { method: 'POST', body: JSON.stringify(body) }) as Promise<{ overall_pct: string }>,
     contractValue: (body) =>

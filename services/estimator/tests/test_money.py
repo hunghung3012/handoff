@@ -45,3 +45,21 @@ def test_quote_delta_add_minus_remove():
 
 def test_quote_delta_empty_422():
     assert client.post("/quote/delta", json={}).status_code == 422
+
+def test_deduct_from_later_milestones_first_never_negative():
+    # Gateway đưa đợt chưa trả theo thứ tự trừ: đợt 3 (1.212.033), đợt 2 (1.939.253).
+    r = client.post("/payments/deduct", json={"amounts_vnd": [1212033, 1939253], "deduct_vnd": 1500000})
+    assert r.status_code == 200, r.text
+    assert r.json() == {"amounts_vnd": [0, 1651286], "deducted_vnd": [1212033, 287967], "remaining_vnd": 0}
+
+
+def test_deduct_more_than_unpaid_leaves_refund():
+    r = client.post("/payments/deduct", json={"amounts_vnd": [300000], "deduct_vnd": 500000}).json()
+    assert r == {"amounts_vnd": [0], "deducted_vnd": [300000], "remaining_vnd": 200000}
+    none = client.post("/payments/deduct", json={"amounts_vnd": [], "deduct_vnd": 100}).json()
+    assert none["remaining_vnd"] == 100
+
+
+def test_deduct_rejects_bad_input():
+    assert client.post("/payments/deduct", json={"amounts_vnd": [100], "deduct_vnd": 0}).status_code == 422
+    assert client.post("/payments/deduct", json={"amounts_vnd": [-1], "deduct_vnd": 10}).status_code == 422

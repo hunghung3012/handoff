@@ -261,7 +261,16 @@ export interface Quote {
   createdAt: string;
 }
 
-export type MilestoneStatus = 'upcoming' | 'due' | 'overdue' | 'client_paid' | 'confirmed';
+/** waived: đợt chưa trả bị trừ hết bởi phát sinh giảm (F3), không thu nữa. */
+export type MilestoneStatus = 'upcoming' | 'due' | 'overdue' | 'client_paid' | 'confirmed' | 'waived';
+
+/** F3: 1 lần phát sinh giảm trừ vào đợt (amountVnd âm). */
+export interface MilestoneAdjustment {
+  changeOrderId: string;
+  changeOrderSeq: number;
+  amountVnd: number;
+  at: string;
+}
 
 /** G1–G3: đợt thanh toán sinh từ điều khoản báo giá đã duyệt. Số tiền do estimator chia. */
 export interface Milestone {
@@ -274,6 +283,9 @@ export interface Milestone {
   name: string;
   percent?: number;
   amountVnd: number;
+  /** Số tiền lúc sinh đợt, trước khi trừ phát sinh giảm (chỉ có khi đã bị trừ). */
+  originalAmountVnd?: number;
+  adjustments?: MilestoneAdjustment[];
   trigger: MilestoneTrigger;
   retention?: boolean;
   status: MilestoneStatus;
@@ -330,6 +342,12 @@ export interface ChangeOrder {
   /** delta ở mức giá của hợp đồng (priceTier của báo giá đã duyệt). */
   deltaVnd: number;
   warnings: string[];
+  /** F3 phát sinh giảm đã duyệt: đã trừ vào đợt nào; refundVnd = phần thợ phải hoàn (các đợt chưa trả không đủ). */
+  deduction?: {
+    appliedVnd: number;
+    refundVnd: number;
+    milestones: { milestoneId: string; seq: number; amountVnd: number }[];
+  };
   sentAt?: string;
   respondedAt?: string;
   clientNote?: string;

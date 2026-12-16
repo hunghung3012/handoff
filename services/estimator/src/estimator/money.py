@@ -4,6 +4,8 @@
   → tổng các đợt luôn đúng bằng giá trị hợp đồng (không lệch 1 đồng).
 - % hoàn thành chung = trung bình % từng hạng mục, trọng số = giá trị hạng mục.
 - Giá trị hợp đồng hiện tại = giá trị ký + Σ phát sinh đã duyệt.
+- Phát sinh giảm trừ vào các đợt chưa trả theo thứ tự gateway đưa (đợt sau trước), mỗi đợt không âm;
+  trừ hết các đợt mà vẫn còn thì phần còn lại là tiền thợ phải hoàn cho khách.
 """
 
 from decimal import ROUND_HALF_UP, Decimal
@@ -76,3 +78,29 @@ class ContractValueResponse(BaseModel):
 def contract_value(req: ContractValueRequest) -> ContractValueResponse:
     co = sum(req.change_orders_vnd)
     return ContractValueResponse(change_orders_vnd=co, total_vnd=req.base_vnd + co)
+
+
+class DeductRequest(BaseModel):
+    """amounts_vnd: số tiền các đợt CHƯA TRẢ theo thứ tự trừ (đợt trừ trước đứng đầu)."""
+
+    amounts_vnd: list[int] = Field(default_factory=list)
+    deduct_vnd: int = Field(gt=0, description="số tiền giảm (dương)")
+
+
+class DeductResponse(BaseModel):
+    amounts_vnd: list[int]
+    deducted_vnd: list[int]
+    remaining_vnd: int = Field(description="phần chưa trừ được (các đợt đã hết) → thợ hoàn cho khách")
+
+
+def deduct(req: DeductRequest) -> DeductResponse:
+    if any(a < 0 for a in req.amounts_vnd):
+        raise ScheduleError("Số tiền đợt không được âm")
+    left = req.deduct_vnd
+    amounts, taken = [], []
+    for a in req.amounts_vnd:
+        t = min(a, left)
+        left -= t
+        amounts.append(a - t)
+        taken.append(t)
+    return DeductResponse(amounts_vnd=amounts, deducted_vnd=taken, remaining_vnd=left)
