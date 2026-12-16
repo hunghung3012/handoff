@@ -43,6 +43,7 @@ class SectionCard extends StatelessWidget {
           Row(
             children: [
               Expanded(
+                flex: 3,
                 child: AppText(
                   title,
                   fontSize: 18,
@@ -52,7 +53,9 @@ class SectionCard extends StatelessWidget {
                   maxLines: 2,
                 ),
               ),
-              ?trailing,
+              // Bên phải (chip trạng thái, ⋮) co lại khi tên dài / chữ to, không tràn.
+              if (trailing != null)
+                Flexible(flex: 2, child: Align(alignment: Alignment.centerRight, child: trailing)),
               if (actionLabel != null)
                 GestureDetector(
                   behavior: HitTestBehavior.opaque, // AppText bỏ qua chạm (IgnorePointer)
@@ -176,7 +179,7 @@ class StatusPill extends StatelessWidget {
   Widget build(BuildContext context) => Container(
     padding: EdgeInsets.symmetric(horizontal: 10.w, vertical: 4.h),
     decoration: BoxDecoration(color: color.withValues(alpha: 0.12), borderRadius: BorderRadius.circular(999.r)),
-    child: AppText(label, fontSize: 12, fontWeight: FontWeight.w700, textColor: color),
+    child: AppText(label, fontSize: 12, fontWeight: FontWeight.w700, textColor: color, maxLines: 1, enableAutoResize: true),
   );
 }
 

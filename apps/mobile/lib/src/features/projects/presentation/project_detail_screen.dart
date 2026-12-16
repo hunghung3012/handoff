@@ -94,6 +94,15 @@ class _ProjectDetailScreenState extends State<ProjectDetailScreen> {
     await _estimatesKey.currentState?.openBuilder(fromChat: true);
   }
 
+  final _changeOrdersKey = GlobalKey<ChangeOrdersTabState>();
+
+  /// Menu + → Phát sinh mới / "Tạo phát sinh" trên báo giá đã duyệt: sang tab Phát sinh và mở trang lập.
+  Future<void> _newChangeOrder(BuildContext ctx, List<_Tab> tabs) async {
+    _goTo(ctx, tabs, _Tab.changeOrders);
+    await Future<void>.delayed(const Duration(milliseconds: 350));
+    await _changeOrdersKey.currentState?.openCreate();
+  }
+
   /// Menu + → Báo giá mới: lập báo giá nháp từ dự toán mới nhất (E1), rồi mở tab Báo giá.
   Future<void> _newQuote(BuildContext ctx, List<_Tab> tabs) async {
     final ests = await getIt<EstimatesRepository>().list(widget.projectId);
@@ -212,12 +221,13 @@ class _ProjectDetailScreenState extends State<ProjectDetailScreen> {
         key: ValueKey('quotes$_gen'),
         projectId: id,
         isContractor: isContractor,
-        onCreateChangeOrder: isContractor ? () => _goTo(ctx, tabs, _Tab.changeOrders) : null,
+        onCreateChangeOrder: isContractor && (building || st == ProjectStatus.acceptance) ? () => _newChangeOrder(ctx, tabs) : null,
         onChanged: _changed,
       ),
       _Tab.changeOrders => ChangeOrdersTab(
-        key: ValueKey('co$_gen$stCode'),
+        key: _changeOrdersKey,
         projectId: id,
+        signedQuoteId: (p['contract'] as Map<String, dynamic>?)?['quoteId'] as String?,
         isContractor: isContractor,
         canCreate: isContractor && (building || st == ProjectStatus.acceptance),
         onChanged: _changed,
@@ -308,7 +318,7 @@ class _ProjectDetailScreenState extends State<ProjectDetailScreen> {
                             ),
                             PullDownMenuItem(
                               enabled: building || st == ProjectStatus.acceptance,
-                              onTap: () => _goTo(ctx, tabs, _Tab.changeOrders),
+                              onTap: () => _newChangeOrder(ctx, tabs),
                               title: 'Phát sinh mới',
                               iconWidget: Assets.icons.icChangeOrder.svg(color: ColorName.primary, width: 20.w),
                             ),

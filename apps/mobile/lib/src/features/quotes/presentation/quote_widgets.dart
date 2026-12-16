@@ -66,7 +66,7 @@ class QuoteCard extends StatelessWidget {
       trailing: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          StatusPill(label: st.$1, color: st.$2),
+          Flexible(child: StatusPill(label: st.$1, color: st.$2)),
           SizedBox(width: 8.w),
           PullDownButton(
             itemBuilder: (_) => [PullDownMenuItem(onTap: onTap, title: 'Mở', icon: CupertinoIcons.doc_text), ...menu],
