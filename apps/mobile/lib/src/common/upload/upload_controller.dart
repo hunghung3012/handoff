@@ -37,7 +37,8 @@ class UploadItem<T> {
 }
 
 /// Hàm tải 1 file: gọi repository với onProgress + cancelToken.
-typedef UploadOne<T> = Future<Result<T>> Function(UploadFile file, void Function(double) onProgress, CancelToken cancel);
+typedef UploadOne<T> =
+    Future<Result<T>> Function(UploadFile file, void Function(double) onProgress, CancelToken cancel);
 
 /// Hàng đợi tải lên dùng chung (ảnh khu vực, logo, ảnh vật liệu…): theo dõi từng file (chờ, %, xong, lỗi, huỷ),
 /// tải song song tối đa [concurrency] file, huỷ / thử lại từng file. Cả lượt chạy là 1 tác vụ nền nên thanh tiến
@@ -68,11 +69,14 @@ class UploadController<T> extends ChangeNotifier {
   }
 
   /// Kết quả các file đã xong, theo thứ tự chọn.
-  List<T> get results => [for (final i in _items) if (i.status == UploadStatus.done) i.result as T];
+  List<T> get results => [
+    for (final i in _items)
+      if (i.status == UploadStatus.done) i.result as T,
+  ];
 
   void _changed() => notifyOutsideBuild(() {
-        if (!_disposed) notifyListeners();
-      });
+    if (!_disposed) notifyListeners();
+  });
 
   /// Thêm [files] vào hàng đợi rồi tải tất cả như 1 tác vụ nền tên [label].
   /// Ok(kết quả theo thứ tự) khi mọi file (không tính file huỷ) xong; Err nếu có file lỗi (thông báo có Thử lại).

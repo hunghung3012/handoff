@@ -17,14 +17,18 @@ class HandoffApp extends StatelessWidget {
     final session = getIt<SessionCubit>();
     return BlocProvider.value(
       value: session,
-      child: MaterialApp.router(
-        title: 'Handoff',
-        debugShowCheckedModeBanner: false,
-        theme: ThemeData(colorSchemeSeed: const Color(0xFF2F6FDE), useMaterial3: true),
-        scaffoldMessengerKey: messengerKey,
-        routerConfig: buildRouter(session),
-        // Thanh tiến trình trên cùng + báo xong / lỗi cho mọi màn (common/widgets/app_shell.dart).
-        builder: (context, child) => AppShell(tasks: getIt<BackgroundTasks>(), messengerKey: messengerKey, child: child!),
+      // Giao diện chép từ app cũ: ScreenUtil + theme Roboto/xanh #3B82F6 (common/theme/).
+      child: AppUiScope(
+        builder: (context, theme) => MaterialApp.router(
+          title: 'Handoff',
+          debugShowCheckedModeBanner: false,
+          theme: theme,
+          scaffoldMessengerKey: messengerKey,
+          routerConfig: buildRouter(session),
+          // Thanh tiến trình trên cùng + báo xong / lỗi cho mọi màn (common/widgets/app_shell.dart).
+          builder: (context, child) =>
+              AppShell(tasks: getIt<BackgroundTasks>(), messengerKey: messengerKey, child: child!),
+        ),
       ),
     );
   }

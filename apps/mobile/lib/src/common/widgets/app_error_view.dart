@@ -12,23 +12,31 @@ class AppErrorView extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Material(
-        color: const Color(0xFFFFF3E0),
-        child: Padding(
-          padding: const EdgeInsets.all(12),
-          child: Column(mainAxisSize: MainAxisSize.min, children: [
-            const Icon(Icons.error_outline, color: Color(0xFFE65100)),
-            const SizedBox(height: 6),
-            const Text(
-              'Phần này hiển thị lỗi. Kéo xuống để tải lại, hoặc quay lại rồi mở lại màn hình.',
-              textAlign: TextAlign.center,
-              style: TextStyle(color: Color(0xFF5D4037)),
-            ),
-            if (kDebugMode)
-              Padding(
-                padding: const EdgeInsets.only(top: 6),
-                child: Text(details.exceptionAsString(), maxLines: 4, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 11)),
+    color: const Color(0xFFFFF3E0),
+    child: Padding(
+      padding: const EdgeInsets.all(12),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          const Icon(Icons.error_outline, color: Color(0xFFE65100)),
+          const SizedBox(height: 6),
+          const Text(
+            'Phần này hiển thị lỗi. Kéo xuống để tải lại, hoặc quay lại rồi mở lại màn hình.',
+            textAlign: TextAlign.center,
+            style: TextStyle(color: Color(0xFF5D4037)),
+          ),
+          if (kDebugMode)
+            Padding(
+              padding: const EdgeInsets.only(top: 6),
+              child: Text(
+                details.exceptionAsString(),
+                maxLines: 4,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(fontSize: 11),
               ),
-          ]),
-        ),
-      );
+            ),
+        ],
+      ),
+    ),
+  );
 }

@@ -38,7 +38,8 @@ class TextPhotoDialog extends StatefulWidget {
 
 class _TextPhotoDialogState extends State<TextPhotoDialog> {
   late final _fields = [for (final _ in widget.labels) TextEditingController()];
-  late final _photos = widget.photos ??
+  late final _photos =
+      widget.photos ??
       PhotoAttachController(
         max: widget.maxPhotos,
         tasks: getIt<BackgroundTasks>(),
@@ -64,24 +65,34 @@ class _TextPhotoDialogState extends State<TextPhotoDialog> {
 
   @override
   Widget build(BuildContext context) => AlertDialog(
-        title: Text(widget.title),
-        content: SingleChildScrollView(
-          child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-            for (final (i, l) in widget.labels.indexed) TextField(controller: _fields[i], decoration: InputDecoration(labelText: l)),
-            const SizedBox(height: 12),
-            PhotoAttachField(controller: _photos, addLabel: widget.photoLabel),
-          ]),
-        ),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(context), child: const Text('Huỷ')),
-          ListenableBuilder(
-            listenable: _photos,
-            builder: (_, _) => FilledButton(
-              key: const Key('text-photo-ok'),
-              onPressed: _photos.busy ? null : () => Navigator.pop(context, ([for (final c in _fields) c.text.trim()], _photos.ids)),
-              child: Text(_photos.busy ? 'Đang tải ảnh…' : widget.okLabel),
+    title: Text(widget.title),
+    content: SingleChildScrollView(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          for (final (i, l) in widget.labels.indexed)
+            TextField(
+              controller: _fields[i],
+              decoration: InputDecoration(labelText: l),
             ),
-          ),
+          const SizedBox(height: 12),
+          PhotoAttachField(controller: _photos, addLabel: widget.photoLabel),
         ],
-      );
+      ),
+    ),
+    actions: [
+      TextButton(onPressed: () => Navigator.pop(context), child: const Text('Huỷ')),
+      ListenableBuilder(
+        listenable: _photos,
+        builder: (_, _) => FilledButton(
+          key: const Key('text-photo-ok'),
+          onPressed: _photos.busy
+              ? null
+              : () => Navigator.pop(context, ([for (final c in _fields) c.text.trim()], _photos.ids)),
+          child: Text(_photos.busy ? 'Đang tải ảnh…' : widget.okLabel),
+        ),
+      ),
+    ],
+  );
 }
