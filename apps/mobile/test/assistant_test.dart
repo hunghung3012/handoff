@@ -314,12 +314,18 @@ void main() {
       expect(find.text('AI gợi ý'), findsOneWidget);
       expect(t.widget<AppButton>(find.byKey(const Key('proposal-save'))).isButtonDisabled, isTrue);
 
+      // Nhóm xổ xuống như app cũ: khu vực · bề mặt · công việc; ⋮ của dòng có Đổi sản phẩm / phương án AI / Xoá.
+      expect(find.text('Phòng khách · Sàn · Lát nền'), findsOneWidget);
+      await t.tap(find.byKey(Key('menu-${line.key}')));
+      await t.pumpAndSettle();
       await t.tap(find.text('Đổi: Granite 80x80'));
       await t.pumpAndSettle();
       expect(find.text('Thợ chọn'), findsOneWidget);
       expect(find.text('Granite 80x80'), findsOneWidget);
 
-      await t.tap(find.byKey(Key('change-${line.key}')));
+      await t.tap(find.byKey(Key('menu-${line.key}')));
+      await t.pumpAndSettle();
+      await t.tap(find.text('Đổi sản phẩm'));
       await t.pumpAndSettle();
       expect(find.text('Gạch mới'), findsOneWidget);
 
