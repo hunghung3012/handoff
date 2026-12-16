@@ -1,6 +1,6 @@
 # services/vision (Python)
 
-Đo phòng từ 2 ảnh bằng MoGe-2 (và sau này retexture).
+Đo phòng từ 2 ảnh bằng MoGe-2 và xem trước vật liệu trên ảnh phòng (retexture, C3).
 
 Chạy: `uv run uvicorn vision.main:app --port 8002`. Test: `uv run pytest` (`-m slow -s` để chỉ chạy test đo thật).
 
@@ -51,7 +51,28 @@ Test `tests/test_moge_real.py` (đánh dấu `slow`, chỉ chạy khi `MEASURER=
   `422`: ảnh không đo được (không thấy sàn/tường/trần, file không tải được), `detail` là lý do tiếng Việt.
   `503`: chưa nạp được model (thiếu trọng số, mất mạng lần đầu). `500`: lỗi không lường trước, `detail` có tên lỗi,
   traceback ghi ở log vision. Gateway chuyển nguyên `detail` vào `measurement.error` để app hiện.
-- (sau) `POST /retexture`
+- `GET /textures` → `{ items: [{ id, name, surfaces[floor|wall|ceiling], category_id?, tile_cm?, cover_cm, image }] }`
+  (thư viện mẫu bề mặt `data/textures/textures.json`, **không có giá**). `GET /textures/{id}/image` → ảnh PNG.
+- `POST /retexture` (C3): `{ photo, surfaces: { floor?: "G03", wall?: "P02", ceiling?: "T01" } }`
+  → `{ before_jpeg_b64, after_jpeg_b64, width, height, applied: [{ surface, texture_id, coverage_pct }], mode, notes[] }`.
+  `before` = ảnh gốc đã xoay theo EXIF, thu về cạnh dài 1024 px, cùng khung với `after` (app so trước/sau khớp pixel).
+  `422`: mẫu không có / sai bề mặt, ảnh hỏng, không thấy bề mặt đã chọn nào. Bề mặt chọn mà không thấy trong ảnh
+  (phủ < 0,5%) thì bỏ qua và ghi `notes`.
 
 Gateway gọi `/measure` trong **job nền** (số đo `processing` → `awaiting_confirmation` | `failed`), thợ xác nhận
 hoặc sửa tay → `confirmed` (AGENTS.md luật 5). Xem `docs/03-services/gateway.md`.
+
+## Retexture (C3)
+Port từ `room_measure/retexture.py` (bản 2026-11-29) vào `src/vision/pipeline/retexture_core.py`, giữ nguyên thuật toán:
+MoGe-2 → `measure_from_pointmap` tìm sàn/trần/tường (hệ Manhattan) → mỗi pixel có toạ độ thật (m) trên mặt phẳng →
+UV texture theo `cover_cm` (vân gạch 60×60 hiện đúng 60×60 cm) → nhân độ sáng thấp tần của ảnh gốc (giữ bóng, đèn).
+Đồ đạc không bị dán vì không nằm trên mặt phẳng. Bỏ khỏi bản port: `quote()` (tiền chỉ ở estimator, luật 1) và phần 3D.
+
+- Interface `Retexturer` (`src/vision/retexture.py`): `MockRetexturer` (trả lại ảnh gốc, CI) và `MoGeRetexturer`
+  (dùng chung `MoGeInfer` + cache `.npz` với `/measure`: ảnh đã đo thì xem trước chạy ngay, ~4 s CPU).
+- Chọn bằng `RETEXTURER=mock|moge`; để trống = theo `MEASURER`.
+- Thư viện mẫu: `TEXTURES_DIR` (mặc định `data/textures`). Thêm mẫu = thêm ảnh + 1 dòng `textures.json`
+  (`cover_cm` = cm thật mà 1 ảnh phủ). Ảnh hiện tại là ảnh tổng hợp của room_measure, `category_id` nối sang nhóm C1.
+- Vân vật liệu theo kích thước MoGe chưa chỉnh thang đo (lệch ~5%), đủ cho xem trước, không dùng để tính khối lượng.
+- Test: `tests/test_retexture.py` (API + phòng hộp tổng hợp), `tests/test_retexture_real.py` (`slow`, ảnh phong2:
+  tường phủ 44%, trần 19%).

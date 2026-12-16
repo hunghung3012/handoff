@@ -1,7 +1,10 @@
 from functools import lru_cache
+from pathlib import Path
 from typing import Literal
 
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+REPO_ROOT = Path(__file__).resolve().parents[4]
 
 
 class Settings(BaseSettings):
@@ -17,6 +20,13 @@ class Settings(BaseSettings):
     moge_revision: str = "cb0e8bbd6b1e243589717c78e750b1ba4c093acf"
     # Cache kết quả MoGe theo nội dung ảnh (đo lại cùng ảnh chạy ngay). Để trống = không cache.
     moge_cache_dir: str = ".cache/moge"
+    # C3 xem trước vật liệu. Để trống = theo MEASURER (máy đo thật thì retexture thật).
+    retexturer: Literal["mock", "moge"] | None = None
+    textures_dir: str = str(REPO_ROOT / "data" / "textures")
+
+    @property
+    def retexturer_kind(self) -> str:
+        return self.retexturer or self.measurer
 
 
 @lru_cache

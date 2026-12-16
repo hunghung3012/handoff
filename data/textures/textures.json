@@ -1,0 +1,13 @@
+{
+  "$comment": "C3: mẫu bề mặt để xem trước vật liệu trên ảnh phòng (retexture). Ảnh texture tổng hợp, lấy từ room_measure/vat_lieu_mau (2026-11-29). cover_cm = kích thước thật (cm) mà 1 ảnh texture phủ được → vân gạch hiện đúng tỉ lệ. Không có giá: tiền chỉ tính ở estimator (AGENTS.md luật 1). category_id nối sang nhóm vật liệu catalog (C1) khi có.",
+  "textures": [
+    {"id": "G01", "name": "Gạch men bóng vân đá trắng 60x60", "surfaces": ["floor"], "category_id": "gach-lat-nen", "tile_cm": [60, 60], "cover_cm": 120, "image": "images/G01.png"},
+    {"id": "G02", "name": "Gạch granite xám mờ 80x80", "surfaces": ["floor"], "category_id": "gach-lat-nen", "tile_cm": [80, 80], "cover_cm": 160, "image": "images/G02.png"},
+    {"id": "G03", "name": "Gạch vân gỗ sồi 15x80", "surfaces": ["floor"], "category_id": "gach-lat-nen", "tile_cm": [15, 80], "cover_cm": 160, "image": "images/G03.png"},
+    {"id": "S01", "name": "Sàn gỗ công nghiệp màu óc chó", "surfaces": ["floor"], "tile_cm": [19.5, 120], "cover_cm": 240, "image": "images/S01.png"},
+    {"id": "O01", "name": "Gạch ốp tường men trắng 30x60", "surfaces": ["wall"], "tile_cm": [60, 30], "cover_cm": 120, "image": "images/O01.png"},
+    {"id": "P01", "name": "Sơn nội thất màu kem sữa", "surfaces": ["wall", "ceiling"], "category_id": "son-noi-that", "cover_cm": 100, "image": "images/P01.png"},
+    {"id": "P02", "name": "Sơn nội thất màu xanh sage", "surfaces": ["wall"], "category_id": "son-noi-that", "cover_cm": 100, "image": "images/P02.png"},
+    {"id": "T01", "name": "Trần thạch cao phẳng sơn trắng", "surfaces": ["ceiling"], "cover_cm": 100, "image": "images/T01.png"}
+  ]
+}
