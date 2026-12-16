@@ -34,6 +34,7 @@ MILESTONE = {
     "upcoming": "Chưa tới mốc",
     "due": "Đến hạn",
     "overdue": "Quá hạn",
+    "waived": "Miễn (trừ phát sinh giảm)",
     "client_paid": "Khách báo đã trả",
     "confirmed": "Đã nhận",
 }

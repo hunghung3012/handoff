@@ -69,6 +69,16 @@ export const fakePython: PythonServices = {
     const a = percents.slice(0, -1).map((p) => Math.round((total_vnd * Number(p)) / 100));
     return { amounts_vnd: [...a, total_vnd - a.reduce((s, x) => s + x, 0)] };
   },
+  // Như estimator /payments/deduct: trừ lần lượt, mỗi đợt ≥ 0, còn lại = hoàn khách.
+  paymentsDeduct: async ({ amounts_vnd, deduct_vnd }) => {
+    let left = deduct_vnd;
+    const taken = amounts_vnd.map((a) => {
+      const t = Math.min(a, left);
+      left -= t;
+      return t;
+    });
+    return { amounts_vnd: amounts_vnd.map((a, i) => a - taken[i]!), deducted_vnd: taken, remaining_vnd: left };
+  },
   progressOverall: async ({ lines }) => {
     const w = lines.reduce((s, l) => s + l.weight_vnd, 0);
     const pct = lines.reduce((s, l) => s + l.weight_vnd * Number(l.percent), 0) / w;

@@ -157,7 +157,11 @@ export function changeOrdersService(deps: Deps) {
         await s.projects.update(p.id, {
           contract: { ...p.contract!, changeOrdersVnd: v.change_orders_vnd, totalVnd: v.total_vnd },
         });
-        // Phát sinh tăng → 1 đợt thu riêng, đến hạn ngay. Giảm → chỉ giảm giá trị HĐ (trừ tay ở đợt cuối).
+        // Phát sinh tăng → 1 đợt thu riêng, đến hạn ngay. Giảm → trừ vào các đợt chưa trả (đợt sau trước).
+        if (co.deltaVnd < 0) {
+          const deduction = await paymentsService({ ...deps, store: s }).deductChangeOrder(co);
+          return s.changeOrders.update(co.id, { deduction });
+        }
         if (co.deltaVnd > 0) {
           const seq = (await s.milestones.listByProject(p.id)).length + 1;
           await s.milestones.create({

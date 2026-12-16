@@ -13,6 +13,7 @@ const milestoneStatusLabel = {
   'overdue': 'Quá hạn',
   'client_paid': 'Khách báo đã trả',
   'confirmed': 'Thợ đã nhận',
+  'waived': 'Miễn (đã trừ hết do phát sinh giảm)',
 };
 
 String _date(Object? iso) => iso == null ? '' : (iso as String).substring(0, 10);
@@ -92,6 +93,12 @@ class _PaymentsTabState extends State<PaymentsTab> {
                   if (m['dueAt'] != null && const ['due', 'overdue'].contains(m['status'])) 'hạn ${_date(m['dueAt'])}',
                   if (m['paidNote'] != null) 'ghi chú: ${m['paidNote']}',
                   if (m['retention'] == true) 'giữ lại bảo hành, trả khi đóng dự án',
+                  // F3: phát sinh giảm đã trừ vào đợt này (số gốc + từng lần trừ, do estimator tính).
+                  if (m['originalAmountVnd'] != null)
+                    'gốc ${vnd(m['originalAmountVnd'] as num)}, ${[
+                      for (final a in (m['adjustments'] as List? ?? const []).cast<Map<String, dynamic>>())
+                        'trừ phát sinh #${a['changeOrderSeq']} ${vnd((a['amountVnd'] as num).abs())}',
+                    ].join(', ')}',
                 ].join(' · ')),
                 trailing: switch ((widget.isContractor, m['status'])) {
                   (false, 'due' || 'overdue') => FilledButton(onPressed: () => _pay(m), child: const Text('Đã trả')),
@@ -99,6 +106,7 @@ class _PaymentsTabState extends State<PaymentsTab> {
                       onPressed: () => _run(context, _repo.confirm(m['id'] as String), 'Đã xác nhận', _load),
                       child: const Text('Đã nhận')),
                   (_, 'confirmed') => const Icon(Icons.check_circle, color: Colors.green),
+                  (_, 'waived') => const Icon(Icons.remove_circle_outline),
                   (_, 'overdue') => const Icon(Icons.warning_amber, color: Colors.red),
                   _ => null,
                 },

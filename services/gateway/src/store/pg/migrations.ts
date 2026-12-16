@@ -361,6 +361,20 @@ export const MIGRATIONS: { name: string; up: (s: string) => string }[] = [
         ADD COLUMN fix_photo_id uuid REFERENCES ${s}.photos(id) ON DELETE SET NULL;
     `,
   },
+  {
+    // F3: phát sinh giảm trừ vào các đợt chưa trả (estimator /payments/deduct). Đợt bị trừ hết → waived.
+    name: '0011_milestone_deductions',
+    up: (s) => `
+      ALTER TABLE ${s}.milestones DROP CONSTRAINT milestones_status_check;
+      ALTER TABLE ${s}.milestones ADD CONSTRAINT milestones_status_check
+        CHECK (status IN ('upcoming','due','overdue','client_paid','confirmed','waived'));
+      ALTER TABLE ${s}.milestones
+        ADD COLUMN original_amount_vnd bigint,
+        ADD COLUMN adjustments jsonb;
+      ALTER TABLE ${s}.milestones ADD CONSTRAINT milestones_amount_nonneg CHECK (amount_vnd >= 0);
+      ALTER TABLE ${s}.change_orders ADD COLUMN deduction jsonb;
+    `,
+  },
 ];
 
 /** Tạo schema nếu chưa có rồi chạy các migration chưa chạy, mỗi cái trong 1 transaction. */

@@ -22,12 +22,15 @@ from .models import CalcRequest, CalcResponse, DeltaRequest, DeltaResponse
 from .money import (
     ContractValueRequest,
     ContractValueResponse,
+    DeductRequest,
+    DeductResponse,
     ProgressRequest,
     ProgressResponse,
     ScheduleError,
     ScheduleRequest,
     ScheduleResponse,
     contract_value,
+    deduct,
     overall_progress,
     schedule,
 )
@@ -204,6 +207,15 @@ def progress_overall(req: ProgressRequest) -> ProgressResponse:
 def contract_value_endpoint(req: ContractValueRequest) -> ContractValueResponse:
     """F3: giá trị hợp đồng = giá trị ký + Σ phát sinh đã duyệt."""
     return contract_value(req)
+
+@app.post("/payments/deduct", response_model=DeductResponse, dependencies=[Depends(require_internal_key)])
+def payments_deduct(req: DeductRequest) -> DeductResponse:
+    """F3: trừ phát sinh giảm vào các đợt chưa trả (thứ tự do gateway đưa), mỗi đợt không âm."""
+    try:
+        return deduct(req)
+    except ScheduleError as e:
+        raise HTTPException(status_code=422, detail=str(e)) from e
+
 
 @app.post("/quote/delta", response_model=DeltaResponse, dependencies=[Depends(require_internal_key)])
 def quote_delta(req: DeltaRequest) -> DeltaResponse:

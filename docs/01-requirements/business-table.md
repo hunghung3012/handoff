@@ -39,7 +39,7 @@ Cột **Trạng thái code**: `todo` / `wip` / `done` / `stub`. Cập nhật khi
 | E7 | Chat theo dự án | T, KH | Firestore | P2 | App cũ | todo |
 | F1 | Cập nhật % tiến độ + ảnh, nhật ký | T | N + PY /progress/overall | P1 | OCE | done (ảnh tiến độ trên Cloudinary, gửi photoIds) |
 | F2 | Nhật ký thi công (giọng nói) | T | STT + LLM | P3 | OCE | todo |
-| F3 | Phát sinh: tạo → duyệt | T → KH | PY /quote/delta + /contract/value, N trạng thái | P1 | App cũ, OCE | done (giảm chưa trừ vào đợt) |
+| F3 | Phát sinh: tạo → duyệt | T → KH | PY /quote/delta + /contract/value, N trạng thái | P1 | App cũ, OCE | done (giảm trừ vào đợt chưa trả, dư → thợ hoàn) |
 | G1 | Mở đợt thanh toán khi đạt mốc (ký / % tiến độ / trạng thái) | HT | N + PY /payments/schedule | P1 | OCE | done |
 | G2 | Ghi nhận đã trả / đã nhận, quá hạn 7 ngày | KH, T | N | P1 | App cũ | done |
 | G3 | Giữ lại bảo hành (đợt 5%, đến hạn khi đóng dự án) | HT | PY | P2 | OCE | done |
