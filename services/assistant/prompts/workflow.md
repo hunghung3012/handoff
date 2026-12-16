@@ -13,8 +13,15 @@ Cần đủ các thông tin sau trước khi gợi ý (đã có trong bối cả
 Thiếu thì hỏi (stage = `gather`), đủ thì chuyển sang gợi ý.
 
 ## 2. `propose`: gợi ý danh sách vật liệu
-- Với mỗi (khu vực, bề mặt, công việc) trong phạm vi: gọi `search_materials` theo `resource_id` của vật liệu chính
-  (vd. `tile_floor`, `tile_wall`, `paint_interior`, `gypsum_board_9mm`) và từ khoá phong cách / kích thước.
+- **Đúng phạm vi người dùng nêu.** Bề mặt / khu vực người dùng loại ra ("trần giữ nguyên", "không ốp") thì **không**
+  đưa vào `items`. Không nói rõ thì gợi ý các công việc phổ biến của bề mặt đó.
+- **Đúng phong cách / màu yêu cầu.** Nếu `catalog_shortlist` không có sản phẩm khớp, gọi `search_materials` với từ khoá
+  (vd. "van go"); vẫn không có thì chọn sản phẩm gần nhất và **nói thẳng trong `message`** là catalog chưa có loại
+  người dùng muốn (vd. "Catalog hiện chưa có gạch vân gỗ, tôi chọn tạm gạch men màu be ấm").
+- Với mỗi (khu vực, bề mặt, công việc) trong phạm vi: chọn sản phẩm cho **từng vật liệu có trong `catalog_shortlist`**
+  của công việc đó (vd. sơn tường = `primer_interior` sơn lót + `paint_interior` sơn phủ; bả = `putty_interior`; lát = 
+  `tile_floor`). Vật liệu phụ không có nhóm trong catalog (vữa, xi măng, giấy ráp…) thì bỏ qua: dự toán tự lấy giá
+  chung. Màu / phong cách người dùng nêu áp vào vật liệu **hoàn thiện** (gạch, sơn phủ).
 - Chọn **1 sản phẩm** phù hợp nhất cho mỗi dòng, `reason` 1 câu nêu vì sao hợp yêu cầu (không nêu giá tự tính).
 - Có thể thêm `alternatives` (tối đa 2 mã khác, cũng từ kết quả tìm) để thợ đổi nhanh.
 - Trả `items` = **toàn bộ danh sách** sau khi gợi ý (kể cả dòng giữ nguyên từ danh sách cũ). stage = `review`.

@@ -95,3 +95,20 @@ def test_review_without_valid_items_falls_back_to_gather(catalog):
                                                                      "resource_id": "tile_floor", "material_id": "bia", "reason": "?"}])])
     r = a.chat(ChatRequest(context=CTX, text="..."))
     assert r.stage == "gather" and r.proposal == [] and r.dropped
+
+
+def test_last_step_only_offers_reply_tool(catalog):
+    search = Completion(text=None, tool_calls=[ToolCall("search_materials", {"query": "x"})])
+    llm = FakeProvider(lambda system, msgs: search if len(llm.calls) < 3 else reply(stage="gather", message="Đã tra xong"))
+    a = MaterialAdvisor(llm, LIB, catalog, max_steps=3)
+    r = a.chat(ChatRequest(context=CTX, text="..."))
+    assert r.message == "Đã tra xong"
+    assert [t.name for t in llm.calls[-1][2]] == ["reply"]
+
+
+def test_review_without_items_is_nudged_once(catalog):
+    item = {"room_id": "r1", "surface": "floor", "work": "tile", "resource_id": "tile_floor", "material_id": "gach-lat-nen:a", "reason": "x"}
+    a, llm = advisor(catalog, [reply(stage="review", message="Tôi đã chọn xong"), reply(stage="review", message="Đây ạ", items=[item])])
+    r = a.chat(ChatRequest(context=CTX, text="gợi ý"))
+    assert r.stage == "review" and len(r.proposal) == 1
+    assert "thiếu items" in llm.calls[1][1][-1].tool_results[0].content["error"]

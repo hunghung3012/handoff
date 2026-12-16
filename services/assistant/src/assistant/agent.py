@@ -83,12 +83,13 @@ class MaterialAdvisor:
     SHORTLIST_PER_RESOURCE = 15
 
     def _shortlist(self, req: ChatRequest) -> dict[str, dict]:
-        """Sản phẩm chọn được cho vật liệu chính của từng công việc (đọc sẵn để AI khỏi phải gọi công cụ nhiều vòng:
-        mỗi vòng gọi LLM ~10 s). AI vẫn gọi search_materials khi cần lọc thêm."""
+        """Sản phẩm chọn được cho mọi vật liệu của các công việc có nhóm trong catalog (vd. sơn: lót + phủ), đọc sẵn để
+        AI khỏi phải gọi công cụ nhiều vòng (mỗi vòng gọi LLM ~5–10 s). AI vẫn gọi search_materials khi cần lọc thêm."""
         if req.stage not in ("gather", "review"):
             return {}
+        with_category = {c.get("resource_id") for c in self.catalog.categories() if c.get("resource_id")}
         out = {}
-        for rid in dict.fromkeys(w.resources[0] for w in req.context.works if w.resources):
+        for rid in dict.fromkeys(r for w in req.context.works for r in w.resources if r in with_category):
             d = self.catalog.search(resource_id=rid, limit=self.SHORTLIST_PER_RESOURCE)
             out[rid] = {
                 "total": d.get("total", 0),
@@ -115,9 +116,20 @@ class MaterialAdvisor:
         tools = [*self.tools.specs, reply_tool(self.prompts.reply_schema)]
         messages = self._messages(req)
         calls = 0
-        for _ in range(self.max_steps):
-            c = self.llm.generate(system, messages, tools, require_tool=True)
+        nudged = False
+        for step in range(self.max_steps):
+            # Vòng cuối: chỉ còn công cụ `reply` → buộc AI trả lời bằng dữ liệu đã tra (không lặp tra mãi).
+            last = step == self.max_steps - 1
+            c = self.llm.generate(system, messages, tools[-1:] if last else tools, require_tool=True)
             final = next((t for t in c.tool_calls if t.name == "reply"), None)
+            if final and final.args.get("stage") == "review" and not final.args.get("items") and not req.proposal                     and not last and not nudged:
+                # Model yếu hay "nói đã gợi ý" mà quên gửi danh sách: nhắc 1 lần, kèm lý do.
+                nudged = True
+                messages.append(Message(role="assistant", tool_calls=c.tool_calls, raw=c.raw))
+                messages.append(Message(role="tool", tool_results=[ToolResult(final, {
+                    "error": "stage = review nhưng thiếu items. Gọi lại reply với items đầy đủ (material_id lấy từ "
+                             "catalog_shortlist / search_materials), hoặc stage = gather nếu còn thiếu thông tin."})]))
+                continue
             if final:
                 return self._finish(req, final.args, calls)
             if not c.tool_calls:

@@ -12,4 +12,5 @@ Mỗi quyết định lớn một file `NNNN-ten-ngan.md` theo [mẫu](../templa
 | [0006](0006-postgres-for-business-data.md) | PostgreSQL cho dữ liệu nghiệp vụ + danh mục, Firebase chỉ Auth/FCM | Đã chốt |
 | [0008](0008-map-provider.md) | Bản đồ địa chỉ dự án: flutter_map + Mapbox (OSM chỉ dev), geocoding qua gateway | Đã chốt |
 | [0007](0007-cloudinary-for-photos.md) | Ảnh trên Cloudinary (authenticated, URL ký), metadata ở Postgres | Đã chốt |
+| [0010](0010-llm-provider-and-prompts.md) | Trợ lý AI: service riêng, não LLM sau interface, prompt là dữ liệu có version | Đã chốt |
 | [0009](0009-admin-by-uid-allowlist.md) | Quản trị = uid trong ADMIN_UIDS (hoặc đăng nhập ảo vai admin) | Đã chốt |

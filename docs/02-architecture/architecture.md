@@ -8,6 +8,7 @@
 | `services/gateway` | Node 20+, TypeScript, Fastify, Zod, firebase-admin | Auth, phân quyền, CRUD, máy trạng thái, lời mời, gọi service Python, FCM | Tính tiền, chạy model AI |
 | `services/estimator` | Python 3.11+, FastAPI, Pydantic, Decimal | BOQ, định mức, đơn giá, khoảng giá, markup, chênh lệch phát sinh | Lưu trạng thái nghiệp vụ |
 | `services/vision` | Python 3.11+, FastAPI, (MoGe-2, OpenCV) | Đo phòng, retexture | Lưu trạng thái nghiệp vụ |
+| `services/assistant` | Python 3.11+, FastAPI, LLM (Gemini, thay được) | Trợ lý gợi ý vật liệu C5 (ADR-0010) | Lưu trạng thái, ra số tiền, giữ key trong app |
 | PostgreSQL 17 | schema `app` (gateway ghi), `catalog` (estimator đọc) | Dữ liệu nghiệp vụ, định mức, bảng giá (ADR-0006) | |
 | Cloudinary | ảnh `authenticated`, URL ký | Ảnh dự án (ADR-0007); chỉ gateway upload | |
 | Firebase | Auth, FCM | Danh tính, thông báo | Lưu dữ liệu nghiệp vụ |

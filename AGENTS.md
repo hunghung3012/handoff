@@ -38,6 +38,8 @@ File này dành cho AI coding agent (Claude Code, Copilot, Cursor…) và ngư�
 | Route, auth, lời mời, trạng thái | `services/gateway/src/modules/<module>/` |
 | Công thức dự toán, định mức | `services/estimator/src/estimator/` + `data/norms/` |
 | Đo phòng, retexture | `services/vision/src/vision/` |
+| Trợ lý AI vật liệu (não LLM, công cụ) | `services/assistant/src/assistant/` |
+| Prompt AI (có version) | `services/assistant/prompts/` |
 | Hợp đồng API | `packages/api-contracts/openapi.yaml` |
 | Bảng nghiệp vụ, migration | `services/gateway/src/store/pg/` |
 
@@ -58,6 +60,7 @@ File này dành cho AI coding agent (Claude Code, Copilot, Cursor…) và ngư�
 ```bash
 cd services/estimator && uv run pytest        # test engine tiền (bắt buộc xanh)
 cd services/vision    && uv run pytest
+cd services/assistant && uv run pytest
 cd services/gateway   && pnpm test && pnpm typecheck
 cd apps/mobile        && flutter analyze && flutter test
 ```
