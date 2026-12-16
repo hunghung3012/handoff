@@ -35,7 +35,13 @@ Future<void> loadFonts() async {
 }
 
 /// Dựng [home] trong khung điện thoại 393×852 (tỉ lệ 2x) với theme thật rồi lưu build/screenshots/[name].png.
-Future<void> shoot(WidgetTester t, String name, Widget home, {Future<void> Function(WidgetTester t)? before}) async {
+Future<void> shoot(
+  WidgetTester t,
+  String name,
+  Widget home, {
+  Future<void> Function(WidgetTester t)? before,
+  bool wrap = true,
+}) async {
   await t.runAsync(loadFonts);
   t.view.physicalSize = phone * 2;
   t.view.devicePixelRatio = 2;
@@ -44,13 +50,16 @@ Future<void> shoot(WidgetTester t, String name, Widget home, {Future<void> Funct
   await t.pumpWidget(
     RepaintBoundary(
       key: key,
-      child: AppUiScope(
-        builder: (_, theme) => MaterialApp(debugShowCheckedModeBanner: false, theme: theme, home: home),
-      ),
+      child: wrap
+          ? AppUiScope(
+              builder: (_, theme) => MaterialApp(debugShowCheckedModeBanner: false, theme: theme, home: home),
+            )
+          : home,
     ),
   );
-  await t.pumpAndSettle();
+  await settle(t);
   if (before != null) await before(t);
+  await settle(t);
   await t.runAsync(() async {
     final boundary = key.currentContext!.findRenderObject()! as RenderRepaintBoundary;
     final img = await boundary.toImage(pixelRatio: 2);
@@ -58,4 +67,11 @@ Future<void> shoot(WidgetTester t, String name, Widget home, {Future<void> Funct
     final f = File('build/screenshots/$name.png')..createSync(recursive: true);
     f.writeAsBytesSync(png!.buffer.asUint8List());
   });
+}
+
+/// Như pumpAndSettle nhưng không treo khi có hoạt ảnh lặp (thanh tiến trình, shimmer).
+Future<void> settle(WidgetTester t) async {
+  for (var i = 0; i < 12; i++) {
+    await t.pump(const Duration(milliseconds: 100));
+  }
 }

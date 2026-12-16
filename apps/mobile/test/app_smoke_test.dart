@@ -25,7 +25,10 @@ void main() {
   });
 
   testWidgets('đã đăng nhập (thợ): trang chủ + đổi tab + mở dự án — không lỗi Hero trùng tag, không trắng', (t) async {
-    await _boot(t, user: const SessionUser(uid: 'tho1', role: UserRole.contractor, dev: true));
+    await _boot(
+      t,
+      user: const SessionUser(uid: 'tho1', role: UserRole.contractor, dev: true),
+    );
     expect(find.text('Dự án'), findsWidgets);
     for (final tab in ['Khách hàng', 'Dự án']) {
       await t.tap(find.text(tab).last);

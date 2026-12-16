@@ -11,12 +11,12 @@ class ShimmerBox extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Container(
-        height: height,
-        width: width,
-        decoration: BoxDecoration(
-          color: Colors.white,
-          shape: isCircle ? BoxShape.circle : BoxShape.rectangle,
-          borderRadius: isCircle ? null : BorderRadius.circular(30.r),
-        ),
-      );
+    height: height,
+    width: width,
+    decoration: BoxDecoration(
+      color: Colors.white,
+      shape: isCircle ? BoxShape.circle : BoxShape.rectangle,
+      borderRadius: isCircle ? null : BorderRadius.circular(30.r),
+    ),
+  );
 }

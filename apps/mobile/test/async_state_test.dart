@@ -20,16 +20,16 @@ class _Source {
 }
 
 Widget _app(AsyncLoader<List<String>> l) => MaterialApp(
-      home: Scaffold(
-        body: AsyncView<List<String>>(
-          loader: l,
-          skeleton: const SkeletonList.tiles(count: 2),
-          isEmpty: (v) => v.isEmpty,
-          empty: const EmptyState(message: 'Chưa có dự án.'),
-          builder: (_, v) => ListView(children: [for (final x in v) ListTile(title: Text(x))]),
-        ),
-      ),
-    );
+  home: Scaffold(
+    body: AsyncView<List<String>>(
+      loader: l,
+      skeleton: const SkeletonList.tiles(count: 2),
+      isEmpty: (v) => v.isEmpty,
+      empty: const EmptyState(message: 'Chưa có dự án.'),
+      builder: (_, v) => ListView(children: [for (final x in v) ListTile(title: Text(x))]),
+    ),
+  ),
+);
 
 void main() {
   group('AsyncLoader', () {
@@ -96,7 +96,9 @@ void main() {
   });
 
   group('AsyncView', () {
-    testWidgets('tải nhanh: không nháy khung chờ; tải chậm: khung chờ sau 150 ms; "rỗng" CHỈ sau khi tải xong', (t) async {
+    testWidgets('tải nhanh: không nháy khung chờ; tải chậm: khung chờ sau 150 ms; "rỗng" CHỈ sau khi tải xong', (
+      t,
+    ) async {
       final s = _Source();
       final l = AsyncLoader<List<String>>(s.fetch);
       await t.pumpWidget(_app(l));
@@ -132,7 +134,9 @@ void main() {
       expect(find.text('Nhà anh An'), findsOneWidget);
     });
 
-    testWidgets('đã có dữ liệu mà làm mới: giữ nội dung, không khung chờ; làm mới lỗi → dải báo + giữ nội dung', (t) async {
+    testWidgets('đã có dữ liệu mà làm mới: giữ nội dung, không khung chờ; làm mới lỗi → dải báo + giữ nội dung', (
+      t,
+    ) async {
       final s = _Source();
       final l = AsyncLoader<List<String>>(s.fetch);
       await t.pumpWidget(_app(l));

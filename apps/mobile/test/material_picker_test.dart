@@ -11,19 +11,39 @@ import 'package:handoff_mobile/src/features/catalog/domain/material.dart';
 import 'package:handoff_mobile/src/features/catalog/presentation/material_picker_screen.dart';
 
 const _tile = MaterialCategory(
-  id: 'gach-lat-nen', name: 'Gạch lát nền', unit: 'm2', resourceId: 'tile_floor',
-  brands: ['NPG Hưng Yên'], sizes: ['600x600 mm', '800x800 mm'], groupPrice: PriceRange(180000, 260000, 450000),
+  id: 'gach-lat-nen',
+  name: 'Gạch lát nền',
+  unit: 'm2',
+  resourceId: 'tile_floor',
+  brands: ['NPG Hưng Yên'],
+  sizes: ['600x600 mm', '800x800 mm'],
+  groupPrice: PriceRange(180000, 260000, 450000),
 );
 const _wall = MaterialCategory(id: 'gach-op-tuong', name: 'Gạch ốp tường', unit: 'm2', resourceId: 'tile_wall');
 
-MaterialItem _m(String id, String name, {int? price = 158000, bool verified = true, bool custom = false, String? brand, String? size}) =>
-    MaterialItem(
-      id: id, categoryId: 'gach-lat-nen', name: name, unit: 'm2', unitPrice: price, custom: custom,
-      selectable: price != null, verified: verified, brand: brand, sizeLabel: size,
-      sourceLabel: custom ? 'Giá thợ nhập' : 'Công bố giá 03.02/2026/CBGVL-SXD, tr. 66',
-      issues: verified ? const [] : const ["Đơn vị ghi '600x600', đã giả định giá theo m²"],
-      conversion: 'Giá công bố 158.000 đ/m2',
-    );
+MaterialItem _m(
+  String id,
+  String name, {
+  int? price = 158000,
+  bool verified = true,
+  bool custom = false,
+  String? brand,
+  String? size,
+}) => MaterialItem(
+  id: id,
+  categoryId: 'gach-lat-nen',
+  name: name,
+  unit: 'm2',
+  unitPrice: price,
+  custom: custom,
+  selectable: price != null,
+  verified: verified,
+  brand: brand,
+  sizeLabel: size,
+  sourceLabel: custom ? 'Giá thợ nhập' : 'Công bố giá 03.02/2026/CBGVL-SXD, tr. 66',
+  issues: verified ? const [] : const ["Đơn vị ghi '600x600', đã giả định giá theo m²"],
+  conversion: 'Giá công bố 158.000 đ/m2',
+);
 
 /// Repository giả: ghi lại bộ lọc đã gửi, trả 3 sản phẩm / trang (tổng 4) + 1 vật liệu của thợ.
 class _FakeRepo implements CatalogRepository {
@@ -42,51 +62,78 @@ class _FakeRepo implements CatalogRepository {
   Future<Result<MaterialSearchResult>> search(MaterialFilter f, {int page = 1, int pageSize = 20}) async {
     queries.add((f, page));
     final hits = all.where((m) => f.size == null || m.sizeLabel == f.size).toList();
-    return Ok(MaterialSearchResult(
-      items: hits.skip((page - 1) * 3).take(3).toList(),
-      mine: [_m('mine-1', 'Gạch Viglacera đại lý', price: 210000, custom: true, verified: false)],
-      total: hits.length,
-      page: page,
-    ));
+    return Ok(
+      MaterialSearchResult(
+        items: hits.skip((page - 1) * 3).take(3).toList(),
+        mine: [_m('mine-1', 'Gạch Viglacera đại lý', price: 210000, custom: true, verified: false)],
+        total: hits.length,
+        page: page,
+      ),
+    );
   }
 
   @override
-  Future<Result<Json>> detail(String id) async =>
-      const Ok({'document': {'title': 'Bảng công bố giá quý III/2026', 'issuedOn': '2026-10-15T00:00:00Z'}});
+  Future<Result<Json>> detail(String id) async => const Ok({
+    'document': {'title': 'Bảng công bố giá quý III/2026', 'issuedOn': '2026-10-15T00:00:00Z'},
+  });
 
   @override
   Future<Result<List<MaterialItem>>> mine() async => const Ok([]);
   @override
   Future<Result<void>> deleteMine(String id) async => const Ok(null);
   @override
-  Future<Result<MaterialItem>> saveMine({String? id, required String categoryId, required String name, String? brand, String? spec, required int unitPriceVnd, String? note}) async =>
-      throw UnimplementedError();
+  Future<Result<MaterialItem>> saveMine({
+    String? id,
+    required String categoryId,
+    required String name,
+    String? brand,
+    String? spec,
+    required int unitPriceVnd,
+    String? note,
+  }) async => throw UnimplementedError();
   @override
-  Future<Result<MaterialItem>> uploadPhoto(String id, Uint8List bytes, String filename, {void Function(double)? onProgress, CancelToken? cancelToken}) async =>
-      throw UnimplementedError();
+  Future<Result<MaterialItem>> uploadPhoto(
+    String id,
+    Uint8List bytes,
+    String filename, {
+    void Function(double)? onProgress,
+    CancelToken? cancelToken,
+  }) async => throw UnimplementedError();
 }
 
 Future<(_FakeRepo, MaterialItem? Function())> _open(WidgetTester t) async {
   final repo = _FakeRepo();
   MaterialItem? picked;
   await t.binding.setSurfaceSize(const Size(900, 1400));
-  await t.pumpWidget(MaterialApp(
-    home: Builder(
-      builder: (ctx) => TextButton(
-        onPressed: () async => picked = await Navigator.of(ctx).push<MaterialItem>(MaterialPageRoute(
-          builder: (_) => MaterialPickerScreen(resourceId: 'tile_floor', title: 'P1 · Sàn', repo: repo, tasks: BackgroundTasks(), debounce: Duration.zero),
-        )),
-        child: const Text('mở'),
+  await t.pumpWidget(
+    MaterialApp(
+      home: Builder(
+        builder: (ctx) => TextButton(
+          onPressed: () async => picked = await Navigator.of(ctx).push<MaterialItem>(
+            MaterialPageRoute(
+              builder: (_) => MaterialPickerScreen(
+                resourceId: 'tile_floor',
+                title: 'P1 · Sàn',
+                repo: repo,
+                tasks: BackgroundTasks(),
+                debounce: Duration.zero,
+              ),
+            ),
+          ),
+          child: const Text('mở'),
+        ),
       ),
     ),
-  ));
+  );
   await t.tap(find.text('mở'));
   await t.pumpAndSettle();
   return (repo, () => picked);
 }
 
 void main() {
-  testWidgets('hiện vật liệu của thợ + sản phẩm công bố, nhãn nguồn, cờ chưa kiểm chứng, giá nhóm; tải thêm', (t) async {
+  testWidgets('hiện vật liệu của thợ + sản phẩm công bố, nhãn nguồn, cờ chưa kiểm chứng, giá nhóm; tải thêm', (
+    t,
+  ) async {
     final (repo, _) = await _open(t);
     expect(repo.queries.first.$1.resourceId, 'tile_floor');
     expect(find.text('Vật liệu của tôi (giá thợ nhập)'), findsOneWidget);
@@ -127,14 +174,22 @@ void main() {
     await t.tap(find.text('Áp dụng'));
     await t.pumpAndSettle();
     expect((repo.queries.last.$1.min, repo.queries.last.$1.max), (150000, 300000));
-    expect(repo.queries.last.$1.toQuery(), {'q': 'gach ceramic', 'size': '600x600 mm', 'min': '150000', 'max': '300000', 'resourceId': 'tile_floor'});
+    expect(repo.queries.last.$1.toQuery(), {
+      'q': 'gach ceramic',
+      'size': '600x600 mm',
+      'min': '150000',
+      'max': '300000',
+      'resourceId': 'tile_floor',
+    });
 
     await t.tap(find.text('Xoá lọc'));
     await t.pumpAndSettle();
     expect(repo.queries.last.$1, const MaterialFilter(q: 'gach ceramic', resourceId: 'tile_floor'));
   });
 
-  testWidgets('xem chi tiết (nguồn, văn bản, quy đổi, cờ) → Chọn trả về vật liệu; không quy đổi được thì không chọn', (t) async {
+  testWidgets('xem chi tiết (nguồn, văn bản, quy đổi, cờ) → Chọn trả về vật liệu; không quy đổi được thì không chọn', (
+    t,
+  ) async {
     final (_, picked) = await _open(t);
     await t.tap(find.text('Gạch lát Ceramic in KTS'));
     await t.pumpAndSettle();

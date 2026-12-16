@@ -26,7 +26,14 @@ class _FakeGeocoding implements GeocodingRepository {
   @override
   Future<Result<List<Place>>> search(String q, {GeoPoint? near, int limit = 5}) async => q == 'lỗi'
       ? const Err(ApiException('RATE_LIMITED', 'Gọi bản đồ quá nhiều'))
-      : Ok([Place(point: const GeoPoint(21.0081, 105.8462), addressText: '$q, Hai Bà Trưng', placeId: 'address.9', provider: 'fake')]);
+      : Ok([
+          Place(
+            point: const GeoPoint(21.0081, 105.8462),
+            addressText: '$q, Hai Bà Trưng',
+            placeId: 'address.9',
+            provider: 'fake',
+          ),
+        ]);
 }
 
 class _FakeLocation implements LocationService {
@@ -39,24 +46,31 @@ class _FakeLocation implements LocationService {
 const _cfg = MapConfig(tiles: _NoTiles());
 
 /// Mở picker trong 1 app tối thiểu; trả về hàm đọc kết quả sau khi đóng.
-Future<Place? Function()> _open(WidgetTester t, {LocationService? location, Place? initial, _FakeGeocoding? geo}) async {
+Future<Place? Function()> _open(
+  WidgetTester t, {
+  LocationService? location,
+  Place? initial,
+  _FakeGeocoding? geo,
+}) async {
   Place? result;
-  await t.pumpWidget(MaterialApp(
-    home: Builder(
-      builder: (ctx) => TextButton(
-        onPressed: () async => result = await showDialog<Place>(
-          context: ctx,
-          builder: (_) => LocationPickerDialog(
-            initial: initial,
-            geocoding: geo ?? _FakeGeocoding(),
-            location: location ?? _FakeLocation(),
-            config: _cfg,
+  await t.pumpWidget(
+    MaterialApp(
+      home: Builder(
+        builder: (ctx) => TextButton(
+          onPressed: () async => result = await showDialog<Place>(
+            context: ctx,
+            builder: (_) => LocationPickerDialog(
+              initial: initial,
+              geocoding: geo ?? _FakeGeocoding(),
+              location: location ?? _FakeLocation(),
+              config: _cfg,
+            ),
           ),
+          child: const Text('mở'),
         ),
-        child: const Text('mở'),
       ),
     ),
-  ));
+  );
   await t.tap(find.text('mở'));
   await t.pumpAndSettle();
   return () => result;
@@ -65,8 +79,21 @@ Future<Place? Function()> _open(WidgetTester t, {LocationService? location, Plac
 void main() {
   group('Place', () {
     test('toJson / fromJson khớp kiểu place của gateway, thiếu source → fallback', () {
-      const p = Place(point: GeoPoint(21.03, 105.8), addressText: 'Cầu Giấy', placeId: 'x', provider: 'mapbox', source: PlaceSource.gps);
-      expect(p.toJson(), {'lat': 21.03, 'lng': 105.8, 'addressText': 'Cầu Giấy', 'placeId': 'x', 'provider': 'mapbox', 'source': 'gps'});
+      const p = Place(
+        point: GeoPoint(21.03, 105.8),
+        addressText: 'Cầu Giấy',
+        placeId: 'x',
+        provider: 'mapbox',
+        source: PlaceSource.gps,
+      );
+      expect(p.toJson(), {
+        'lat': 21.03,
+        'lng': 105.8,
+        'addressText': 'Cầu Giấy',
+        'placeId': 'x',
+        'provider': 'mapbox',
+        'source': 'gps',
+      });
       expect(Place.fromJson(p.toJson()), p);
       expect(Place.fromJson({'lat': 1, 'lng': 2, 'addressText': 'a'}).source, PlaceSource.search);
       expect(const Place(point: GeoPoint(1, 2), addressText: 'a').toJson().containsKey('placeId'), isFalse);
@@ -74,8 +101,10 @@ void main() {
     });
 
     test('link chỉ đường Google Maps', () {
-      expect(googleMapsDirectionsUri(const GeoPoint(21.0285, 105.8542)).toString(),
-          'https://www.google.com/maps/dir/?api=1&destination=21.0285%2C105.8542');
+      expect(
+        googleMapsDirectionsUri(const GeoPoint(21.0285, 105.8542)).toString(),
+        'https://www.google.com/maps/dir/?api=1&destination=21.0285%2C105.8542',
+      );
     });
   });
 
@@ -87,7 +116,12 @@ void main() {
       expect(find.text('Gần 21.029, 105.854'), findsOneWidget);
       await t.tap(find.text('OK'));
       await t.pumpAndSettle();
-      expect(result(), isA<Place>().having((p) => p.source, 'source', PlaceSource.map).having((p) => p.point, 'point', MapConfig.hanoi));
+      expect(
+        result(),
+        isA<Place>()
+            .having((p) => p.source, 'source', PlaceSource.map)
+            .having((p) => p.point, 'point', MapConfig.hanoi),
+      );
     });
 
     testWidgets('tìm địa chỉ → chọn kết quả → OK trả source=search có placeId', (t) async {
@@ -130,7 +164,11 @@ void main() {
 
     testWidgets('có sẵn địa điểm ban đầu thì không dò lại, Huỷ trả null', (t) async {
       final geo = _FakeGeocoding();
-      final result = await _open(t, geo: geo, initial: const Place(point: GeoPoint(21, 105), addressText: 'Văn phòng cũ'));
+      final result = await _open(
+        t,
+        geo: geo,
+        initial: const Place(point: GeoPoint(21, 105), addressText: 'Văn phòng cũ'),
+      );
       expect(geo.reverseCalls, isEmpty);
       expect(find.text('Văn phòng cũ'), findsOneWidget);
       await t.tap(find.text('Huỷ'));
@@ -191,9 +229,17 @@ void main() {
     testWidgets('đầu nhọn ghim neo đúng toạ độ ở mọi mức phóng; mở lại thì bản đồ căn giữa ghim', (t) async {
       const p = GeoPoint(21.03, 105.85);
       final ctl = MapController();
-      await t.pumpWidget(MaterialApp(
-        home: Scaffold(body: SizedBox(width: 400, height: 300, child: AppMap(center: p, controller: ctl, markers: const [MapMarker(p)], config: _cfg))),
-      ));
+      await t.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: SizedBox(
+              width: 400,
+              height: 300,
+              child: AppMap(center: p, controller: ctl, markers: const [MapMarker(p)], config: _cfg),
+            ),
+          ),
+        ),
+      );
       void expectTipOnPoint() {
         final icon = t.getRect(find.byIcon(Icons.location_on));
         final tip = Offset(icon.center.dx, icon.top + icon.height * pinTipFraction);
@@ -212,23 +258,32 @@ void main() {
   });
 
   testWidgets('PlacePreview: bản đồ nhỏ + địa chỉ + nút chỉ đường', (t) async {
-    await t.pumpWidget(const MaterialApp(
-      home: Scaffold(body: PlacePreview(place: Place(point: GeoPoint(21, 105), addressText: 'Công trình A'), config: _cfg)),
-    ));
+    await t.pumpWidget(
+      const MaterialApp(
+        home: Scaffold(
+          body: PlacePreview(
+            place: Place(point: GeoPoint(21, 105), addressText: 'Công trình A'),
+            config: _cfg,
+          ),
+        ),
+      ),
+    );
     expect(find.text('Công trình A'), findsOneWidget);
     expect(find.text('Chỉ đường'), findsOneWidget);
     expect(find.byType(AppMap), findsOneWidget);
   });
 
   testWidgets('PlacePreview tắt bản đồ (previewMaps=false): chỉ địa chỉ + chỉ đường, không gọi ảnh nền', (t) async {
-    await t.pumpWidget(const MaterialApp(
-      home: Scaffold(
-        body: PlacePreview(
-          place: Place(point: GeoPoint(21, 105), addressText: 'Công trình A'),
-          config: MapConfig(tiles: _NoTiles(), previewMaps: false),
+    await t.pumpWidget(
+      const MaterialApp(
+        home: Scaffold(
+          body: PlacePreview(
+            place: Place(point: GeoPoint(21, 105), addressText: 'Công trình A'),
+            config: MapConfig(tiles: _NoTiles(), previewMaps: false),
+          ),
         ),
       ),
-    ));
+    );
     expect(find.text('Công trình A'), findsOneWidget);
     expect(find.text('Chỉ đường'), findsOneWidget);
     expect(find.byType(AppMap), findsNothing);

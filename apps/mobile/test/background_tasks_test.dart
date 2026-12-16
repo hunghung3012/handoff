@@ -55,11 +55,13 @@ void main() {
     late BackgroundTasks tasks;
     final key = GlobalKey<ScaffoldMessengerState>();
 
-    Future<void> pump(WidgetTester t) => t.pumpWidget(MaterialApp(
-          scaffoldMessengerKey: key,
-          builder: (context, child) => AppShell(tasks: tasks, messengerKey: key, child: child!),
-          home: const Scaffold(body: Center(child: Text('màn hình'))),
-        ));
+    Future<void> pump(WidgetTester t) => t.pumpWidget(
+      MaterialApp(
+        scaffoldMessengerKey: key,
+        builder: (context, child) => AppShell(tasks: tasks, messengerKey: key, child: child!),
+        home: const Scaffold(body: Center(child: Text('màn hình'))),
+      ),
+    );
 
     setUp(() => tasks = BackgroundTasks());
 
@@ -91,8 +93,13 @@ void main() {
     testWidgets('lỗi → SnackBar lỗi có nút Thử lại; bấm thì chạy lại', (t) async {
       await pump(t);
       var calls = 0;
-      unawaited(tasks.run('Tải logo', (_) async => ++calls == 1 ? const Err(ApiException('X', 'mất mạng')) : const Ok(1),
-          success: (_) => 'Đã tải logo lên'));
+      unawaited(
+        tasks.run(
+          'Tải logo',
+          (_) async => ++calls == 1 ? const Err(ApiException('X', 'mất mạng')) : const Ok(1),
+          success: (_) => 'Đã tải logo lên',
+        ),
+      );
       await t.pumpAndSettle();
       expect(find.text('Tải logo lỗi: mất mạng'), findsOneWidget);
       await t.tap(find.text('Thử lại'));
