@@ -55,6 +55,13 @@ lib/
 → `MaterialItem?` (màn "Chọn vật liệu"), `MyMaterialsScreen`. Dự toán gửi `MaterialItem.toRef()` (chỉ id).
 Chi tiết: [docs/01-requirements/features/c1-material-catalog.md](../01-requirements/features/c1-material-catalog.md).
 
+## Xem trước vật liệu (C3)
+`features/previews/`: `PreviewsRepository` (`/v1/retexture/textures`, `/v1/projects/{id}/previews`, `waitDone`),
+`PreviewScreen` mở từ thẻ khu vực ("Xem trước vật liệu", thợ và khách, khi khu vực có ảnh). Chọn 1 ảnh + mẫu cho
+sàn / tường / trần → tác vụ nền tới khi job xong → `BeforeAfterSlider` (common/widgets) kéo vạch so trước/sau;
+danh sách "Đã thử" của khu vực. Ảnh mẫu tải thẳng từ gateway (`API_BASE_URL` + `imageUrl`, public).
+Ảnh `kind=preview` không hiện ở dải ảnh của thẻ khu vực.
+
 ## Bản đồ
 Module `lib/src/core/maps/` (import `core/maps/maps.dart`), đăng ký sẵn trong DI:
 | Thành phần | Dùng khi |

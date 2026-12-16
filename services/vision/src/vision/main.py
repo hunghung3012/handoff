@@ -1,12 +1,20 @@
 import logging
 
 from fastapi import Depends, FastAPI, Header, HTTPException, Request
-from fastapi.responses import JSONResponse
+from fastapi.responses import FileResponse, JSONResponse
 
 from .config import get_settings
 from .measure import MeasureError, get_measurer
-from .models import MeasureRequest, MeasureResponse
+from .models import (
+    MeasureRequest,
+    MeasureResponse,
+    RetextureRequest,
+    RetextureResponse,
+    TextureList,
+)
 from .pipeline.errors import ModelUnavailable
+from .retexture import RetextureError, get_retexturer
+from .textures import TextureLibrary, get_library
 
 app = FastAPI(title="Handoff vision", version="0.1.0")
 log = logging.getLogger("vision")
@@ -27,7 +35,8 @@ async def require_internal_key(x_internal_key: str | None = Header(default=None)
 
 @app.get("/health")
 def health() -> dict:
-    return {"status": "ok", "service": "vision", "measurer": get_settings().measurer}
+    st = get_settings()
+    return {"status": "ok", "service": "vision", "measurer": st.measurer, "retexturer": st.retexturer_kind}
 
 
 @app.post("/measure", response_model=MeasureResponse, dependencies=[Depends(require_internal_key)])
@@ -39,5 +48,37 @@ def measure(req: MeasureRequest) -> MeasureResponse:
     except ModelUnavailable as e:
         log.error("%s", e)
         raise HTTPException(status_code=503, detail="Dịch vụ đo chưa sẵn sàng (chưa nạp được model). Thử lại sau.") from e
+    except NotImplementedError as e:
+        raise HTTPException(status_code=501, detail=str(e)) from e
+
+
+def library() -> TextureLibrary:
+    return get_library(get_settings().textures_dir)
+
+
+@app.get("/textures", response_model=TextureList, dependencies=[Depends(require_internal_key)])
+def textures() -> TextureList:
+    return TextureList(items=library().all())
+
+
+@app.get("/textures/{texture_id}/image", dependencies=[Depends(require_internal_key)])
+def texture_image(texture_id: str) -> FileResponse:
+    lib = library()
+    t = lib.get(texture_id)
+    if t is None:
+        raise HTTPException(status_code=404, detail=f"Không có mẫu bề mặt '{texture_id}'")
+    return FileResponse(lib.image_path(t), headers={"cache-control": "public, max-age=86400"})
+
+
+@app.post("/retexture", response_model=RetextureResponse, dependencies=[Depends(require_internal_key)])
+def retexture(req: RetextureRequest) -> RetextureResponse:
+    """C3: dán mẫu bề mặt lên 1 ảnh phòng. Chậm như /measure lần đầu (MoGe), cùng ảnh lần sau dùng cache."""
+    try:
+        return get_retexturer(get_settings().retexturer_kind, library()).retexture(req)
+    except (RetextureError, MeasureError) as e:
+        raise HTTPException(status_code=422, detail=str(e)) from e
+    except ModelUnavailable as e:
+        log.error("%s", e)
+        raise HTTPException(status_code=503, detail="Dịch vụ xem trước chưa sẵn sàng (chưa nạp được model). Thử lại sau.") from e
     except NotImplementedError as e:
         raise HTTPException(status_code=501, detail=str(e)) from e

@@ -268,6 +268,46 @@ paths:
                 takenAt: { type: string, format: date-time }
                 file: { type: array, items: { type: string, format: binary } }
       responses: { "201": { description: "{ items: (Photo & { thumbUrl, duplicate })[] }" }, "413": { description: Ảnh quá 25 MB } }
+  /v1/retexture/textures:
+    get:
+      summary: "C3: thư viện mẫu bề mặt để xem trước (vision, data/textures). Không có giá"
+      responses: { "200": { description: "{ items: [{ id, name, surfaces[floor|wall|ceiling], categoryId?, tileCm?, coverCm, imageUrl }] }" } }
+  /v1/retexture/textures/{id}/image:
+    get:
+      summary: "C3: ảnh PNG của mẫu. Public (ảnh mẫu tổng hợp dùng chung), cache 1 ngày"
+      parameters: [{ name: id, in: path, required: true, schema: { type: string } }]
+      responses: { "200": { description: image/png }, "404": { description: Không có mẫu } }
+  /v1/projects/{id}/previews:
+    parameters: [{ name: id, in: path, required: true, schema: { type: string } }]
+    get:
+      summary: "C3: các bản xem trước của dự án (lọc ?roomId=), mới nhất trước"
+      responses: { "200": { description: "{ items: Preview[] }" } }
+    post:
+      summary: "C3: dán mẫu lên 1 ảnh phòng → job nền (processing → done | failed). Thợ chủ / khách đã chấp nhận"
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [photoId, surfaces]
+              properties:
+                photoId: { type: string, description: "Ảnh phòng của dự án (kind measure|survey|progress|handover)" }
+                surfaces:
+                  type: object
+                  description: Ít nhất 1 bề mặt; mẫu phải dùng được cho bề mặt đó
+                  properties:
+                    floor: { type: string, example: G03 }
+                    wall: { type: string, example: P02 }
+                    ceiling: { type: string, example: T01 }
+      responses:
+        "202": { description: "Preview { status: processing, before: null, after: null }" }
+        "400": { description: Mẫu không có / sai bề mặt / chưa chọn bề mặt / ảnh nguồn là ảnh preview }
+        "404": { description: Ảnh không thuộc dự án }
+  /v1/previews/{id}:
+    get:
+      summary: "C3: 1 bản xem trước. done: before/after = { photoId, url (1 giờ), expiresAt, thumbUrl }; failed: error"
+      parameters: [{ name: id, in: path, required: true, schema: { type: string } }]
+      responses: { "200": { description: "Preview { id, roomId?, sourcePhotoId, surfaces, status, applied[{surface,textureId,coveragePct}], notes[], mode?, error?, before, after }" } }
   /v1/photos/{id}/url:
     get:
       summary: "URL ảnh gốc (hết hạn 1 giờ) + thumbUrl. Thợ chủ / khách đã chấp nhận"

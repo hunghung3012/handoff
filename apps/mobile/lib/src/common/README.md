@@ -9,6 +9,7 @@ phiên, bản đồ); `common/` là thứ màn hình dùng lại. Import gọn: 
 | `task/` | `BackgroundTasks` (GetIt) — `run(label, (onProgress) => …, success:, silent:, retryable:)` | mọi việc chạy lâu: tải ảnh, đo MoGe, tạo PDF. Tự hiện thanh trên cùng + báo xong / lỗi + Thử lại |
 | `upload/` | `UploadController` (hàng đợi: từng file chờ / % / xong / lỗi / huỷ, thử lại từng file, song song 2), `UploadProgressTile` (ảnh nhỏ cục bộ + vòng % / ✓ / ⚠ Thử lại), `UploadProgressList`, `showUploadSheet` | mọi chỗ tải file lên: ảnh đo khu vực, logo, ảnh vật liệu. Cả lượt là 1 tác vụ nền → thanh trên cùng hiện % tổng |
 | `widgets/` | `AppShell` (đặt 1 lần ở `MaterialApp.builder`), `GlobalTopProgressBar`, `TaskFeedback` | đã gắn sẵn ở `app.dart`, màn hình không cần thêm gì |
+| `widgets/` | `BeforeAfterSlider(before:, after:, aspectRatio:)` — 2 ảnh cùng khung chồng nhau, kéo vạch để so | xem trước vật liệu (C3), so ảnh tiến độ |
 | `extension/` | `context.toast('…')` | báo ngắn tại chỗ |
 | `utils/` | `downloadPdf(context, path, filename)`, `vnd(số)` / tiền tệ, `download/save_file*` | tải file, định dạng tiền |
 

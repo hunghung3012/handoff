@@ -13,5 +13,6 @@ export 'utils/download/download_pdf.dart';
 export 'utils/money.dart';
 export 'widgets/app_error_view.dart';
 export 'widgets/app_shell.dart';
+export 'widgets/before_after_slider.dart';
 export 'widgets/global_top_progress_bar.dart';
 export 'widgets/task_feedback.dart';

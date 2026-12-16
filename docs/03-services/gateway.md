@@ -41,6 +41,7 @@ src/
     change-orders/        # F3: phát sinh thêm/bớt, estimator tính chênh, khách duyệt → giá trị HĐ
     payments/             # G1–G3 + F1: đợt thanh toán (sinh khi duyệt báo giá), tiến độ, mở đợt theo mốc
     photos/               # ảnh dự án: multipart → FileStorage (Cloudinary), URL ký, thu nhỏ
+    previews/             # C3: mẫu bề mặt (vision), xem trước vật liệu = job nền → ảnh trước/sau lên Cloudinary
     quotes/               # E1, E3, E5: báo giá từ dự toán, gửi, version, khách duyệt, khoá snapshot
     rooms/                # B1–B5: phòng, số đo (nhập tay / ảnh → vision job nền), xác nhận
 test/                     # vitest, gọi app.inject()

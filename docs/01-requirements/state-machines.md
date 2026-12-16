@@ -60,6 +60,11 @@ Code: `services/gateway/src/modules/payments/payments.service.ts`.
 Nhập tay tạo thẳng ở `awaiting_confirmation` (vẫn phải xác nhận). Chỉ sửa phòng/số đo khi dự án `surveying` | `quoted`.
 Code: `services/gateway/src/modules/rooms/rooms.service.ts`.
 
+## Xem trước vật liệu (`preview`, C3)
+`processing → done | failed`. Job nền gọi vision `/retexture`; `done` có ảnh trước/sau (ảnh dự án kind `preview`).
+Thợ chủ hoặc khách đã chấp nhận tạo được. Chỉ để xem: không đổi dự toán, báo giá.
+Code: `services/gateway/src/modules/previews/previews.service.ts`.
+
 ## Punch item
 `open → fixed → closed`, `fixed → open` (khách mở lại). Khách ghi khi dự án `in_progress | acceptance`; thợ `fixed`, khách `closed` / mở lại.
 Code: `services/gateway/src/modules/acceptance/acceptance.service.ts`.

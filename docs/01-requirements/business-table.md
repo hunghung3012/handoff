@@ -22,7 +22,7 @@ Cột **Trạng thái code**: `todo` / `wip` / `done` / `stub`. Cập nhật khi
 | B6 | Nhận diện hiện trạng | HT | Vision LLM | P3 | Mới | todo |
 | C1 | Catalog vật liệu + màn chọn vật liệu, vật liệu thợ tự nhập | T, AD | PY materials (công bố giá → nhóm, quy đổi) + GW /v1/catalog | P1 | OCE, CWICR | done (271 sp / 10 nhóm, [spec](features/c1-material-catalog.md)) |
 | C2 | Chọn công việc theo bề mặt (+ ghi đè giá vật liệu có lý do) | T | N + PY /catalog/works | P1 | CAC2 | done (bản đơn giản, chưa catalog ảnh) |
-| C3 | Xem trước (retexture) | HT | PY /retexture | P1 | Đo phòng | todo |
+| C3 | Xem trước (retexture) | T, KH | PY /retexture + GW /v1/projects/{id}/previews (job nền, ảnh trước/sau lên Cloudinary) | P1 | Đo phòng | done (mẫu bề mặt tổng hợp, chưa nối giá) |
 | C4 | So sánh phương án | T, KH | PY /quote/calc × n | P2 | CAC2 | todo |
 | C5 | AI gợi ý vật liệu | T | LLM lọc catalog | P3 | Mới | todo |
 | D1 | Mapping bề mặt → mã định mức | AD | catalog.works + norms (TT 12/2021) | P1 | CWICR | done (58 mã AK, chưa đối chiếu gốc) |

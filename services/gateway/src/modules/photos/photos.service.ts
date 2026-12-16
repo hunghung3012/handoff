@@ -5,6 +5,7 @@ import { AppError } from '../../shared/errors.js';
 import { sha256Hex } from '../../storage/file-storage.js';
 import type { Photo, PhotoKind } from '../../store/types.js';
 
+/** Loại ảnh người dùng tải lên được. 'preview' do hệ thống tạo (C3, saveGenerated). */
 export const PHOTO_KINDS: PhotoKind[] = ['measure', 'survey', 'progress', 'handover'];
 /** Ảnh thợ chụp (đo, khảo sát, tiến độ). Bàn giao: cả hai bên. */
 const CONTRACTOR_ONLY: PhotoKind[] = ['measure', 'survey', 'progress'];
@@ -23,6 +24,34 @@ export function photosService({ store, files }: Deps) {
     return { ...p, thumbUrl: files.thumbnailUrl(p).url };
   }
 
+  /** Lưu ảnh lên FileStorage + metadata. Trùng nội dung trong dự án → trả ảnh cũ. Quyền kiểm ở nơi gọi. */
+  async function store1(projectId: string, uploadedBy: string, input: UploadInput) {
+    const sha256 = sha256Hex(input.data);
+    const dup = await store.photos.findBySha(projectId, sha256);
+    if (dup) return { photo: dup, duplicate: true };
+
+    const f = await files.upload(input.data, { folder: `handoff/projects/${projectId}/${input.kind}`, publicId: sha256 });
+    if (!ACCEPTED_FORMATS.has(f.format.toLowerCase())) {
+      await files.delete(f.publicId);
+      throw new AppError('VALIDATION_ERROR', `Định dạng ảnh '${f.format}' không hỗ trợ`);
+    }
+    const photo = await store.photos.create({
+      projectId,
+      ...(input.roomId ? { roomId: input.roomId } : {}),
+      kind: input.kind,
+      publicId: f.publicId,
+      version: f.version,
+      ...(f.width ? { width: f.width } : {}),
+      ...(f.height ? { height: f.height } : {}),
+      bytes: f.bytes,
+      format: f.format,
+      sha256,
+      uploadedBy,
+      ...(input.takenAt ? { takenAt: input.takenAt } : {}),
+    });
+    return { photo, duplicate: false };
+  }
+
   return {
     async upload(user: AuthUser, projectId: string, input: UploadInput) {
       const p = await projectForUser(store, user, projectId);
@@ -32,31 +61,16 @@ export function photosService({ store, files }: Deps) {
       if (input.roomId && !p.rooms.some((r) => r.id === input.roomId)) {
         throw new AppError('NOT_FOUND', 'Không tìm thấy phòng');
       }
-      const sha256 = sha256Hex(input.data);
-      const dup = await store.photos.findBySha(p.id, sha256);
-      if (dup) return { ...(await withUrls(dup)), duplicate: true };
-
-      const f = await files.upload(input.data, { folder: `handoff/projects/${p.id}/${input.kind}`, publicId: sha256 });
-      if (!ACCEPTED_FORMATS.has(f.format.toLowerCase())) {
-        await files.delete(f.publicId);
-        throw new AppError('VALIDATION_ERROR', `Định dạng ảnh '${f.format}' không hỗ trợ`);
-      }
-      const photo = await store.photos.create({
-        projectId: p.id,
-        ...(input.roomId ? { roomId: input.roomId } : {}),
-        kind: input.kind,
-        publicId: f.publicId,
-        version: f.version,
-        ...(f.width ? { width: f.width } : {}),
-        ...(f.height ? { height: f.height } : {}),
-        bytes: f.bytes,
-        format: f.format,
-        sha256,
-        uploadedBy: user.uid,
-        ...(input.takenAt ? { takenAt: input.takenAt } : {}),
-      });
-      return { ...(await withUrls(photo)), duplicate: false };
+      const { photo, duplicate } = await store1(p.id, user.uid, input);
+      return { ...(await withUrls(photo)), duplicate };
     },
+
+    /** Ảnh hệ thống tạo ra (C3 trước/sau). Gọi sau khi đã kiểm quyền với dự án. */
+    async saveGenerated(projectId: string, uploadedBy: string, input: UploadInput) {
+      return (await store1(projectId, uploadedBy, input)).photo;
+    },
+
+    withUrls,
 
     async list(user: AuthUser, projectId: string, filter: { kind?: string; roomId?: string }) {
       const p = await projectForUser(store, user, projectId);
