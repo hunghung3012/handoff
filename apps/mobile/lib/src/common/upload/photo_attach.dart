@@ -35,15 +35,15 @@ class PhotoAttachController extends ChangeNotifier {
 
   /// Ô đang hiện (bỏ ảnh đã huỷ / đã bỏ).
   List<UploadItem<AttachedPhoto>> get items => [
-    for (final i in uploads.items)
-      if (i.status != UploadStatus.cancelled && !_removed.contains(i.id)) i,
-  ];
+        for (final i in uploads.items)
+          if (i.status != UploadStatus.cancelled && !_removed.contains(i.id)) i,
+      ];
 
   /// Id ảnh đã tải xong, theo thứ tự chọn: gửi kèm bản ghi.
   List<String> get ids => [
-    for (final i in items)
-      if (i.status == UploadStatus.done) (i.result as AttachedPhoto).id,
-  ];
+        for (final i in items)
+          if (i.status == UploadStatus.done) (i.result as AttachedPhoto).id,
+      ];
 
   /// Còn ảnh đang tải → chưa nên lưu bản ghi.
   bool get busy => uploads.busy;
@@ -80,16 +80,10 @@ class PhotoAttachField extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => ListenableBuilder(
-    listenable: controller,
-    builder: (context, _) => Wrap(
-      spacing: 8,
-      runSpacing: 8,
-      crossAxisAlignment: WrapCrossAlignment.center,
-      children: [
-        for (final it in controller.items)
-          Stack(
-            clipBehavior: Clip.none,
-            children: [
+        listenable: controller,
+        builder: (context, _) => Wrap(spacing: 8, runSpacing: 8, crossAxisAlignment: WrapCrossAlignment.center, children: [
+          for (final it in controller.items)
+            Stack(clipBehavior: Clip.none, children: [
               UploadProgressTile(
                 item: it,
                 size: tileSize,
@@ -106,18 +100,16 @@ class PhotoAttachField extends StatelessWidget {
                   onPressed: () => controller.remove(it.id),
                 ),
               ),
-            ],
-          ),
-        if (!controller.full)
-          OutlinedButton.icon(
-            key: const Key('photo-add'),
-            onPressed: controller.addPhotos,
-            icon: const Icon(Icons.add_a_photo_outlined),
-            label: Text(addLabel),
-          ),
-      ],
-    ),
-  );
+            ]),
+          if (!controller.full)
+            OutlinedButton.icon(
+              key: const Key('photo-add'),
+              onPressed: controller.addPhotos,
+              icon: const Icon(Icons.add_a_photo_outlined),
+              label: Text(addLabel),
+            ),
+        ]),
+      );
 }
 
 /// Dải ảnh thu nhỏ đã lưu; bấm để xem ảnh gốc.
@@ -131,39 +123,26 @@ class PhotoThumbs extends StatelessWidget {
     if (photos.isEmpty) return const SizedBox.shrink();
     return Padding(
       padding: const EdgeInsets.only(top: 4),
-      child: Wrap(
-        spacing: 6,
-        runSpacing: 6,
-        children: [
-          for (final p in photos)
-            InkWell(
-              key: Key('thumb-${p.id}'),
-              onTap: () => showDialog<void>(
-                context: context,
-                builder: (_) => Dialog(
-                  child: InteractiveViewer(
-                    child: Image.network(
-                      p.url ?? p.thumbUrl,
-                      errorBuilder: (_, _, _) =>
-                          const Padding(padding: EdgeInsets.all(24), child: Text('Không tải được ảnh')),
-                    ),
-                  ),
-                ),
-              ),
-              child: ClipRRect(
-                borderRadius: BorderRadius.circular(6),
-                child: Image.network(
-                  p.thumbUrl,
-                  width: size,
-                  height: size,
-                  fit: BoxFit.cover,
-                  errorBuilder: (_, _, _) =>
-                      SizedBox(width: size, height: size, child: const Icon(Icons.broken_image_outlined)),
+      child: Wrap(spacing: 6, runSpacing: 6, children: [
+        for (final p in photos)
+          InkWell(
+            key: Key('thumb-${p.id}'),
+            onTap: () => showDialog<void>(
+              context: context,
+              builder: (_) => Dialog(
+                child: InteractiveViewer(
+                  child: Image.network(p.url ?? p.thumbUrl,
+                      errorBuilder: (_, _, _) => const Padding(padding: EdgeInsets.all(24), child: Text('Không tải được ảnh'))),
                 ),
               ),
             ),
-        ],
-      ),
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(6),
+              child: Image.network(p.thumbUrl, width: size, height: size, fit: BoxFit.cover,
+                  errorBuilder: (_, _, _) => SizedBox(width: size, height: size, child: const Icon(Icons.broken_image_outlined))),
+            ),
+          ),
+      ]),
     );
   }
 }

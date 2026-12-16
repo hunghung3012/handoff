@@ -17,20 +17,8 @@ class _FakeRepo implements EstimatesRepository {
         {'id': 'b', 'name': 'Cao cấp', 'stalePrices': true},
       ],
       'rows': [
-        {
-          'key': 'k1',
-          'label': 'Phòng ngủ · Lát sàn',
-          'amountsVnd': [6000000, 9000000],
-          'diffsVnd': [0, 3000000],
-          'details': ['Gạch 60x60', 'Granite'],
-        },
-        {
-          'key': 'k2',
-          'label': 'Phòng ngủ · Sơn trần',
-          'amountsVnd': [1000000, null],
-          'diffsVnd': [0, null],
-          'details': [null, null],
-        },
+        {'key': 'k1', 'label': 'Phòng ngủ · Lát sàn', 'amountsVnd': [6000000, 9000000], 'diffsVnd': [0, 3000000], 'details': ['Gạch 60x60', 'Granite']},
+        {'key': 'k2', 'label': 'Phòng ngủ · Sơn trần', 'amountsVnd': [1000000, null], 'diffsVnd': [0, null], 'details': [null, null]},
       ],
       'totalsVnd': [10000000, 13333333],
       'totalDiffsVnd': [0, 3333333],
@@ -47,11 +35,7 @@ void main() {
   testWidgets('bảng so sánh: số từng phương án, chênh so với gốc, rẻ nhất; đổi mức giá gọi lại', (t) async {
     final repo = _FakeRepo();
     await t.binding.setSurfaceSize(const Size(1000, 1200));
-    await t.pumpWidget(
-      MaterialApp(
-        home: CompareScreen(projectId: 'p1', estimateIds: const ['a', 'b'], repo: repo, tasks: BackgroundTasks()),
-      ),
-    );
+    await t.pumpWidget(MaterialApp(home: CompareScreen(projectId: 'p1', estimateIds: const ['a', 'b'], repo: repo, tasks: BackgroundTasks())));
     await t.pumpAndSettle();
     expect(find.text('Cơ bản'), findsOneWidget);
     expect(find.text('Granite'), findsOneWidget);

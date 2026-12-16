@@ -10,33 +10,23 @@ import 'package:handoff_mobile/src/features/previews/presentation/preview_screen
 import 'package:handoff_mobile/src/features/rooms/domain/room.dart';
 
 Map<String, dynamic> _json({String status = 'done', String? error}) => {
-  'id': 'v1',
-  'status': status,
-  'surfaces': {'wall': 'P02', 'floor': 'G03'},
-  'sourcePhotoId': 'ph1',
-  'roomId': 'r1',
-  'applied': [
-    {'surface': 'floor', 'textureId': 'G03', 'coveragePct': 2.2},
-    {'surface': 'wall', 'textureId': 'P02', 'coveragePct': 44.3},
-  ],
-  'notes': ['Ảnh chỉ để xem trước.'],
-  'error': ?error,
-  'before': status == 'done'
-      ? {'photoId': 'b', 'url': 'https://x/b.jpg', 'expiresAt': null, 'thumbUrl': 'https://x/bt.jpg'}
-      : null,
-  'after': status == 'done'
-      ? {'photoId': 'a', 'url': 'https://x/a.jpg', 'expiresAt': null, 'thumbUrl': 'https://x/at.jpg'}
-      : null,
-};
+      'id': 'v1',
+      'status': status,
+      'surfaces': {'wall': 'P02', 'floor': 'G03'},
+      'sourcePhotoId': 'ph1',
+      'roomId': 'r1',
+      'applied': [
+        {'surface': 'floor', 'textureId': 'G03', 'coveragePct': 2.2},
+        {'surface': 'wall', 'textureId': 'P02', 'coveragePct': 44.3},
+      ],
+      'notes': ['Ảnh chỉ để xem trước.'],
+      'error': ?error,
+      'before': status == 'done' ? {'photoId': 'b', 'url': 'https://x/b.jpg', 'expiresAt': null, 'thumbUrl': 'https://x/bt.jpg'} : null,
+      'after': status == 'done' ? {'photoId': 'a', 'url': 'https://x/a.jpg', 'expiresAt': null, 'thumbUrl': 'https://x/at.jpg'} : null,
+    };
 
 const _textures = [
-  TextureSample(
-    id: 'G03',
-    name: 'Gạch vân gỗ',
-    surfaces: ['floor'],
-    imageUrl: '/v1/retexture/textures/G03/image',
-    tileCm: [15, 80],
-  ),
+  TextureSample(id: 'G03', name: 'Gạch vân gỗ', surfaces: ['floor'], imageUrl: '/v1/retexture/textures/G03/image', tileCm: [15, 80]),
   TextureSample(id: 'P02', name: 'Sơn xanh sage', surfaces: ['wall'], imageUrl: '/v1/retexture/textures/P02/image'),
 ];
 
@@ -49,11 +39,7 @@ class _FakeRepo implements PreviewsRepository {
   Future<Result<List<Preview>>> list(String projectId, {String? roomId}) async =>
       Ok([if (created.isNotEmpty) Preview.fromJson(_json())]);
   @override
-  Future<Result<Preview>> create(
-    String projectId, {
-    required String photoId,
-    required Map<String, String> surfaces,
-  }) async {
+  Future<Result<Preview>> create(String projectId, {required String photoId, required Map<String, String> surfaces}) async {
     created.add((photoId, surfaces));
     return Ok(Preview.fromJson(_json(status: 'processing')));
   }
@@ -61,8 +47,7 @@ class _FakeRepo implements PreviewsRepository {
   @override
   Future<Result<Preview>> get(String id) async => Ok(Preview.fromJson(_json()));
   @override
-  Future<Result<Preview>> waitDone(String id, {Duration every = Duration.zero, Duration timeout = Duration.zero}) =>
-      get(id);
+  Future<Result<Preview>> waitDone(String id, {Duration every = Duration.zero, Duration timeout = Duration.zero}) => get(id);
 }
 
 /// Gateway giả cho waitDone: trả lần lượt các trạng thái.
@@ -87,9 +72,7 @@ void main() {
   });
 
   test('waitDone: hỏi lại tới khi xong; failed → Err kèm lý do', () async {
-    final ok = await PreviewsRepository(
-      _SeqApi([_json(status: 'processing'), _json()]),
-    ).waitDone('v1', every: Duration.zero);
+    final ok = await PreviewsRepository(_SeqApi([_json(status: 'processing'), _json()])).waitDone('v1', every: Duration.zero);
     expect(ok, isA<Ok<Preview>>());
     final bad = await PreviewsRepository(_SeqApi([_json(status: 'failed', error: 'Không thấy tường')])).waitDone('v1');
     expect((bad as Err<Preview>).error, isA<ApiException>().having((e) => e.message, 'message', 'Không thấy tường'));
@@ -97,21 +80,15 @@ void main() {
 
   testWidgets('BeforeAfterSlider: kéo vạch đổi tỉ lệ trước/sau', (t) async {
     final key = GlobalKey<BeforeAfterSliderState>();
-    await t.pumpWidget(
-      MaterialApp(
-        home: Center(
-          child: SizedBox(
-            width: 400,
-            height: 300,
-            child: BeforeAfterSlider(
-              key: key,
-              before: const ColoredBox(color: Colors.red),
-              after: const ColoredBox(color: Colors.blue),
-            ),
-          ),
+    await t.pumpWidget(MaterialApp(
+      home: Center(
+        child: SizedBox(
+          width: 400,
+          height: 300,
+          child: BeforeAfterSlider(key: key, before: const ColoredBox(color: Colors.red), after: const ColoredBox(color: Colors.blue)),
         ),
       ),
-    );
+    ));
     expect(key.currentState!.split, 0.5);
     expect(find.text('Trước'), findsOneWidget);
     await t.drag(find.byKey(const Key('before-after')), const Offset(100, 0));
@@ -123,17 +100,15 @@ void main() {
   testWidgets('màn xem trước: chọn mẫu theo bề mặt → gửi đúng ảnh + mẫu → hiện so trước/sau', (t) async {
     final repo = _FakeRepo();
     await t.binding.setSurfaceSize(const Size(900, 1600));
-    await t.pumpWidget(
-      MaterialApp(
-        home: PreviewScreen(
-          projectId: 'p1',
-          room: const Room(id: 'r1', name: 'Phòng ngủ'),
-          photos: const [PhotoRef(id: 'ph1', kind: 'measure', thumbUrl: 'https://x/t.jpg', roomId: 'r1')],
-          repo: repo,
-          tasks: BackgroundTasks(),
-        ),
+    await t.pumpWidget(MaterialApp(
+      home: PreviewScreen(
+        projectId: 'p1',
+        room: const Room(id: 'r1', name: 'Phòng ngủ'),
+        photos: const [PhotoRef(id: 'ph1', kind: 'measure', thumbUrl: 'https://x/t.jpg', roomId: 'r1')],
+        repo: repo,
+        tasks: BackgroundTasks(),
       ),
-    );
+    ));
     await t.pumpAndSettle();
     // Chưa chọn mẫu nào → nút tắt. Trần không có mẫu → chỉ "Giữ nguyên".
     expect(t.widget<FilledButton>(find.byKey(const Key('preview-run'))).onPressed, isNull);

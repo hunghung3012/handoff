@@ -6,13 +6,7 @@ import 'async_loader.dart';
 
 /// Trạng thái rỗng: minh hoạ + thông điệp + nút hành động (vd. "Thêm khu vực").
 class EmptyState extends StatelessWidget {
-  const EmptyState({
-    super.key,
-    required this.message,
-    this.icon = Icons.inbox_outlined,
-    this.actionLabel,
-    this.onAction,
-  });
+  const EmptyState({super.key, required this.message, this.icon = Icons.inbox_outlined, this.actionLabel, this.onAction});
   final String message;
   final IconData icon;
   final String? actionLabel;
@@ -23,23 +17,15 @@ class EmptyState extends StatelessWidget {
     final scheme = Theme.of(context).colorScheme;
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 48),
-      child: Column(
-        key: const Key('empty-state'),
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          CircleAvatar(
-            radius: 36,
-            backgroundColor: scheme.secondaryContainer,
-            child: Icon(icon, size: 36, color: scheme.onSecondaryContainer),
-          ),
+      child: Column(key: const Key('empty-state'), mainAxisSize: MainAxisSize.min, children: [
+        CircleAvatar(radius: 36, backgroundColor: scheme.secondaryContainer, child: Icon(icon, size: 36, color: scheme.onSecondaryContainer)),
+        const SizedBox(height: 16),
+        Text(message, textAlign: TextAlign.center, style: Theme.of(context).textTheme.bodyLarge),
+        if (actionLabel != null && onAction != null) ...[
           const SizedBox(height: 16),
-          Text(message, textAlign: TextAlign.center, style: Theme.of(context).textTheme.bodyLarge),
-          if (actionLabel != null && onAction != null) ...[
-            const SizedBox(height: 16),
-            FilledButton.tonal(onPressed: onAction, child: Text(actionLabel!)),
-          ],
+          FilledButton.tonal(onPressed: onAction, child: Text(actionLabel!)),
         ],
-      ),
+      ]),
     );
   }
 }
@@ -52,19 +38,15 @@ class ErrorState extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 48),
-    child: Column(
-      key: const Key('error-state'),
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Icon(Icons.cloud_off_outlined, size: 48, color: Theme.of(context).colorScheme.error),
-        const SizedBox(height: 12),
-        Text(message, textAlign: TextAlign.center),
-        const SizedBox(height: 12),
-        FilledButton.icon(onPressed: onRetry, icon: const Icon(Icons.refresh), label: const Text('Thử lại')),
-      ],
-    ),
-  );
+        padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 48),
+        child: Column(key: const Key('error-state'), mainAxisSize: MainAxisSize.min, children: [
+          Icon(Icons.cloud_off_outlined, size: 48, color: Theme.of(context).colorScheme.error),
+          const SizedBox(height: 12),
+          Text(message, textAlign: TextAlign.center),
+          const SizedBox(height: 12),
+          FilledButton.icon(onPressed: onRetry, icon: const Icon(Icons.refresh), label: const Text('Thử lại')),
+        ]),
+      );
 }
 
 /// Hiện đúng trạng thái của [loader]:
@@ -95,35 +77,33 @@ class AsyncView<T> extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => ValueListenableBuilder<LoadState<T>>(
-    valueListenable: loader,
-    builder: (context, s, _) {
-      if (!s.hasData) {
-        if (s.error != null && !s.loading) {
-          return _scroll(ErrorState(message: s.error!.message, onRetry: loader.load));
-        }
-        return _Delayed(delay: skeletonDelay, child: skeleton);
-      }
-      final data = s.data as T;
-      final content = (isEmpty?.call(data) ?? false) && empty != null ? _scroll(empty!) : builder(context, data);
-      final body = RefreshIndicator(onRefresh: loader.load, child: content);
-      if (s.error == null) return body;
-      return Column(
-        children: [
-          MaterialBanner(
-            key: const Key('error-banner'),
-            content: Text('Không làm mới được: ${s.error!.message}'),
-            actions: [TextButton(onPressed: loader.load, child: const Text('Thử lại'))],
-          ),
-          Expanded(child: body),
-        ],
+        valueListenable: loader,
+        builder: (context, s, _) {
+          if (!s.hasData) {
+            if (s.error != null && !s.loading) {
+              return _scroll(ErrorState(message: s.error!.message, onRetry: loader.load));
+            }
+            return _Delayed(delay: skeletonDelay, child: skeleton);
+          }
+          final data = s.data as T;
+          final content = (isEmpty?.call(data) ?? false) && empty != null ? _scroll(empty!) : builder(context, data);
+          final body = RefreshIndicator(onRefresh: loader.load, child: content);
+          if (s.error == null) return body;
+          return Column(children: [
+            MaterialBanner(
+              key: const Key('error-banner'),
+              content: Text('Không làm mới được: ${s.error!.message}'),
+              actions: [TextButton(onPressed: loader.load, child: const Text('Thử lại'))],
+            ),
+            Expanded(child: body),
+          ]);
+        },
       );
-    },
-  );
 
   Widget _scroll(Widget child) => RefreshIndicator(
-    onRefresh: loader.load,
-    child: ListView(children: [child]),
-  );
+        onRefresh: loader.load,
+        child: ListView(children: [child]),
+      );
 }
 
 /// Chỉ hiện [child] sau [delay] (tải nhanh thì không bao giờ thấy khung chờ).

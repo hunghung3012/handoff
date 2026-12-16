@@ -48,9 +48,7 @@ class _TaskFeedbackState extends State<TaskFeedback> {
         ),
         backgroundColor: o.ok ? null : scheme.error,
         duration: Duration(seconds: o.ok ? 3 : 6),
-        action: o.retry == null
-            ? null
-            : SnackBarAction(label: 'Thử lại', textColor: scheme.onError, onPressed: o.retry!),
+        action: o.retry == null ? null : SnackBarAction(label: 'Thử lại', textColor: scheme.onError, onPressed: o.retry!),
       ),
     );
   }

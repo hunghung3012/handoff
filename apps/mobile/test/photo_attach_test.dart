@@ -10,76 +10,10 @@ import 'package:handoff_mobile/src/core/result/result.dart';
 
 // PNG 1x1 hợp lệ để ô ảnh vẽ được.
 final _png = Uint8List.fromList([
-  0x89,
-  0x50,
-  0x4E,
-  0x47,
-  0x0D,
-  0x0A,
-  0x1A,
-  0x0A,
-  0x00,
-  0x00,
-  0x00,
-  0x0D,
-  0x49,
-  0x48,
-  0x44,
-  0x52,
-  0x00,
-  0x00,
-  0x00,
-  0x01,
-  0x00,
-  0x00,
-  0x00,
-  0x01,
-  0x08,
-  0x06,
-  0x00,
-  0x00,
-  0x00,
-  0x1F,
-  0x15,
-  0xC4,
-  0x89,
-  0x00,
-  0x00,
-  0x00,
-  0x0D,
-  0x49,
-  0x44,
-  0x41,
-  0x54,
-  0x78,
-  0xDA,
-  0x63,
-  0xFC,
-  0xCF,
-  0xC0,
-  0x50,
-  0x0F,
-  0x00,
-  0x04,
-  0x85,
-  0x01,
-  0x80,
-  0x84,
-  0xA9,
-  0x8C,
-  0x21,
-  0x00,
-  0x00,
-  0x00,
-  0x00,
-  0x49,
-  0x45,
-  0x4E,
-  0x44,
-  0xAE,
-  0x42,
-  0x60,
-  0x82,
+  0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0x00, 0x00, 0x00, 0x0D, 0x49, 0x48, 0x44, 0x52, 0x00, 0x00, 0x00, 0x01,
+  0x00, 0x00, 0x00, 0x01, 0x08, 0x06, 0x00, 0x00, 0x00, 0x1F, 0x15, 0xC4, 0x89, 0x00, 0x00, 0x00, 0x0D, 0x49, 0x44, 0x41,
+  0x54, 0x78, 0xDA, 0x63, 0xFC, 0xCF, 0xC0, 0x50, 0x0F, 0x00, 0x04, 0x85, 0x01, 0x80, 0x84, 0xA9, 0x8C, 0x21, 0x00, 0x00,
+  0x00, 0x00, 0x49, 0x45, 0x4E, 0x44, 0xAE, 0x42, 0x60, 0x82,
 ]);
 
 PhotoAttachController _controller({int max = 10, Completer<void>? gate, Set<String> failNames = const {}}) {
@@ -128,26 +62,17 @@ void main() {
     final gate = Completer<void>();
     final photos = _controller(max: 1, gate: gate);
     (List<String>, List<String>)? result;
-    await t.pumpWidget(
-      MaterialApp(
-        home: Builder(
-          builder: (ctx) => TextButton(
-            onPressed: () async => result = await showDialog<(List<String>, List<String>)>(
-              context: ctx,
-              builder: (_) => TextPhotoDialog(
-                title: 'Ghi lỗi',
-                labels: const ['Mô tả lỗi'],
-                photoLabel: 'Ảnh lỗi',
-                projectId: 'p1',
-                kind: 'handover',
-                photos: photos,
-              ),
-            ),
-            child: const Text('mở'),
+    await t.pumpWidget(MaterialApp(
+      home: Builder(
+        builder: (ctx) => TextButton(
+          onPressed: () async => result = await showDialog<(List<String>, List<String>)>(
+            context: ctx,
+            builder: (_) => TextPhotoDialog(title: 'Ghi lỗi', labels: const ['Mô tả lỗi'], photoLabel: 'Ảnh lỗi', projectId: 'p1', kind: 'handover', photos: photos),
           ),
+          child: const Text('mở'),
         ),
       ),
-    );
+    ));
     await t.tap(find.text('mở'));
     await t.pumpAndSettle();
     await t.enterText(find.byType(TextField), 'Gạch mẻ');
@@ -168,11 +93,7 @@ void main() {
     final photos = AttachedPhoto.listFrom([
       {'id': 'a', 'thumbUrl': 'https://x/a.jpg', 'url': 'https://x/a-goc.jpg', 'expiresAt': null},
     ]);
-    await t.pumpWidget(
-      MaterialApp(
-        home: Scaffold(body: PhotoThumbs(photos: photos)),
-      ),
-    );
+    await t.pumpWidget(MaterialApp(home: Scaffold(body: PhotoThumbs(photos: photos))));
     expect(find.byKey(const Key('thumb-a')), findsOneWidget);
     expect(photos.single.url, 'https://x/a-goc.jpg');
     expect(AttachedPhoto.maybe(null), isNull);

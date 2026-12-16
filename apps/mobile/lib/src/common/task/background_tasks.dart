@@ -98,8 +98,8 @@ class BackgroundTasks extends ChangeNotifier {
 
   /// Báo thanh tiến trình; hoãn tới cuối frame nếu đang build (common/utils/notify.dart).
   void _notify() => notifyOutsideBuild(() {
-    if (!_disposed) notifyListeners();
-  });
+        if (!_disposed) notifyListeners();
+      });
 
   @override
   void dispose() {

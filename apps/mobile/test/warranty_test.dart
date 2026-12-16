@@ -20,32 +20,17 @@ class _FakeRepo implements WarrantyRepository {
   dynamic noSuchMethod(Invocation i) => super.noSuchMethod(i);
 }
 
-Json _claim(String status, {int seq = 1}) => {
-  'id': 'c$seq',
-  'seq': seq,
-  'status': status,
-  'note': 'Trần thấm',
-  'reopenCount': 0,
-  'rejectReason': status == 'rejected' ? 'Ngoài HĐ' : null,
-};
+Json _claim(String status, {int seq = 1}) =>
+    {'id': 'c$seq', 'seq': seq, 'status': status, 'note': 'Trần thấm', 'reopenCount': 0, 'rejectReason': status == 'rejected' ? 'Ngoài HĐ' : null};
 
 Future<void> _pump(WidgetTester t, _FakeRepo repo, {required bool contractor, bool canCreate = true}) async {
-  await t.pumpWidget(
-    MaterialApp(
-      home: Scaffold(
-        body: SingleChildScrollView(
-          child: WarrantySection(
-            key: UniqueKey(),
-            projectId: 'p1',
-            isContractor: contractor,
-            canCreate: canCreate,
-            repo: repo,
-            tasks: BackgroundTasks(),
-          ),
-        ),
+  await t.pumpWidget(MaterialApp(
+    home: Scaffold(
+      body: SingleChildScrollView(
+        child: WarrantySection(key: UniqueKey(), projectId: 'p1', isContractor: contractor, canCreate: canCreate, repo: repo, tasks: BackgroundTasks()),
       ),
     ),
-  );
+  ));
   await t.pumpAndSettle();
 }
 

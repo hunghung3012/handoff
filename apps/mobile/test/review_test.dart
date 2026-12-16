@@ -22,21 +22,13 @@ class _FakeRepo implements ReviewRepository {
 
 Future<void> _pump(WidgetTester t, _FakeRepo repo, {required bool contractor}) async {
   await t.binding.setSurfaceSize(const Size(800, 1200));
-  await t.pumpWidget(
-    MaterialApp(
-      home: Scaffold(
-        body: SingleChildScrollView(
-          child: ReviewSection(
-            key: UniqueKey(),
-            projectId: 'p1',
-            isContractor: contractor,
-            repo: repo,
-            tasks: BackgroundTasks(),
-          ),
-        ),
+  await t.pumpWidget(MaterialApp(
+    home: Scaffold(
+      body: SingleChildScrollView(
+        child: ReviewSection(key: UniqueKey(), projectId: 'p1', isContractor: contractor, repo: repo, tasks: BackgroundTasks()),
       ),
     ),
-  );
+  ));
   await t.pumpAndSettle();
 }
 

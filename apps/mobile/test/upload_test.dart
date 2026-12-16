@@ -40,11 +40,7 @@ void main() {
       final outcomes = <TaskOutcome>[];
       tasks.outcomes.listen(outcomes.add);
       final c = UploadController<String>(upload: s.upload, tasks: tasks);
-      final run = c.start(
-        [_file('a.jpg', 300), _file('b.heic', 100)],
-        label: 'Tải 2 ảnh',
-        success: (r) => 'Đã tải lên ${r.length} ảnh',
-      );
+      final run = c.start([_file('a.jpg', 300), _file('b.heic', 100)], label: 'Tải 2 ảnh', success: (r) => 'Đã tải lên ${r.length} ảnh');
       await _tick();
       expect(c.items.map((i) => i.status), [UploadStatus.uploading, UploadStatus.uploading]);
       s.progress['a.jpg']!(0.5);
@@ -128,13 +124,7 @@ void main() {
   testWidgets('UploadProgressList: % từng ảnh, ✓ khi xong, Thử lại khi lỗi, dòng tổng', (t) async {
     final s = _Server();
     final c = UploadController<String>(upload: s.upload, tasks: BackgroundTasks());
-    await t.pumpWidget(
-      MaterialApp(
-        home: Scaffold(
-          body: UploadProgressList<String>(controller: c, retryLabel: 'Tải lại'),
-        ),
-      ),
-    );
+    await t.pumpWidget(MaterialApp(home: Scaffold(body: UploadProgressList<String>(controller: c, retryLabel: 'Tải lại'))));
     unawaited(c.start([_file('a.jpg', 100), _file('b.heic', 100)], label: 'x'));
     await t.pump();
     s.progress['a.jpg']!(0.42);
@@ -163,13 +153,7 @@ void main() {
   testWidgets('UploadProgressTile: gửi xong 100% chờ server → "Xử lý"; nút huỷ', (t) async {
     final s = _Server();
     final c = UploadController<String>(upload: s.upload, tasks: BackgroundTasks());
-    await t.pumpWidget(
-      MaterialApp(
-        home: Scaffold(
-          body: UploadProgressList<String>(controller: c, retryLabel: 'x'),
-        ),
-      ),
-    );
+    await t.pumpWidget(MaterialApp(home: Scaffold(body: UploadProgressList<String>(controller: c, retryLabel: 'x'))));
     unawaited(c.start([_file('a', 10)], label: 'x'));
     await t.pump();
     s.progress['a']!(1.0);
