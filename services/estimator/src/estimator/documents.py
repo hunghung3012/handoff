@@ -1,4 +1,4 @@
-"""E6, H2: xuất PDF báo giá, hợp đồng, biên bản nghiệm thu (reportlab, font Be Vietnam Pro - OFL).
+"""E6, H2, G4: xuất PDF báo giá, hợp đồng, biên bản nghiệm thu, biên nhận chuyển khoản (reportlab, font Be Vietnam Pro - OFL).
 
 Gateway gom dữ liệu (đã kiểm quyền) rồi gửi sang đây; ở đây chỉ trình bày, không tính tiền mới:
 mọi số tiền đã do estimator tính từ trước và gateway lưu snapshot.
@@ -9,7 +9,7 @@ from __future__ import annotations
 import io
 import logging
 import urllib.request
-from datetime import datetime
+from datetime import datetime, timedelta, timezone
 from functools import lru_cache
 from pathlib import Path
 from typing import Literal
@@ -175,6 +175,38 @@ class AcceptanceDoc(BaseModel):
     punch_items: list[PunchRow]
 
 
+class ReceiptTx(BaseModel):
+    """1 giao dịch ngân hàng đã khớp (dữ liệu SePay / giả lập)."""
+
+    transaction_at: str
+    gateway: str
+    provider: str
+    provider_tx_id: str
+    reference_code: str | None = None
+    content: str
+    amount_vnd: int
+
+
+class ReceiptDoc(BaseModel):
+    """G4: biên nhận chuyển khoản. Số tiền đã do estimator đối soát (/payments/reconcile), ở đây chỉ in."""
+
+    code: str
+    description: str
+    requested_vnd: int
+    received_vnd: int
+    over_vnd: int = 0
+    over_status: str | None = None
+    over_note: str | None = None
+    paid_at: str | None = None
+    issued_at: str
+    payee_name: str
+    bank_name: str
+    account_no: str
+    contractor: Party | None = None
+    transactions: list[ReceiptTx]
+    fingerprint: str
+
+
 # ----------------------------------------------------------------------------- trình bày
 @lru_cache
 def _fonts() -> str:
@@ -208,6 +240,66 @@ def day(iso: str | None) -> str:
     if not iso:
         return "–"
     return datetime.fromisoformat(iso).strftime("%d/%m/%Y")
+
+
+VN_TZ = timezone(timedelta(hours=7))
+
+
+def moment(iso: str | None) -> str:
+    """ISO (UTC) → giờ Việt Nam dd/mm/yyyy HH:MM:SS."""
+    if not iso:
+        return "–"
+    return datetime.fromisoformat(iso.replace("Z", "+00:00")).astimezone(VN_TZ).strftime("%d/%m/%Y %H:%M:%S")
+
+
+_DIGITS = ["không", "một", "hai", "ba", "bốn", "năm", "sáu", "bảy", "tám", "chín"]
+_GROUPS = ["", "nghìn", "triệu", "tỷ", "nghìn tỷ", "triệu tỷ"]
+
+
+def _read3(n: int, full: bool) -> str:
+    """Đọc 1 nhóm 3 chữ số. full: đã có nhóm lớn hơn phía trước → đọc đủ "không trăm", "linh"."""
+    h, t, u = n // 100, n // 10 % 10, n % 10
+    out: list[str] = []
+    if full or h:
+        out += [_DIGITS[h], "trăm"]
+    if t == 0:
+        if u and out:
+            out.append("linh")
+        if u:
+            out.append(_DIGITS[u])
+    elif t == 1:
+        out.append("mười")
+        if u:
+            out.append("lăm" if u == 5 else _DIGITS[u])
+    else:
+        out += [_DIGITS[t], "mươi"]
+        if u:
+            out.append({1: "mốt", 5: "lăm"}.get(u, _DIGITS[u]))
+    return " ".join(out)
+
+
+def vnd_words(v: int) -> str:
+    """Số tiền bằng chữ, vd. 1.500.000 → "Một triệu năm trăm nghìn đồng"."""
+    if v < 0:
+        return "Âm " + vnd_words(-v)[0].lower() + vnd_words(-v)[1:]
+    if v == 0:
+        return "Không đồng"
+    groups: list[int] = []
+    while v:
+        groups.append(v % 1000)
+        v //= 1000
+    if len(groups) > len(_GROUPS):
+        raise ValueError("Số tiền quá lớn")
+    words: list[str] = []
+    for i in range(len(groups) - 1, -1, -1):
+        g = groups[i]
+        if g == 0:
+            continue
+        words.append(_read3(g, full=bool(words)))
+        if _GROUPS[i]:
+            words.append(_GROUPS[i])
+    text = " ".join(words) + " đồng"
+    return text[0].upper() + text[1:]
 
 
 def _esc(s: str) -> str:
@@ -439,3 +531,55 @@ def render_acceptance(d: AcceptanceDoc) -> bytes:
         story.append(Paragraph("Bản nháp: chủ nhà chưa xác nhận nhận bàn giao trên ứng dụng.", st["small"]))
     story += [Spacer(1, 10 * mm), _signatures(st, "BÊN NHẬN THI CÔNG", "CHỦ NHÀ")]
     return _build(story, f"Biên bản nghiệm thu – {d.project.name}")
+
+
+OVER = {"open": "Chưa xử lý", "refunded": "Đã hoàn cho khách", "credited": "Trừ vào lần thanh toán sau"}
+
+
+def render_receipt(d: ReceiptDoc) -> bytes:
+    st = _styles()
+    c = d.contractor
+    story = [
+        *_logo(c.logo_url if c else None),
+        Paragraph("BIÊN NHẬN THANH TOÁN CHUYỂN KHOẢN", st["title"]),
+        Paragraph(f"Số: {_esc(d.code)} · Lập lúc {moment(d.issued_at)}", st["sub"]),
+        Spacer(1, 4 * mm),
+    ]
+    if c:
+        extra = " · ".join(x for x in (c.phone, c.email, f"MST: {c.tax_code}" if c.tax_code else None) if x)
+        story.append(Paragraph(f"<b>Bên nhận tiền:</b> {_esc(c.name)}" + (f" ({_esc(extra)})" if extra else ""), st["p"]))
+    story += [
+        Paragraph(f"<b>Tài khoản nhận:</b> {_esc(d.bank_name)} · {_esc(d.account_no)} · {_esc(d.payee_name)}", st["p"]),
+        Paragraph(f"<b>Nội dung thanh toán:</b> {_esc(d.description)}", st["p"]),
+        Paragraph(f"<b>Thời điểm nhận đủ tiền:</b> {moment(d.paid_at)}", st["p"]),
+        Paragraph("Giao dịch ngân hàng", st["h"]),
+    ]
+    rows = [[Paragraph(h, st["cellb"]) for h in ("Thời gian (giờ VN)", "Ngân hàng", "Mã giao dịch", "Nội dung", "Số tiền")]]
+    for t in d.transactions:
+        ref = t.reference_code or "–"
+        rows.append([
+            Paragraph(moment(t.transaction_at), st["cell"]),
+            Paragraph(_esc(t.gateway), st["cell"]),
+            Paragraph(f"{_esc(ref)}<br/><font size=7 color='#777777'>{_esc(t.provider)} #{_esc(t.provider_tx_id)}</font>", st["cell"]),
+            Paragraph(_esc(t.content), st["cell"]),
+            Paragraph(vnd(t.amount_vnd), st["cellr"]),
+        ])
+    story.append(_table(rows, [30 * mm, 24 * mm, 38 * mm, 50 * mm, 28 * mm]))
+    summary = [
+        [Paragraph("Số tiền yêu cầu", st["cell"]), Paragraph(vnd(d.requested_vnd), st["cellr"])],
+        [Paragraph("<b>Tổng đã nhận</b>", st["cell"]), Paragraph(f"<b>{vnd(d.received_vnd)}</b>", st["cellr"])],
+    ]
+    if d.over_vnd:
+        label = OVER.get(d.over_status or "open", d.over_status or "")
+        summary.append([Paragraph(f"Chuyển thừa ({label})", st["cell"]), Paragraph(vnd(d.over_vnd), st["cellr"])])
+    t = _table(summary, [140 * mm, 30 * mm], header=False)
+    story += [Spacer(1, 3 * mm), t,
+              Paragraph(f"Bằng chữ: <i>{vnd_words(d.received_vnd)}</i>.", st["p"])]
+    if d.over_vnd and d.over_note:
+        story.append(Paragraph(f"Ghi chú tiền thừa: {_esc(d.over_note)}", st["p"]))
+    story += [
+        Spacer(1, 4 * mm),
+        Paragraph("Biên nhận lập tự động từ dữ liệu ngân hàng báo về (qua SePay), không thay thế hoá đơn GTGT. "
+                  f"Mã kiểm tra nội dung (SHA-256): {_esc(d.fingerprint)}", st["small"]),
+    ]
+    return _build(story, f"Biên nhận {d.code}")

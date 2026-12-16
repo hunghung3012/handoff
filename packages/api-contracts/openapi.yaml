@@ -472,13 +472,22 @@ paths:
     post:
       summary: "G4: thợ tạo yêu cầu chuyển khoản → mã thanh toán + chuỗi VietQR (số tiền + nội dung = mã)"
       requestBody: { content: { application/json: { schema: { type: object, required: [amountVnd, description], properties: { amountVnd: { type: integer, minimum: 1 }, description: { type: string, maxLength: 200 } } } } } }
-      responses: { "201": { description: "TransferRequest (id, code, amountVnd, description, bank, qrPayload, status pending|partial|paid|overpaid|cancelled, receivedVnd, remainingVnd, overVnd, paidAt?)" }, "409": { description: Chưa cấu hình tài khoản nhận } }
-  /v1/bank-transfers/unmatched:
+      responses: { "201": { description: "TransferRequest (id, code, amountVnd, description, bank, qrPayload, qrAmountVnd (thiếu → phần còn thiếu), status pending|partial|paid|cancelled, receivedVnd, remainingVnd, overVnd, overpayment? { status open|refunded|credited, amountVnd, note?, resolvedAt? }, paidAt?)" }, "409": { description: Chưa cấu hình tài khoản nhận } }
+  /v1/bank-transfers/events:
+    get: { summary: "G4: SSE (text/event-stream). event ready khi nối; event transfer {type: request|transaction, requestId?, txId?, status?, match?} khi có thay đổi; ': ping' mỗi 20 giây. Đọc bằng fetch có header đăng nhập", responses: { "200": { description: text/event-stream } } }
     get: { summary: "G4: tiền vào tài khoản nhận nhưng chưa khớp yêu cầu nào", responses: { "200": { description: "{ items: BankTransaction[] }" } } }
   /v1/bank-transfers/{id}:
     get: { summary: "G4: yêu cầu + các giao dịch đã khớp", parameters: [{ name: id, in: path, required: true, schema: { type: string } }], responses: { "200": { description: "{ request: TransferRequest, transactions: BankTransaction[] (provider, providerTxId, gateway, accountNumber, direction, amountVnd, content, referenceCode?, transactionAt, code?, match, note?) }" } } }
   /v1/bank-transfers/{id}/qr.svg:
     get: { summary: "G4: ảnh QR (SVG) của chuỗi VietQR", parameters: [{ name: id, in: path, required: true, schema: { type: string } }], responses: { "200": { description: image/svg+xml } } }
+  /v1/bank-transfers/{id}/receipt.pdf:
+    get: { summary: "G4: biên nhận PDF (chỉ khi paid): giao dịch ngân hàng, tổng, tiền thừa, bằng chữ, SHA-256", parameters: [{ name: id, in: path, required: true, schema: { type: string } }], responses: { "200": { description: application/pdf }, "409": { description: Chưa nhận đủ tiền } } }
+  /v1/bank-transfers/{id}/overpayment:
+    post:
+      summary: "G4: thợ ghi xử lý tiền thừa (đã hoàn cho khách / trừ vào lần sau)"
+      parameters: [{ name: id, in: path, required: true, schema: { type: string } }]
+      requestBody: { content: { application/json: { schema: { type: object, required: [action], properties: { action: { type: string, enum: [refunded, credited] }, note: { type: string, maxLength: 300 } } } } } }
+      responses: { "200": { description: TransferRequest }, "409": { description: Không có tiền thừa / đã xử lý } }
   /v1/bank-transfers/{id}/cancel:
     post: { summary: "G4: thợ huỷ yêu cầu (chỉ pending)", parameters: [{ name: id, in: path, required: true, schema: { type: string } }], responses: { "200": { description: TransferRequest }, "409": { description: Sai trạng thái } } }
   /v1/bank-transactions/{txId}/assign:

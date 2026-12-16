@@ -619,7 +619,17 @@ export interface BankAccount {
 }
 
 /** docs/01-requirements/state-machines.md#yêu-cầu-chuyển-khoản-transfer_request */
-export type TransferRequestStatus = 'pending' | 'partial' | 'paid' | 'overpaid' | 'cancelled';
+export type TransferRequestStatus = 'pending' | 'partial' | 'paid' | 'cancelled';
+
+/** Chuyển dư: đơn vẫn 'paid', phần thừa ghi sổ để thợ xử lý (hoàn lại / trừ vào lần thanh toán sau). */
+export interface Overpayment {
+  status: 'open' | 'refunded' | 'credited';
+  /** Số tiền thừa lúc thợ xử lý; khách chuyển thêm sau đó → mở lại. */
+  amountVnd: number;
+  note?: string;
+  resolvedAt?: string;
+  resolvedBy?: string;
+}
 
 /** G4: thợ yêu cầu khách chuyển khoản 1 số tiền; khách quét VietQR; webhook ngân hàng tự đối soát. */
 export interface TransferRequest {
@@ -636,12 +646,15 @@ export interface TransferRequest {
   amountVnd: number;
   description: string;
   bank: BankAccount;
-  /** Chuỗi VietQR (EMVCo) đã gồm số tiền + nội dung; app tự vẽ QR từ chuỗi này. */
+  /** Chuỗi VietQR (EMVCo) đã gồm số tiền + nội dung; app tự vẽ QR từ chuỗi này. Chuyển thiếu → QR mới cho phần còn thiếu. */
   qrPayload: string;
+  /** Số tiền nằm trong QR hiện tại (= amountVnd, hoặc phần còn thiếu khi 'partial'). */
+  qrAmountVnd: number;
   status: TransferRequestStatus;
   receivedVnd: number;
   remainingVnd: number;
   overVnd: number;
+  overpayment?: Overpayment;
   paidAt?: string;
   cancelledAt?: string;
 }

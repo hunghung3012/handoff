@@ -100,3 +100,38 @@ def test_quote_pdf_prints_title_intro_and_schedule():
                             "start_date": "2027-01-05", "end_date": "2027-01-20"}}
     t = text_of(client.post("/documents/quote", json={**PARTIES, "quote": q}).content)
     assert "Sơn lại phòng ngủ" in t and "Kính gửi anh Nam" in t and "05/01/2027 – 20/01/2027" in t
+
+
+def test_vnd_words():
+    from estimator.documents import vnd_words
+
+    assert vnd_words(1500000) == "Một triệu năm trăm nghìn đồng"
+    assert vnd_words(1000005) == "Một triệu không trăm linh năm đồng"
+    assert vnd_words(1010000) == "Một triệu không trăm mười nghìn đồng"
+    assert vnd_words(21) == "Hai mươi mốt đồng"
+    assert vnd_words(115) == "Một trăm mười lăm đồng"
+    assert vnd_words(2_000_000_000) == "Hai tỷ đồng"
+    assert vnd_words(0) == "Không đồng"
+
+
+def test_receipt_pdf():
+    body = {
+        "code": "HD7K2Q9X", "description": "Đợt 2: xong phần sơn phòng khách",
+        "requested_vnd": 1500000, "received_vnd": 1600000, "over_vnd": 100000, "over_status": "refunded",
+        "over_note": "Đã hoàn tiền mặt", "paid_at": "2026-12-17T02:15:30.000Z", "issued_at": "2026-12-17T02:16:00.000Z",
+        "payee_name": "NGUYEN VAN THO", "bank_name": "MB Bank", "account_no": "0123456789",
+        "contractor": PARTIES["contractor"],
+        "transactions": [
+            {"transaction_at": "2026-12-17T02:10:00.000Z", "gateway": "MBBank", "provider": "sepay", "provider_tx_id": "92704",
+             "reference_code": "FT24012345678", "content": "HD7K2Q9X chuyen tien", "amount_vnd": 1000000},
+            {"transaction_at": "2026-12-17T02:15:30.000Z", "gateway": "MBBank", "provider": "sepay", "provider_tx_id": "92705",
+             "reference_code": None, "content": "HD7K2Q9X", "amount_vnd": 600000},
+        ],
+        "fingerprint": "b" * 64,
+    }
+    r = client.post("/documents/receipt", json=body)
+    assert r.status_code == 200, r.text
+    t = text_of(r.content)
+    for s in ("BIÊN NHẬN THANH TOÁN", "HD7K2Q9X", "FT24012345678", "17/12/2026 09:15:30", "1.600.000 đ",
+              "Một triệu sáu trăm nghìn đồng", "Đã hoàn cho khách", "không thay thế hoá đơn GTGT"):
+        assert s in t, s

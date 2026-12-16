@@ -3,19 +3,24 @@ import QRCode from 'qrcode';
 import { z } from 'zod';
 import type { Deps } from '../../deps.js';
 import type { AuthUser } from '../../shared/auth.js';
+import { snakeize } from '../../shared/case.js';
 import { AppError } from '../../shared/errors.js';
+import { sha256 } from '../../shared/hash.js';
 import { assertTransition, type Transitions } from '../../shared/state-machine.js';
 import type { Store } from '../../store/store.js';
-import type { BankTransaction, TransferRequest, TransferRequestStatus } from '../../store/types.js';
+import type { BankTransaction, Overpayment, TransferRequest, TransferRequestStatus } from '../../store/types.js';
 import { envBankAccounts, requireAccount, type BankAccountSource, type IncomingTx } from './bank-feed.js';
 import { findPaymentCode, generatePaymentCode } from './payment-code.js';
+import { createTransferEventBus, type TransferEventBus } from './transfer-events.js';
 import { buildVietQr } from './vietqr.js';
 
-/** docs/01-requirements/state-machines.md#yêu-cầu-chuyển-khoản-transfer_request */
+/**
+ * docs/01-requirements/state-machines.md#yêu-cầu-chuyển-khoản-transfer_request
+ * Chuyển dư vẫn là 'paid' (phần thừa ghi ở overpayment), nên không có trạng thái riêng.
+ */
 export const TRANSFER_TRANSITIONS: Transitions<TransferRequestStatus> = {
-  pending: ['partial', 'paid', 'overpaid', 'cancelled'],
-  partial: ['paid', 'overpaid'],
-  paid: ['overpaid'],
+  pending: ['partial', 'paid', 'cancelled'],
+  partial: ['paid'],
 };
 
 export const CreateTransferBody = z.object({
@@ -24,7 +29,7 @@ export const CreateTransferBody = z.object({
 });
 
 export const SimulateBody = z.object({
-  /** Nội dung chuyển khoản như khách gõ; mặc định = mã của yêu cầu. */
+  /** Nội dung chuyển khoản như khách gõ. */
   content: z.string().max(200),
   amountVnd: z.number().int().positive(),
   /** Gửi lại cùng id để thử chống trùng. Trống → id mới. */
@@ -36,10 +41,23 @@ export const SimulateBody = z.object({
 
 export const AssignBody = z.object({ requestId: z.string().min(1) });
 
+export const OverpaymentBody = z.object({
+  /** refunded: thợ đã hoàn phần thừa cho khách | credited: trừ vào lần thanh toán sau. */
+  action: z.enum(['refunded', 'credited']),
+  note: z.string().trim().max(300).optional(),
+});
+
 export type WebhookResult = { duplicate: boolean; tx: BankTransaction; request?: TransferRequest };
 
+const qrFor = (r: Pick<TransferRequest, 'bank' | 'code'>, amountVnd: number) =>
+  buildVietQr({ bin: r.bank.bin, accountNo: r.bank.accountNo, amountVnd, content: r.code });
+
 /** G4: yêu cầu chuyển khoản VietQR + đối soát tự động từ webhook ngân hàng. Chưa gắn đợt thanh toán (G1). */
-export function bankTransfersService(deps: Deps, accounts: BankAccountSource = envBankAccounts(deps.config)) {
+export function bankTransfersService(
+  deps: Deps,
+  accounts: BankAccountSource = envBankAccounts(deps.config),
+  events: TransferEventBus = createTransferEventBus(),
+) {
   const { store, python, config } = deps;
   const prefix = config.PAYMENT_CODE_PREFIX;
 
@@ -49,20 +67,32 @@ export function bankTransfersService(deps: Deps, accounts: BankAccountSource = e
     return r;
   }
 
-  /** Tính lại đã nhận / còn thiếu / thừa từ các giao dịch đã khớp (estimator: luật 1, tiền chỉ tính ở estimator). */
+  const notifyRequest = (r: TransferRequest) =>
+    events.publish(`user:${r.createdBy}`, { type: 'request', requestId: r.id, status: r.status });
+
+  /**
+   * Tính lại đã nhận / còn thiếu / thừa từ các giao dịch đã khớp (estimator: luật 1, tiền chỉ tính ở estimator).
+   * - Thiếu → 'partial' + QR mới đúng phần còn thiếu (cùng mã, khách quét bù).
+   * - Đủ hoặc dư → 'paid'; dư → sổ tiền thừa 'open' (mở lại nếu khách chuyển thêm sau khi thợ đã xử lý).
+   */
   async function reconcile(s: Store, r: TransferRequest): Promise<TransferRequest> {
     const txs = (await s.bankTransactions.listByRequest(r.id)).filter((t) => t.match === 'matched');
     const res = await python.paymentsReconcile({ requested_vnd: r.amountVnd, received_vnd: txs.map((t) => t.amountVnd) });
-    const next: TransferRequestStatus = res.status === 'unpaid' ? 'pending' : res.status;
+    const next: TransferRequestStatus = res.status === 'unpaid' ? 'pending' : res.status === 'partial' ? 'partial' : 'paid';
     if (next !== r.status) assertTransition(TRANSFER_TRANSITIONS, r.status, next);
+    const qrAmountVnd = next === 'paid' ? r.qrAmountVnd : res.remaining_vnd;
+    let overpayment: Overpayment | undefined = r.overpayment;
+    if (res.over_vnd > 0 && overpayment?.amountVnd !== res.over_vnd) overpayment = { status: 'open', amountVnd: res.over_vnd };
     const now = new Date().toISOString();
     return s.transferRequests.update(r.id, {
       status: next,
       receivedVnd: res.received_vnd,
       remainingVnd: res.remaining_vnd,
       overVnd: res.over_vnd,
+      ...(overpayment ? { overpayment } : {}),
+      ...(qrAmountVnd !== r.qrAmountVnd ? { qrAmountVnd, qrPayload: qrFor(r, qrAmountVnd) } : {}),
       updatedAt: now,
-      ...(next !== r.status && (next === 'paid' || next === 'overpaid') && !r.paidAt ? { paidAt: now } : {}),
+      ...(next === 'paid' && !r.paidAt ? { paidAt: now } : {}),
     });
   }
 
@@ -71,10 +101,11 @@ export function bankTransfersService(deps: Deps, accounts: BankAccountSource = e
    * ghi 1 lần theo (provider, id) → tiền ra / tài khoản lạ: bỏ qua → tìm mã → khớp yêu cầu → đối soát.
    */
   async function ingest(input: IncomingTx): Promise<WebhookResult> {
-    return store.transaction(async (s) => {
+    const out = await store.transaction(async (s): Promise<WebhookResult> => {
       const code = input.code?.toUpperCase() ?? findPaymentCode(input.content, prefix);
       const ignored =
         input.direction === 'out' ? 'Tiền ra' : !accounts.isKnown(input.accountNumber) ? 'Không phải tài khoản nhận tiền đang theo dõi' : undefined;
+      // Idempotency: UNIQUE (provider, provider_tx_id) → webhook retry không cộng tiền 2 lần.
       const { tx, created } = await s.bankTransactions.insertIfNew({
         ...input,
         ...(code ? { code } : {}),
@@ -93,14 +124,21 @@ export function bankTransfersService(deps: Deps, accounts: BankAccountSource = e
       const matched = await s.bankTransactions.update(tx.id, { match: 'matched', requestId: req.id });
       return { duplicate: false, tx: matched, request: await reconcile(s, locked) };
     });
+    // Báo sau khi transaction đã ghi xong.
+    if (!out.duplicate) {
+      events.publish(`account:${out.tx.accountNumber}`, { type: 'transaction', txId: out.tx.id, match: out.tx.match, ...(out.tx.requestId ? { requestId: out.tx.requestId } : {}) });
+      if (out.request) notifyRequest(out.request);
+    }
+    return out;
   }
 
   return {
     ingest,
+    events,
+
     config(user: AuthUser) {
-      const a = accounts.forContractor(user.uid);
       return {
-        account: a ?? null,
+        account: accounts.forContractor(user.uid) ?? null,
         codePrefix: prefix,
         webhook: {
           auth: config.SEPAY_WEBHOOK_AUTH,
@@ -110,23 +148,32 @@ export function bankTransfersService(deps: Deps, accounts: BankAccountSource = e
       };
     },
 
+    /** Kênh SSE của 1 thợ: yêu cầu của họ + tiền vào tài khoản nhận của họ. */
+    channels(user: AuthUser): string[] {
+      const a = accounts.forContractor(user.uid);
+      return [`user:${user.uid}`, ...(a ? [`account:${a.accountNo}`] : [])];
+    },
+
     async create(user: AuthUser, body: z.infer<typeof CreateTransferBody>): Promise<TransferRequest> {
       const bank = requireAccount(accounts, user.uid);
       for (let attempt = 0; attempt < 5; attempt++) {
         const code = generatePaymentCode(prefix);
         if (await store.transferRequests.findByCode(code)) continue;
-        return store.transferRequests.create({
+        const r = await store.transferRequests.create({
           createdBy: user.uid,
           code,
           amountVnd: body.amountVnd,
           description: body.description,
           bank,
-          qrPayload: buildVietQr({ bin: bank.bin, accountNo: bank.accountNo, amountVnd: body.amountVnd, content: code }),
+          qrPayload: qrFor({ bank, code }, body.amountVnd),
+          qrAmountVnd: body.amountVnd,
           status: 'pending',
           receivedVnd: 0,
           remainingVnd: body.amountVnd,
           overVnd: 0,
         });
+        notifyRequest(r);
+        return r;
       }
       throw new AppError('CONFLICT', 'Không sinh được mã thanh toán mới, thử lại');
     },
@@ -150,7 +197,28 @@ export function bankTransfersService(deps: Deps, accounts: BankAccountSource = e
       const r = await owned(user, id);
       assertTransition(TRANSFER_TRANSITIONS, r.status, 'cancelled');
       const now = new Date().toISOString();
-      return store.transferRequests.update(id, { status: 'cancelled', cancelledAt: now, updatedAt: now });
+      const out = await store.transferRequests.update(id, { status: 'cancelled', cancelledAt: now, updatedAt: now });
+      notifyRequest(out);
+      return out;
+    },
+
+    /** Sổ tiền thừa: thợ ghi đã hoàn cho khách hoặc trừ vào lần thanh toán sau. */
+    async resolveOverpayment(user: AuthUser, id: string, body: z.infer<typeof OverpaymentBody>) {
+      const r = await owned(user, id);
+      if (!r.overpayment || r.overVnd <= 0) throw new AppError('CONFLICT', 'Yêu cầu này không có tiền thừa');
+      if (r.overpayment.status !== 'open') throw new AppError('CONFLICT', 'Tiền thừa đã được xử lý');
+      const out = await store.transferRequests.update(id, {
+        overpayment: {
+          status: body.action,
+          amountVnd: r.overVnd,
+          ...(body.note ? { note: body.note } : {}),
+          resolvedAt: new Date().toISOString(),
+          resolvedBy: user.uid,
+        },
+        updatedAt: new Date().toISOString(),
+      });
+      notifyRequest(out);
+      return out;
     },
 
     /** Tiền vào chưa khớp yêu cầu nào (sai mã, khách gõ thiếu) → thợ gán tay. */
@@ -165,7 +233,7 @@ export function bankTransfersService(deps: Deps, accounts: BankAccountSource = e
     async assign(user: AuthUser, txId: string, requestId: string) {
       const req = await owned(user, requestId);
       if (req.status === 'cancelled') throw new AppError('CONFLICT', 'Yêu cầu đã huỷ');
-      return store.transaction(async (s) => {
+      const out = await store.transaction(async (s) => {
         const tx = await s.bankTransactions.get(txId);
         if (!tx || tx.accountNumber !== req.bank.accountNo) throw new AppError('NOT_FOUND', 'Không tìm thấy giao dịch');
         if (tx.match !== 'unmatched') throw new AppError('CONFLICT', 'Giao dịch đã được xử lý');
@@ -173,6 +241,56 @@ export function bankTransfersService(deps: Deps, accounts: BankAccountSource = e
         await s.bankTransactions.update(tx.id, { match: 'matched', requestId: req.id, note: `Thợ gán tay vào ${req.code}` });
         return reconcile(s, locked);
       });
+      events.publish(`account:${req.bank.accountNo}`, { type: 'transaction', txId, match: 'matched', requestId: req.id });
+      notifyRequest(out);
+      return out;
+    },
+
+    /**
+     * Biên nhận PDF khi đã nhận đủ: thời gian, ngân hàng, mã giao dịch (referenceCode + id SePay), số tiền từng lần.
+     * Mã SHA-256 tính trên nội dung biên nhận (không gồm giờ in) để đối chiếu bản in với dữ liệu gốc.
+     */
+    async receipt(user: AuthUser, id: string): Promise<{ pdf: Buffer; filename: string }> {
+      const { request: r, transactions } = await this.get(user, id);
+      if (r.status !== 'paid') throw new AppError('CONFLICT', 'Chỉ lập biên nhận khi đã nhận đủ tiền');
+      const t = await store.contractors.get(r.createdBy);
+      const data = {
+        code: r.code,
+        description: r.description,
+        requestedVnd: r.amountVnd,
+        receivedVnd: r.receivedVnd,
+        overVnd: r.overVnd,
+        overStatus: r.overpayment?.status,
+        overNote: r.overpayment?.note,
+        paidAt: r.paidAt,
+        payeeName: r.bank.accountName,
+        bankName: r.bank.bankName ?? `BIN ${r.bank.bin}`,
+        accountNo: r.bank.accountNo,
+        contractor: t
+          ? {
+              name: t.companyName ?? t.displayName,
+              phone: t.phoneE164,
+              email: t.emailLower,
+              taxCode: t.taxCode,
+              logoUrl: t.logo ? deps.files.originalUrl(t.logo, 600).url : undefined,
+            }
+          : undefined,
+        transactions: transactions
+          .filter((x) => x.match === 'matched')
+          .map((x) => ({
+            transactionAt: x.transactionAt,
+            gateway: x.gateway,
+            provider: x.provider,
+            providerTxId: x.providerTxId,
+            referenceCode: x.referenceCode,
+            content: x.content,
+            amountVnd: x.amountVnd,
+          })),
+      };
+      const { logoUrl: _logo, ...contractorForHash } = data.contractor ?? {};
+      const fingerprint = sha256({ ...data, contractor: data.contractor ? contractorForHash : undefined });
+      const pdf = await python.renderDocument('receipt', snakeize({ ...data, issuedAt: new Date().toISOString(), fingerprint }));
+      return { pdf, filename: `bien-nhan-${r.code}.pdf` };
     },
 
     /** Dev/test: giả 1 giao dịch ngân hàng, đi đúng đường của webhook thật (không cần tiền thật). */
@@ -186,6 +304,7 @@ export function bankTransfersService(deps: Deps, accounts: BankAccountSource = e
         direction: body.direction,
         amountVnd: body.amountVnd,
         content: body.content,
+        referenceCode: `SIM${Date.now()}`,
         transactionAt: new Date().toISOString(),
         raw: { simulated: true, ...body },
       });

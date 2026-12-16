@@ -38,8 +38,8 @@ export interface PythonServices {
   estimatesCompare(body: unknown): Promise<unknown>;
   /** estimator: chênh lệch tiền phát sinh (thêm − bớt). */
   quoteDelta(body: unknown): Promise<unknown>;
-  /** estimator: PDF báo giá / hợp đồng / biên bản (E6, H2). */
-  renderDocument(kind: 'quote' | 'contract' | 'acceptance', body: unknown): Promise<Buffer>;
+  /** estimator: PDF báo giá / hợp đồng / biên bản (E6, H2) / biên nhận chuyển khoản (G4). */
+  renderDocument(kind: 'quote' | 'contract' | 'acceptance' | 'receipt', body: unknown): Promise<Buffer>;
   /** estimator: chia giá trị HĐ theo % đợt. */
   paymentsSchedule(body: { total_vnd: number; percents: string[] }): Promise<{ amounts_vnd: number[] }>;
   /** estimator F3: trừ phát sinh giảm vào các đợt chưa trả (thứ tự gateway đưa), mỗi đợt ≥ 0. */

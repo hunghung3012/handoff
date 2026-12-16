@@ -2,7 +2,7 @@ import type { FastifyInstance } from 'fastify';
 import type { Deps } from '../../deps.js';
 import { devLoginAllowed, requireUser } from '../../shared/auth.js';
 import { AppError } from '../../shared/errors.js';
-import { AssignBody, bankTransfersService, CreateTransferBody, SimulateBody } from './bank-transfers.service.js';
+import { AssignBody, bankTransfersService, CreateTransferBody, OverpaymentBody, SimulateBody } from './bank-transfers.service.js';
 import { DEV_PAGE_HTML } from './dev-page.js';
 import { fromSepay, SepayPayload, verifySepay } from './sepay.js';
 
@@ -21,10 +21,41 @@ export async function bankTransfersRoutes(app: FastifyInstance, deps: Deps) {
   app.post('/v1/bank-transfers', async (req, reply) =>
     reply.code(201).send(await svc.create(requireUser(req, 'contractor'), CreateTransferBody.parse(req.body))),
   );
+  // SSE: đẩy thay đổi (tiền vào, đổi trạng thái) cho màn đang mở thay vì hỏi lại định kỳ.
+  // EventSource của trình duyệt không gửi được header Authorization → app dùng fetch đọc luồng (web test, Flutter http).
+  app.get('/v1/bank-transfers/events', async (req, reply) => {
+    const user = requireUser(req, 'contractor');
+    reply.hijack();
+    const res = reply.raw;
+    res.writeHead(200, {
+      ...(reply.getHeaders() as Record<string, string>), // giữ header CORS đã gắn
+      'content-type': 'text/event-stream; charset=utf-8',
+      'cache-control': 'no-cache, no-transform',
+      connection: 'keep-alive',
+      'x-accel-buffering': 'no', // proxy (nginx, đường hầm) không gom buffer
+    });
+    res.write('retry: 3000\n\nevent: ready\ndata: {}\n\n');
+    const offs = svc.channels(user).map((ch) =>
+      svc.events.subscribe(ch, (e) => res.write(`event: transfer\ndata: ${JSON.stringify(e)}\n\n`)),
+    );
+    // Giữ kết nối qua proxy hay cắt kết nối im lặng.
+    const ping = setInterval(() => res.write(': ping\n\n'), 20_000);
+    req.raw.on('close', () => {
+      clearInterval(ping);
+      offs.forEach((off) => off());
+    });
+  });
   app.get('/v1/bank-transfers/unmatched', async (req) => ({ items: await svc.unmatched(requireUser(req, 'contractor')) }));
   app.get<P>('/v1/bank-transfers/:id', async (req) => svc.get(requireUser(req, 'contractor'), req.params.id));
   app.get<P>('/v1/bank-transfers/:id/qr.svg', async (req, reply) =>
     reply.type('image/svg+xml').send(await svc.qrSvg(requireUser(req, 'contractor'), req.params.id)),
+  );
+  app.get<P>('/v1/bank-transfers/:id/receipt.pdf', async (req, reply) => {
+    const { pdf, filename } = await svc.receipt(requireUser(req, 'contractor'), req.params.id);
+    return reply.header('content-type', 'application/pdf').header('content-disposition', `attachment; filename="${filename}"`).send(pdf);
+  });
+  app.post<P>('/v1/bank-transfers/:id/overpayment', async (req) =>
+    svc.resolveOverpayment(requireUser(req, 'contractor'), req.params.id, OverpaymentBody.parse(req.body)),
   );
   app.post<P>('/v1/bank-transfers/:id/cancel', async (req) => svc.cancel(requireUser(req, 'contractor'), req.params.id));
   app.post<{ Params: { txId: string } }>('/v1/bank-transactions/:txId/assign', async (req) =>

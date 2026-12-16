@@ -529,6 +529,23 @@ export const MIGRATIONS: { name: string; up: (s: string) => string }[] = [
       CREATE INDEX bank_transactions_match ON ${s}.bank_transactions (match, created_at);
     `,
   },
+  {
+    // G4: chuyển dư vẫn 'paid' + sổ tiền thừa; chuyển thiếu sinh QR mới đúng phần còn thiếu.
+    name: '0020_transfer_overpayment_qr_amount',
+    up: (s) => `
+      ALTER TABLE ${s}.transfer_requests
+        ADD COLUMN overpayment jsonb,
+        ADD COLUMN qr_amount_vnd bigint;
+      UPDATE ${s}.transfer_requests SET qr_amount_vnd = CASE WHEN status = 'partial' THEN remaining_vnd ELSE amount_vnd END;
+      UPDATE ${s}.transfer_requests
+        SET overpayment = jsonb_build_object('status', 'open', 'amountVnd', over_vnd), status = 'paid'
+        WHERE status = 'overpaid';
+      ALTER TABLE ${s}.transfer_requests
+        ALTER COLUMN qr_amount_vnd SET NOT NULL,
+        DROP CONSTRAINT transfer_requests_status_check,
+        ADD CONSTRAINT transfer_requests_status_check CHECK (status IN ('pending','partial','paid','cancelled'));
+    `,
+  },
 ];
 
 /** Tạo schema nếu chưa có rồi chạy các migration chưa chạy, mỗi cái trong 1 transaction. */
