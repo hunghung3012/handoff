@@ -11,6 +11,7 @@ import type {
   ProjectStatus,
   Quote,
 } from '../../store/types.js';
+import { photosService } from '../photos/photos.service.js';
 import { moveProject } from '../projects/projects.transitions.js';
 
 /** docs/01-requirements/state-machines.md#đợt-thanh-toán-payment_milestone */
@@ -138,8 +139,10 @@ export function paymentsService(deps: Deps) {
         overallPct: p.progress?.overallPct ?? '0.00',
         updatedAt: p.progress?.updatedAt ?? null,
         lines: q.lines.map((l, index) => ({ index, ...l, percent: cur.get(index) ?? 0 })),
-        history: (await store.progressUpdates.listByProject(p.id)).sort((a, b) =>
-          b.createdAt.localeCompare(a.createdAt),
+        history: await Promise.all(
+          (await store.progressUpdates.listByProject(p.id))
+            .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+            .map(async (u) => ({ ...u, photos: await photosService(deps).views(u.photoIds ?? []) })),
         ),
       };
     },
@@ -148,13 +151,14 @@ export function paymentsService(deps: Deps) {
     async updateProgress(
       user: AuthUser,
       projectId: string,
-      body: { lines: { index: number; percent: number }[]; note?: string; photos: string[] },
+      body: { lines: { index: number; percent: number }[]; note?: string; photoIds: string[] },
     ) {
       let p = await ownedProject(store, user, projectId);
       if (!['contracted', 'in_progress'].includes(p.status)) {
         throw new AppError('CONFLICT', `Dự án đang '${p.status}', không cập nhật tiến độ`);
       }
       const q = await approvedQuote(p);
+      const photoIds = await photosService(deps).attach(p.id, body.photoIds, ['progress']);
       const cur = new Map((p.progress?.lines ?? []).map((l) => [l.index, l.percent]));
       for (const l of body.lines) {
         if (l.index >= q.lines.length) throw new AppError('VALIDATION_ERROR', `Không có hạng mục số ${l.index}`);
@@ -180,7 +184,7 @@ export function paymentsService(deps: Deps) {
           changes: body.lines,
           overallPct: overall_pct,
           note: body.note,
-          photos: body.photos,
+          photoIds,
           createdBy: user.uid,
         });
         if (Number(overall_pct) >= 100) p = await moveProject(s, p, 'acceptance');

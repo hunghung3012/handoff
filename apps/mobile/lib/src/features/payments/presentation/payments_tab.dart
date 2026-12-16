@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../../common/common.dart';
 import '../../../core/di/injector.dart';
+import '../../../core/photos/project_photos_repository.dart';
 import '../../../core/result/result.dart';
 import '../../estimates/presentation/estimates_tab.dart' show surfaceLabel;
 import '../data/payments_repository.dart';
@@ -134,6 +135,22 @@ class _ProgressTabState extends State<ProgressTab> {
   final Map<int, double> _edit = {};
   final _note = TextEditingController();
 
+  /// F1: ảnh tiến độ, tải ngay lên Cloudinary (kind progress), gửi id khi lưu.
+  late PhotoAttachController _photos = _newPhotos();
+
+  PhotoAttachController _newPhotos() => PhotoAttachController(
+        tasks: getIt<BackgroundTasks>(),
+        label: 'Tải ảnh tiến độ',
+        upload: (f, onProgress, cancel) => getIt<ProjectPhotosRepository>().upload(
+          widget.projectId,
+          kind: 'progress',
+          bytes: f.bytes,
+          filename: f.name,
+          onProgress: onProgress,
+          cancelToken: cancel,
+        ),
+      );
+
   @override
   void initState() {
     super.initState();
@@ -144,6 +161,7 @@ class _ProgressTabState extends State<ProgressTab> {
   void dispose() {
     _loader.dispose();
     _note.dispose();
+    _photos.dispose();
     super.dispose();
   }
 
@@ -153,11 +171,18 @@ class _ProgressTabState extends State<ProgressTab> {
   }
 
   Future<void> _save() async {
-    final r = await _repo.updateProgress(widget.projectId, Map.of(_edit), note: _note.text.trim().isEmpty ? null : _note.text.trim());
+    final r = await _repo.updateProgress(
+      widget.projectId,
+      Map.of(_edit),
+      note: _note.text.trim().isEmpty ? null : _note.text.trim(),
+      photoIds: _photos.ids,
+    );
     if (!mounted) return;
     r.when(
       ok: (_) {
         _note.clear();
+        _photos.dispose();
+        _photos = _newPhotos();
         widget.onChanged?.call();
       },
       err: (e) => ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.message))),
@@ -185,7 +210,16 @@ class _ProgressTabState extends State<ProgressTab> {
           if (widget.isContractor) ...[
             TextField(controller: _note, decoration: const InputDecoration(labelText: 'Ghi chú nhật ký (tuỳ chọn)')),
             const SizedBox(height: 8),
-            FilledButton(onPressed: _edit.isEmpty ? null : _save, child: Text('Lưu tiến độ (${_edit.length} thay đổi)')),
+            PhotoAttachField(controller: _photos, addLabel: 'Ảnh tiến độ'),
+            const SizedBox(height: 8),
+            ListenableBuilder(
+              listenable: _photos,
+              builder: (_, _) => FilledButton(
+                key: const Key('progress-save'),
+                onPressed: _edit.isEmpty || _photos.busy ? null : _save,
+                child: Text(_photos.busy ? 'Đang tải ảnh…' : 'Lưu tiến độ (${_edit.length} thay đổi)'),
+              ),
+            ),
           ],
           const Divider(height: 32),
           Text('Nhật ký', style: Theme.of(context).textTheme.titleMedium),
@@ -193,10 +227,13 @@ class _ProgressTabState extends State<ProgressTab> {
             ListTile(
               dense: true,
               title: Text('${_date(h['createdAt'])}: chung ${h['overallPct']}%'),
-              subtitle: Text([
-                for (final c in h['changes'] as List) 'hạng mục ${(c['index'] as int) + 1} → ${c['percent']}%',
-                if (h['note'] != null) h['note'],
-              ].join(' · ')),
+              subtitle: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text([
+                  for (final c in h['changes'] as List) 'hạng mục ${(c['index'] as int) + 1} → ${c['percent']}%',
+                  if (h['note'] != null) h['note'],
+                ].join(' · ')),
+                PhotoThumbs(photos: AttachedPhoto.listFrom(h['photos'])),
+              ]),
             ),
         ],
       ]);

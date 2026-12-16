@@ -17,7 +17,10 @@ const ProgressBody = z.object({
     .array(z.object({ index: z.number().int().min(0), percent: z.number().min(0).max(100) }))
     .min(1),
   note: z.string().trim().max(1000).optional(),
-  photos: z.array(z.string().max(8_000_000)).max(10).default([]),
+  /** Ảnh tiến độ đã tải qua POST /v1/projects/{id}/photos (kind=progress). */
+  photoIds: z.array(z.string().min(1)).max(10).default([]),
+  /** Bản cũ gửi chuỗi ảnh: không nhận nữa, báo rõ thay vì bỏ qua. */
+  photos: z.undefined({ error: 'Không gửi ảnh dạng chuỗi nữa: tải qua POST /v1/projects/{id}/photos (kind=progress) rồi gửi photoIds' }).optional(),
 });
 
 export async function paymentsRoutes(app: FastifyInstance, deps: Deps) {
@@ -36,7 +39,7 @@ export async function paymentsRoutes(app: FastifyInstance, deps: Deps) {
   app.get<P>('/v1/projects/:id/progress', async (req) =>
     svc.getProgress(requireUser(req, 'contractor', 'client'), req.params.id),
   );
-  app.put<P>('/v1/projects/:id/progress', { bodyLimit: 40 * 1024 * 1024 }, async (req) =>
+  app.put<P>('/v1/projects/:id/progress', async (req) =>
     svc.updateProgress(requireUser(req, 'contractor'), req.params.id, ProgressBody.parse(req.body)),
   );
 }

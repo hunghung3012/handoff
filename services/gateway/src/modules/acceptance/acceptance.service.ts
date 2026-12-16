@@ -4,8 +4,9 @@ import { clientProject, ownedProject, projectForUser } from '../../shared/access
 import type { AuthUser } from '../../shared/auth.js';
 import { AppError } from '../../shared/errors.js';
 import { assertTransition, type Transitions } from '../../shared/state-machine.js';
-import type { PunchStatus } from '../../store/types.js';
+import type { PhotoKind, PunchItem, PunchStatus } from '../../store/types.js';
 import { paymentsService } from '../payments/payments.service.js';
+import { photosService } from '../photos/photos.service.js';
 import { moveProject } from '../projects/projects.transitions.js';
 
 /** docs/01-requirements/state-machines.md#punch-item */
@@ -17,14 +18,24 @@ export const PUNCH_TRANSITIONS: Transitions<PunchStatus> = {
 /** Khách ghi lỗi trong lúc thi công / nghiệm thu. */
 const PUNCH_OPEN_IN = ['in_progress', 'acceptance'];
 
-const Photo = z.string().max(8_000_000);
+/** Ảnh punch list: tải qua POST /v1/projects/{id}/photos (kind=handover) rồi gửi id. */
+const PhotoId = z.string().min(1).optional();
+/** Bản cũ gửi chuỗi ảnh: không nhận nữa, báo rõ thay vì bỏ qua. */
+const NoLegacyPhoto = z
+  .undefined({ error: 'Không gửi ảnh dạng chuỗi nữa: tải qua POST /v1/projects/{id}/photos (kind=handover) rồi gửi photoId' })
+  .optional();
 
 export const PunchBody = z.object({
   note: z.string().trim().min(1).max(2000),
   location: z.string().trim().max(120).optional(),
-  photo: Photo.optional(),
+  photoId: PhotoId,
+  photo: NoLegacyPhoto,
 });
-export const FixBody = z.object({ note: z.string().trim().max(2000).optional(), photo: Photo.optional() });
+export const FixBody = z.object({ note: z.string().trim().max(2000).optional(), photoId: PhotoId, photo: NoLegacyPhoto });
+
+/** Ảnh lỗi / ảnh đã sửa: ảnh bàn giao (cả 2 bên tải được); thợ có thể dùng ảnh tiến độ. */
+const PUNCH_PHOTO_KINDS: PhotoKind[] = ['handover'];
+const FIX_PHOTO_KINDS: PhotoKind[] = ['handover', 'progress'];
 
 function addMonths(iso: string, months: number) {
   const d = new Date(iso);
@@ -35,6 +46,13 @@ function addMonths(iso: string, months: number) {
 /** H1 (punch list), bàn giao → bảo hành, đóng dự án (đợt giữ bảo hành đến hạn). */
 export function acceptanceService(deps: Deps) {
   const { store } = deps;
+  const photos = photosService(deps);
+
+  /** Kèm ảnh để app hiện (thu nhỏ + gốc ký 1 giờ). */
+  async function view(it: PunchItem) {
+    const one = async (id?: string) => (id ? ((await photos.views([id]))[0] ?? null) : null);
+    return { ...it, photo: await one(it.photoId), fixPhoto: await one(it.fixPhotoId) };
+  }
 
   async function load(id: string) {
     const it = await store.punchItems.get(id);
@@ -45,7 +63,7 @@ export function acceptanceService(deps: Deps) {
   return {
     async list(user: AuthUser, projectId: string) {
       const p = await projectForUser(store, user, projectId);
-      return (await store.punchItems.listByProject(p.id)).sort((a, b) => a.seq - b.seq);
+      return Promise.all((await store.punchItems.listByProject(p.id)).sort((a, b) => a.seq - b.seq).map(view));
     },
 
     async create(user: AuthUser, projectId: string, body: z.infer<typeof PunchBody>) {
@@ -53,33 +71,42 @@ export function acceptanceService(deps: Deps) {
       if (!PUNCH_OPEN_IN.includes(p.status)) {
         throw new AppError('CONFLICT', `Dự án đang '${p.status}': lỗi sau bàn giao là bảo hành`);
       }
+      const [photoId] = body.photoId ? await photos.attach(p.id, [body.photoId], PUNCH_PHOTO_KINDS) : [];
       const seq = (await store.punchItems.listByProject(p.id)).length + 1;
-      return store.punchItems.create({
-        projectId: p.id, seq, status: 'open', ...body, reopenCount: 0, createdBy: user.uid,
-      });
+      return view(
+        await store.punchItems.create({
+          projectId: p.id, seq, status: 'open', note: body.note,
+          ...(body.location ? { location: body.location } : {}),
+          ...(photoId ? { photoId } : {}),
+          reopenCount: 0, createdBy: user.uid,
+        }),
+      );
     },
 
     async fix(user: AuthUser, id: string, body: z.infer<typeof FixBody>) {
       const it = await load(id);
       await ownedProject(store, user, it.projectId);
       assertTransition(PUNCH_TRANSITIONS, it.status, 'fixed');
-      return store.punchItems.update(it.id, {
-        status: 'fixed', fixNote: body.note, fixPhoto: body.photo, fixedAt: new Date().toISOString(),
-      });
+      const [fixPhotoId] = body.photoId ? await photos.attach(it.projectId, [body.photoId], FIX_PHOTO_KINDS) : [];
+      return view(
+        await store.punchItems.update(it.id, {
+          status: 'fixed', fixNote: body.note, ...(fixPhotoId ? { fixPhotoId } : {}), fixedAt: new Date().toISOString(),
+        }),
+      );
     },
 
     async close(user: AuthUser, id: string) {
       const it = await load(id);
       await clientProject(store, user, it.projectId);
       assertTransition(PUNCH_TRANSITIONS, it.status, 'closed');
-      return store.punchItems.update(it.id, { status: 'closed', closedAt: new Date().toISOString() });
+      return view(await store.punchItems.update(it.id, { status: 'closed', closedAt: new Date().toISOString() }));
     },
 
     async reopen(user: AuthUser, id: string) {
       const it = await load(id);
       await clientProject(store, user, it.projectId);
       assertTransition(PUNCH_TRANSITIONS, it.status, 'open');
-      return store.punchItems.update(it.id, { status: 'open', reopenCount: it.reopenCount + 1 });
+      return view(await store.punchItems.update(it.id, { status: 'open', reopenCount: it.reopenCount + 1 }));
     },
 
     /** Khách nhận bàn giao: dự án acceptance, mọi lỗi đã đóng → warranty (tính hạn bảo hành). */
