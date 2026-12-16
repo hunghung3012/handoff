@@ -1,4 +1,7 @@
+import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_screenutil/flutter_screenutil.dart';
+import 'package:pull_down_button/pull_down_button.dart';
 
 import '../../../common/common.dart';
 import '../../../core/di/injector.dart';
@@ -73,7 +76,11 @@ class _ProposalEditorScreenState extends State<ProposalEditorScreen> {
       if (w case Ok(:final value)) {
         _works = {for (final x in (value['items'] as List).cast<Json>()) '${x['surface']}:${x['work']}': x};
       }
-      if (c case Ok(:final value)) _resourceNames = {for (final x in value) if (x.resourceId != null) x.resourceId!: x.name};
+      if (c case Ok(:final value))
+        _resourceNames = {
+          for (final x in value)
+            if (x.resourceId != null) x.resourceId!: x.name,
+        };
       if (r case Ok(:final value)) _rooms = value;
     });
   }
@@ -106,8 +113,13 @@ class _ProposalEditorScreenState extends State<ProposalEditorScreen> {
     final (room, w, rid) = picked;
     final m = await _pick(rid, null);
     if (m == null || !mounted) return;
-    final line = ProposalLine(roomId: room.id, room: room.name, surface: w['surface'] as String, work: w['work'] as String, resourceId: rid)
-        .withMaterial(m);
+    final line = ProposalLine(
+      roomId: room.id,
+      room: room.name,
+      surface: w['surface'] as String,
+      work: w['work'] as String,
+      resourceId: rid,
+    ).withMaterial(m);
     setState(() {
       _lines.removeWhere((x) => x.key == line.key);
       _lines.add(line);
@@ -115,30 +127,44 @@ class _ProposalEditorScreenState extends State<ProposalEditorScreen> {
     });
   }
 
+  /// Nhóm đang mở (khoá = khu vực · bề mặt · công việc). Mặc định mở nhóm đầu, như app cũ bấm để xổ.
+  final Set<String> _open = {};
+  bool _openedFirst = false;
+
+  String _groupKey(ProposalLine l) => '${l.roomId}:${l.surface}:${l.work}';
+
   @override
   Widget build(BuildContext context) {
-    final byRoom = <String, List<(int, ProposalLine)>>{};
+    // Nhóm theo hạng mục (app cũ: category → items).
+    final groups = <String, List<(int, ProposalLine)>>{};
     for (final (i, l) in _lines.indexed) {
-      byRoom.putIfAbsent(l.room ?? l.roomId, () => []).add((i, l));
+      groups.putIfAbsent(_groupKey(l), () => []).add((i, l));
+    }
+    if (!_openedFirst && groups.isNotEmpty) {
+      _openedFirst = true;
+      _open.add(groups.keys.first);
     }
     return PopScope(
       canPop: !_dirty,
       onPopInvokedWithResult: (didPop, _) async {
         if (didPop) return;
-        final leave = await showDialog<bool>(
+        var leave = false;
+        await showDialog<void>(
           context: context,
-          builder: (ctx) => AlertDialog(
-            title: const Text('Bỏ thay đổi?'),
-            actions: [
-              TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Ở lại')),
-              FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Bỏ')),
-            ],
+          builder: (_) => AppCupertinoAlertDialog(
+            title: 'Bỏ thay đổi?',
+            content: 'Các sửa đổi chưa lưu sẽ mất.',
+            submitButtonTitle: 'Bỏ',
+            onSubmit: () => leave = true,
           ),
         );
-        if ((leave ?? false) && context.mounted) Navigator.of(context).pop();
+        if (leave && context.mounted) {
+          setState(() => _dirty = false);
+          Navigator.of(context).pop();
+        }
       },
       child: Scaffold(
-        backgroundColor: const Color(0xFFF8F8F8),
+        backgroundColor: Colors.white,
         appBar: AppPageHeader(
           title: widget.readOnly ? 'Vật liệu đề xuất' : 'Xem & sửa vật liệu',
           actions: [
@@ -155,29 +181,106 @@ class _ProposalEditorScreenState extends State<ProposalEditorScreen> {
           ],
         ),
         bottomNavigationBar: widget.readOnly || !widget.showActions || _lines.isEmpty ? null : _actions(),
-        floatingActionButton: widget.readOnly
-            ? null
-            : FloatingActionButton.extended(
-                key: const Key('proposal-add'),
-                heroTag: 'fab-proposal-add',
-                onPressed: _rooms.isEmpty ? null : _add,
-                icon: const Icon(Icons.add),
-                label: const Text('Thêm vật liệu'),
-              ),
-        body: _lines.isEmpty
-            ? const EmptyState(message: 'Chưa có vật liệu nào.', icon: Icons.inventory_2_outlined)
-            : ListView(padding: const EdgeInsets.fromLTRB(12, 8, 12, 96), children: [
-                Text('Giá theo catalog (chưa VAT), chỉ để tham khảo; tiền dự toán do hệ thống định mức tính.',
-                    style: Theme.of(context).textTheme.bodySmall),
-                for (final e in byRoom.entries) ...[
-                  Padding(
-                    padding: const EdgeInsets.only(top: 12, bottom: 4),
-                    child: Text(e.key, style: Theme.of(context).textTheme.titleMedium),
+        body: ListView(
+          padding: EdgeInsets.fromLTRB(20.w, 8.h, 20.w, 24.h),
+          children: [
+            AppText(
+              'Giá theo catalog (chưa VAT), chỉ để tham khảo; tiền dự toán do hệ thống định mức tính.',
+              fontSize: 12,
+              textColor: ColorName.gray77,
+              textAlign: TextAlign.left,
+              maxLines: 2,
+            ),
+            if (!widget.readOnly)
+              Padding(
+                padding: EdgeInsets.only(top: 12.h, bottom: 4.h),
+                child: Align(
+                  alignment: Alignment.centerLeft,
+                  child: AppButton(
+                    key: const Key('proposal-add'),
+                    width: 170,
+                    height: 35,
+                    spacing: 8,
+                    prefixIcon: Icon(Icons.add, size: 22.sp, color: ColorName.primary),
+                    buttonType: ButtonType.outline,
+                    title: 'Thêm vật liệu',
+                    isButtonDisabled: _rooms.isEmpty,
+                    onPressed: _add,
                   ),
-                  for (final (i, l) in e.value) _line(i, l),
-                ],
-              ]),
+                ),
+              ),
+            SizedBox(height: 8.h),
+            const Divider(color: ColorName.whiteEE, height: 1),
+            if (_lines.isEmpty)
+              AppText(
+                'Chưa có vật liệu nào.',
+                textColor: ColorName.gray77,
+                padding: EdgeInsets.symmetric(vertical: 32.h),
+              ),
+            for (final e in groups.entries) _group(e.key, e.value),
+          ],
+        ),
       ),
+    );
+  }
+
+  /// 1 nhóm xổ xuống (app cũ: CategoryCard): khu vực · bề mặt · công việc, số vật liệu, mũi tên.
+  Widget _group(String key, List<(int, ProposalLine)> items) {
+    final first = items.first.$2;
+    final open = _open.contains(key);
+    return Column(
+      key: Key('group-$key'),
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        InkWell(
+          onTap: () => setState(() => open ? _open.remove(key) : _open.add(key)),
+          borderRadius: BorderRadius.circular(8.r),
+          child: Padding(
+            padding: EdgeInsets.symmetric(vertical: 14.h),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      AppText(
+                        '${first.room ?? first.roomId} · ${surfaceVi[first.surface]} · ${_workName(first)}',
+                        fontSize: 15,
+                        fontWeight: FontWeight.w600,
+                        textColor: ColorName.black07,
+                        textAlign: TextAlign.left,
+                        maxLines: 3,
+                      ),
+                    ],
+                  ),
+                ),
+                SizedBox(width: 8.w),
+                AppText('${items.length} vật liệu', fontSize: 13, textColor: ColorName.gray55),
+                SizedBox(width: 8.w),
+                AnimatedRotation(
+                  turns: open ? 0 : -0.25,
+                  duration: const Duration(milliseconds: 200),
+                  child: Icon(Icons.expand_more_rounded, size: 20.sp, color: ColorName.gray55),
+                ),
+              ],
+            ),
+          ),
+        ),
+        AnimatedSize(
+          duration: const Duration(milliseconds: 220),
+          curve: Curves.easeInOut,
+          child: open
+              ? Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    for (final (i, l) in items) _line(i, l),
+                    SizedBox(height: 4.h),
+                  ],
+                )
+              : const SizedBox.shrink(),
+        ),
+        const Divider(color: ColorName.whiteEE, height: 1),
+      ],
     );
   }
 
@@ -192,22 +295,25 @@ class _ProposalEditorScreenState extends State<ProposalEditorScreen> {
 
   /// Thanh dưới (app cũ: nút "Create estimate" ở màn Review).
   Widget _actions() => Container(
-        padding: EdgeInsets.fromLTRB(16, 10, 16, 10 + MediaQuery.of(context).padding.bottom),
-        decoration: BoxDecoration(
-          color: Colors.white,
-          border: const Border(top: BorderSide(color: ColorName.whiteEE)),
-          boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.04), blurRadius: 8, offset: const Offset(0, -2))],
+    padding: EdgeInsets.fromLTRB(16, 10, 16, 10 + MediaQuery.of(context).padding.bottom),
+    decoration: BoxDecoration(
+      color: Colors.white,
+      border: const Border(top: BorderSide(color: ColorName.whiteEE)),
+      boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.04), blurRadius: 8, offset: const Offset(0, -2))],
+    ),
+    child: Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        AppButton(
+          key: const Key('apply-estimate'),
+          height: 44,
+          title: 'Áp vào dự toán (${_lines.length})',
+          prefixIcon: const Icon(Icons.playlist_add_check, color: Colors.white, size: 20),
+          onPressed: () => _done(ProposalAction.apply),
         ),
-        child: Column(mainAxisSize: MainAxisSize.min, children: [
-          AppButton(
-            key: const Key('apply-estimate'),
-            height: 44,
-            title: 'Áp vào dự toán (${_lines.length})',
-            prefixIcon: const Icon(Icons.playlist_add_check, color: Colors.white, size: 20),
-            onPressed: () => _done(ProposalAction.apply),
-          ),
-          const SizedBox(height: 8),
-          Row(children: [
+        const SizedBox(height: 8),
+        Row(
+          children: [
             Expanded(
               child: AppButton(
                 key: const Key('finalize'),
@@ -227,61 +333,132 @@ class _ProposalEditorScreenState extends State<ProposalEditorScreen> {
                 onPressed: () => _done(ProposalAction.image),
               ),
             ),
-          ]),
-        ]),
-      );
+          ],
+        ),
+      ],
+    ),
+  );
 
+  /// 1 dòng vật liệu (app cũ: ItemCard nền xám): nhóm vật liệu · sản phẩm, giá catalog + nguồn, lý do AI, ⋮ Đổi / Xoá.
   Widget _line(int i, ProposalLine l) {
     final m = l.material;
-    return Card(
+    return Container(
       key: Key('line-${l.key}'),
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(12, 10, 4, 8),
-        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Row(children: [
-            Expanded(
-              child: Text('${surfaceVi[l.surface]} · ${_workName(l)} · ${_resourceNames[l.resourceId] ?? l.resourceId}',
-                  style: Theme.of(context).textTheme.bodySmall),
+      decoration: const BoxDecoration(color: ColorName.whiteEE),
+      margin: EdgeInsets.only(bottom: 2.h),
+      padding: EdgeInsets.symmetric(vertical: 8.h).copyWith(left: 12.w),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Flexible(
+                      child: AppText(
+                        _resourceNames[l.resourceId] ?? l.resourceId,
+                        fontSize: 12,
+                        textColor: ColorName.gray55,
+                        textAlign: TextAlign.left,
+                        maxLines: 1,
+                      ),
+                    ),
+                    SizedBox(width: 6.w),
+                    Container(
+                      padding: EdgeInsets.symmetric(horizontal: 6.w, vertical: 1.h),
+                      decoration: BoxDecoration(
+                        color: (l.editedByUser ? Colors.green : ColorName.primary).withValues(alpha: 0.10),
+                        borderRadius: BorderRadius.circular(10.r),
+                      ),
+                      child: AppText(
+                        l.editedByUser ? 'Thợ chọn' : 'AI gợi ý',
+                        fontSize: 10,
+                        fontWeight: FontWeight.w600,
+                        textColor: l.editedByUser ? Colors.green.shade700 : ColorName.primary,
+                      ),
+                    ),
+                  ],
+                ),
+                SizedBox(height: 2.h),
+                AppText(
+                  m?.name ?? '(vật liệu không còn trong catalog)',
+                  fontSize: 14,
+                  fontWeight: FontWeight.w500,
+                  textColor: ColorName.black07,
+                  textAlign: TextAlign.left,
+                  maxLines: 2,
+                ),
+                if (m != null) ...[
+                  SizedBox(height: 2.h),
+                  AppText(
+                    [
+                      if (m.subtitle.isNotEmpty) m.subtitle,
+                      if (m.unitPrice != null) '${vnd(m.unitPrice!)}/${m.unit}',
+                      m.sourceLabel,
+                    ].join(' · '),
+                    fontSize: 12,
+                    textColor: ColorName.gray55,
+                    textAlign: TextAlign.left,
+                    maxLines: 2,
+                  ),
+                ],
+                if (l.reason != null && !l.editedByUser)
+                  AppText(
+                    'Lý do: ${l.reason}',
+                    fontSize: 11,
+                    fontStyle: FontStyle.italic,
+                    textColor: ColorName.gray77,
+                    textAlign: TextAlign.left,
+                    maxLines: 3,
+                    padding: EdgeInsets.only(top: 2.h),
+                  ),
+              ],
             ),
-            Chip(
-              visualDensity: VisualDensity.compact,
-              label: Text(l.editedByUser ? 'Thợ chọn' : 'AI gợi ý', style: const TextStyle(fontSize: 11)),
-            ),
-          ]),
-          Text(m?.name ?? '(vật liệu không còn trong catalog)', style: const TextStyle(fontWeight: FontWeight.w600)),
-          if (m != null)
-            Text([
-              if (m.subtitle.isNotEmpty) m.subtitle,
-              if (m.unitPrice != null) '${vnd(m.unitPrice!)}/${m.unit}',
-              m.sourceLabel,
-            ].join(' · '), style: Theme.of(context).textTheme.bodySmall),
-          if (l.reason != null && !l.editedByUser) Text('Lý do: ${l.reason}', style: const TextStyle(fontStyle: FontStyle.italic)),
-          if (!widget.readOnly) ...[
-            if (l.alternatives.isNotEmpty)
-              Wrap(spacing: 6, children: [
+          ),
+          if (!widget.readOnly)
+            PullDownButton(
+              itemBuilder: (_) => [
+                PullDownMenuItem(
+                  key: Key('change-${l.key}'),
+                  onTap: () => _change(i),
+                  title: 'Đổi sản phẩm',
+                  icon: CupertinoIcons.arrow_right_arrow_left,
+                ),
                 for (final a in l.alternatives)
-                  ActionChip(
-                    label: Text('Đổi: ${a.name}', overflow: TextOverflow.ellipsis),
-                    onPressed: () => setState(() {
+                  PullDownMenuItem(
+                    onTap: () => setState(() {
                       _lines[i] = l.withMaterial(a);
                       _dirty = true;
                     }),
+                    title: 'Đổi: ${a.name}',
+                    icon: CupertinoIcons.sparkles,
                   ),
-              ]),
-            Row(mainAxisAlignment: MainAxisAlignment.end, children: [
-              TextButton.icon(key: Key('change-${l.key}'), onPressed: () => _change(i), icon: const Icon(Icons.swap_horiz), label: const Text('Đổi')),
-              TextButton.icon(
-                key: Key('remove-${l.key}'),
-                onPressed: () => setState(() {
-                  _lines.removeAt(i);
-                  _dirty = true;
-                }),
-                icon: const Icon(Icons.delete_outline),
-                label: const Text('Xoá'),
+                PullDownMenuItem(
+                  key: Key('remove-${l.key}'),
+                  onTap: () => setState(() {
+                    _lines.removeAt(i);
+                    _dirty = true;
+                  }),
+                  title: 'Xoá',
+                  isDestructive: true,
+                  icon: CupertinoIcons.delete,
+                ),
+              ],
+              buttonBuilder: (_, show) => GestureDetector(
+                key: Key('menu-${l.key}'),
+                onTap: show,
+                behavior: HitTestBehavior.opaque,
+                child: Padding(
+                  padding: EdgeInsets.symmetric(horizontal: 8.w, vertical: 4.h),
+                  child: Icon(Icons.more_vert_outlined, size: 20.sp, color: ColorName.gray55),
+                ),
               ),
-            ]),
-          ],
-        ]),
+            )
+          else
+            SizedBox(width: 12.w),
+        ],
       ),
     );
   }
@@ -301,49 +478,59 @@ class _AddLineDialogState extends State<_AddLineDialog> {
   Json? _work;
   String? _resource;
 
-  List<String> get _resources => [for (final m in (_work?['materials'] as List? ?? const []).cast<Json>()) m['id'] as String];
+  List<String> get _resources => [
+    for (final m in (_work?['materials'] as List? ?? const []).cast<Json>()) m['id'] as String,
+  ];
 
   @override
   Widget build(BuildContext context) => AlertDialog(
-        title: const Text('Thêm vật liệu'),
-        content: Column(mainAxisSize: MainAxisSize.min, children: [
-          DropdownButtonFormField<Room>(
-            initialValue: _room,
-            decoration: const InputDecoration(labelText: 'Khu vực'),
-            items: [for (final r in widget.rooms) DropdownMenuItem(value: r, child: Text(r.name))],
-            onChanged: (r) => setState(() => _room = r ?? _room),
-          ),
-          DropdownButtonFormField<Json>(
-            initialValue: _work,
-            isExpanded: true,
-            decoration: const InputDecoration(labelText: 'Công việc'),
-            items: [
-              for (final w in widget.works)
-                DropdownMenuItem(
-                  value: w,
-                  child: Text('${surfaceVi[w['surface']]}: ${w['label'] ?? w['normName']}', overflow: TextOverflow.ellipsis),
+    title: const Text('Thêm vật liệu'),
+    content: Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        DropdownButtonFormField<Room>(
+          initialValue: _room,
+          decoration: const InputDecoration(labelText: 'Khu vực'),
+          items: [for (final r in widget.rooms) DropdownMenuItem(value: r, child: Text(r.name))],
+          onChanged: (r) => setState(() => _room = r ?? _room),
+        ),
+        DropdownButtonFormField<Json>(
+          initialValue: _work,
+          isExpanded: true,
+          decoration: const InputDecoration(labelText: 'Công việc'),
+          items: [
+            for (final w in widget.works)
+              DropdownMenuItem(
+                value: w,
+                child: Text(
+                  '${surfaceVi[w['surface']]}: ${w['label'] ?? w['normName']}',
+                  overflow: TextOverflow.ellipsis,
                 ),
-            ],
-            onChanged: (w) => setState(() {
-              _work = w;
-              _resource = _resources.isEmpty ? null : _resources.first;
-            }),
+              ),
+          ],
+          onChanged: (w) => setState(() {
+            _work = w;
+            _resource = _resources.isEmpty ? null : _resources.first;
+          }),
+        ),
+        if (_work != null)
+          DropdownButtonFormField<String>(
+            initialValue: _resource,
+            isExpanded: true,
+            decoration: const InputDecoration(labelText: 'Vật liệu thay'),
+            items: [for (final r in _resources) DropdownMenuItem(value: r, child: Text(widget.resourceNames[r] ?? r))],
+            onChanged: (r) => setState(() => _resource = r),
           ),
-          if (_work != null)
-            DropdownButtonFormField<String>(
-              initialValue: _resource,
-              isExpanded: true,
-              decoration: const InputDecoration(labelText: 'Vật liệu thay'),
-              items: [for (final r in _resources) DropdownMenuItem(value: r, child: Text(widget.resourceNames[r] ?? r))],
-              onChanged: (r) => setState(() => _resource = r),
-            ),
-        ]),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(context), child: const Text('Huỷ')),
-          FilledButton(
-            onPressed: _work == null || _resource == null ? null : () => Navigator.pop(context, (_room, _work!, _resource!)),
-            child: const Text('Chọn sản phẩm'),
-          ),
-        ],
-      );
+      ],
+    ),
+    actions: [
+      TextButton(onPressed: () => Navigator.pop(context), child: const Text('Huỷ')),
+      FilledButton(
+        onPressed: _work == null || _resource == null
+            ? null
+            : () => Navigator.pop(context, (_room, _work!, _resource!)),
+        child: const Text('Chọn sản phẩm'),
+      ),
+    ],
+  );
 }
