@@ -79,6 +79,13 @@ export const fakePython: PythonServices = {
     });
     return { amounts_vnd: amounts_vnd.map((a, i) => a - taken[i]!), deducted_vnd: taken, remaining_vnd: left };
   },
+  // Như estimator /payments/reconcile.
+  paymentsReconcile: async ({ requested_vnd, received_vnd }) => {
+    const got = received_vnd.reduce((s, x) => s + x, 0);
+    const d = got - requested_vnd;
+    const status = got === 0 ? 'unpaid' : d < 0 ? 'partial' : d === 0 ? 'paid' : 'overpaid';
+    return { received_vnd: got, remaining_vnd: Math.max(-d, 0), over_vnd: Math.max(d, 0), status };
+  },
   progressOverall: async ({ lines }) => {
     const w = lines.reduce((s, l) => s + l.weight_vnd, 0);
     const pct = lines.reduce((s, l) => s + l.weight_vnd * Number(l.percent), 0) / w;

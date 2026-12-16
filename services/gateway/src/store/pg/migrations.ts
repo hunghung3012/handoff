@@ -482,6 +482,53 @@ export const MIGRATIONS: { name: string; up: (s: string) => string }[] = [
       ALTER TABLE ${s}.users ADD COLUMN address text CHECK (length(address) <= 300);
     `,
   },
+  {
+    // G4: yêu cầu chuyển khoản VietQR + giao dịch ngân hàng (webhook SePay). Chưa gắn đợt thanh toán.
+    name: '0019_bank_transfers',
+    up: (s) => `
+      CREATE TABLE ${s}.transfer_requests (
+        id uuid PRIMARY KEY,
+        created_by text NOT NULL,
+        project_id uuid REFERENCES ${s}.projects(id) ON DELETE CASCADE,
+        milestone_id uuid REFERENCES ${s}.milestones(id) ON DELETE SET NULL,
+        code text NOT NULL UNIQUE,
+        amount_vnd bigint NOT NULL CHECK (amount_vnd > 0),
+        description text NOT NULL CHECK (length(description) <= 200),
+        bank jsonb NOT NULL,
+        qr_payload text NOT NULL,
+        status text NOT NULL CHECK (status IN ('pending','partial','paid','overpaid','cancelled')),
+        received_vnd bigint NOT NULL DEFAULT 0,
+        remaining_vnd bigint NOT NULL,
+        over_vnd bigint NOT NULL DEFAULT 0,
+        paid_at timestamptz,
+        cancelled_at timestamptz,
+        updated_at timestamptz,
+        created_at timestamptz NOT NULL DEFAULT now()
+      );
+      CREATE INDEX transfer_requests_creator ON ${s}.transfer_requests (created_by, created_at);
+      CREATE TABLE ${s}.bank_transactions (
+        id uuid PRIMARY KEY,
+        provider text NOT NULL CHECK (provider IN ('sepay','simulator')),
+        provider_tx_id text NOT NULL,
+        gateway text NOT NULL,
+        account_number text NOT NULL,
+        direction text NOT NULL CHECK (direction IN ('in','out')),
+        amount_vnd bigint NOT NULL CHECK (amount_vnd > 0),
+        content text NOT NULL,
+        reference_code text,
+        transaction_at timestamptz NOT NULL,
+        code text,
+        request_id uuid REFERENCES ${s}.transfer_requests(id) ON DELETE SET NULL,
+        match text NOT NULL CHECK (match IN ('matched','unmatched','ignored')),
+        note text,
+        raw jsonb NOT NULL,
+        created_at timestamptz NOT NULL DEFAULT now(),
+        UNIQUE (provider, provider_tx_id)
+      );
+      CREATE INDEX bank_transactions_request ON ${s}.bank_transactions (request_id);
+      CREATE INDEX bank_transactions_match ON ${s}.bank_transactions (match, created_at);
+    `,
+  },
 ];
 
 /** Tạo schema nếu chưa có rồi chạy các migration chưa chạy, mỗi cái trong 1 transaction. */

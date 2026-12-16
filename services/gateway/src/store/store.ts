@@ -15,7 +15,10 @@ import type {
   Quote,
   RetexturePreview,
   AssistantConversation,
+  BankTransaction,
+  BankTxMatch,
   Review,
+  TransferRequest,
   WarrantyClaim,
 } from './types.js';
 
@@ -93,6 +96,23 @@ export interface Store {
     listByContractor(contractorId: string): Promise<ContractorMaterial[]>;
     update(id: string, patch: Partial<ContractorMaterial>): Promise<ContractorMaterial>;
     remove(id: string): Promise<void>;
+  };
+  /** G4: yêu cầu chuyển khoản VietQR. */
+  transferRequests: {
+    create(r: Omit<TransferRequest, 'id' | 'createdAt'>): Promise<TransferRequest>;
+    get(id: string): Promise<TransferRequest | undefined>;
+    findByCode(code: string): Promise<TransferRequest | undefined>;
+    listByCreator(uid: string): Promise<TransferRequest[]>;
+    update(id: string, patch: Partial<TransferRequest>): Promise<TransferRequest>;
+  };
+  /** G4: giao dịch ngân hàng từ webhook. */
+  bankTransactions: {
+    /** Ghi nếu (provider, providerTxId) chưa có; có rồi → trả bản cũ, created=false (webhook gửi lại). */
+    insertIfNew(t: Omit<BankTransaction, 'id' | 'createdAt'>): Promise<{ tx: BankTransaction; created: boolean }>;
+    get(id: string): Promise<BankTransaction | undefined>;
+    listByRequest(requestId: string): Promise<BankTransaction[]>;
+    listByMatch(match: BankTxMatch): Promise<BankTransaction[]>;
+    update(id: string, patch: Partial<BankTransaction>): Promise<BankTransaction>;
   };
   transaction<T>(fn: (s: Store) => Promise<T>): Promise<T>;
 }

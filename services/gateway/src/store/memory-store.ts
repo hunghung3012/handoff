@@ -20,7 +20,9 @@ import type {
   Quote,
   RetexturePreview,
   AssistantConversation,
+  BankTransaction,
   Review,
+  TransferRequest,
   WarrantyClaim,
 } from './types.js';
 
@@ -187,6 +189,27 @@ export function createMemoryStore(file?: string): Store {
           save();
           return structuredClone(row);
         },
+      };
+    })(),
+    transferRequests: (() => {
+      const t = table<TransferRequest>(db, 'transferRequests', save);
+      return {
+        ...t,
+        findByCode: async (code: string) => t.all().find((r) => r.code === code),
+        listByCreator: async (uid: string) => t.all().filter((r) => r.createdBy === uid),
+      };
+    })(),
+    bankTransactions: (() => {
+      const t = table<BankTransaction>(db, 'bankTransactions', save);
+      return {
+        get: t.get,
+        update: t.update,
+        async insertIfNew(data: Omit<BankTransaction, 'id' | 'createdAt'>) {
+          const old = t.all().find((x) => x.provider === data.provider && x.providerTxId === data.providerTxId);
+          return old ? { tx: old, created: false } : { tx: await t.create(data), created: true };
+        },
+        listByRequest: async (rid: string) => t.all().filter((x) => x.requestId === rid),
+        listByMatch: async (m: BankTransaction['match']) => t.all().filter((x) => x.match === m),
       };
     })(),
     transaction(fn) {

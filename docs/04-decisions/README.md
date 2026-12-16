@@ -14,3 +14,4 @@ Mỗi quyết định lớn một file `NNNN-ten-ngan.md` theo [mẫu](../templa
 | [0007](0007-cloudinary-for-photos.md) | Ảnh trên Cloudinary (authenticated, URL ký), metadata ở Postgres | Đã chốt |
 | [0010](0010-llm-provider-and-prompts.md) | Trợ lý AI: service riêng, não LLM sau interface, prompt là dữ liệu có version | Đã chốt |
 | [0009](0009-admin-by-uid-allowlist.md) | Quản trị = uid trong ADMIN_UIDS (hoặc đăng nhập ảo vai admin) | Đã chốt |
+| [0011](0011-vietqr-bank-transfer-webhook.md) | Chuyển khoản VietQR, đối soát tự động qua webhook SePay | Đã chốt |
