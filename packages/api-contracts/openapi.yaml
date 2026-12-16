@@ -498,6 +498,19 @@ paths:
       summary: "H1: khách ghi lỗi (dự án in_progress | acceptance). Ảnh: tải trước (kind=handover) rồi gửi photoId"
       requestBody: { content: { application/json: { schema: { type: object, required: [note], properties: { note: { type: string }, location: { type: string }, photoId: { type: string } } } } } }
       responses: { "201": { description: "PunchItem (open)" } }
+  /v1/projects/{id}/review:
+    parameters: [{ name: id, in: path, required: true, schema: { type: string } }]
+    get: { summary: "H4: đánh giá của dự án", responses: { "200": { description: "{ review: Review | null }" } } }
+    put:
+      summary: "H4: khách tạo / sửa đánh giá (dự án warranty | closed)"
+      requestBody: { content: { application/json: { schema: { type: object, required: [rating], properties: { rating: { type: integer, minimum: 1, maximum: 5 }, quality: { type: integer, minimum: 1, maximum: 5 }, punctuality: { type: integer, minimum: 1, maximum: 5 }, communication: { type: integer, minimum: 1, maximum: 5 }, comment: { type: string, maxLength: 2000 } } } } } }
+      responses: { "200": { description: Review }, "409": { description: Chưa bàn giao } }
+  /v1/projects/{id}/review/reply:
+    post:
+      summary: "H4: thợ trả lời đánh giá (1 lần)"
+      parameters: [{ name: id, in: path, required: true, schema: { type: string } }]
+      requestBody: { content: { application/json: { schema: { type: object, required: [reply], properties: { reply: { type: string } } } } } }
+      responses: { "200": { description: Review }, "404": { description: Chưa có đánh giá }, "409": { description: Đã trả lời } }
   /v1/projects/{id}/warranty-claims:
     parameters: [{ name: id, in: path, required: true, schema: { type: string } }]
     get: { summary: "H3: yêu cầu bảo hành của dự án (mới nhất trước), kèm photo / resolvePhoto", responses: { "200": { description: "{ items: WarrantyClaim[] }" } } }
@@ -568,7 +581,7 @@ paths:
       summary: "A2: lựa chọn cho hồ sơ thợ: khu vực có bảng giá (estimator /catalog/regions) + danh mục chuyên môn"
       responses: { "200": { description: "{ regions: [{ id, name, period, asOf, verified }], specialties: [{ id, name }] }" } }
   /v1/me/profile:
-    get: { summary: "A2: hồ sơ thợ đang đăng nhập (404 nếu chưa có)", responses: { "200": { description: "ContractorProfile & { logoUrl? }" } } }
+    get: { summary: "A2: hồ sơ thợ đang đăng nhập (404 nếu chưa có)", responses: { "200": { description: "ContractorProfile & { logoUrl?, rating: { average, count } }" } } }
     put:
       summary: "A2: lưu hồ sơ (thay toàn bộ, giữ logo)"
       requestBody:
@@ -596,7 +609,7 @@ paths:
     get:
       summary: "Thẻ thông tin thợ của dự án (thợ chủ / khách đã chấp nhận)"
       parameters: [{ name: id, in: path, required: true, schema: { type: string } }]
-      responses: { "200": { description: "ContractorProfile & { logoUrl? } | { id, displayName, missing: true }" } }
+      responses: { "200": { description: "ContractorProfile & { logoUrl?, rating: { average, count } } | { id, displayName, missing: true }" } }
   /v1/geo/reverse:
     get:
       summary: "Toạ độ → địa chỉ (thợ). Geocoder: Mapbox nếu có MAPBOX_TOKEN, không thì Nominatim (dev)"

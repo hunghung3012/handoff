@@ -14,6 +14,7 @@ import type {
   PunchItem,
   Quote,
   RetexturePreview,
+  Review,
   WarrantyClaim,
 } from './types.js';
 
@@ -58,6 +59,8 @@ export interface Store {
   progressUpdates: ProjectScoped<ProgressUpdate>;
   changeOrders: ProjectScoped<ChangeOrder>;
   punchItems: ProjectScoped<PunchItem>;
+  /** H4: đánh giá thợ (tối đa 1 / dự án). */
+  reviews: ProjectScoped<Review> & { listByContractor(contractorId: string): Promise<Review[]> };
   /** H3: yêu cầu bảo hành. */
   warrantyClaims: ProjectScoped<WarrantyClaim>;
   /** C3: xem trước vật liệu. */

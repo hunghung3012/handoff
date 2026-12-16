@@ -5,6 +5,7 @@ import '../../core/di/injector.dart';
 import '../../core/network/api_client.dart';
 import '../../core/photos/project_photos_repository.dart';
 import '../../core/result/result.dart';
+import 'review_section.dart';
 import 'warranty_section.dart';
 
 typedef Json = Map<String, dynamic>;
@@ -124,6 +125,8 @@ class _AcceptanceTabState extends State<AcceptanceTab> {
               isContractor: widget.isContractor,
               canCreate: st == 'warranty',
             ),
+            const Divider(height: 24),
+            ReviewSection(key: ValueKey('review-$st'), projectId: widget.projectId, isContractor: widget.isContractor),
             const Divider(height: 24),
             Text('Lỗi khi nghiệm thu', style: Theme.of(context).textTheme.titleMedium),
           ],
