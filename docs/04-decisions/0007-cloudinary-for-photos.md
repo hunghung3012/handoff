@@ -9,7 +9,7 @@ thẳng tới vision và không lưu lại.
 
 ## Quyết định
 - Ảnh lưu ở **Cloudinary**, `type: authenticated` (không ai xem được nếu không có URL ký), thư mục
-  `handoff/projects/<projectId>/<kind>/`, `kind` ∈ `measure | survey | progress | handover`,
+  `handoff/projects/<projectId>/<kind>/`, `kind` ∈ `measure | survey | progress | handover | preview | payment`,
   `public_id` = sha256 nội dung.
 - **Metadata** ở Postgres bảng `app.photos` (dự án, phòng, loại, kích thước, định dạng, sha256, người tải,
   thời điểm chụp, có marker). `UNIQUE (project_id, sha256)`: tải lại cùng ảnh trả ảnh cũ.
@@ -28,5 +28,6 @@ thẳng tới vision và không lưu lại.
 - Bản ghi khác gắn ảnh bằng **id ảnh** (không lưu chuỗi ảnh): số đo `photoIds`, tiến độ F1 `photoIds` (kind `progress`),
   punch list H1 `photoId` / `fixPhotoId` (kind `handover`, ảnh đã sửa nhận cả `progress`), xem trước C3 (kind `preview`,
   hệ thống tạo). Gateway kiểm ảnh thuộc dự án + đúng loại (`photosService.attach`), trả `{ id, thumbUrl, url, expiresAt }`.
-  Cột chuỗi cũ đổi tên `legacy_*` (migration 0010), chỉ đọc. Còn lưu chuỗi: ảnh chuyển khoản G2, ảnh phát sinh F3.
+  ảnh chuyển khoản G2 `proofPhotoIds` (kind `payment`, khách hoặc thợ tải), ảnh phát sinh F3 `photoIds` (kind
+  `survey` | `progress`). Cột chuỗi cũ đổi tên `legacy_*` (migration 0010, 0012), chỉ đọc.
 - Chưa làm: đọc EXIF thời điểm chụp ở server, ghi `has_marker` từ kết quả vision, xoá ảnh khi xoá dự án.

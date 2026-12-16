@@ -5,10 +5,11 @@ import type { AuthUser } from '../../shared/auth.js';
 import { camelize } from '../../shared/case.js';
 import { AppError } from '../../shared/errors.js';
 import { assertTransition, type Transitions } from '../../shared/state-machine.js';
-import type { ChangeOrderStatus, Money3, Project, Quote } from '../../store/types.js';
+import type { ChangeOrderStatus, Money3, PhotoKind, Project, Quote } from '../../store/types.js';
 import { PriceOverrideBody } from '../estimates/estimates.schema.js';
 import { Meters } from '../rooms/rooms.schema.js';
 import { paymentsService } from '../payments/payments.service.js';
+import { photosService } from '../photos/photos.service.js';
 
 /** docs/01-requirements/state-machines.md#phát-sinh-change_order */
 export const CHANGE_ORDER_TRANSITIONS: Transitions<ChangeOrderStatus> = {
@@ -35,8 +36,15 @@ export const ChangeOrderBody = z.object({
     )
     .min(1)
     .max(50),
-  photos: z.array(z.string().max(8_000_000)).max(10).default([]),
+  /** Ảnh hiện trạng đã tải qua POST /v1/projects/{id}/photos (kind=survey | progress). */
+  photoIds: z.array(z.string().min(1)).max(10).default([]),
+  /** Bản cũ gửi chuỗi ảnh: không nhận nữa, báo rõ thay vì bỏ qua. */
+  photos: z
+    .undefined({ error: 'Không gửi ảnh dạng chuỗi nữa: tải qua POST /v1/projects/{id}/photos (kind=survey|progress) rồi gửi photoIds' })
+    .optional(),
 });
+
+const CO_PHOTO_KINDS: PhotoKind[] = ['survey', 'progress'];
 
 export const RespondBody = z.object({ note: z.string().trim().max(2000).optional() });
 
@@ -99,7 +107,7 @@ export function changeOrdersService(deps: Deps) {
         seq,
         status: 'draft',
         reason: body.reason,
-        photos: body.photos,
+        photoIds: await photosService(deps).attach(p.id, body.photoIds, CO_PHOTO_KINDS),
         ...priced,
         createdBy: user.uid,
       });
@@ -109,14 +117,19 @@ export function changeOrdersService(deps: Deps) {
       const co = await load(id);
       const p = await active(user, co.projectId);
       if (co.status !== 'draft') throw new AppError('INVALID_TRANSITION', `Phát sinh '${co.status}' không sửa được`);
-      return store.changeOrders.update(co.id, { reason: body.reason, photos: body.photos, ...(await price(p, body)) });
+      const photoIds = await photosService(deps).attach(p.id, body.photoIds, CO_PHOTO_KINDS);
+      return store.changeOrders.update(co.id, { reason: body.reason, photoIds, ...(await price(p, body)) });
     },
 
     async list(user: AuthUser, projectId: string) {
       const p = await projectForUser(store, user, projectId);
-      return (await store.changeOrders.listByProject(p.id))
-        .filter((c) => user.role === 'contractor' || c.status !== 'draft')
-        .sort((a, b) => b.seq - a.seq);
+      const photos = photosService(deps);
+      return Promise.all(
+        (await store.changeOrders.listByProject(p.id))
+          .filter((c) => user.role === 'contractor' || c.status !== 'draft')
+          .sort((a, b) => b.seq - a.seq)
+          .map(async (c) => ({ ...c, photos: await photos.views(c.photoIds ?? []) })),
+      );
     },
 
     async send(user: AuthUser, id: string) {
@@ -172,7 +185,7 @@ export function changeOrdersService(deps: Deps) {
             amountVnd: co.deltaVnd,
             trigger: { type: 'signing' },
             status: 'upcoming',
-            proofPhotos: [],
+            proofPhotoIds: [],
           });
           await paymentsService({ ...deps, store: s }).evaluate(p.id);
         }

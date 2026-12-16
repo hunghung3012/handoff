@@ -7,7 +7,6 @@ import 'package:handoff_mobile/src/common/common.dart';
 import 'package:handoff_mobile/src/core/network/api_exception.dart';
 import 'package:handoff_mobile/src/core/photos/project_photos_repository.dart';
 import 'package:handoff_mobile/src/core/result/result.dart';
-import 'package:handoff_mobile/src/features/acceptance/acceptance_tab.dart';
 
 // PNG 1x1 hợp lệ để ô ảnh vẽ được.
 final _png = Uint8List.fromList([
@@ -62,13 +61,13 @@ void main() {
   testWidgets('hộp ghi lỗi: OK tắt khi ảnh đang tải, trả chữ + id ảnh', (t) async {
     final gate = Completer<void>();
     final photos = _controller(max: 1, gate: gate);
-    (List<String>, String?)? result;
+    (List<String>, List<String>)? result;
     await t.pumpWidget(MaterialApp(
       home: Builder(
         builder: (ctx) => TextButton(
-          onPressed: () async => result = await showDialog<(List<String>, String?)>(
+          onPressed: () async => result = await showDialog<(List<String>, List<String>)>(
             context: ctx,
-            builder: (_) => PunchPhotoDialog(title: 'Ghi lỗi', labels: const ['Mô tả lỗi'], photoLabel: 'Ảnh lỗi', projectId: 'p1', photos: photos),
+            builder: (_) => TextPhotoDialog(title: 'Ghi lỗi', labels: const ['Mô tả lỗi'], photoLabel: 'Ảnh lỗi', projectId: 'p1', kind: 'handover', photos: photos),
           ),
           child: const Text('mở'),
         ),
@@ -79,14 +78,14 @@ void main() {
     await t.enterText(find.byType(TextField), 'Gạch mẻ');
     await t.tap(find.byKey(const Key('photo-add')));
     await t.pump();
-    expect(t.widget<FilledButton>(find.byKey(const Key('punch-ok'))).onPressed, isNull);
+    expect(t.widget<FilledButton>(find.byKey(const Key('text-photo-ok'))).onPressed, isNull);
     expect(find.byKey(const Key('photo-add')), findsNothing); // max 1
     gate.complete();
     await t.pumpAndSettle();
-    await t.tap(find.byKey(const Key('punch-ok')));
+    await t.tap(find.byKey(const Key('text-photo-ok')));
     await t.pumpAndSettle();
     expect(result!.$1, ['Gạch mẻ']);
-    expect(result!.$2, 'ph-0');
+    expect(result!.$2, ['ph-0']);
     photos.dispose();
   });
 

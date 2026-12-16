@@ -8,6 +8,7 @@ export 'state/skeleton.dart';
 export 'state/swr_cache.dart';
 export 'task/background_tasks.dart';
 export 'upload/photo_attach.dart';
+export 'upload/text_photo_dialog.dart';
 export 'upload/upload_controller.dart';
 export 'upload/upload_widgets.dart';
 export 'utils/download/download_pdf.dart';

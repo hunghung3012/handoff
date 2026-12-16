@@ -4,19 +4,18 @@ import { requireUser } from '../../shared/auth.js';
 import { ChangeOrderBody, RespondBody, changeOrdersService } from './change-orders.service.js';
 
 type P = { Params: { id: string } };
-const LIMIT = { bodyLimit: 40 * 1024 * 1024 };
 
 export async function changeOrdersRoutes(app: FastifyInstance, deps: Deps) {
   const svc = changeOrdersService(deps);
 
-  app.post<P>('/v1/projects/:id/change-orders', LIMIT, async (req, reply) => {
+  app.post<P>('/v1/projects/:id/change-orders', async (req, reply) => {
     reply.status(201);
     return svc.create(requireUser(req, 'contractor'), req.params.id, ChangeOrderBody.parse(req.body));
   });
   app.get<P>('/v1/projects/:id/change-orders', async (req) => ({
     items: await svc.list(requireUser(req, 'contractor', 'client'), req.params.id),
   }));
-  app.put<P>('/v1/change-orders/:id', LIMIT, async (req) =>
+  app.put<P>('/v1/change-orders/:id', async (req) =>
     svc.update(requireUser(req, 'contractor'), req.params.id, ChangeOrderBody.parse(req.body)),
   );
   app.post<P>('/v1/change-orders/:id/send', async (req) => svc.send(requireUser(req, 'contractor'), req.params.id));

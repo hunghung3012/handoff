@@ -8,8 +8,12 @@ type P = { Params: { id: string } };
 
 const PayBody = z.object({
   note: z.string().trim().max(1000).optional(),
-  /** Ảnh chuyển khoản: URL / data URL. Chưa có Storage nên chỉ lưu chuỗi. */
-  proofPhotos: z.array(z.string().max(8_000_000)).max(5).default([]),
+  /** Ảnh chuyển khoản đã tải qua POST /v1/projects/{id}/photos (kind=payment). */
+  proofPhotoIds: z.array(z.string().min(1)).max(5).default([]),
+  /** Bản cũ gửi chuỗi ảnh: không nhận nữa, báo rõ thay vì bỏ qua. */
+  proofPhotos: z
+    .undefined({ error: 'Không gửi ảnh dạng chuỗi nữa: tải qua POST /v1/projects/{id}/photos (kind=payment) rồi gửi proofPhotoIds' })
+    .optional(),
 });
 
 const ProgressBody = z.object({
@@ -29,7 +33,7 @@ export async function paymentsRoutes(app: FastifyInstance, deps: Deps) {
   app.get<P>('/v1/projects/:id/milestones', async (req) => ({
     items: await svc.list(requireUser(req, 'contractor', 'client'), req.params.id),
   }));
-  app.post<P>('/v1/milestones/:id/pay', { bodyLimit: 40 * 1024 * 1024 }, async (req) =>
+  app.post<P>('/v1/milestones/:id/pay', async (req) =>
     svc.pay(requireUser(req, 'client'), req.params.id, PayBody.parse(req.body ?? {})),
   );
   app.post<P>('/v1/milestones/:id/confirm', async (req) =>

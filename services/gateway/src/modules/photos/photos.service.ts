@@ -6,8 +6,8 @@ import { sha256Hex } from '../../storage/file-storage.js';
 import type { Photo, PhotoKind } from '../../store/types.js';
 
 /** Loại ảnh người dùng tải lên được. 'preview' do hệ thống tạo (C3, saveGenerated). */
-export const PHOTO_KINDS: PhotoKind[] = ['measure', 'survey', 'progress', 'handover'];
-/** Ảnh thợ chụp (đo, khảo sát, tiến độ). Bàn giao: cả hai bên. */
+export const PHOTO_KINDS: PhotoKind[] = ['measure', 'survey', 'progress', 'handover', 'payment'];
+/** Ảnh thợ chụp (đo, khảo sát, tiến độ). Bàn giao, chuyển khoản: cả hai bên. */
 const CONTRACTOR_ONLY: PhotoKind[] = ['measure', 'survey', 'progress'];
 const ACCEPTED_FORMATS = new Set(['jpg', 'jpeg', 'png', 'heic', 'heif', 'webp']);
 
