@@ -35,3 +35,11 @@ def test_catalog_works_lists_surface_map_with_prices():
     assert ("floor", "tile") in works and ("ceiling", "paint") in works
     tile = next(m for m in works[("floor", "tile")]["materials"] if m["id"] == "tile")
     assert tile["price"] == {"min": 180000, "median": 260000, "max": 450000}
+
+
+def test_catalog_regions_lists_price_regions():
+    r = client.get("/catalog/regions")
+    assert r.status_code == 200
+    items = r.json()["items"]
+    hn = next(i for i in items if i["id"] == "ha-noi")
+    assert hn["name"] == "Hà Nội" and hn["period"]

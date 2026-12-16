@@ -92,7 +92,7 @@ const DEFS = {
   punchItems: { table: 'punch_items' },
   photos: { table: 'photos' },
   previews: { table: 'previews', json: ['surfaces', 'applied', 'notes'] },
-  contractors: { table: 'contractors', json: ['logo', 'officeLocation'] },
+  contractors: { table: 'contractors', json: ['logo', 'officeLocation', 'specialties'] },
   users: { table: 'users' },
   contractorMaterials: { table: 'contractor_materials', json: ['photo'], numbers: ['unitPriceVnd'] },
 } satisfies Record<string, TableDef>;
@@ -238,7 +238,7 @@ function storeOn(db: Db, schema: string, root: Kysely<any>): Store {
       async upsert(uid: string, data: Record<string, unknown>) {
         const values = toDb(DEFS.contractors, { ...data, id: uid, updatedAt: new Date().toISOString() });
         // Trường bị xoá (undefined) phải ghi NULL khi cập nhật.
-        const cols = ['displayName', 'phoneE164', 'emailLower', 'companyName', 'address', 'officeLocation', 'taxCode', 'logo'];
+        const cols = ['displayName', 'phoneE164', 'emailLower', 'companyName', 'address', 'officeLocation', 'taxCode', 'logo', 'priceRegion', 'specialties'];
         const set = Object.fromEntries(cols.map((c) => [c, values[c] ?? null]));
         const row = await q()
           .insertInto('contractors')

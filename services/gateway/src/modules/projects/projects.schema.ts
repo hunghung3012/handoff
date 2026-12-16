@@ -14,7 +14,8 @@ export const CreateProjectBody = z.object({
   name: z.string().trim().min(1).max(160),
   address: z.string().trim().min(1).max(300),
   location: PlaceInput.optional(),
-  region: z.string().default('ha-noi'),
+  /** Bỏ trống → khu vực giá trong hồ sơ thợ, không có thì 'ha-noi'. */
+  region: z.string().trim().min(1).max(40).optional(),
   rooms: z.array(RoomBody).default([]),
 });
 

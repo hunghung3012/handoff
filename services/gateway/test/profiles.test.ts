@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { KHACH, NGUOI_LA, THO, multipart, setupContract, testApp } from './helpers.js';
+import { KHACH, NGUOI_LA, THO, multipart, setupContract, setupProject, testApp } from './helpers.js';
 
 const fakePng = () => Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3]);
 
@@ -43,5 +43,28 @@ describe('A2: hồ sơ thợ', () => {
     const sent = JSON.parse(pdf.rawPayload.toString().replace(/^%PDF-fake \w+ /, ''));
     expect(sent.contractor).toMatchObject({ name: 'Hoàn thiện Thợ Giỏi', representative: 'Nguyễn Văn Thợ', tax_code: '0101234567' });
     expect(sent.contractor.logo_url).toMatch(/^fake:\/\//);
+  });
+});
+
+describe('A2: khu vực giá + chuyên môn', () => {
+  it('lựa chọn từ estimator; lưu khu vực + chuyên môn; dự án mới lấy khu vực của thợ; khách thấy chuyên môn', async () => {
+    const app = await testApp();
+    const opts = (await app.inject({ url: '/v1/profile-options', headers: THO })).json();
+    expect(opts.regions.map((r: { id: string }) => r.id)).toEqual(['ha-noi', 'da-nang']);
+    expect(opts.specialties.find((s: { id: string }) => s.id === 'tiling').name).toBe('Ốp lát gạch, đá');
+
+    const put = (body: object) => app.inject({ method: 'PUT', url: '/v1/me/profile', headers: THO, payload: { displayName: 'Thợ Hùng', ...body } });
+    expect((await put({ priceRegion: 'sai-gon' })).statusCode).toBe(400);
+    expect((await put({ specialties: ['bay-lam'] })).statusCode).toBe(400);
+    const ok = await put({ priceRegion: 'da-nang', specialties: ['tiling', 'painting', 'tiling'] });
+    expect(ok.json()).toMatchObject({ priceRegion: 'da-nang', specialties: ['tiling', 'painting'] });
+
+    const { project } = await setupProject(app);
+    expect((await app.inject({ url: `/v1/projects/${project.id}`, headers: THO })).json().region).toBe('da-nang');
+    const card = (await app.inject({ url: `/v1/projects/${project.id}/contractor`, headers: KHACH })).json();
+    expect(card.specialties).toEqual(['tiling', 'painting']);
+
+    // Bỏ chuyên môn → lưu rỗng.
+    expect((await put({ priceRegion: 'da-nang' })).json().specialties).toEqual([]);
   });
 });

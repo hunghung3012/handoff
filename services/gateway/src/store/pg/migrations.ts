@@ -388,6 +388,15 @@ export const MIGRATIONS: { name: string; up: (s: string) => string }[] = [
       ALTER TABLE ${s}.change_orders ADD COLUMN photo_ids jsonb NOT NULL DEFAULT '[]';
     `,
   },
+  {
+    // A2: khu vực giá mặc định + chuyên môn của thợ.
+    name: '0013_contractor_region_specialties',
+    up: (s) => `
+      ALTER TABLE ${s}.contractors
+        ADD COLUMN price_region text,
+        ADD COLUMN specialties jsonb;
+    `,
+  },
 ];
 
 /** Tạo schema nếu chưa có rồi chạy các migration chưa chạy, mỗi cái trong 1 transaction. */

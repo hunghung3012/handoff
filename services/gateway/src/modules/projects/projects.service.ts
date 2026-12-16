@@ -6,6 +6,8 @@ import { toPlace } from '../../geo/place.js';
 import type { Project } from '../../store/types.js';
 import type { CreateProjectBody, UpdateProjectBody } from './projects.schema.js';
 
+const DEFAULT_REGION = 'ha-noi';
+
 /** B1: thợ tạo dự án. Tạo dự án = tạo lời mời pending cho khách (ADR-0003). */
 export function projectsService({ store }: Deps) {
   return {
@@ -20,7 +22,7 @@ export function projectsService({ store }: Deps) {
         name: body.name,
         address: body.address,
         ...(body.location ? { location: toPlace(body.location) } : {}),
-        region: body.region,
+        region: body.region ?? (await store.contractors.get(contractorId))?.priceRegion ?? DEFAULT_REGION,
         status: 'surveying',
         rooms: body.rooms.map((r) => ({ id: randomUUID(), name: r.name, kind: r.kind })),
       });

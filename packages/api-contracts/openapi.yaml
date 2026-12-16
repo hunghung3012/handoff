@@ -160,7 +160,7 @@ paths:
                 clientId: { type: string }
                 name: { type: string }
                 address: { type: string }
-                region: { type: string, default: ha-noi }
+                region: { type: string, description: "Bỏ trống → priceRegion trong hồ sơ thợ, không có thì ha-noi" }
                 rooms: { type: array, items: { type: object, properties: { name: { type: string } } } }
       responses: { "201": { description: "{ project: Project, invite: Invite }" } }
   /v1/projects/{id}:
@@ -514,6 +514,10 @@ paths:
       summary: "H2: PDF biên bản nghiệm thu, bàn giao (punch list, hạn bảo hành)"
       parameters: [{ name: id, in: path, required: true, schema: { type: string } }]
       responses: { "200": { description: application/pdf, content: { application/pdf: { schema: { type: string, format: binary } } } }, "409": { description: Chưa có hợp đồng } }
+  /v1/profile-options:
+    get:
+      summary: "A2: lựa chọn cho hồ sơ thợ: khu vực có bảng giá (estimator /catalog/regions) + danh mục chuyên môn"
+      responses: { "200": { description: "{ regions: [{ id, name, period, asOf, verified }], specialties: [{ id, name }] }" } }
   /v1/me/profile:
     get: { summary: "A2: hồ sơ thợ đang đăng nhập (404 nếu chưa có)", responses: { "200": { description: "ContractorProfile & { logoUrl? }" } } }
     put:
@@ -529,6 +533,8 @@ paths:
                 phone: { type: string }
                 email: { type: string }
                 companyName: { type: string }
+                priceRegion: { type: string, description: "Khu vực giá mặc định, id trong GET /v1/profile-options regions" }
+                specialties: { type: array, items: { type: string, enum: [finishing, tiling, painting, ceiling, wood-flooring, waterproofing, masonry, electrical-plumbing] } }
                 address: { type: string }
                 taxCode: { type: string, description: "10 số hoặc 10 số-3 số" }
       responses: { "200": { description: ContractorProfile } }

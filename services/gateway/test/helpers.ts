@@ -97,6 +97,12 @@ export const fakePython: PythonServices = {
   },
   // Giả estimator dựng PDF: trả '%PDF-' + JSON nhận được, để test kiểm dữ liệu gateway gửi đi.
   renderDocument: async (kind, body) => Buffer.from(`%PDF-fake ${kind} ${JSON.stringify(body)}`),
+  catalogRegions: async () => ({
+    items: [
+      { id: 'ha-noi', name: 'Hà Nội', period: '2026Q1', as_of: '2026-03-31', verified: false },
+      { id: 'da-nang', name: 'Đà Nẵng', period: '2026Q1', as_of: '2026-03-31', verified: false },
+    ],
+  }),
   catalogWorks: async (region) => ({
     region, period: '2026Q1',
     items: [{ surface: 'floor', work: 'tile', norm_code: 'AK.51240', norm_name: 'Lát nền', unit: 'm2', materials: [] }],
