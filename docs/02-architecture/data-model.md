@@ -41,6 +41,8 @@ projects/{projectId}         contractorId, clientId, clientUid?, name, address, 
   previews/{id}              C3: roomId?, sourcePhotoId, surfaces{floor?,wall?,ceiling?: mã mẫu}, status(processing|done|failed),
                              beforePhotoId?, afterPhotoId? (photos kind=preview), applied[{surface,textureId,coveragePct}], notes[],
                              mode?, error?, createdBy, finishedAt?
+  reviews/{id}               H4: projectId (UNIQUE), contractorId, clientUid, rating 1–5, quality?, punctuality?, communication?,
+                             comment?, reply?, repliedAt?, updatedAt?
   warrantyClaims/{id}        H3: seq, status(open|accepted|rejected|resolved|closed), note, location?, photoId?, visitAt?,
                              contractorNote?, resolveNote?, resolvePhotoId?, rejectReason?, reopenCount, resolvedAt?, closedAt?
   punchItems/{id}            seq, status, note, location?, photoId?, fixNote?, fixPhotoId? (photos kind=handover|progress), legacyPhoto?/legacyFixPhoto? (chuỗi cũ), fixedAt?, closedAt?, reopenCount, createdBy

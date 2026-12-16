@@ -428,6 +428,28 @@ export const MIGRATIONS: { name: string; up: (s: string) => string }[] = [
       );
     `,
   },
+  {
+    // H4: khách đánh giá thợ, 1 đánh giá / dự án.
+    name: '0016_reviews',
+    up: (s) => `
+      CREATE TABLE ${s}.reviews (
+        id uuid PRIMARY KEY,
+        project_id uuid NOT NULL UNIQUE REFERENCES ${s}.projects(id) ON DELETE CASCADE,
+        contractor_id text NOT NULL,
+        client_uid text NOT NULL,
+        rating int NOT NULL CHECK (rating BETWEEN 1 AND 5),
+        quality int CHECK (quality BETWEEN 1 AND 5),
+        punctuality int CHECK (punctuality BETWEEN 1 AND 5),
+        communication int CHECK (communication BETWEEN 1 AND 5),
+        comment text CHECK (length(comment) <= 2000),
+        reply text CHECK (length(reply) <= 2000),
+        replied_at timestamptz,
+        updated_at timestamptz,
+        created_at timestamptz NOT NULL DEFAULT now()
+      );
+      CREATE INDEX reviews_contractor ON ${s}.reviews (contractor_id);
+    `,
+  },
 ];
 
 /** Tạo schema nếu chưa có rồi chạy các migration chưa chạy, mỗi cái trong 1 transaction. */

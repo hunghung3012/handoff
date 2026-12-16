@@ -9,6 +9,7 @@ import { normalizeEmail, normalizePhoneVN } from '../../shared/identity.js';
 import { sha256Hex } from '../../storage/file-storage.js';
 import type { ContractorProfile } from '../../store/types.js';
 import { CONTRACTOR_SPECIALTIES, SPECIALTY_IDS } from './specialties.js';
+import { summarize } from '../reviews/reviews.service.js';
 
 type P = { Params: { id: string } };
 
@@ -48,8 +49,13 @@ export async function profilesRoutes(app: FastifyInstance, { store, files, pytho
     return { regions: await regions(), specialties: CONTRACTOR_SPECIALTIES };
   });
 
-  function view(p: ContractorProfile) {
-    return { ...p, ...(p.logo ? { logoUrl: files.thumbnailUrl(p.logo).url } : {}) };
+  /** Hồ sơ + logo + điểm đánh giá trung bình (H4). */
+  async function view(p: ContractorProfile) {
+    return {
+      ...p,
+      ...(p.logo ? { logoUrl: files.thumbnailUrl(p.logo).url } : {}),
+      rating: summarize(await store.reviews.listByContractor(p.id)),
+    };
   }
 
   app.get('/v1/me/profile', async (req) => {
@@ -110,6 +116,6 @@ export async function profilesRoutes(app: FastifyInstance, { store, files, pytho
     const u = requireUser(req, 'contractor', 'client');
     const p = await projectForUser(store, u, req.params.id);
     const c = await store.contractors.get(p.contractorId);
-    return c ? view(c) : { id: p.contractorId, displayName: p.contractorId, missing: true };
+    return c ? view(c) : { id: p.contractorId, displayName: p.contractorId, missing: true, rating: summarize(await store.reviews.listByContractor(p.contractorId)) };
   });
 }

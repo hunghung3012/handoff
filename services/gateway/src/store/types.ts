@@ -519,3 +519,20 @@ export interface WarrantyClaim {
   createdBy: string;
   createdAt: string;
 }
+
+/** H4: khách đánh giá thợ sau bàn giao (1 đánh giá / dự án, sửa được); thợ trả lời 1 lần. Sao 1–5. */
+export interface Review {
+  id: string;
+  projectId: string;
+  contractorId: string;
+  clientUid: string;
+  rating: number;
+  quality?: number;
+  punctuality?: number;
+  communication?: number;
+  comment?: string;
+  reply?: string;
+  repliedAt?: string;
+  updatedAt?: string;
+  createdAt: string;
+}

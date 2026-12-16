@@ -291,7 +291,10 @@ class _ContractorCardState extends State<_ContractorCard> {
                 leading: c['logoUrl'] != null
                     ? CircleAvatar(backgroundImage: NetworkImage(c['logoUrl'] as String), onBackgroundImageError: (_, _) {})
                     : const CircleAvatar(child: Icon(Icons.engineering_outlined)),
-                title: Text(c['displayName'] as String? ?? ''),
+                title: Text([
+                  c['displayName'] as String? ?? '',
+                  if ((c['rating'] as Map?)?['average'] case final num avg) '★ $avg (${c['rating']['count']} đánh giá)',
+                ].join('  ')),
                 subtitle: Text([?c['companyName'] as String?, ?c['phoneE164'] as String?, ?c['emailLower'] as String?].join(' · ')),
               ),
               if (c['address'] != null) Text('Địa chỉ: ${c['address']}'),

@@ -93,6 +93,7 @@ const DEFS = {
   photos: { table: 'photos' },
   previews: { table: 'previews', json: ['surfaces', 'applied', 'notes'] },
   warrantyClaims: { table: 'warranty_claims' },
+  reviews: { table: 'reviews' },
   contractors: { table: 'contractors', json: ['logo', 'officeLocation', 'specialties'] },
   users: { table: 'users' },
   contractorMaterials: { table: 'contractor_materials', json: ['photo'], numbers: ['unitPriceVnd'] },
@@ -198,6 +199,10 @@ function storeOn(db: Db, schema: string, root: Kysely<any>): Store {
     punchItems: scoped<any>(DEFS.punchItems),
     previews: scoped<any>(DEFS.previews),
     warrantyClaims: scoped<any>(DEFS.warrantyClaims),
+    reviews: {
+      ...scoped<any>(DEFS.reviews),
+      listByContractor: (cid: string) => t<any>(DEFS.reviews).where('contractorId', cid),
+    },
     photos: {
       ...scoped<any>(DEFS.photos),
       async findBySha(pid: string, sha: string) {
