@@ -69,7 +69,7 @@ class EstimatesTabState extends State<EstimatesTab> {
   /// Dự toán mới: màn chọn công việc (có thể mở sẵn vật liệu từ chat AI). Lưu xong mở luôn màn hạng mục.
   Future<void> openBuilder({bool fromChat = false}) async {
     final nav = Navigator.of(context);
-    final lines = fromChat ? await openAssistantChat(context, widget.projectId) : null;
+    final lines = fromChat ? await openAssistantChat(context, widget.projectId, location: widget.location) : null;
     if (fromChat && lines == null) return;
     final saved = await nav.push<Json>(
       MaterialPageRoute(

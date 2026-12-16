@@ -40,7 +40,8 @@ class FakeApi extends ApiClient {
 }
 
 /// DI thật (đăng nhập ảo [role]) nhưng ApiClient là [FakeApi]. Nhớ `getIt<SessionCubit>().close()` cuối test.
-Future<FakeApi> bootWithFakeApi(Routes routes, {UserRole role = UserRole.contractor}) async {
+/// [signIn] = false: không đăng nhập (không có hẹn giờ hết phiên), chỉ cần repository thật trên API giả.
+Future<FakeApi> bootWithFakeApi(Routes routes, {UserRole role = UserRole.contractor, bool signIn = true}) async {
   await getIt.reset();
   SharedPreferences.setMockInitialValues({});
   await configureDependencies();
@@ -48,8 +49,10 @@ Future<FakeApi> bootWithFakeApi(Routes routes, {UserRole role = UserRole.contrac
   getIt
     ..unregister<ApiClient>()
     ..registerSingleton<ApiClient>(api);
-  await getIt<SessionCubit>().signIn(
-    SessionUser(uid: role == UserRole.contractor ? 'tho1' : 'kh1', role: role, dev: true),
-  );
+  if (signIn) {
+    await getIt<SessionCubit>().signIn(
+      SessionUser(uid: role == UserRole.contractor ? 'tho1' : 'kh1', role: role, dev: true),
+    );
+  }
   return api;
 }

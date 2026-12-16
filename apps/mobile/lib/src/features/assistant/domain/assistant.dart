@@ -149,9 +149,13 @@ class Conversation {
     required this.messages,
     required this.proposal,
     this.title,
+    this.createdAt,
+    this.updatedAt,
   });
   final String id;
   final String? title;
+  final DateTime? createdAt;
+  final DateTime? updatedAt;
 
   /// active | finalized
   final String status;
@@ -170,5 +174,34 @@ class Conversation {
         stage: j['stage'] as String,
         messages: [for (final m in (j['messages'] as List).cast<Json>()) ChatMessage.fromJson(m)],
         proposal: [for (final i in (j['proposal'] as List).cast<Json>()) ProposalLine.fromJson(i)],
+        createdAt: DateTime.tryParse('${j['createdAt']}'),
+        updatedAt: DateTime.tryParse('${j['updatedAt'] ?? j['createdAt']}'),
       );
+
+  /// Tin đầu của thợ (làm tên cuộc chat trong lịch sử khi chưa có tiêu đề).
+  String? get firstUserText => messages.where((m) => m.isUser && (m.text ?? '').isNotEmpty).firstOrNull?.text;
+}
+
+/// Thợ bấm gì ở màn xem / sửa danh sách vật liệu (giống màn Review estimate của app cũ).
+enum ProposalAction {
+  /// Chỉ lưu thay đổi.
+  save,
+
+  /// Dùng danh sách để lập dự toán.
+  apply,
+
+  /// Chốt gửi khách xem.
+  finalize,
+
+  /// Tạo ảnh minh hoạ.
+  image,
+}
+
+class ProposalEditorResult {
+  const ProposalEditorResult(this.lines, this.action, {this.changed = false});
+  final List<ProposalLine> lines;
+  final ProposalAction action;
+
+  /// Thợ đã sửa danh sách (cần lưu trước khi làm [action]).
+  final bool changed;
 }

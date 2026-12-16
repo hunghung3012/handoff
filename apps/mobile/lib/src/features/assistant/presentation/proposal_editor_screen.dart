@@ -11,20 +11,25 @@ import '../../rooms/data/rooms_repository.dart';
 import '../../rooms/domain/room.dart';
 import '../domain/assistant.dart';
 
-/// C5: xem / sửa danh sách vật liệu AI đề xuất: đổi sản phẩm (màn chọn vật liệu C1 hoặc phương án thay thế AI đưa),
-/// xoá, thêm dòng. "Lưu" trả danh sách mới (gateway kiểm lại, đánh dấu dòng thợ sửa để AI không ghi đè).
+/// C5: xem / sửa danh sách vật liệu AI đề xuất (app cũ: màn Review estimate từ thẻ kết quả trong chat): đổi sản phẩm
+/// (màn chọn vật liệu C1 hoặc phương án thay thế AI đưa), xoá, thêm dòng. Trả [ProposalEditorResult]: "Lưu" chỉ lưu;
+/// thanh dưới: "Áp vào dự toán", "Chốt gửi khách", "Tạo ảnh minh hoạ" (gateway kiểm lại, đánh dấu dòng thợ sửa).
 class ProposalEditorScreen extends StatefulWidget {
   const ProposalEditorScreen({
     super.key,
     required this.projectId,
     required this.lines,
     this.readOnly = false,
+    this.showActions = false,
     this.pick,
     this.refs,
   });
   final String projectId;
   final List<ProposalLine> lines;
   final bool readOnly;
+
+  /// Hiện thanh hành động dưới (mở từ chat): áp vào dự toán / chốt gửi khách / tạo ảnh.
+  final bool showActions;
 
   /// Test truyền hàm giả; mặc định màn chọn vật liệu.
   final Future<MaterialItem?> Function(BuildContext context, String resourceId, MaterialItem? current)? pick;
@@ -133,17 +138,23 @@ class _ProposalEditorScreenState extends State<ProposalEditorScreen> {
         if ((leave ?? false) && context.mounted) Navigator.of(context).pop();
       },
       child: Scaffold(
-        appBar: AppBar(
-          title: Text(widget.readOnly ? 'Vật liệu đề xuất' : 'Xem & sửa vật liệu'),
+        backgroundColor: const Color(0xFFF8F8F8),
+        appBar: AppPageHeader(
+          title: widget.readOnly ? 'Vật liệu đề xuất' : 'Xem & sửa vật liệu',
           actions: [
             if (!widget.readOnly)
-              TextButton(
+              AppButton(
                 key: const Key('proposal-save'),
-                onPressed: _dirty ? () => Navigator.of(context).pop(_lines) : null,
-                child: const Text('Lưu'),
+                width: 70,
+                height: 35,
+                title: 'Lưu',
+                buttonType: ButtonType.outline,
+                isButtonDisabled: !_dirty,
+                onPressed: () => _done(ProposalAction.save),
               ),
           ],
         ),
+        bottomNavigationBar: widget.readOnly || !widget.showActions || _lines.isEmpty ? null : _actions(),
         floatingActionButton: widget.readOnly
             ? null
             : FloatingActionButton.extended(
@@ -169,6 +180,56 @@ class _ProposalEditorScreenState extends State<ProposalEditorScreen> {
       ),
     );
   }
+
+  /// Trả kết quả và đóng màn (PopScope cho qua vì đã quyết định).
+  void _done(ProposalAction action) {
+    final changed = _dirty;
+    setState(() => _dirty = false);
+    WidgetsBinding.instance.addPostFrameCallback(
+      (_) => Navigator.of(context).pop(ProposalEditorResult(_lines, action, changed: changed)),
+    );
+  }
+
+  /// Thanh dưới (app cũ: nút "Create estimate" ở màn Review).
+  Widget _actions() => Container(
+        padding: EdgeInsets.fromLTRB(16, 10, 16, 10 + MediaQuery.of(context).padding.bottom),
+        decoration: BoxDecoration(
+          color: Colors.white,
+          border: const Border(top: BorderSide(color: ColorName.whiteEE)),
+          boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.04), blurRadius: 8, offset: const Offset(0, -2))],
+        ),
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          AppButton(
+            key: const Key('apply-estimate'),
+            height: 44,
+            title: 'Áp vào dự toán (${_lines.length})',
+            prefixIcon: const Icon(Icons.playlist_add_check, color: Colors.white, size: 20),
+            onPressed: () => _done(ProposalAction.apply),
+          ),
+          const SizedBox(height: 8),
+          Row(children: [
+            Expanded(
+              child: AppButton(
+                key: const Key('finalize'),
+                height: 40,
+                title: 'Chốt gửi khách',
+                buttonType: ButtonType.outline,
+                onPressed: () => _done(ProposalAction.finalize),
+              ),
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              child: AppButton(
+                key: const Key('make-image'),
+                height: 40,
+                title: 'Tạo ảnh minh hoạ',
+                buttonType: ButtonType.outline,
+                onPressed: () => _done(ProposalAction.image),
+              ),
+            ),
+          ]),
+        ]),
+      );
 
   Widget _line(int i, ProposalLine l) {
     final m = l.material;
