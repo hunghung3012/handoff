@@ -12,6 +12,7 @@ import '../../features/profile/profile_screen.dart';
 import '../../features/projects/data/projects_repository.dart';
 import '../../features/quotes/data/quotes_repository.dart';
 import '../../features/rooms/data/rooms_repository.dart';
+import '../../features/previews/data/previews_repository.dart';
 import '../../common/state/swr_cache.dart';
 import '../../common/task/background_tasks.dart';
 import '../auth/firebase_auth_service.dart';
@@ -42,6 +43,7 @@ Future<void> configureDependencies() async {
     ..registerLazySingleton(() => ProjectsRepository(getIt()))
     ..registerLazySingleton(() => InvitesRepository(getIt()))
     ..registerLazySingleton(() => RoomsRepository(getIt()))
+    ..registerLazySingleton(() => PreviewsRepository(getIt()))
     ..registerLazySingleton(() => EstimatesRepository(getIt()))
     ..registerLazySingleton(() => CatalogRepository(getIt()))
     ..registerLazySingleton(() => QuotesRepository(getIt()))

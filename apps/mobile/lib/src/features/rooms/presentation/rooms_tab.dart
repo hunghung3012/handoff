@@ -8,6 +8,7 @@ import '../../../common/common.dart';
 import '../../../core/di/injector.dart';
 import '../../../core/i18n/labels.dart';
 import '../../../core/result/result.dart';
+import '../../previews/presentation/preview_screen.dart';
 import '../data/rooms_repository.dart';
 import '../domain/room.dart';
 
@@ -33,7 +34,8 @@ class _RoomsTabState extends State<RoomsTab> {
     label: 'Tải khu vực',
   );
   List<Room> get _rooms => _loader.data?.rooms ?? const [];
-  List<PhotoRef> get _roomPhotos => _loader.data?.photos ?? const [];
+  /// Ảnh chụp khu vực (ảnh trước/sau của xem trước vật liệu nằm ở màn Xem trước).
+  List<PhotoRef> get _roomPhotos => [for (final p in _loader.data?.photos ?? const <PhotoRef>[]) if (p.kind != 'preview') p];
   Timer? _poll;
 
   @override
@@ -162,6 +164,14 @@ class _RoomsTabState extends State<RoomsTab> {
     if (mounted) await _load();
   }
 
+  Future<void> _preview(Room r) => Navigator.of(context).push(MaterialPageRoute<void>(
+        builder: (_) => PreviewScreen(
+          projectId: widget.projectId,
+          room: r,
+          photos: [for (final p in _roomPhotos) if (p.roomId == r.id) p],
+        ),
+      ));
+
   Future<void> _confirm(Measurement m) async {
     final v = await showDialog<_ConfirmResult>(context: context, builder: (_) => _ConfirmDialog(m: m));
     if (v == null) return;
@@ -253,12 +263,21 @@ class _RoomsTabState extends State<RoomsTab> {
                 ),
             ],
           ],
-          if (widget.canEdit)
-            Wrap(spacing: 8, children: [
+          Wrap(spacing: 8, children: [
+            if (widget.canEdit) ...[
               TextButton.icon(
                   onPressed: () => _photos(r), icon: const Icon(Icons.photo_camera_outlined), label: const Text('Đo bằng ảnh')),
               TextButton.icon(onPressed: () => _manual(r), icon: const Icon(Icons.straighten), label: const Text('Nhập tay')),
-            ]),
+            ],
+            // C3: thợ và khách đều thử vật liệu được (chỉ để xem).
+            if (_roomPhotos.any((p) => p.roomId == r.id))
+              TextButton.icon(
+                key: Key('preview-${r.id}'),
+                onPressed: () => _preview(r),
+                icon: const Icon(Icons.auto_fix_high),
+                label: const Text('Xem trước vật liệu'),
+              ),
+          ]),
         ]),
       ),
     );
