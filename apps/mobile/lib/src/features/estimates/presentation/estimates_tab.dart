@@ -421,6 +421,9 @@ class EstimateView extends StatelessWidget {
                 if (r['material'] case final Json m)
                   '↳ ${m['name']} — ${vnd(m['unitPrice'] as num?)}/${r['unit']} · ${m['source']}'
                   '${m['diffVsMedian'] == null ? '' : ' · chênh ${(m['diffVsMedian'] as num) >= 0 ? '+' : ''}${vnd(m['diffVsMedian'] as num)}'}',
+              // D3: gạch sàn theo sơ đồ cắt (thay hệ số định mức).
+              for (final r in (l['resources'] as List? ?? const []).cast<Json>())
+                if (r['cutting'] case final Json c) '   ${c['note']} (định mức ${c['normQuantity']} m²)',
             ].join('\n')),
             trailing: Text(vnd((l['directCost'] as Json)['median'] as num)),
           ),

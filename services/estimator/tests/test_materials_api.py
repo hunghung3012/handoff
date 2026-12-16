@@ -1,5 +1,7 @@
 """C1: API danh mục vật liệu + tính dự toán với vật liệu đã chọn (catalog mẫu data/materials/sample.json)."""
 
+from decimal import Decimal
+
 from fastapi.testclient import TestClient
 
 from estimator.main import app
@@ -85,3 +87,26 @@ def test_calc_rejects_wrong_group_unconvertible_unknown_and_conflict():
                                                           "unit_price": "1000"}}})
     assert bad_custom_unit.status_code == 422 and "tính theo viên" in bad_custom_unit.json()["detail"]
     assert calc(materials={"tile": {}}).status_code == 422  # phải chọn đúng 1 cách
+
+
+def test_calc_floor_tile_by_cutting_plan_when_room_dims_and_tile_size_known():
+    """D3: phòng 4 × 3 m, gạch 60×60 → 35 viên = 12,6 m² (hao hụt 5%) thay 12 × hệ số định mức."""
+    item = {"quantity": "12", "room_dims": {"length_m": "4", "width_m": "3"},
+            "materials": {"tile": {"material_id": "gach-lat-nen:mau-600"}}}
+    line = next(r for r in calc(**item).json()["lines"][0]["resources"] if r["id"] == "tile")
+    assert line["quantity"] == "12.6"
+    c = line["cutting"]
+    assert (c["tiles"], c["full_tiles"], c["cut_tiles"], c["waste_pct"]) == (35, 30, 5, "5.0")
+    assert c["norm_quantity"] == str((12 * Decimal(base_coef())).normalize()) and "35 viên" in c["note"]
+    assert line["cost"]["median"] == round(Decimal("12.6") * 158000)
+
+    # Không có kích thước phòng / chưa chọn gạch → giữ hệ số định mức.
+    no_dims = next(r for r in calc(quantity="12", materials=item["materials"]).json()["lines"][0]["resources"] if r["id"] == "tile")
+    assert no_dims["cutting"] is None and no_dims["quantity"] != "12.6"
+    no_mat = next(r for r in calc(quantity="12", room_dims=item["room_dims"]).json()["lines"][0]["resources"] if r["id"] == "tile")
+    assert no_mat["cutting"] is None
+
+
+def base_coef() -> str:
+    line = next(r for r in calc(quantity="1").json()["lines"][0]["resources"] if r["id"] == "tile")
+    return line["quantity"]
