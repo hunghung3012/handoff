@@ -117,6 +117,35 @@ export const fakePython: PythonServices = {
     const f = (x: number) => x.toFixed(2);
     return { rooms: [{ room: r.room, floor_m2: f(l * w), ceiling_m2: f(l * w), perimeter_m: f(2 * (l + w)), wall_gross_m2: f(2 * (l + w) * h), openings_m2: f(o), wall_net_m2: f(2 * (l + w) * h - o) }] };
   },
+  // Giả vision C3: 3 mẫu như data/textures (đủ để test kiểm bề mặt).
+  textures: async () => ({
+    items: [
+      { id: 'G03', name: 'Gạch vân gỗ sồi 15x80', surfaces: ['floor'], category_id: 'gach-lat-nen', tile_cm: [15, 80], cover_cm: 160, image: 'images/G03.png' },
+      { id: 'P02', name: 'Sơn xanh sage', surfaces: ['wall'], category_id: 'son-noi-that', tile_cm: null, cover_cm: 100, image: 'images/P02.png' },
+      { id: 'T01', name: 'Trần thạch cao', surfaces: ['ceiling'], cover_cm: 100, image: 'images/T01.png' },
+    ],
+  }),
+  textureImage: async (id) => {
+    if (!['G03', 'P02', 'T01'].includes(id)) throw new AppError('NOT_FOUND', `Không tìm thấy /textures/${id}/image`);
+    return { data: Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, ...Buffer.from(id)]), contentType: 'image/png' };
+  },
+  retexture: async (body) => {
+    const b = body as { photo: string; surfaces: Record<string, string> };
+    if (!b.photo.startsWith('fake://')) throw new Error('vision cần URL ảnh');
+    if (b.photo.includes(createHash('sha256').update(fakeJpeg('hong')).digest('hex'))) {
+      throw new Error('Không tìm thấy bề mặt đã chọn trong ảnh');
+    }
+    const src = b.photo.split('?')[0]!;
+    const jpeg = (s: string) => fakeJpeg(s).toString('base64');
+    return {
+      before_jpeg_b64: jpeg(`truoc ${src}`),
+      after_jpeg_b64: jpeg(`sau ${src} ${JSON.stringify(b.surfaces)}`),
+      width: 1024, height: 768,
+      applied: Object.entries(b.surfaces).map(([surface, texture_id]) => ({ surface, texture_id, coverage_pct: 30.5 })),
+      mode: 'moge',
+      notes: ['xem trước'],
+    };
+  },
   measure: async (body) => {
     const photos = (body as { photos: string[] }).photos;
     // Gateway gửi URL ký của ảnh gốc (FakeStorage: fake://...).
@@ -187,6 +216,16 @@ export async function setupProject(app: App) {
   ).json();
   await app.inject({ method: 'POST', url: `/v1/invites/${created.invite.id}/accept`, headers: KHACH });
   return { project: created.project as { id: string; rooms: { id: string; name: string }[] } };
+}
+
+/** Chờ job xem trước (C3) xong. */
+export async function waitPreview(app: App, id: string, headers: Record<string, string> = THO) {
+  for (let i = 0; i < 50; i++) {
+    const v = (await app.inject({ url: `/v1/previews/${id}`, headers })).json();
+    if (v.status !== 'processing') return v;
+    await new Promise((r) => setTimeout(r, 5));
+  }
+  throw new Error('job xem trước chưa xong');
 }
 
 /** Chờ job nền (đo ảnh) xong: hỏi lại tới khi hết 'processing'. */

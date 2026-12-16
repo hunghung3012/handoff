@@ -91,6 +91,7 @@ const DEFS = {
   changeOrders: { table: 'change_orders', json: ['lines', 'photos', 'delta', 'warnings'] },
   punchItems: { table: 'punch_items' },
   photos: { table: 'photos' },
+  previews: { table: 'previews', json: ['surfaces', 'applied', 'notes'] },
   contractors: { table: 'contractors', json: ['logo', 'officeLocation'] },
   users: { table: 'users' },
   contractorMaterials: { table: 'contractor_materials', json: ['photo'], numbers: ['unitPriceVnd'] },
@@ -194,6 +195,7 @@ function storeOn(db: Db, schema: string, root: Kysely<any>): Store {
     progressUpdates: scoped<any>(DEFS.progressUpdates),
     changeOrders: scoped<any>(DEFS.changeOrders),
     punchItems: scoped<any>(DEFS.punchItems),
+    previews: scoped<any>(DEFS.previews),
     photos: {
       ...scoped<any>(DEFS.photos),
       async findBySha(pid: string, sha: string) {

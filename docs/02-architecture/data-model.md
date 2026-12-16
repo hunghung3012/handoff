@@ -36,8 +36,11 @@ projects/{projectId}         contractorId, clientId, clientUid?, name, address, 
   milestones/{id}            quoteId? | changeOrderId?, seq, name, percent?, amountVnd (estimator chia), trigger{type:signing|progress|status},
                              retention?, status, dueAt?, paidAt?, paidNote?, proofPhotos[], confirmedAt?
   progressUpdates/{id}       changes[{index, percent}], overallPct, note?, photos[], createdBy   (project.progress giữ trạng thái hiện tại)
-  photos/{id}                roomId?, kind(measure|survey|progress|handover), publicId (Cloudinary), version, width?, height?,
+  photos/{id}                roomId?, kind(measure|survey|progress|handover|preview), publicId (Cloudinary), version, width?, height?,
                              bytes, format, sha256 (UNIQUE theo dự án), uploadedBy, takenAt?, hasMarker?
+  previews/{id}              C3: roomId?, sourcePhotoId, surfaces{floor?,wall?,ceiling?: mã mẫu}, status(processing|done|failed),
+                             beforePhotoId?, afterPhotoId? (photos kind=preview), applied[{surface,textureId,coveragePct}], notes[],
+                             mode?, error?, createdBy, finishedAt?
   punchItems/{id}            seq, status, note, location?, photo?, fixNote?, fixPhoto?, fixedAt?, closedAt?, reopenCount, createdBy
 invites/{inviteId}           projectId, contractorId, clientId, phoneE164?, emailLower?, status, createdAt, respondedAt?
 norms (data/norms/*.json)    nằm trong repo, estimator đọc

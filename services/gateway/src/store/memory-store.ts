@@ -18,6 +18,7 @@ import type {
   Project,
   PunchItem,
   Quote,
+  RetexturePreview,
 } from './types.js';
 
 type Row = { id: string; createdAt: string };
@@ -149,6 +150,7 @@ export function createMemoryStore(file?: string): Store {
     progressUpdates: scoped<ProgressUpdate>('progressUpdates'),
     changeOrders: scoped<ChangeOrder>('changeOrders'),
     punchItems: scoped<PunchItem>('punchItems'),
+    previews: scoped<RetexturePreview>('previews'),
     photos: (() => {
       const s = scoped<Photo>('photos');
       return {

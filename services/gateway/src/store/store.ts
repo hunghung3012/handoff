@@ -13,6 +13,7 @@ import type {
   Project,
   PunchItem,
   Quote,
+  RetexturePreview,
 } from './types.js';
 
 /** Collection thuộc 1 dự án (subcollection trong Firestore). */
@@ -56,6 +57,8 @@ export interface Store {
   progressUpdates: ProjectScoped<ProgressUpdate>;
   changeOrders: ProjectScoped<ChangeOrder>;
   punchItems: ProjectScoped<PunchItem>;
+  /** C3: xem trước vật liệu. */
+  previews: ProjectScoped<RetexturePreview>;
   photos: ProjectScoped<Photo> & {
     findBySha(projectId: string, sha256: string): Promise<Photo | undefined>;
   };

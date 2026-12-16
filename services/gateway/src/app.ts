@@ -19,6 +19,7 @@ import { projectsRoutes } from './modules/projects/projects.routes.js';
 import { paymentsRoutes } from './modules/payments/payments.routes.js';
 import { paymentsService } from './modules/payments/payments.service.js';
 import { photosRoutes } from './modules/photos/photos.routes.js';
+import { previewsRoutes } from './modules/previews/previews.routes.js';
 import { profilesRoutes } from './modules/profiles/profiles.routes.js';
 import { quotesRoutes } from './modules/quotes/quotes.routes.js';
 import { roomsRoutes } from './modules/rooms/rooms.routes.js';
@@ -83,6 +84,7 @@ export async function buildApp(overrides: Partial<Deps> = {}, logger: boolean | 
   await app.register(photosRoutes, deps);
   await app.register(profilesRoutes, deps);
   await app.register(roomsRoutes, deps);
+  await app.register(previewsRoutes, deps);
   // Duyệt báo giá → sinh lịch đợt thanh toán (G1).
   await app.register(quotesRoutes, {
     ...deps,

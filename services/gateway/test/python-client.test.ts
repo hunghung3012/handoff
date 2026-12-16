@@ -24,4 +24,18 @@ describe('gọi service Python: thông điệp lỗi đến được app', () =>
     const py = createPythonServices(loadConfig({}), respond(500, {}));
     await expect(py.measure({})).rejects.toMatchObject({ message: '/measure trả 500' });
   });
+
+  it('C3 ảnh mẫu: trả bytes + content-type, có X-Internal-Key; 404 → NOT_FOUND', async () => {
+    let seen: Headers | undefined;
+    const ok = (async (_u: string, init?: RequestInit) => {
+      seen = new Headers(init?.headers);
+      return new Response(new Uint8Array([0x89, 0x50]), { status: 200, headers: { 'content-type': 'image/png' } });
+    }) as typeof fetch;
+    const py = createPythonServices(loadConfig({ INTERNAL_KEY: 'k' }), ok);
+    const img = await py.textureImage('G01');
+    expect(img).toEqual({ data: Buffer.from([0x89, 0x50]), contentType: 'image/png' });
+    expect(seen?.get('x-internal-key')).toBe('k');
+    const missing = createPythonServices(loadConfig({}), respond(404, { detail: 'x' }));
+    await expect(missing.textureImage('XX')).rejects.toMatchObject({ code: 'NOT_FOUND' });
+  });
 });

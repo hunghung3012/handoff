@@ -352,7 +352,8 @@ export interface PunchItem {
   createdBy: string;
   createdAt: string;
 }
-export type PhotoKind = 'measure' | 'survey' | 'progress' | 'handover';
+/** preview: ảnh trước/sau của xem trước vật liệu (C3), do hệ thống tạo, không ai tải lên trực tiếp. */
+export type PhotoKind = 'measure' | 'survey' | 'progress' | 'handover' | 'preview';
 
 /** Ảnh lưu ở Cloudinary (ADR-0007); ở đây chỉ metadata. Trùng nội dung (sha256) trong 1 dự án = 1 ảnh. */
 export interface Photo {
@@ -421,4 +422,36 @@ export interface AppUser {
   displayName?: string;
   createdAt: string;
   updatedAt: string;
+}
+
+export type PreviewStatus = 'processing' | 'done' | 'failed';
+
+/** Mã mẫu bề mặt (data/textures) cho từng bề mặt; ít nhất 1. */
+export interface PreviewSurfaces {
+  floor?: string;
+  wall?: string;
+  ceiling?: string;
+}
+
+/**
+ * C3: xem trước vật liệu trên 1 ảnh phòng (retexture ở vision). Job nền: processing → done | failed.
+ * Ảnh trước/sau lưu Cloudinary như ảnh dự án (kind 'preview'). Chỉ để xem: không đổi dự toán/báo giá.
+ */
+export interface RetexturePreview {
+  id: string;
+  projectId: string;
+  roomId?: string;
+  sourcePhotoId: string;
+  surfaces: PreviewSurfaces;
+  status: PreviewStatus;
+  beforePhotoId?: string;
+  afterPhotoId?: string;
+  /** % diện tích ảnh đã dán theo bề mặt (vision trả). */
+  applied: { surface: Surface; textureId: string; coveragePct: number }[];
+  notes: string[];
+  mode?: string;
+  error?: string;
+  createdBy: string;
+  createdAt: string;
+  finishedAt?: string;
 }

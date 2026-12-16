@@ -10,6 +10,12 @@ export interface PythonServices {
   geometryAreas(body: unknown): Promise<unknown>;
   /** vision: đo phòng từ 2 ảnh. Chậm (MoGe CPU ~1–3 phút) → gọi trong job nền. */
   measure(body: unknown): Promise<unknown>;
+  /** vision C3: thư viện mẫu bề mặt (không có giá). */
+  textures(): Promise<unknown>;
+  /** vision C3: ảnh 1 mẫu bề mặt. Không có → NOT_FOUND. */
+  textureImage(id: string): Promise<{ data: Buffer; contentType: string }>;
+  /** vision C3: dán mẫu lên 1 ảnh phòng → ảnh trước/sau (base64 JPEG). Chậm như measure → job nền. */
+  retexture(body: unknown): Promise<unknown>;
   /** estimator: công việc theo bề mặt + giá vật liệu chính. */
   catalogWorks(region: string): Promise<unknown>;
   /** estimator C1: nhóm vật liệu + bộ lọc. */
@@ -77,6 +83,20 @@ export function createPythonServices(config: Config, fetchImpl: typeof fetch = f
     if (!res.ok) throw new AppError('UPSTREAM_ERROR', `${path} trả ${res.status}`, await res.text().catch(() => ''));
     return Buffer.from(await res.arrayBuffer());
   }
+  async function callBinary(base: string, path: string): Promise<{ data: Buffer; contentType: string }> {
+    let res: Response;
+    try {
+      res = await fetchImpl(`${base}${path}`, {
+        headers: config.INTERNAL_KEY ? { 'x-internal-key': config.INTERNAL_KEY } : {},
+        signal: AbortSignal.timeout(30_000),
+      });
+    } catch (e) {
+      throw new AppError('UPSTREAM_ERROR', `Không gọi được ${base}${path}: ${(e as Error).message}`);
+    }
+    if (res.status === 404) throw new AppError('NOT_FOUND', `Không tìm thấy ${path}`);
+    if (!res.ok) throw new AppError('UPSTREAM_ERROR', `${path} trả ${res.status}`);
+    return { data: Buffer.from(await res.arrayBuffer()), contentType: res.headers.get('content-type') ?? 'application/octet-stream' };
+  }
   return {
     renderDocument: (kind, body) => callPdf(config.ESTIMATOR_URL, `/documents/${kind}`, body),
     estimatorHealth: () => call(config.ESTIMATOR_URL, '/health'),
@@ -105,6 +125,10 @@ export function createPythonServices(config: Config, fetchImpl: typeof fetch = f
         throw e;
       }
     },
+    textures: () => call(config.VISION_URL, '/textures'),
+    textureImage: (id) => callBinary(config.VISION_URL, `/textures/${encodeURIComponent(id)}/image`),
+    retexture: (body) =>
+      call(config.VISION_URL, '/retexture', { method: 'POST', body: JSON.stringify(body) }, 15 * 60_000),
     measure: (body) =>
       call(config.VISION_URL, '/measure', { method: 'POST', body: JSON.stringify(body) }, 15 * 60_000),
   };

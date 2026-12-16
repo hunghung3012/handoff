@@ -320,6 +320,33 @@ export const MIGRATIONS: { name: string; up: (s: string) => string }[] = [
       CREATE INDEX contractor_materials_contractor ON ${s}.contractor_materials (contractor_id);
     `,
   },
+  {
+    // C3: xem trước vật liệu (retexture). Ảnh trước/sau là ảnh dự án kind 'preview' (ADR-0007).
+    name: '0009_previews',
+    up: (s) => `
+      ALTER TABLE ${s}.photos DROP CONSTRAINT photos_kind_check;
+      ALTER TABLE ${s}.photos ADD CONSTRAINT photos_kind_check
+        CHECK (kind IN ('measure','survey','progress','handover','preview'));
+      CREATE TABLE ${s}.previews (
+        id uuid PRIMARY KEY,
+        project_id uuid NOT NULL REFERENCES ${s}.projects(id) ON DELETE CASCADE,
+        room_id uuid REFERENCES ${s}.rooms(id) ON DELETE SET NULL,
+        source_photo_id uuid NOT NULL REFERENCES ${s}.photos(id),
+        surfaces jsonb NOT NULL,
+        status text NOT NULL CHECK (status IN ('processing','done','failed')),
+        before_photo_id uuid REFERENCES ${s}.photos(id),
+        after_photo_id uuid REFERENCES ${s}.photos(id),
+        applied jsonb NOT NULL DEFAULT '[]',
+        notes jsonb NOT NULL DEFAULT '[]',
+        mode text,
+        error text,
+        created_by text NOT NULL,
+        created_at timestamptz NOT NULL DEFAULT now(),
+        finished_at timestamptz
+      );
+      CREATE INDEX previews_project ON ${s}.previews (project_id, created_at);
+    `,
+  },
 ];
 
 /** Tạo schema nếu chưa có rồi chạy các migration chưa chạy, mỗi cái trong 1 transaction. */
