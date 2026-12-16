@@ -107,6 +107,8 @@ gắn tài nguyên (keo dán gạch) chỉ để xem.
   total_diffs_vnd[], total_diff_pcts[] (1 số lẻ), cheapest}`. Dòng thiếu ở 1 phương án → `null`.
 - `POST /payments/deduct` (F3): `{amounts_vnd[] (đợt chưa trả, theo thứ tự trừ), deduct_vnd > 0}` →
   `{amounts_vnd[], deducted_vnd[], remaining_vnd}`: trừ lần lượt, mỗi đợt không âm; `remaining_vnd` = phần thợ hoàn.
+- `POST /payments/reconcile` (G4): `{requested_vnd > 0, received_vnd[] (mỗi khoản > 0)}` →
+  `{received_vnd, remaining_vnd, over_vnd, status: unpaid|partial|paid|overpaid}`: đối soát chuyển khoản.
 - `POST /contract/value`: `{base_vnd, change_orders_vnd[]}` → `{change_orders_vnd, total_vnd}`.
 - `POST /documents/quote | contract | acceptance`: dữ liệu (đã kiểm quyền, đã có số tiền) → PDF A4 tiếng Việt
   (reportlab, font Be Vietnam Pro – OFL, `services/estimator/assets/fonts`). Chỉ trình bày, không tính tiền.
