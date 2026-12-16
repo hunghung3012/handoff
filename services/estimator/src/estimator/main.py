@@ -5,6 +5,7 @@ from typing import Annotated
 
 from fastapi import Depends, FastAPI, HTTPException, Query, Response
 
+from .admin_prices import PriceImportRequest
 from .catalog import Catalog
 from .config import get_settings
 from .documents import (
@@ -77,6 +78,47 @@ def geometry_areas(req: AreasRequest) -> AreasResponse:
         return areas(req)
     except GeometryError as e:
         raise HTTPException(status_code=422, detail=str(e)) from e
+
+
+@app.get("/admin/price-tables", dependencies=[Depends(require_internal_key)])
+def admin_price_tables() -> dict:
+    """J1: các bảng giá đã nạp (số giá công bố / giá tạm)."""
+    from .admin_prices import list_tables
+    from .db import connect
+
+    s = _db_settings()
+    with connect(s.database_url) as conn:
+        return {"items": list_tables(conn, s.catalog_schema)}
+
+
+@app.post("/admin/price-imports", dependencies=[Depends(require_internal_key)])
+def admin_price_import(req: PriceImportRequest) -> dict:
+    """J1: nạp PDF công bố giá. apply=false: xem trước (rollback); apply=true: ghi + dựng lại vật liệu C1."""
+    from .admin_prices import ImportError_, run_import
+    from .catalog_import.run import import_materials, load_config
+    from .db import connect, migrate
+
+    s = _db_settings()
+    try:
+        import pdfplumber  # noqa: F401
+    except ImportError as e:
+        raise HTTPException(status_code=503, detail="Estimator chưa cài phần đọc PDF: uv sync --extra import") from e
+    with connect(s.database_url) as conn:
+        migrate(conn, s.catalog_schema)
+        try:
+            out = run_import(conn, s.catalog_schema, load_config(), req, rebuild_materials=import_materials)
+        except ImportError_ as e:
+            raise HTTPException(status_code=422, detail=str(e)) from e
+    if req.apply:
+        get_catalog.cache_clear()  # tính tiền dùng bảng giá mới ngay
+    return out
+
+
+def _db_settings():
+    s = get_settings()
+    if s.catalog_source != "db" or not s.database_url:
+        raise HTTPException(status_code=409, detail="Nạp giá cần CATALOG_SOURCE=db và DATABASE_URL (Postgres)")
+    return s
 
 
 # Tên hiển thị khu vực giá (id = region của bảng giá). Khu vực chưa có tên → hiện id.

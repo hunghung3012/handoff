@@ -16,6 +16,10 @@ export interface PythonServices {
   textureImage(id: string): Promise<{ data: Buffer; contentType: string }>;
   /** vision C3: dán mẫu lên 1 ảnh phòng → ảnh trước/sau (base64 JPEG). Chậm như measure → job nền. */
   retexture(body: unknown): Promise<unknown>;
+  /** estimator J1: bảng giá đã nạp. */
+  adminPriceTables(): Promise<unknown>;
+  /** estimator J1: nạp PDF công bố giá (apply=false: xem trước). Chậm (đọc PDF nhiều trang) → timeout dài. */
+  adminPriceImport(body: unknown): Promise<unknown>;
   /** estimator A2: khu vực có bảng giá. */
   catalogRegions(): Promise<unknown>;
   /** estimator: công việc theo bề mặt + giá vật liệu chính. */
@@ -125,6 +129,9 @@ export function createPythonServices(config: Config, fetchImpl: typeof fetch = f
     contractValue: (body) =>
       call(config.ESTIMATOR_URL, '/contract/value', { method: 'POST', body: JSON.stringify(body) }) as Promise<{ change_orders_vnd: number; total_vnd: number }>,
     quoteDelta: (body) => call(config.ESTIMATOR_URL, '/quote/delta', { method: 'POST', body: JSON.stringify(body) }),
+    adminPriceTables: () => call(config.ESTIMATOR_URL, '/admin/price-tables'),
+    adminPriceImport: (body) =>
+      call(config.ESTIMATOR_URL, '/admin/price-imports', { method: 'POST', body: JSON.stringify(body) }, 10 * 60_000),
     catalogRegions: () => call(config.ESTIMATOR_URL, '/catalog/regions'),
     catalogWorks: (region) => call(config.ESTIMATOR_URL, `/catalog/works?region=${encodeURIComponent(region)}`),
     materialCategories: (region) =>

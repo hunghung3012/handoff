@@ -514,6 +514,30 @@ paths:
       summary: "H2: PDF biên bản nghiệm thu, bàn giao (punch list, hạn bảo hành)"
       parameters: [{ name: id, in: path, required: true, schema: { type: string } }]
       responses: { "200": { description: application/pdf, content: { application/pdf: { schema: { type: string, format: binary } } } }, "409": { description: Chưa có hợp đồng } }
+  /v1/admin/me:
+    get: { summary: "Tài khoản hiện tại có quyền quản trị không (ADR-0009)", responses: { "200": { description: "{ admin: boolean }" } } }
+  /v1/admin/price-tables:
+    get: { summary: "J1 (admin): bảng giá đã nạp", responses: { "200": { description: "{ items: [{ id, region, period, asOf, note, published, provisional }] }" }, "403": { description: Không phải admin } } }
+  /v1/admin/price-imports:
+    post:
+      summary: "J1 (admin): nạp PDF công bố giá. apply=false: xem trước, không ghi; apply=true: ghi bảng giá + vật liệu C1"
+      requestBody:
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [region, period, asOf, issuer, file]
+              properties:
+                region: { type: string, example: ha-noi }
+                period: { type: string, example: 2026Q4 }
+                asOf: { type: string, format: date }
+                issuer: { type: string }
+                docNo: { type: string }
+                issuedOn: { type: string, format: date }
+                titles: { type: string, description: "JSON mảng tên từng file" }
+                apply: { type: string, enum: ["true", "false"], default: "false" }
+                file: { type: array, items: { type: string, format: binary }, description: "1–10 PDF ≤ 30 MB" }
+      responses: { "200": { description: "{ tableId, applied, documents[], prices[], unmatchedRules[], provisional[], missingResources[] }" }, "403": { description: Không phải admin }, "409": { description: Estimator không ở CATALOG_SOURCE=db }, "422": { description: PDF hỏng / không đọc được dòng giá } }
   /v1/profile-options:
     get:
       summary: "A2: lựa chọn cho hồ sơ thợ: khu vực có bảng giá (estimator /catalog/regions) + danh mục chuyên môn"

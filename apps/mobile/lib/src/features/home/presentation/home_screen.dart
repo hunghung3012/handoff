@@ -4,6 +4,8 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import '../../../core/auth/firebase_auth_service.dart';
 import '../../../core/di/injector.dart';
 import '../../../core/session/session_cubit.dart';
+import '../../../core/result/result.dart';
+import '../../admin/admin_prices_screen.dart';
 import '../../clients/presentation/clients_screen.dart';
 import '../../invites/presentation/invites_screen.dart';
 import '../../profile/profile_screen.dart';
@@ -18,6 +20,17 @@ class HomeScreen extends StatefulWidget {
 
 class _HomeScreenState extends State<HomeScreen> {
   int _tab = 0;
+
+  /// J1: tài khoản quản trị (gateway quyết định) thấy nút nạp công bố giá.
+  bool _admin = false;
+
+  @override
+  void initState() {
+    super.initState();
+    getIt<AdminRepository>().isAdmin().then((r) {
+      if (mounted && r is Ok<bool> && r.value) setState(() => _admin = true);
+    });
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -37,6 +50,12 @@ class _HomeScreenState extends State<HomeScreen> {
       appBar: AppBar(
         title: Text('Handoff · ${isContractor ? 'Thợ' : 'Khách'} ${user.phone ?? user.email ?? user.uid}${user.dev ? ' (ảo)' : ''}'),
         actions: [
+          if (_admin)
+            IconButton(
+              tooltip: 'Nạp công bố giá',
+              icon: const Icon(Icons.admin_panel_settings_outlined),
+              onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const AdminPricesScreen())),
+            ),
           IconButton(
             tooltip: 'Đăng xuất',
             icon: const Icon(Icons.logout),

@@ -31,6 +31,11 @@ const Env = z.object({
   ESTIMATOR_URL: z.string().default('http://localhost:8001'),
   VISION_URL: z.string().default('http://localhost:8002'),
   INTERNAL_KEY: z.string().default(''),
+  // Quản trị (J1 nạp giá): uid tài khoản admin, cách nhau dấu phẩy. Đăng nhập ảo vai 'admin' cũng là admin (chỉ dev).
+  ADMIN_UIDS: z
+    .string()
+    .default('')
+    .transform((v) => v.split(',').map((x) => x.trim()).filter(Boolean)),
   CORS_ORIGINS: z.string().default(''),
   LOG_LEVEL: z.string().default('info'),
 });

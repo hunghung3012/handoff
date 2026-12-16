@@ -81,6 +81,17 @@ export function registerAuth(app: FastifyInstance, config: Config, store: Store,
   });
 }
 
+/** Quản trị: vai 'admin' (đăng nhập ảo) hoặc uid nằm trong ADMIN_UIDS. */
+export function isAdmin(user: AuthUser, config: Config) {
+  return user.role === 'admin' || config.ADMIN_UIDS.includes(user.uid);
+}
+
+export function requireAdmin(req: FastifyRequest, config: Config): AuthUser {
+  const u = requireUser(req);
+  if (!isAdmin(u, config)) throw new AppError('FORBIDDEN', 'Cần quyền quản trị');
+  return u;
+}
+
 export function requireUser(req: FastifyRequest, ...roles: Role[]): AuthUser {
   if (!req.user) {
     if (req.identity) throw new AppError('ROLE_REQUIRED', 'Tài khoản chưa chọn vai trò (thợ / khách)');

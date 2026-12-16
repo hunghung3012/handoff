@@ -48,4 +48,4 @@ Cột **Trạng thái code**: `todo` / `wip` / `done` / `stub`. Cập nhật khi
 | H3 | Bảo hành | KH → T | N | P2 | OCE | todo |
 | H4 | Đánh giá thợ | KH | N | P2 | Mới | todo |
 | I1 | Trợ lý chat AI cho thợ | T | LLM + tool /quote/calc | P3 | App cũ, CAC2 | todo |
-| J1 | Admin: nạp giá Sở XD | AD | PY catalog_import prices (PDF → bảng) | P2 | Mới, OCE | done (script, chưa màn admin) |
+| J1 | Admin: nạp giá Sở XD | AD | PY catalog_import prices (PDF → bảng) + POST /admin/price-imports, GW /v1/admin/*, màn quản trị | P2 | Mới, OCE | done (xem trước rồi nạp, [ADR-0009](../04-decisions/0009-admin-by-uid-allowlist.md)) |
