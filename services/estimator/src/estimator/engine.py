@@ -4,13 +4,14 @@ from datetime import date
 from decimal import ROUND_HALF_UP, Decimal
 
 from .catalog import Catalog, Norm, NormResource
-from .materials import unit_of
+from .materials import parse_size, unit_of
 from .models import (
     CalcItem,
     CalcLine,
     CalcRequest,
     CalcResponse,
     ChosenMaterial,
+    CuttingInfo,
     DeltaRequest,
     DeltaResponse,
     MaterialChoice,
@@ -18,6 +19,7 @@ from .models import (
     ResourceLine,
     Totals,
 )
+from .tiling import cutting_plan
 
 TIERS = ("min", "median", "max")
 HUNDRED = Decimal(100)
@@ -82,6 +84,16 @@ def _choose_material(
     )
 
 
+def _tile_plan(item: CalcItem, r: NormResource, chosen: ChosenMaterial):
+    """D3: gạch lát sàn đã chọn có kích thước viên + phòng có kích thước → sơ đồ cắt; không đủ dữ liệu → None."""
+    if item.surface != "floor" or item.room_dims is None or r.kind != "material" or unit_of(r.unit) != "m2":
+        return None
+    size = parse_size(chosen.size_label, chosen.spec, chosen.name)
+    if size is None or size.t is not None:  # tấm có độ dày (thạch cao…) không phải viên lát
+        return None
+    return cutting_plan(item.room_dims.length_m, item.room_dims.width_m, size)
+
+
 def calculate(req: CalcRequest, catalog: Catalog, today: date, stale_after_days: int) -> CalcResponse:
     table = catalog.price_table(req.region, req.period)
     if table is None:
@@ -122,8 +134,16 @@ def calculate(req: CalcRequest, catalog: Catalog, today: date, stale_after_days:
             qty = item.quantity * r.coef
             override = item.price_overrides.get(r.id)
             chosen: ChosenMaterial | None = None
+            cutting: CuttingInfo | None = None
             if (choice := item.materials.get(r.id)) is not None:
                 price, chosen = _choose_material(catalog, item, norm, r, choice)
+                if (plan := _tile_plan(item, r, chosen)) is not None:
+                    cutting = CuttingInfo(
+                        tiles=plan.tiles, tile_label=plan.tile_label, full_tiles=plan.full_tiles, cut_tiles=plan.cut_tiles,
+                        purchased_m2=str(plan.purchased_m2.normalize()), waste_pct=str(plan.waste_pct),
+                        norm_quantity=str(qty.normalize()), note=plan.note(),
+                    )
+                    qty = plan.purchased_m2
                 unit_price = {t: price for t in TIERS}
                 source = chosen.source
                 if (group := table.prices.get(r.id)) is not None:
@@ -161,6 +181,7 @@ def calculate(req: CalcRequest, catalog: Catalog, today: date, stale_after_days:
                     price_source=source,
                     overridden=override is not None,
                     material=chosen,
+                    cutting=cutting,
                 )
             )
 

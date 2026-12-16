@@ -27,7 +27,7 @@ Cột **Trạng thái code**: `todo` / `wip` / `done` / `stub`. Cập nhật khi
 | C5 | AI gợi ý vật liệu | T | LLM lọc catalog | P3 | Mới | todo |
 | D1 | Mapping bề mặt → mã định mức | AD | catalog.works + norms (TT 12/2021) | P1 | CWICR | done (58 mã AK, chưa đối chiếu gốc) |
 | D2 | Tính BOQ + khoảng giá, lưu dự toán theo dự án | HT | PY /quote/calc, N lưu | P1 | CWICR, OCE | done |
-| D3 | Hao hụt theo tối ưu cắt gạch | HT | PY | P2 | OCE | todo |
+| D3 | Hao hụt theo tối ưu cắt gạch | HT | PY | P2 | OCE | done (gạch sàn: số viên theo sơ đồ cắt khi biết D×R + kích thước viên; chưa tính vỡ, lát chéo, tường) |
 | D4 | Markup: chi phí chung, lợi nhuận, VAT | T | PY | P1 | OCE, App cũ | done |
 | D5 | Cảnh báo giá cũ | HT | PY | P2 | CAC2, OCE | done (cờ stale) |
 | E1 | Lập báo giá từ dự toán, override có lý do | T | N + PY | P1 | App cũ, CAC2 | done |

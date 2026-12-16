@@ -97,6 +97,11 @@ gắn tài nguyên (keo dán gạch) chỉ để xem.
 - `POST /quote/delta`: `{region, markup, add_items[], remove_items[]}` → tổng phần thêm − tổng phần bớt (cùng công thức `/quote/calc`, gồm chung + lãi + VAT).
 - `POST /payments/schedule`: `{total_vnd, percents[]}` → `amounts_vnd[]`: làm tròn từng đợt, **đợt cuối nhận phần dư** để tổng đúng bằng giá trị hợp đồng. Tổng % ≠ 100 → 422.
 - `POST /progress/overall`: `{lines: [{weight_vnd, percent}]}` → `overall_pct` (trung bình có trọng số giá trị, 2 số lẻ).
+- D3 (trong `/quote/calc`): hạng mục sàn có `room_dims {length_m, width_m}` và gạch đã chọn có kích thước viên
+  (`size_label` / tên, vd. 600x600 mm) → khối lượng gạch = số viên theo sơ đồ cắt × diện tích viên (`tiling.py`:
+  viên nguyên + dải cạnh, 1 viên cắt được floor(cạnh / phần dư) mảnh, thử 2 hướng đặt viên), thay hệ số định mức.
+  Tài nguyên trả `cutting {tiles, full_tiles, cut_tiles, purchased_m2, waste_pct, norm_quantity, note}`.
+  Chưa tính vỡ khi thi công, lát chéo, phòng không chữ nhật, gạch tường. Gateway gửi `room_dims` từ số đo đã xác nhận.
 - `POST /estimates/compare` (C4): `{options: [{name, total_vnd, lines: [{key, label, amount_vnd, detail?}]}]}` (2–4,
   cùng mức giá, phương án đầu là gốc) → `{rows: [{key, label, amounts_vnd[], details[], diffs_vnd[]}], totals_vnd[],
   total_diffs_vnd[], total_diff_pcts[] (1 số lẻ), cheapest}`. Dòng thiếu ở 1 phương án → `null`.

@@ -102,3 +102,34 @@ describe('C4: so sánh phương án', () => {
     expect((await app.inject({ method: 'POST', url, headers: KHACH, payload: { estimateIds: [estimate.id, b.json().id] } })).statusCode).toBe(403);
   });
 });
+
+describe('D3: gạch theo sơ đồ cắt', () => {
+  it('gửi kích thước sàn đã xác nhận cho hạng mục sàn (không cho tường / trần)', async () => {
+    const seen: unknown[] = [];
+    const app = await testApp({
+      python: {
+        quoteCalc: async (body) => {
+          seen.push(body);
+          const { fakePython } = await import('./helpers.js');
+          return fakePython.quoteCalc(body);
+        },
+      },
+    });
+    const { project } = await setupProject(app);
+    const roomId = project.rooms[0]!.id;
+    const m = await app.inject({
+      method: 'POST', url: `/v1/projects/${project.id}/rooms/${roomId}/measurements`, headers: THO,
+      payload: { lengthM: '4', widthM: '3', heightM: '2.5' },
+    });
+    await app.inject({ method: 'POST', url: `/v1/measurements/${m.json().id}/confirm`, headers: THO, payload: {} });
+    const e = await app.inject({
+      method: 'POST', url: `/v1/projects/${project.id}/estimates`, headers: THO,
+      payload: { items: [{ roomId, surface: 'floor', work: 'tile' }, { roomId, surface: 'wall', work: 'paint' }] },
+    });
+    expect(e.statusCode).toBe(201);
+    const items = (seen.at(-1) as { items: { surface: string; room_dims?: object }[] }).items;
+    expect(items[0]!.room_dims).toEqual({ length_m: '4', width_m: '3' });
+    expect(items[1]!.room_dims).toBeUndefined();
+    expect(e.json().items[0].dims).toBeUndefined(); // không lưu trường phụ vào dự toán
+  });
+});

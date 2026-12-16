@@ -57,7 +57,14 @@ export function estimatesService(deps: Deps) {
       if (!m?.areas) {
         throw new AppError('CONFLICT', `Phòng '${room.name}' chưa có số đo đã xác nhận`);
       }
-      items.push({ ...it, roomName: room.name, quantity: m.areas[AREA_OF[it.surface]], measurementId: m.id });
+      items.push({
+        ...it,
+        roomName: room.name,
+        quantity: m.areas[AREA_OF[it.surface]],
+        measurementId: m.id,
+        // D3: sàn chữ nhật D × R → estimator tính số viên gạch theo sơ đồ cắt khi gạch đã chọn có kích thước.
+        dims: m.lengthM && m.widthM ? { length_m: m.lengthM, width_m: m.widthM } : undefined,
+      });
     }
     const calcItems = [];
     for (const it of items) {
@@ -69,6 +76,7 @@ export function estimatesService(deps: Deps) {
         price_overrides: it.priceOverrides,
         // C1: estimator kiểm vật liệu đúng nhóm / đơn vị và tính tiền; gateway chỉ tra vật liệu thợ nhập.
         materials: await catalog.toEstimatorChoices(user.uid, it.materials),
+        ...(it.surface === 'floor' && it.dims ? { room_dims: it.dims } : {}),
       });
     }
     const raw = await python.quoteCalc({
@@ -80,7 +88,7 @@ export function estimatesService(deps: Deps) {
         vat_pct: body.markup.vatPct,
       },
     });
-    return { p, items, result: camelize<CalcResult>(raw) };
+    return { p, items: items.map(({ dims: _d, ...rest }) => rest), result: camelize<CalcResult>(raw) };
   }
 
   return {

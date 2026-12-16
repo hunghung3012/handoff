@@ -44,6 +44,13 @@ class MaterialChoice(BaseModel):
         return self
 
 
+class RoomDims(BaseModel):
+    """D3: kích thước sàn đã xác nhận (m), để tính số viên gạch theo sơ đồ cắt."""
+
+    length_m: Decimal = Field(gt=0)
+    width_m: Decimal = Field(gt=0)
+
+
 class CalcItem(BaseModel):
     room: str
     surface: Surface
@@ -53,6 +60,8 @@ class CalcItem(BaseModel):
     price_overrides: dict[str, PriceOverride] = {}
     # C1: tài nguyên → vật liệu đã chọn (giá sản phẩm thay khoảng giá của nhóm). Không dùng cùng price_overrides.
     materials: dict[str, MaterialChoice] = {}
+    # D3: có kích thước sàn + gạch đã chọn có kích thước viên → khối lượng gạch theo sơ đồ cắt thay hệ số định mức.
+    room_dims: RoomDims | None = None
 
 
 class Markup(BaseModel):
@@ -104,6 +113,20 @@ class ResourceLine(BaseModel):
     price_source: str
     overridden: bool = False
     material: ChosenMaterial | None = None
+    cutting: "CuttingInfo | None" = None
+
+
+class CuttingInfo(BaseModel):
+    """D3: gạch theo sơ đồ cắt (thay khối lượng định mức `norm_quantity`)."""
+
+    tiles: int
+    tile_label: str
+    full_tiles: int
+    cut_tiles: int
+    purchased_m2: str
+    waste_pct: str
+    norm_quantity: str
+    note: str
 
 
 class CalcLine(BaseModel):
