@@ -23,7 +23,10 @@ Vai trò thợ/khách do gateway giữ (bảng `users`), không dùng custom cla
 | Firebase | `AUTH_MODE=firebase` | `--dart-define AUTH_MODE=firebase` |
 | Firebase + vẫn cho đăng nhập ảo để test | `ALLOW_DEV_LOGIN=true` | nút "Đăng nhập ảo (test)" |
 
-`./scripts/dev.ps1 -Auth firebase` đặt cả hai phía (kèm `ALLOW_DEV_LOGIN=true`; thêm `-NoDevLogin` để tắt).
+`./scripts/dev.ps1` (mặc định `-Auth firebase` từ 16/12/2026; `-Auth dev` để chỉ đăng nhập ảo) đặt cả hai phía
+(kèm `ALLOW_DEV_LOGIN=true`; thêm `-NoDevLogin` để tắt).
+Phiên đăng nhập giữ **10 giờ** từ lúc đăng nhập (hung chốt 16/12/2026), rồi phải đăng nhập lại: app `SESSION_HOURS`,
+gateway `SESSION_MAX_HOURS` (đổi cả hai: đặt `SESSION_HOURS=…` trong `.secrets/local.env`, dev.ps1 truyền cho cả hai).
 **Production: `ALLOW_DEV_LOGIN=false`** (mặc định) — có test chặn `X-Dev-User` khi tắt.
 
 ## Tạo project trên Firebase Console (làm 1 lần, cần trình duyệt)

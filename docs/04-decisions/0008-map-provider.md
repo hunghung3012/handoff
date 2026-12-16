@@ -40,4 +40,6 @@ marker gắn toạ độ: chạm / kéo ghim / tìm / GPS để đổi; phóng /
 - Mạng của máy dev hiện **chặn DNS openstreetmap.org**, nên fallback OSM không chạy ở đó: dùng token Mapbox.
 - Kiểu `place` là jsonb: truy vấn không gian (gần nhất, trong bán kính) về sau cần index biểu thức hoặc chuyển sang
   PostGIS `geography` — sẽ có ADR riêng khi có tính năng cần.
+- 16/12/2026: thẻ `PlacePreview` tắt bản đồ mặc định (`MAP_PREVIEW`), chỉ màn chọn vị trí có bản đồ, vì ảnh nền
+  Mapbox từ mạng máy dev mất 2,5–9 s mỗi ô (docs/03-services/mobile.md#bản-đồ).
 - Cache và giới hạn tần suất ở RAM: đủ cho 1 instance; nhiều instance thì thay bằng Redis (cùng interface).

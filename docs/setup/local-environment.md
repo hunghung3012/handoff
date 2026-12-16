@@ -62,6 +62,8 @@ File nguồn (không lên git): `data/raw/prices/ha-noi-2026q3/*.pdf`, parquet C
 - App: `--dart-define MAPBOX_PUBLIC_TOKEN=pk...` (token công khai, giới hạn URL `http://localhost:*` trong Mapbox).
   `./scripts/dev.ps1` đọc biến môi trường `MAPBOX_PUBLIC_TOKEN`, hoặc dòng `MAPBOX_PUBLIC_TOKEN=pk...` trong
   `.secrets/local.env` (gitignored; biến môi trường được ưu tiên).
+- Bản đồ nhỏ trong thẻ địa chỉ (chi tiết dự án, hồ sơ) tắt mặc định, chỉ màn chọn vị trí có bản đồ; bật lại:
+  `MAP_PREVIEW=true` trong `.secrets/local.env`. Mạng máy dev tải ảnh nền Mapbox rất chậm (2,5–9 s mỗi ô, đo 16/12/2026).
 - Chưa có token: OSM (chỉ dev). Mạng máy dev chính chặn DNS `openstreetmap.org` → không có ảnh nền / địa chỉ.
 
 ## Kiểm tra nhanh

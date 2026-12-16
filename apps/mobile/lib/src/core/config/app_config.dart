@@ -12,4 +12,10 @@ class AppConfig {
 
   /// Kiểu bản đồ Mapbox (owner/style), vd. mapbox/streets-v12, mapbox/satellite-streets-v12.
   static const mapboxStyle = String.fromEnvironment('MAPBOX_STYLE', defaultValue: 'mapbox/streets-v12');
+
+  /// Bản đồ nhỏ trong thẻ xem trước địa điểm (chi tiết dự án, hồ sơ). Mặc định tắt; màn chọn vị trí luôn có bản đồ.
+  static const mapPreview = bool.fromEnvironment('MAP_PREVIEW');
+
+  /// Phiên đăng nhập giữ bao nhiêu giờ kể từ lúc đăng nhập (khớp SESSION_MAX_HOURS của gateway).
+  static const sessionHours = int.fromEnvironment('SESSION_HOURS', defaultValue: 10);
 }
