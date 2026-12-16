@@ -178,14 +178,17 @@ class _ProjectsScreenState extends State<ProjectsScreen> {
                   ),
                 Padding(
                   padding: EdgeInsets.only(top: 12.h, bottom: 4.h),
-                  child: _FilterChipRow(
-                    counts: counts,
-                    selected: _searching && _search.text.trim().isNotEmpty ? null : current,
-                    onTap: (st) => setState(() {
-                      _selected = st;
-                      _searching = false;
-                      _search.clear();
-                    }),
+                  child: Align(
+                    alignment: Alignment.centerLeft,
+                    child: _FilterChipRow(
+                      counts: counts,
+                      selected: _searching && _search.text.trim().isNotEmpty ? null : current,
+                      onTap: (st) => setState(() {
+                        _selected = st;
+                        _searching = false;
+                        _search.clear();
+                      }),
+                    ),
                   ),
                 ),
                 Expanded(

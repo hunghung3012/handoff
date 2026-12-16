@@ -43,6 +43,14 @@ void main() {
     expect(theme.textTheme.bodyMedium?.fontFamily, FontFamily.roboto);
   });
 
+  test('màn web rộng: tỉ lệ phóng bị chặn, điện thoại giữ khung 393×852', () {
+    expect(AppUiScope.designFor(const Size(393, 852)), AppUiScope.designSize);
+    expect(AppUiScope.designFor(const Size(430, 932)), AppUiScope.designSize, reason: 'điện thoại to vẫn phóng như app cũ');
+    final web = AppUiScope.designFor(const Size(1920, 1000));
+    expect(1920 / web.width, closeTo(AppUiScope.maxScale, 1e-9));
+    expect(1000 / web.height, lessThanOrEqualTo(AppUiScope.maxScale));
+  });
+
   test('định dạng tiền và chữ như app cũ', () {
     expect(19440000.0.formattedPrice, '19,440,000');
     expect('hello world'.getTextByCasing(TextCaseType.capitalized), 'Hello World');

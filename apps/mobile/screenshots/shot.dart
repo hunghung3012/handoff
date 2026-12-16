@@ -11,6 +11,12 @@ import 'package:handoff_mobile/src/common/common.dart';
 
 const phone = Size(393, 852);
 
+/// Đổi để chụp kiểu khác (vd. web rộng): SHOT_SIZE=1920x1000.
+final shotSize = () {
+  final v = Platform.environment['SHOT_SIZE']?.split('x');
+  return v == null ? phone : Size(double.parse(v[0]), double.parse(v[1]));
+}();
+
 Future<void> _font(String family, List<String> files) async {
   final loader = FontLoader(family);
   for (final f in files) {
@@ -43,7 +49,7 @@ Future<void> shoot(
   bool wrap = true,
 }) async {
   await t.runAsync(loadFonts);
-  t.view.physicalSize = phone * 2;
+  t.view.physicalSize = shotSize * 2;
   t.view.devicePixelRatio = 2;
   addTearDown(t.view.reset);
   final key = GlobalKey();
