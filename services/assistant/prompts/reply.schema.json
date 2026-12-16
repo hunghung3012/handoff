@@ -1,0 +1,40 @@
+{
+  "$comment": "Tham số của công cụ `reply` (câu trả lời cuối của mỗi lượt). Dạng con của OpenAPI 3 để mọi nhà cung cấp LLM dùng được.",
+  "type": "object",
+  "properties": {
+    "stage": {"type": "string", "enum": ["gather", "review", "offer_image", "done"], "description": "Giai đoạn sau câu trả lời này"},
+    "message": {"type": "string", "description": "Lời nhắn tiếng Việt hiển thị cho thợ"},
+    "questions": {
+      "type": "array",
+      "description": "Câu hỏi cần thợ trả lời (tối đa 3), mỗi câu 2-5 lựa chọn nhanh",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {"type": "string"},
+          "text": {"type": "string"},
+          "options": {"type": "array", "items": {"type": "string"}}
+        },
+        "required": ["id", "text", "options"]
+      }
+    },
+    "items": {
+      "type": "array",
+      "description": "Toàn bộ danh sách vật liệu đề xuất (khi stage = review). Bỏ trống nếu không đổi danh sách.",
+      "items": {
+        "type": "object",
+        "properties": {
+          "room_id": {"type": "string"},
+          "surface": {"type": "string", "enum": ["floor", "wall", "ceiling"]},
+          "work": {"type": "string"},
+          "resource_id": {"type": "string"},
+          "material_id": {"type": "string"},
+          "reason": {"type": "string"},
+          "alternatives": {"type": "array", "items": {"type": "string"}}
+        },
+        "required": ["room_id", "surface", "work", "resource_id", "material_id", "reason"]
+      }
+    },
+    "observations": {"type": "string", "description": "Mô tả ảnh người dùng gửi (nếu có), nói rõ là ước lượng"}
+  },
+  "required": ["stage", "message"]
+}

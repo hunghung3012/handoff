@@ -10,6 +10,7 @@ import '../../acceptance/acceptance_tab.dart';
 import '../../change_orders/change_orders_tab.dart';
 import '../../estimates/presentation/estimates_tab.dart';
 import '../../payments/presentation/payments_tab.dart';
+import '../../assistant/presentation/proposals_tab.dart';
 import '../../profile/profile_screen.dart';
 import '../../quotes/data/quotes_repository.dart';
 import '../../quotes/presentation/quotes_tab.dart';
@@ -117,6 +118,8 @@ class _ProjectDetailScreenState extends State<ProjectDetailScreen> {
                 },
               ),
         ),
+      // C5: khách xem đề xuất vật liệu thợ đã chốt (thợ dùng chat AI trong tab Dự toán).
+      if (!isContractor) ('Đề xuất', (_) => ProposalsTab(key: ValueKey('prop$_gen'), projectId: id)),
       ('Báo giá', (_) => QuotesTab(key: ValueKey('quotes$_gen'), projectId: id, isContractor: isContractor, onChanged: _changed)),
       ('Tiến độ', (_) => ProgressTab(key: ValueKey('prog$_gen$st'), projectId: id, isContractor: isContractor && building, onChanged: _changed)),
       ('Thanh toán', (_) => PaymentsTab(key: ValueKey('pay$_gen'), projectId: id, isContractor: isContractor, onChanged: _changed)),

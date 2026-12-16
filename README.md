@@ -18,9 +18,10 @@ Node.js gateway (services/gateway, TypeScript, Fastify)
   auth, CRUD, luồng trạng thái, lời mời, thông báo
         │  HTTP nội bộ + X-Internal-Key
         ├──────────────► services/estimator (Python FastAPI): tính BOQ, tiền, định mức
-        └──────────────► services/vision    (Python FastAPI): đo phòng MoGe-2, retexture
+        ├──────────────► services/vision    (Python FastAPI): đo phòng MoGe-2, retexture
+        └──────────────► services/assistant (Python FastAPI): trợ lý AI gợi ý vật liệu (LLM thay được)
                  ▲
-        Firebase: Auth, Firestore, Storage, FCM
+        Firebase: Auth (+ FCM); dữ liệu ở PostgreSQL, ảnh ở Cloudinary
 ```
 
 Quy tắc vàng: **tiền chỉ tính ở estimator**, **trạng thái chỉ đổi ở gateway**, **app chỉ gọi gateway**.
@@ -36,7 +37,8 @@ handoff/
 ├── services/
 │   ├── gateway/              # Node.js + TypeScript, cổng duy nhất app gọi
 │   ├── estimator/            # Python: engine dự toán theo định mức
-│   └── vision/               # Python: đo phòng, retexture
+│   ├── vision/               # Python: đo phòng, retexture
+│   └── assistant/            # Python: trợ lý AI gợi ý vật liệu, prompts/ có version
 ├── packages/
 │   └── api-contracts/        # OpenAPI: hợp đồng API giữa app ↔ gateway ↔ service
 ├── data/
@@ -88,6 +90,7 @@ Chạy từng service riêng:
 ```bash
 cd services/estimator && uv run uvicorn estimator.main:app --reload --port 8001
 cd services/vision    && uv run uvicorn vision.main:app --reload --port 8002
+cd services/assistant && uv run uvicorn assistant.main:app --reload --port 8003   # cần GEMINI_API_KEY
 cd services/gateway   && pnpm dev                       # http://localhost:8080
 cd apps/mobile        && flutter run -d web-server --web-port 5173
 ```
@@ -100,6 +103,7 @@ Lưu trữ: PostgreSQL (ADR-0006, cài theo [docs/setup/local-environment.md](do
 ```bash
 cd services/estimator && uv run pytest
 cd services/vision    && uv run pytest
+cd services/assistant && uv run pytest              # -m live: gọi LLM thật
 cd services/gateway   && pnpm test && pnpm test:pg   # test:pg: cùng bộ test trên Postgres
 cd apps/mobile        && flutter test
 ```

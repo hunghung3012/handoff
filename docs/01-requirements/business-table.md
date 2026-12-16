@@ -24,7 +24,7 @@ Cột **Trạng thái code**: `todo` / `wip` / `done` / `stub`. Cập nhật khi
 | C2 | Chọn công việc theo bề mặt (+ ghi đè giá vật liệu có lý do) | T | N + PY /catalog/works | P1 | CAC2 | done (bản đơn giản, chưa catalog ảnh) |
 | C3 | Xem trước (retexture) | T, KH | PY /retexture + GW /v1/projects/{id}/previews (job nền, ảnh trước/sau lên Cloudinary) | P1 | Đo phòng | done (mẫu bề mặt tổng hợp, chưa nối giá) |
 | C4 | So sánh phương án | T, KH | PY /estimates/compare + GW /v1/projects/{id}/estimates/compare | P2 | CAC2 | done (thợ so 2–4 dự toán có tên theo dòng + tổng, 3 mức giá; khách xem qua báo giá) |
-| C5 | AI gợi ý vật liệu | T | LLM lọc catalog | P3 | Mới | todo |
+| C5 | AI gợi ý vật liệu | T | LLM lọc catalog | PY services/assistant (LLM + công cụ catalog) + GW /v1/.../assistant | Mới | done (chat trong Dự toán: hỏi → gợi ý sản phẩm catalog → thợ sửa → ảnh minh hoạ tạm → áp vào dự toán / chốt cho khách xem; [ADR-0010](../04-decisions/0010-llm-provider-and-prompts.md)) |
 | D1 | Mapping bề mặt → mã định mức | AD | catalog.works + norms (TT 12/2021) | P1 | CWICR | done (58 mã AK, chưa đối chiếu gốc) |
 | D2 | Tính BOQ + khoảng giá, lưu dự toán theo dự án | HT | PY /quote/calc, N lưu | P1 | CWICR, OCE | done |
 | D3 | Hao hụt theo tối ưu cắt gạch | HT | PY | P2 | OCE | done (gạch sàn: số viên theo sơ đồ cắt khi biết D×R + kích thước viên; chưa tính vỡ, lát chéo, tường) |

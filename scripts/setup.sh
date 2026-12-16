@@ -13,5 +13,6 @@ else
 fi
 (cd "$root/services/gateway" && pnpm install)
 (cd "$root/apps/mobile" && flutter pub get)
-for s in gateway estimator vision; do [ -f "$root/services/$s/.env" ] || cp "$root/services/$s/.env.example" "$root/services/$s/.env"; done
+(cd "$root/services/assistant" && uv sync)
+for s in gateway estimator vision assistant; do [ -f "$root/services/$s/.env" ] || cp "$root/services/$s/.env.example" "$root/services/$s/.env"; done
 echo "Xong. Chạy ./scripts/dev.sh"

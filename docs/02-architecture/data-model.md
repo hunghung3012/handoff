@@ -41,6 +41,10 @@ projects/{projectId}         contractorId, clientId, clientUid?, name, address, 
   previews/{id}              C3: roomId?, sourcePhotoId, surfaces{floor?,wall?,ceiling?: mã mẫu}, status(processing|done|failed),
                              beforePhotoId?, afterPhotoId? (photos kind=preview), applied[{surface,textureId,coveragePct}], notes[],
                              mode?, error?, createdBy, finishedAt?
+  assistantConversations/{id} C5: createdBy, title?, status(active|finalized), stage(gather|review|offer_image|done),
+                             messages[{id, role, at, text?, photoId?, event?, contents[], promptVersion?, model?}],
+                             proposal[{roomId, surface, work, resourceId, materialId? | contractorMaterialId?, reason?,
+                             alternatives[]?, editedByUser?}], imagePhotoId?, finalizedAt?   (giá không lưu, tra catalog khi đọc)
   reviews/{id}               H4: projectId (UNIQUE), contractorId, clientUid, rating 1–5, quality?, punctuality?, communication?,
                              comment?, reply?, repliedAt?, updatedAt?
   warrantyClaims/{id}        H3: seq, status(open|accepted|rejected|resolved|closed), note, location?, photoId?, visitAt?,

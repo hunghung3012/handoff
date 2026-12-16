@@ -450,6 +450,27 @@ export const MIGRATIONS: { name: string; up: (s: string) => string }[] = [
       CREATE INDEX reviews_contractor ON ${s}.reviews (contractor_id);
     `,
   },
+  {
+    // C5: hội thoại trợ lý vật liệu (tin nhắn + danh sách đề xuất dạng jsonb, đọc / ghi cả cụm).
+    name: '0017_assistant_conversations',
+    up: (s) => `
+      CREATE TABLE ${s}.assistant_conversations (
+        id uuid PRIMARY KEY,
+        project_id uuid NOT NULL REFERENCES ${s}.projects(id) ON DELETE CASCADE,
+        created_by text NOT NULL,
+        title text,
+        status text NOT NULL CHECK (status IN ('active','finalized')),
+        stage text NOT NULL CHECK (stage IN ('gather','review','offer_image','done')),
+        messages jsonb NOT NULL DEFAULT '[]',
+        proposal jsonb NOT NULL DEFAULT '[]',
+        image_photo_id uuid REFERENCES ${s}.photos(id) ON DELETE SET NULL,
+        finalized_at timestamptz,
+        updated_at timestamptz,
+        created_at timestamptz NOT NULL DEFAULT now()
+      );
+      CREATE INDEX assistant_conversations_project ON ${s}.assistant_conversations (project_id, created_at);
+    `,
+  },
 ];
 
 /** Tạo schema nếu chưa có rồi chạy các migration chưa chạy, mỗi cái trong 1 transaction. */

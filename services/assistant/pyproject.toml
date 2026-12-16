@@ -1,0 +1,33 @@
+[project]
+name = "handoff-assistant"
+version = "0.1.0"
+description = "Handoff: trợ lý AI gợi ý vật liệu (C5). Não LLM thay được (LLMProvider), prompt nằm trong prompts/"
+requires-python = ">=3.11"
+dependencies = [
+  "fastapi>=0.115",
+  "uvicorn[standard]>=0.30",
+  "pydantic>=2.7",
+  "pydantic-settings>=2.3",
+  "httpx>=0.27",
+  "pillow>=10",
+]
+
+[dependency-groups]
+dev = ["pytest>=8", "ruff>=0.6"]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/assistant"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src"]
+markers = ["live: gọi LLM thật (cần GEMINI_API_KEY), chạy bằng: uv run pytest -m live -s"]
+addopts = "-m 'not live'"
+
+[tool.ruff]
+line-length = 110
+target-version = "py311"

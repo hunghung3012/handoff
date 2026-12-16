@@ -10,6 +10,8 @@ import '../../../core/i18n/labels.dart';
 import '../../rooms/data/rooms_repository.dart';
 import '../../rooms/domain/room.dart';
 import '../data/estimates_repository.dart';
+import '../../assistant/domain/assistant.dart';
+import '../../assistant/presentation/assistant_chat_screen.dart';
 import 'compare_screen.dart';
 
 const surfaceLabel = {'floor': 'Sàn', 'wall': 'Tường', 'ceiling': 'Trần'};
@@ -195,6 +197,35 @@ class _EstimatesTabState extends State<EstimatesTab> {
     );
   }
 
+  /// C5: mở chat AI gợi ý vật liệu; "Áp vào dự toán" → chọn sẵn hạng mục + vật liệu (thợ vẫn bấm Tính dự toán).
+  Future<void> _openAssistant() async {
+    final lines = await Navigator.of(context).push<List<ProposalLine>>(
+      MaterialPageRoute(builder: (_) => AssistantChatScreen(projectId: widget.projectId)),
+    );
+    if (lines == null || !mounted) return;
+    final measured = {for (final r in _rooms) r.id};
+    var applied = 0;
+    final keys = <String>{};
+    setState(() {
+      for (final l in lines) {
+        final m = l.material;
+        if (m == null || !measured.contains(l.roomId)) continue;
+        final k = '${l.roomId}:${l.surface}:${l.work}';
+        final s = _sel[k] ??= EstimateSelection(roomId: l.roomId, surface: l.surface, work: l.work);
+        s.materials[l.resourceId] = m;
+        s.overrides.remove(l.resourceId);
+        keys.add(k);
+        applied++;
+      }
+    });
+    context.toast(applied == lines.length
+        ? 'Đã chọn $applied vật liệu vào dự toán, kiểm tra rồi bấm Tính dự toán'
+        : 'Đã chọn $applied/${lines.length} vật liệu (khu vực chưa có số đo xác nhận bị bỏ qua)');
+    for (final k in keys) {
+      await _previewOf(k, _sel[k]!);
+    }
+  }
+
   Future<void> _calc() async {
     setState(() => _busy = true);
     final m = [for (final c in _markup) num.tryParse(c.text.replaceAll(',', '.')) ?? 0];
@@ -252,6 +283,18 @@ class _EstimatesTabState extends State<EstimatesTab> {
         loader: _loader,
         skeleton: const SkeletonList.cards(count: 2, lines: 5),
         builder: (_, _) => ListView(padding: const EdgeInsets.all(12), children: [
+          if (widget.canEdit && _rooms.isNotEmpty)
+            Card(
+              color: Theme.of(context).colorScheme.primaryContainer,
+              child: ListTile(
+                key: const Key('open-assistant'),
+                leading: const Icon(Icons.auto_awesome),
+                title: const Text('Chat AI gợi ý vật liệu'),
+                subtitle: const Text('AI hỏi nhu cầu, gợi ý sản phẩm trong catalog; anh/chị sửa rồi áp vào dự toán'),
+                trailing: const Icon(Icons.chevron_right),
+                onTap: _openAssistant,
+              ),
+            ),
           if (_rooms.isEmpty) const ListTile(title: Text('Chưa có ${L.areaLower} nào có số đo đã xác nhận (tab ${L.area}).')),
           for (final r in _rooms)
             Card(

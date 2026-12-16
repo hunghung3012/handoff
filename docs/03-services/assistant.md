@@ -1,0 +1,53 @@
+# services/assistant (Python): trợ lý AI gợi ý vật liệu (C5)
+
+Chạy: `uv run uvicorn assistant.main:app --port 8003` (`scripts/dev.ps1` tự bật, nạp `GEMINI_API_KEY` từ
+`.secrets/local.env`). Test: `uv run pytest` (não giả, không gọi mạng); `uv run pytest -m live -s` gọi LLM thật.
+
+## Vì sao tách service
+LLM chậm (vài giây đến vài chục giây/lượt), có quota, đổi nhà cung cấp được. Gateway giữ hội thoại + quyền; estimator
+giữ catalog + tiền; assistant **không lưu gì**, nhận bối cảnh mỗi lượt ([ADR-0010](../04-decisions/0010-llm-provider-and-prompts.md)).
+
+## Thay "não" (nhà cung cấp LLM)
+- `src/assistant/llm/base.py`: `LLMProvider.generate(system, messages, tools, require_tool)` → `Completion(text, tool_calls)`.
+  Kiểu tin nhắn / công cụ trung lập (`Message`, `ToolSpec`, `ToolCall`, `ImagePart`).
+- `llm/gemini.py`: Gemini REST `generateContent` + function calling (`toolConfig.mode = ANY`), gửi lại nguyên văn
+  `content` của model (Gemini 3 cần `thoughtSignature`), thử lại 429/500/503 (2 s, 4 s).
+- `llm/fake.py`: não giả cho test. Thêm nhà cung cấp: 1 lớp con + 1 nhánh `llm/factory.py`, chọn bằng `LLM_PROVIDER`.
+- `LLM_MODEL` (mặc định `gemini-3.5-flash`, ghim phiên bản theo hung chốt 2026-12-16), `LLM_THINKING=low`.
+
+## Prompt (dữ liệu, không nằm trong code): `prompts/`
+| File | Nội dung |
+|---|---|
+| `manifest.json` | tên + **version** (semver; đổi prompt thì tăng), thứ tự ghép system prompt, chế độ, schema |
+| `system.md` | vai trò, 7 luật (chỉ sản phẩm có trong catalog, không ra số tiền, đúng khu vực / công việc, hỏi khi thiếu, trả bằng `reply`) |
+| `workflow.md` | giai đoạn `gather → propose/review → offer_image → done`, đúng phạm vi, nói thẳng khi catalog không có |
+| `catalog_rules.md` | cách dùng `catalog_shortlist`, `selectable`, `verified`, phân khúc theo `group_price` |
+| `glossary.md` | kiến thức vật liệu VN (ceramic / porcelain, men bóng / mờ, kích thước, sơn, bả, thạch cao) |
+| `examples.md` | 4 ví dụ hội thoại (hỏi, gợi ý, sửa, xác nhận) |
+| `modes/*.md` | chế độ: theo yêu cầu, người dùng nêu vật liệu, gửi ảnh, chỉnh danh sách |
+| `reply.schema.json` | tham số công cụ `reply`: stage, message, questions[{id,text,options}], items[], observations |
+Mỗi câu trả lời ghi `prompt_version` + `model` (gateway lưu vào tin nhắn) để truy lại.
+
+## Một lượt (`agent.py`)
+1. Bối cảnh: dự án (khu vực + diện tích + D×R, công việc + tài nguyên), giai đoạn, danh sách hiện tại, và
+   `catalog_shortlist` = tối đa 15 sản phẩm chọn được cho **mọi tài nguyên có nhóm vật liệu** (đọc sẵn → ít vòng gọi).
+2. Vòng công cụ (tối đa `MAX_TOOL_STEPS` = 8): `search_materials`, `list_material_categories`, `get_material`, `reply`.
+   Vòng cuối chỉ còn `reply`. Model nói "đã gợi ý" mà thiếu `items` → nhắc lại 1 lần.
+3. Kiểm từng dòng: khu vực có trong dự án, công việc có, tài nguyên thuộc công việc, `material_id` có trong catalog,
+   đúng `resource_id`, chọn được. Sai → bỏ, ghi `dropped`. Dòng thợ tự sửa (`edited_by_user`) luôn giữ.
+4. Ảnh người dùng gửi: tải URL ký (≤ 10 MB) → gửi model dạng ảnh; model ghi `observations` (ước lượng).
+
+## API
+- `GET /health` → `{provider, model, prompts, configured}`
+- `POST /chat` `{context, history[], text?, image?{url|b64}, event?, stage, proposal[]}` →
+  `{stage, message, questions[], proposal|null, observations, dropped[], prompt_version, model, tool_calls}`.
+  `422` ảnh hỏng; `503` LLM / catalog lỗi (có lý do, vd. hết quota).
+- `POST /images/generate` `{context, proposal[], material_names}` → `{image_b64, generator, placeholder, caption}`.
+  Interface `ImageGenerator`; **tạm** `PlaceholderImageGenerator` (ảnh tổng hợp liệt kê vật liệu) để thử luồng gửi ảnh
+  (hung chốt 2026-12-16). Sau: retexture C3 / AI sinh ảnh, cùng interface.
+
+## Đo thực tế (2026-12-16, catalog Hà Nội Q3/2026)
+- `gemini-3.5-flash`: lượt hỏi ~30 s, lượt gợi ý 60–150 s (giờ cao điểm). Key free tier: **20 request/ngày** cho
+  model này (mỗi lượt 1–4 request) → hết trong buổi thử, báo `503` "hết quota".
+- `gemini-3.5-flash-lite`: lượt gợi ý ~8–10 s, gợi ý đủ lót + phủ + bả + trần, quota free cao hơn.
+- Catalog chưa có gạch vân gỗ → prompt bắt AI nói thẳng thay vì chọn bừa.

@@ -135,7 +135,10 @@ export const fakePython: PythonServices = {
   }),
   catalogWorks: async (region) => ({
     region, period: '2026Q1',
-    items: [{ surface: 'floor', work: 'tile', norm_code: 'AK.51240', norm_name: 'Lát nền', unit: 'm2', materials: [] }],
+    items: [
+      { surface: 'floor', work: 'tile', norm_code: 'AK.51240', norm_name: 'Lát nền', unit: 'm2', materials: [{ id: 'tile_floor', unit: 'm2', price: null }] },
+      { surface: 'wall', work: 'paint', norm_code: 'AK.84112', norm_name: 'Sơn tường', unit: 'm2', materials: [{ id: 'paint_interior', unit: 'lít', price: null }] },
+    ],
   }),
   // Giả estimator C1: 2 nhóm (gạch lát → tile_floor, keo dán gạch chỉ để xem), 1 sản phẩm.
   materialCategories: async (region) => ({
@@ -152,9 +155,34 @@ export const fakePython: PythonServices = {
     return { total: hit ? 1 : 0, offset: Number(q.get('offset') ?? 0), items: hit ? [item] : [], echoed: query };
   },
   material: async (id) => {
-    if (id !== 'gach-lat-nen:abc') throw new AppError('NOT_FOUND', `Không tìm thấy vật liệu '${id}'`);
-    return { id, name: 'Gạch lát ceramic 60*60 cm', group_price: { min: 180000, median: 260000, max: 450000 } };
+    const all: Record<string, object> = {
+      'gach-lat-nen:abc': { name: 'Gạch lát ceramic 60*60 cm', category_id: 'gach-lat-nen', resource_id: 'tile_floor', unit: 'm2', unit_price: 158000 },
+      'gach-lat-nen:xyz': { name: 'Gạch granite 80*80 cm', category_id: 'gach-lat-nen', resource_id: 'tile_floor', unit: 'm2', unit_price: 285000 },
+      'son-noi-that:k': { name: 'Sơn nội thất màu kem', category_id: 'son-noi-that', resource_id: 'paint_interior', unit: 'lít', unit_price: 120000 },
+    };
+    const m = all[id];
+    if (!m) throw new AppError('NOT_FOUND', `Không tìm thấy vật liệu '${id}'`);
+    return { id, ...m, selectable: true, source: { label: 'Công bố giá MẪU' }, group_price: { min: 180000, median: 260000, max: 450000 } };
   },
+  // Giả assistant C5: không có danh sách → hỏi; có tin "gợi ý" → đề xuất 1 dòng sàn; xác nhận → hỏi tạo ảnh.
+  assistantChat: async (body) => {
+    const b = body as { context: { rooms: { id: string }[] }; text: string | null; event: string | null; proposal: object[]; image: { url: string } | null };
+    const base = { questions: [], observations: null, dropped: [], prompt_version: 'material-advisor/test', model: 'fake:1' };
+    if (b.image && !b.image.url.startsWith('fake://')) throw new Error('assistant cần URL ảnh');
+    if (b.event === 'proposal_confirmed') {
+      return { ...base, stage: 'offer_image', message: 'Tạo ảnh minh hoạ?', proposal: null,
+        questions: [{ id: 'image', text: 'Tạo ảnh?', options: ['Có, tạo ảnh', 'Không cần'] }] };
+    }
+    if (b.text?.includes('gợi ý')) {
+      return { ...base, stage: 'review', message: 'Đề xuất', dropped: ['WC: mã x không có trong catalog'],
+        observations: b.image ? 'Ước lượng: gạch vân đá' : null,
+        proposal: [...b.proposal.filter((x) => (x as { edited_by_user: boolean }).edited_by_user),
+          { room_id: b.context.rooms[0]!.id, surface: 'floor', work: 'tile', resource_id: 'tile_floor', material_id: 'gach-lat-nen:abc', reason: 'Hợp phòng', alternatives: ['gach-lat-nen:xyz'] }] };
+    }
+    return { ...base, stage: 'gather', message: 'Cần thêm thông tin', proposal: null,
+      questions: [{ id: 'budget', text: 'Phân khúc?', options: ['Tiết kiệm', 'Trung bình'] }] };
+  },
+  assistantImage: async () => ({ image_b64: Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 7]).toString('base64'), mime: 'image/png', generator: 'placeholder', placeholder: true, caption: 'Ảnh minh hoạ tạm' }),
   geometryAreas: async (body) => {
     // Như estimator /geometry/areas nhưng làm tròn bằng toFixed: chỉ để test luồng gateway.
     const r = (body as { rooms: { room: string; length_m: string; width_m: string; height_m: string; openings: { width_m: string; height_m: string; count: number }[] }[] }).rooms[0]!;

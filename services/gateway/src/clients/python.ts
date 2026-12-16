@@ -16,6 +16,10 @@ export interface PythonServices {
   textureImage(id: string): Promise<{ data: Buffer; contentType: string }>;
   /** vision C3: dán mẫu lên 1 ảnh phòng → ảnh trước/sau (base64 JPEG). Chậm như measure → job nền. */
   retexture(body: unknown): Promise<unknown>;
+  /** assistant C5: 1 lượt chat (LLM, có thể vài chục giây). Lỗi LLM → UPSTREAM_ERROR có lý do. */
+  assistantChat(body: unknown): Promise<unknown>;
+  /** assistant C5: ảnh minh hoạ (tạm: ảnh giữ chỗ). */
+  assistantImage(body: unknown): Promise<unknown>;
   /** estimator J1: bảng giá đã nạp. */
   adminPriceTables(): Promise<unknown>;
   /** estimator J1: nạp PDF công bố giá (apply=false: xem trước). Chậm (đọc PDF nhiều trang) → timeout dài. */
@@ -133,6 +137,10 @@ export function createPythonServices(config: Config, fetchImpl: typeof fetch = f
     estimatesCompare: (body) =>
       call(config.ESTIMATOR_URL, '/estimates/compare', { method: 'POST', body: JSON.stringify(body) }),
     quoteDelta: (body) => call(config.ESTIMATOR_URL, '/quote/delta', { method: 'POST', body: JSON.stringify(body) }),
+    assistantChat: (body) =>
+      call(config.ASSISTANT_URL, '/chat', { method: 'POST', body: JSON.stringify(body) }, 5 * 60_000),
+    assistantImage: (body) =>
+      call(config.ASSISTANT_URL, '/images/generate', { method: 'POST', body: JSON.stringify(body) }, 2 * 60_000),
     adminPriceTables: () => call(config.ESTIMATOR_URL, '/admin/price-tables'),
     adminPriceImport: (body) =>
       call(config.ESTIMATOR_URL, '/admin/price-imports', { method: 'POST', body: JSON.stringify(body) }, 10 * 60_000),

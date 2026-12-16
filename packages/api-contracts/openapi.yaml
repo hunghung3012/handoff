@@ -552,6 +552,28 @@ paths:
       summary: "H2: PDF biên bản nghiệm thu, bàn giao (punch list, hạn bảo hành)"
       parameters: [{ name: id, in: path, required: true, schema: { type: string } }]
       responses: { "200": { description: application/pdf, content: { application/pdf: { schema: { type: string, format: binary } } } }, "409": { description: Chưa có hợp đồng } }
+  /v1/projects/{id}/assistant/conversations:
+    parameters: [{ name: id, in: path, required: true, schema: { type: string } }]
+    get: { summary: "C5: hội thoại trợ lý vật liệu (thợ: tất cả; khách: chỉ bản đã chốt), kèm danh sách + thông tin vật liệu tra catalog", responses: { "200": { description: "{ items: Conversation[] }" } } }
+    post: { summary: "C5 (thợ): mở hội thoại mới { title? }", responses: { "201": { description: Conversation } } }
+  /v1/assistant/conversations/{id}:
+    get: { summary: "C5: 1 hội thoại", parameters: [{ name: id, in: path, required: true, schema: { type: string } }], responses: { "200": { description: Conversation } } }
+  /v1/assistant/conversations/{id}/messages:
+    post:
+      summary: "C5 (thợ): 1 lượt chat (AI vài giây đến vài chục giây). Tin trợ lý gồm contents: text | inquiry | materials | image_offer | image | observation"
+      parameters: [{ name: id, in: path, required: true, schema: { type: string } }]
+      requestBody: { content: { application/json: { schema: { type: object, properties: { text: { type: string }, photoId: { type: string, description: "ảnh kind survey|measure|progress" }, event: { type: string, enum: [proposal_confirmed, image_declined] } } } } } }
+      responses: { "200": { description: Conversation }, "409": { description: Hội thoại đã chốt }, "502": { description: "AI lỗi / hết quota (UPSTREAM_ERROR, có lý do)" } }
+  /v1/assistant/conversations/{id}/proposal:
+    put:
+      summary: "C5 (thợ): sửa / thêm / xoá dòng vật liệu (gửi cả danh sách); dòng đổi được đánh dấu editedByUser"
+      parameters: [{ name: id, in: path, required: true, schema: { type: string } }]
+      requestBody: { content: { application/json: { schema: { type: object, required: [items], properties: { items: { type: array, items: { type: object, required: [roomId, surface, work, resourceId], properties: { roomId: { type: string }, surface: { type: string }, work: { type: string }, resourceId: { type: string }, materialId: { type: string }, contractorMaterialId: { type: string }, reason: { type: string } } } } } } } } }
+      responses: { "200": { description: Conversation }, "400": { description: Vật liệu sai tài nguyên / công việc không có } }
+  /v1/assistant/conversations/{id}/image:
+    post: { summary: "C5 (thợ): ảnh minh hoạ (tạm: ảnh giữ chỗ), lưu ảnh dự án kind preview", parameters: [{ name: id, in: path, required: true, schema: { type: string } }], responses: { "200": { description: Conversation } } }
+  /v1/assistant/conversations/{id}/finalize:
+    post: { summary: "C5 (thợ): chốt gửi khách (khách xem được, không chat tiếp)", parameters: [{ name: id, in: path, required: true, schema: { type: string } }], responses: { "200": { description: Conversation } } }
   /v1/admin/me:
     get: { summary: "Tài khoản hiện tại có quyền quản trị không (ADR-0009)", responses: { "200": { description: "{ admin: boolean }" } } }
   /v1/admin/price-tables:
