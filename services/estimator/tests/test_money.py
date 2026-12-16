@@ -63,3 +63,34 @@ def test_deduct_more_than_unpaid_leaves_refund():
 def test_deduct_rejects_bad_input():
     assert client.post("/payments/deduct", json={"amounts_vnd": [100], "deduct_vnd": 0}).status_code == 422
     assert client.post("/payments/deduct", json={"amounts_vnd": [-1], "deduct_vnd": 10}).status_code == 422
+
+
+def test_compare_options_by_line_and_total():
+    body = {"options": [
+        {"name": "Cơ bản", "total_vnd": 10_000_000, "lines": [
+            {"key": "p1|floor|tile", "label": "Phòng 1 · Lát sàn", "amount_vnd": 6_000_000, "detail": "Gạch 60x60 NPG"},
+            {"key": "p1|ceiling|paint", "label": "Phòng 1 · Sơn trần", "amount_vnd": 1_000_000},
+        ]},
+        {"name": "Cao cấp", "total_vnd": 13_333_333, "lines": [
+            {"key": "p1|floor|tile", "label": "Phòng 1 · Lát sàn", "amount_vnd": 9_000_000, "detail": "Granite 80x80"},
+            {"key": "p1|wall|paint", "label": "Phòng 1 · Sơn tường", "amount_vnd": 1_500_000},
+        ]},
+    ]}
+    r = client.post("/estimates/compare", json=body)
+    assert r.status_code == 200, r.text
+    d = r.json()
+    assert [x["key"] for x in d["rows"]] == ["p1|floor|tile", "p1|ceiling|paint", "p1|wall|paint"]
+    assert d["rows"][0]["diffs_vnd"] == [0, 3_000_000]
+    assert d["rows"][0]["details"] == ["Gạch 60x60 NPG", "Granite 80x80"]
+    assert d["rows"][1]["amounts_vnd"] == [1_000_000, None] and d["rows"][1]["diffs_vnd"] == [0, None]
+    assert d["rows"][2]["diffs_vnd"] == [None, None]
+    assert d["total_diffs_vnd"] == [0, 3_333_333]
+    assert d["total_diff_pcts"] == ["0.0", "33.3"]
+    assert d["cheapest"] == 0
+
+
+def test_compare_needs_two_options_and_unique_lines():
+    one = {"name": "A", "total_vnd": 1, "lines": []}
+    assert client.post("/estimates/compare", json={"options": [one]}).status_code == 422
+    dup = {"name": "B", "total_vnd": 1, "lines": [{"key": "k", "label": "x", "amount_vnd": 1}] * 2}
+    assert client.post("/estimates/compare", json={"options": [one, dup]}).status_code == 422

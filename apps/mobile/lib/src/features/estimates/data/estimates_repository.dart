@@ -48,16 +48,25 @@ class EstimatesRepository {
   Future<Result<Json>> preview(String projectId, List<EstimateSelection> items, {num overheadPct = 10, num profitPct = 8, num vatPct = 10}) =>
       _api.post('/v1/projects/$projectId/estimates/preview', _body(items, overheadPct, profitPct, vatPct), (j) => j as Json);
 
+  /// [name]: tên phương án (C4), vd. Cơ bản / Cao cấp.
   Future<Result<Json>> create(
     String projectId,
     List<EstimateSelection> items, {
     num overheadPct = 10,
     num profitPct = 8,
     num vatPct = 10,
+    String? name,
   }) =>
       _api.post(
         '/v1/projects/$projectId/estimates',
-        _body(items, overheadPct, profitPct, vatPct),
+        {..._body(items, overheadPct, profitPct, vatPct), 'name': ?name},
         (j) => j as Json,
       );
+
+  /// C4: đổi tên phương án.
+  Future<Result<Json>> rename(String id, String name) => _api.patch('/v1/estimates/$id', {'name': name}, (j) => j as Json);
+
+  /// C4: so 2–4 phương án ở mức giá [tier] (min | median | max). Chênh tiền do estimator tính.
+  Future<Result<Json>> compare(String projectId, List<String> ids, {String tier = 'median'}) => _api.post(
+      '/v1/projects/$projectId/estimates/compare', {'estimateIds': ids, 'tier': tier}, (j) => j as Json);
 }

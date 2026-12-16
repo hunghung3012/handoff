@@ -1,7 +1,7 @@
 import type { FastifyInstance } from 'fastify';
 import type { Deps } from '../../deps.js';
 import { requireUser } from '../../shared/auth.js';
-import { CreateEstimateBody } from './estimates.schema.js';
+import { CompareEstimatesBody, CreateEstimateBody, RenameEstimateBody } from './estimates.schema.js';
 import { estimatesService } from './estimates.service.js';
 
 type P = { Params: { id: string } };
@@ -35,4 +35,13 @@ export async function estimatesRoutes(app: FastifyInstance, deps: Deps) {
   }));
 
   app.get<P>('/v1/estimates/:id', async (req) => svc.get(requireUser(req, 'contractor'), req.params.id));
+
+  app.patch<P>('/v1/estimates/:id', async (req) =>
+    svc.rename(requireUser(req, 'contractor'), req.params.id, RenameEstimateBody.parse(req.body).name),
+  );
+
+  /** C4: so phương án. */
+  app.post<P>('/v1/projects/:id/estimates/compare', async (req) =>
+    svc.compare(requireUser(req, 'contractor'), req.params.id, CompareEstimatesBody.parse(req.body)),
+  );
 }

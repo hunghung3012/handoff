@@ -88,6 +88,25 @@ export const fakePython: PythonServices = {
     const co = change_orders_vnd.reduce((s, x) => s + x, 0);
     return { change_orders_vnd: co, total_vnd: base_vnd + co };
   },
+  // Giả estimator C4: chênh so với phương án đầu (như /estimates/compare, không làm % chuẩn).
+  estimatesCompare: async (body) => {
+    const opts = (body as { options: { name: string; total_vnd: number; lines: { key: string; label: string; amount_vnd: number; detail: string | null }[] }[] }).options;
+    const keys = [...new Set(opts.flatMap((o) => o.lines.map((l) => l.key)))];
+    return {
+      rows: keys.map((k) => {
+        const a = opts.map((o) => o.lines.find((l) => l.key === k)?.amount_vnd ?? null);
+        return {
+          key: k, label: opts.flatMap((o) => o.lines).find((l) => l.key === k)!.label, amounts_vnd: a,
+          details: opts.map((o) => o.lines.find((l) => l.key === k)?.detail ?? null),
+          diffs_vnd: a.map((x) => (x === null || a[0] === null ? null : x - a[0]!)),
+        };
+      }),
+      totals_vnd: opts.map((o) => o.total_vnd),
+      total_diffs_vnd: opts.map((o) => o.total_vnd - opts[0]!.total_vnd),
+      total_diff_pcts: opts.map(() => '0.0'),
+      cheapest: 0,
+    };
+  },
   // Giả estimator: mỗi đơn vị khối lượng thêm +100.000đ, bớt −100.000đ (chỉ test luồng).
   quoteDelta: async (body) => {
     const b = body as { add_items: { quantity: string }[]; remove_items: { quantity: string }[] };

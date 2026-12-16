@@ -10,6 +10,7 @@ import '../../../core/i18n/labels.dart';
 import '../../rooms/data/rooms_repository.dart';
 import '../../rooms/domain/room.dart';
 import '../data/estimates_repository.dart';
+import 'compare_screen.dart';
 
 const surfaceLabel = {'floor': 'Sàn', 'wall': 'Tường', 'ceiling': 'Trần'};
 
@@ -51,6 +52,10 @@ class _EstimatesTabState extends State<EstimatesTab> {
   final _markup = [TextEditingController(text: '10'), TextEditingController(text: '8'), TextEditingController(text: '10')];
   bool _busy = false;
 
+  /// C4: tên phương án khi lưu + các dự toán chọn để so sánh.
+  final _name = TextEditingController();
+  final Set<String> _cmp = {};
+
   @override
   void initState() {
     super.initState();
@@ -59,6 +64,7 @@ class _EstimatesTabState extends State<EstimatesTab> {
 
   @override
   void dispose() {
+    _name.dispose();
     _loader.dispose();
     super.dispose();
   }
@@ -192,18 +198,47 @@ class _EstimatesTabState extends State<EstimatesTab> {
   Future<void> _calc() async {
     setState(() => _busy = true);
     final m = [for (final c in _markup) num.tryParse(c.text.replaceAll(',', '.')) ?? 0];
-    final r = await _repo.create(widget.projectId, _sel.values.toList(), overheadPct: m[0], profitPct: m[1], vatPct: m[2]);
+    final name = _name.text.trim();
+    final r = await _repo.create(widget.projectId, _sel.values.toList(),
+        overheadPct: m[0], profitPct: m[1], vatPct: m[2], name: name.isEmpty ? null : name);
     if (!mounted) return;
     setState(() => _busy = false);
     r.when(
       ok: (e) {
         _sel.clear();
         _preview.clear();
+        _name.clear();
         _showEstimate(e);
         _load();
       },
       err: (e) => ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.message))),
     );
+  }
+
+  /// C4: mở màn so sánh các phương án đã đánh dấu (theo thứ tự trong danh sách).
+  void _compare() {
+    final ids = [for (final e in _estimates) if (_cmp.contains(e['id'])) e['id'] as String];
+    Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => CompareScreen(projectId: widget.projectId, estimateIds: ids)));
+  }
+
+  Future<void> _rename(Json e) async {
+    final c = TextEditingController(text: e['name'] as String? ?? '');
+    final v = await showDialog<String>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Tên phương án'),
+        content: TextField(controller: c, autofocus: true, decoration: const InputDecoration(hintText: 'vd. Cơ bản, Khá, Cao cấp')),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Huỷ')),
+          FilledButton(onPressed: () => Navigator.pop(ctx, c.text.trim()), child: const Text('Lưu')),
+        ],
+      ),
+    );
+    c.dispose();
+    if (v == null || v.isEmpty || !mounted) return;
+    final r = await _repo.rename(e['id'] as String, v);
+    if (!mounted) return;
+    r.when(ok: (_) => _load(), err: (err) => context.toast(err.message));
   }
 
   void _showEstimate(Json e) => showModalBottomSheet<void>(
@@ -234,6 +269,7 @@ class _EstimatesTabState extends State<EstimatesTab> {
                 Expanded(child: TextField(controller: _markup[i], decoration: InputDecoration(labelText: l))),
               ],
             ]),
+            TextField(controller: _name, decoration: const InputDecoration(labelText: 'Tên phương án (tuỳ chọn, vd. Cơ bản, Cao cấp)')),
             const SizedBox(height: 8),
             FilledButton.icon(
               onPressed: _sel.isEmpty || _busy ? null : _calc,
@@ -242,13 +278,36 @@ class _EstimatesTabState extends State<EstimatesTab> {
             ),
           ],
           const Divider(height: 32),
-          Text('Dự toán đã lưu', style: Theme.of(context).textTheme.titleMedium),
+          Row(children: [
+            Expanded(child: Text('Dự toán đã lưu (phương án)', style: Theme.of(context).textTheme.titleMedium)),
+            if (_estimates.length >= 2)
+              FilledButton.tonalIcon(
+                key: const Key('compare-open'),
+                onPressed: _cmp.length < 2 ? null : _compare,
+                icon: const Icon(Icons.compare_outlined),
+                label: Text('So sánh (${_cmp.length})'),
+              ),
+          ]),
+          if (_estimates.length >= 2) Text('Đánh dấu 2–4 phương án để so.', style: Theme.of(context).textTheme.bodySmall),
           if (_estimates.isEmpty) const ListTile(title: Text('Chưa có.')),
           for (final e in _estimates)
             ListTile(
-              leading: const Icon(Icons.request_quote_outlined),
-              title: Text(vnd((e['result']['totals']['total'] as Json)['median'] as num)),
+              leading: _estimates.length >= 2
+                  ? Checkbox(
+                      key: Key('cmp-${e['id']}'),
+                      value: _cmp.contains(e['id']),
+                      onChanged: (on) => setState(() {
+                        if (on == true && _cmp.length < 4) {
+                          _cmp.add(e['id'] as String);
+                        } else {
+                          _cmp.remove(e['id']);
+                        }
+                      }),
+                    )
+                  : const Icon(Icons.request_quote_outlined),
+              title: Text('${e['name'] ?? 'Chưa đặt tên'} · ${vnd((e['result']['totals']['total'] as Json)['median'] as num)}'),
               subtitle: Text('${(e['items'] as List).length} hạng mục · ${(e['createdAt'] as String).substring(0, 16).replaceFirst('T', ' ')}'),
+              trailing: IconButton(tooltip: 'Đặt tên phương án', icon: const Icon(Icons.edit_outlined, size: 18), onPressed: () => _rename(e)),
               onTap: () => _showEstimate(e),
             ),
         ]),

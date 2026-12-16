@@ -169,6 +169,8 @@ export interface CalcResult {
 export interface Estimate {
   id: string;
   projectId: string;
+  /** C4: tên phương án (vd. Cơ bản, Cao cấp) để so sánh. */
+  name?: string;
   items: (EstimateItem & { roomName: string; quantity: string; measurementId: string })[];
   markup: { overheadPct: number; profitPct: number; vatPct: number };
   result: CalcResult;

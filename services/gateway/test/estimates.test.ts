@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { KHACH, THO, setupProject, testApp } from './helpers.js';
+import { KHACH, THO, setupEstimate, setupProject, testApp } from './helpers.js';
 
 async function confirmedRoom(app: Awaited<ReturnType<typeof testApp>>) {
   const { project } = await setupProject(app);
@@ -70,5 +70,35 @@ describe('C2 + D2: chọn hạng mục → dự toán', () => {
     const { project } = await setupProject(app);
     const r = await app.inject({ url: `/v1/projects/${project.id}/catalog/works`, headers: THO });
     expect(r.json().items[0]).toMatchObject({ surface: 'floor', work: 'tile', normCode: 'AK.51240' });
+  });
+});
+
+describe('C4: so sánh phương án', () => {
+  it('2 dự toán có tên → so theo dòng + tổng ở mức giá chọn; đổi tên; sai dự án / trùng → lỗi; khách không dùng', async () => {
+    const app = await testApp();
+    const { project, roomId, estimate } = await setupEstimate(app);
+    const b = await app.inject({
+      method: 'POST', url: `/v1/projects/${project.id}/estimates`, headers: THO,
+      payload: { name: 'Cao cấp', items: [{ roomId, surface: 'floor', work: 'tile', materials: { tile_floor: { materialId: 'gach-lat-nen:abc' } } }, { roomId, surface: 'ceiling', work: 'paint' }] },
+    });
+    expect(b.json().name).toBe('Cao cấp');
+    const ren = await app.inject({ method: 'PATCH', url: `/v1/estimates/${estimate.id}`, headers: THO, payload: { name: 'Cơ bản' } });
+    expect(ren.json().name).toBe('Cơ bản');
+
+    const url = `/v1/projects/${project.id}/estimates/compare`;
+    const c = await app.inject({ method: 'POST', url, headers: THO, payload: { estimateIds: [estimate.id, b.json().id], tier: 'max' } });
+    expect(c.statusCode).toBe(200);
+    const d = c.json();
+    expect(d.tier).toBe('max');
+    expect(d.options.map((o: { name: string }) => o.name)).toEqual(['Cơ bản', 'Cao cấp']);
+    expect(d.rows.map((r: { key: string }) => r.key)).toEqual(['Phòng ngủ|floor|tile', 'Phòng ngủ|ceiling|paint']);
+    expect(d.rows[0].details).toEqual([null, 'SP gach-lat-nen:abc']);
+    expect(d.rows[1].diffsVnd).toEqual([null, null]); // phương án gốc không có sơn trần
+    expect(d.totalsVnd).toEqual([7000000, 7000000]);
+
+    expect((await app.inject({ method: 'POST', url, headers: THO, payload: { estimateIds: [estimate.id, estimate.id] } })).statusCode).toBe(400);
+    expect((await app.inject({ method: 'POST', url, headers: THO, payload: { estimateIds: [estimate.id] } })).statusCode).toBe(400);
+    expect((await app.inject({ method: 'POST', url, headers: THO, payload: { estimateIds: [estimate.id, '00000000-0000-4000-8000-000000000000'] } })).statusCode).toBe(404);
+    expect((await app.inject({ method: 'POST', url, headers: KHACH, payload: { estimateIds: [estimate.id, b.json().id] } })).statusCode).toBe(403);
   });
 });

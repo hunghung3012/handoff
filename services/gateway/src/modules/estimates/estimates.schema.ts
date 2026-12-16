@@ -12,7 +12,11 @@ export const MaterialRefBody = z.union([
   z.object({ contractorMaterialId: z.string().min(1) }).strict(),
 ]);
 
+const OptionName = z.string().trim().min(1).max(60);
+
 export const CreateEstimateBody = z.object({
+  /** C4: tên phương án. */
+  name: OptionName.optional(),
   items: z
     .array(
       z.object({
@@ -35,3 +39,11 @@ export const CreateEstimateBody = z.object({
 });
 
 export type CreateEstimateBody = z.infer<typeof CreateEstimateBody>;
+
+export const RenameEstimateBody = z.object({ name: OptionName });
+
+/** C4: so 2–4 dự toán (phương án) ở cùng mức giá. */
+export const CompareEstimatesBody = z.object({
+  estimateIds: z.array(z.string().min(1)).min(2).max(4),
+  tier: z.enum(['min', 'median', 'max']).default('median'),
+});

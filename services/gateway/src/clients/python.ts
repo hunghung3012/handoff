@@ -30,6 +30,8 @@ export interface PythonServices {
   materials(query: string): Promise<unknown>;
   /** estimator C1: chi tiết 1 vật liệu. Không có → NOT_FOUND. */
   material(id: string, region: string): Promise<unknown>;
+  /** estimator C4: so phương án theo dòng + tổng (chênh so với phương án đầu). */
+  estimatesCompare(body: unknown): Promise<unknown>;
   /** estimator: chênh lệch tiền phát sinh (thêm − bớt). */
   quoteDelta(body: unknown): Promise<unknown>;
   /** estimator: PDF báo giá / hợp đồng / biên bản (E6, H2). */
@@ -128,6 +130,8 @@ export function createPythonServices(config: Config, fetchImpl: typeof fetch = f
       call(config.ESTIMATOR_URL, '/progress/overall', { method: 'POST', body: JSON.stringify(body) }) as Promise<{ overall_pct: string }>,
     contractValue: (body) =>
       call(config.ESTIMATOR_URL, '/contract/value', { method: 'POST', body: JSON.stringify(body) }) as Promise<{ change_orders_vnd: number; total_vnd: number }>,
+    estimatesCompare: (body) =>
+      call(config.ESTIMATOR_URL, '/estimates/compare', { method: 'POST', body: JSON.stringify(body) }),
     quoteDelta: (body) => call(config.ESTIMATOR_URL, '/quote/delta', { method: 'POST', body: JSON.stringify(body) }),
     adminPriceTables: () => call(config.ESTIMATOR_URL, '/admin/price-tables'),
     adminPriceImport: (body) =>

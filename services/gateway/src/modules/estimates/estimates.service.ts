@@ -5,7 +5,24 @@ import { camelize } from '../../shared/case.js';
 import { AppError } from '../../shared/errors.js';
 import type { CalcResult, Estimate, RoomAreas, Surface } from '../../store/types.js';
 import { catalogService } from '../catalog/catalog.service.js';
-import type { CreateEstimateBody } from './estimates.schema.js';
+import type { z } from 'zod';
+import type { CompareEstimatesBody, CreateEstimateBody } from './estimates.schema.js';
+
+type CompareResult = {
+  rows: { key: string; label: string; amounts_vnd: (number | null)[]; details: (string | null)[]; diffs_vnd: (number | null)[] }[];
+  totals_vnd: number[];
+  total_diffs_vnd: number[];
+  total_diff_pcts: (string | null)[];
+  cheapest: number;
+};
+
+/** Tên vật liệu đã chọn trong 1 dòng dự toán (estimator trả trong resources[].material). */
+function materialNames(resources: unknown[]): string | null {
+  const names = resources
+    .map((r) => (r as { material?: { name?: string } }).material?.name)
+    .filter((n): n is string => Boolean(n));
+  return names.length ? names.join(', ') : null;
+}
 
 /** Bề mặt → diện tích nào của số đo đã xác nhận (tường = đã trừ cửa). */
 const AREA_OF: Record<Surface, keyof RoomAreas> = {
@@ -79,12 +96,62 @@ export function estimatesService(deps: Deps) {
 
     async create(user: AuthUser, projectId: string, body: CreateEstimateBody): Promise<Estimate> {
       const { p, items, result } = await calc(user, projectId, body);
-      return store.estimates.create({ projectId: p.id, items, markup: body.markup, result, createdBy: user.uid });
+      return store.estimates.create({
+        projectId: p.id,
+        ...(body.name ? { name: body.name } : {}),
+        items,
+        markup: body.markup,
+        result,
+        createdBy: user.uid,
+      });
     },
 
     async list(user: AuthUser, projectId: string) {
       const p = await ownedProject(store, user, projectId);
       return (await store.estimates.listByProject(p.id)).sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+    },
+
+    /** C4: đặt tên phương án (dự toán đã lưu là bất biến, chỉ đổi tên). */
+    async rename(user: AuthUser, id: string, name: string) {
+      const e = await this.get(user, id);
+      return store.estimates.update(e.id, { name });
+    },
+
+    /**
+     * C4: so phương án theo từng dòng (phòng · bề mặt · công việc) + tổng ở cùng mức giá. Chênh tiền do estimator tính.
+     */
+    async compare(user: AuthUser, projectId: string, body: z.infer<typeof CompareEstimatesBody>) {
+      const p = await ownedProject(store, user, projectId);
+      if (new Set(body.estimateIds).size !== body.estimateIds.length) {
+        throw new AppError('VALIDATION_ERROR', 'Chọn các phương án khác nhau');
+      }
+      const ests: Estimate[] = [];
+      for (const id of body.estimateIds) {
+        const e = await store.estimates.get(id);
+        if (!e || e.projectId !== p.id) throw new AppError('NOT_FOUND', `Không tìm thấy dự toán ${id} trong dự án`);
+        ests.push(e);
+      }
+      const t = body.tier;
+      const name = (e: Estimate, i: number) => e.name ?? `Phương án ${i + 1}`;
+      const r = (await python.estimatesCompare({
+        options: ests.map((e, i) => ({
+          name: name(e, i),
+          total_vnd: e.result.totals.total[t],
+          lines: e.result.lines.map((l) => ({
+            key: `${l.room}|${l.surface}|${l.work}`,
+            label: `${l.room} · ${l.label ?? l.normName}`,
+            amount_vnd: l.directCost[t],
+            detail: materialNames(l.resources),
+          })),
+        })),
+      })) as CompareResult;
+      return {
+        tier: t,
+        options: ests.map((e, i) => ({
+          id: e.id, name: name(e, i), createdAt: e.createdAt, stalePrices: e.result.stalePrices, period: e.result.period,
+        })),
+        ...camelize<object>(r),
+      };
     },
 
     async get(user: AuthUser, id: string) {
