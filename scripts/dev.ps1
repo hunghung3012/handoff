@@ -32,6 +32,8 @@ function Open($title, $dir, $cmd) {
 }
 Open 'estimator :8001' "$root/services/estimator" 'uv run uvicorn estimator.main:app --reload --port 8001'
 Open 'vision :8002'    "$root/services/vision"    'uv run uvicorn vision.main:app --reload --port 8002'
+# Trợ lý AI (C5): đọc GEMINI_API_KEY từ .secrets/local.env (đã nạp vào biến môi trường ở trên).
+Open 'assistant :8003' "$root/services/assistant" 'uv run uvicorn assistant.main:app --reload --port 8003'
 Open 'gateway :8080'   "$root/services/gateway"   'pnpm dev'
 # Token Mapbox công khai cho ảnh nền bản đồ (ADR-0008), đọc từ biến môi trường nếu có.
 $defines = " --dart-define AUTH_MODE=$Auth"

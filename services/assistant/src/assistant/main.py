@@ -1,0 +1,67 @@
+import logging
+
+from fastapi import Depends, FastAPI, Header, HTTPException, Request
+from fastapi.responses import JSONResponse
+
+from .agent import AgentError, MaterialAdvisor
+from .catalog import CatalogClient, CatalogError
+from .config import get_settings
+from .images import create_image_generator
+from .llm.base import LLMError
+from .llm.factory import create_provider
+from .models import ChatRequest, ChatResponse, ImageRequest, ImageResponse
+from .prompts import get_library
+
+app = FastAPI(title="Handoff assistant", version="0.1.0")
+log = logging.getLogger("assistant")
+_provider = None
+
+
+@app.exception_handler(Exception)
+async def unexpected(_: Request, e: Exception) -> JSONResponse:
+    log.exception("Lỗi không mong muốn")
+    return JSONResponse(status_code=500, content={"detail": f"Lỗi trợ lý không mong muốn ({type(e).__name__})"})
+
+
+async def require_internal_key(x_internal_key: str | None = Header(default=None)) -> None:
+    expected = get_settings().internal_key
+    if expected and x_internal_key != expected:
+        raise HTTPException(status_code=401, detail="invalid internal key")
+
+
+def provider():
+    global _provider
+    if _provider is None:
+        _provider = create_provider(get_settings())
+    return _provider
+
+
+def advisor(region: str) -> MaterialAdvisor:
+    s = get_settings()
+    return MaterialAdvisor(provider(), get_library(s.prompts_dir),
+                           CatalogClient(s.estimator_url, s.internal_key, region), s.max_tool_steps)
+
+
+@app.get("/health")
+def health() -> dict:
+    s = get_settings()
+    return {"status": "ok", "service": "assistant", "provider": s.llm_provider, "model": s.llm_model,
+            "prompts": get_library(s.prompts_dir).version, "configured": bool(s.gemini_api_key) or s.llm_provider != "gemini"}
+
+
+@app.post("/chat", response_model=ChatResponse, dependencies=[Depends(require_internal_key)])
+def chat(req: ChatRequest) -> ChatResponse:
+    try:
+        return advisor(req.context.region).chat(req)
+    except AgentError as e:
+        raise HTTPException(status_code=422, detail=str(e)) from e
+    except (LLMError, CatalogError) as e:
+        log.error("%s", e)
+        raise HTTPException(status_code=503, detail=f"Trợ lý AI tạm thời không trả lời được: {e}") from e
+
+
+@app.post("/images/generate", response_model=ImageResponse, dependencies=[Depends(require_internal_key)])
+def generate_image(req: ImageRequest) -> ImageResponse:
+    if not req.proposal:
+        raise HTTPException(status_code=422, detail="Chưa có vật liệu nào để minh hoạ")
+    return create_image_generator(get_settings().image_generator).generate(req)

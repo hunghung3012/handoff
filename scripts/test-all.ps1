@@ -12,6 +12,7 @@ function Run($name, $dir, [scriptblock]$cmd) {
 }
 Run 'estimator' "$root/services/estimator" { uv run pytest -q }
 Run 'vision'    "$root/services/vision"    { uv run pytest -q }
+Run 'assistant' "$root/services/assistant" { uv run pytest -q }
 Run 'gateway'   "$root/services/gateway"   { pnpm typecheck; if ($LASTEXITCODE -eq 0) { pnpm test } }
 # Máy có Postgres (STORAGE_MODE=postgres trong .env): chạy lại cả bộ test gateway trên Postgres.
 if (Select-String -Path "$root/services/gateway/.env" -Pattern '^STORAGE_MODE=postgres' -Quiet -ErrorAction SilentlyContinue) {
