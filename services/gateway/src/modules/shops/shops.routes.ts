@@ -12,6 +12,8 @@ const Keyword = z.object({
   id: z.string().regex(/^[a-z0-9-]{1,40}$/),
   label: z.string().trim().min(1).max(60),
   query: z.string().trim().min(2).max(100),
+  /** App tick sẵn từ khoá này khi mở tab (mỗi từ khoá tick = 1 lượt Serper ở khu vực mới). */
+  default: z.boolean().default(false),
 });
 const KeywordsFile = z.object({ version: z.literal(1), keywords: z.array(Keyword).min(1).max(30) });
 export type ShopKeyword = z.infer<typeof Keyword>;
@@ -111,9 +113,21 @@ export async function shopsRoutes(app: FastifyInstance, { shops, config }: Deps)
       const first = runs.find((r) => r.status === 'rejected') as PromiseRejectedResult;
       throw first.reason;
     }
-    const items = [...merged.values()]
+    // Bỏ tiệm ngoài bán kính, giữ tối đa SHOP_SEARCH_MAX_RESULTS tiệm gần nhất.
+    const radiusKm = config.SHOP_SEARCH_RADIUS_KM;
+    const inRange = [...merged.values()]
       .map((h) => ({ ...h, distanceKm: Math.round(distanceKm(center, h) * 100) / 100 }))
+      .filter((h) => h.distanceKm <= radiusKm)
       .sort((a, b) => a.distanceKm - b.distanceKm || a.name.localeCompare(b.name, 'vi'));
-    return { provider: shops.name, center, items, failed };
+    const items = inRange.slice(0, config.SHOP_SEARCH_MAX_RESULTS);
+    return {
+      provider: shops.name,
+      center,
+      radiusKm,
+      items,
+      /** Số tiệm trong bán kính bị cắt vì vượt giới hạn. */
+      truncated: inRange.length - items.length,
+      failed,
+    };
   });
 }

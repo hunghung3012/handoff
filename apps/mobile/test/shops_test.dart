@@ -38,8 +38,9 @@ Map<String, Object?> _shopJson(String id, double km, {double? rating, int count 
 
 const _keywords = {
   'items': [
-    {'id': 'vlxd', 'label': 'Vật liệu xây dựng', 'query': 'cửa hàng vật liệu xây dựng'},
-    {'id': 'gach', 'label': 'Gạch ốp lát', 'query': 'cửa hàng gạch ốp lát'},
+    {'id': 'vlxd', 'label': 'Vật liệu xây dựng', 'query': 'cửa hàng vật liệu xây dựng', 'default': true},
+    {'id': 'gach', 'label': 'Gạch ốp lát', 'query': 'cửa hàng gạch ốp lát', 'default': true},
+    {'id': 'son', 'label': 'Sơn', 'query': 'đại lý sơn', 'default': false},
   ],
 };
 
@@ -66,6 +67,13 @@ void main() {
       expect(Shop.fromJson(_shopJson('x', 1)).hoursOn(DateTime(2026, 12, 14)), isNull);
     });
 
+    test('tick sẵn: từ khoá đánh dấu default; file không đánh dấu từ nào → tick hết', () {
+      const a = ShopKeyword(id: 'a', label: 'A', query: 'a', isDefault: true);
+      const b = ShopKeyword(id: 'b', label: 'B', query: 'b');
+      expect(ShopKeyword.defaultIds([a, b]), ['a']);
+      expect(ShopKeyword.defaultIds([b]), ['b']);
+    });
+
     test('đường dẫn tìm: từ khoá phân cách dấu phẩy, mỗi từ gõ thêm 1 tham số extra', () {
       final p = ShopsRepository.searchPath(const GeoPoint(10.85, 106.77), keywordIds: ['vlxd', 'gach'], extra: ['gỗ', 'sơn Dulux']);
       final u = Uri.parse(p);
@@ -89,6 +97,8 @@ void main() {
       'GET $searchPath': (_) => {
             'provider': 'fake',
             'center': {'lat': 10.85, 'lng': 106.77},
+            'radiusKm': 15,
+            'truncated': 3,
             'items': [
               _shopJson('gan', 0.35, phone: '+84 939 864 621', rating: 4.9, count: 20),
               _shopJson('xa', 2.4),
@@ -103,7 +113,9 @@ void main() {
     expect(find.textContaining('Chưa được cho phép lấy vị trí'), findsOneWidget);
     expect(t.widget<FilterChip>(find.byKey(const Key('kw-vlxd'))).selected, isTrue);
     expect(t.widget<FilterChip>(find.byKey(const Key('kw-gach'))).selected, isTrue);
-    expect(find.text('2 cửa hàng'), findsOneWidget);
+    expect(t.widget<FilterChip>(find.byKey(const Key('kw-son'))).selected, isFalse);
+    expect(find.text('2 cửa hàng trong 15 km'), findsOneWidget);
+    expect(find.text('Chỉ hiện 2 tiệm gần nhất, ẩn 3 tiệm xa hơn.'), findsOneWidget);
     expect(find.text('350 m'), findsOneWidget);
     expect(find.text('2,4 km'), findsOneWidget);
     expect(find.text(' 4,9'), findsOneWidget);
@@ -143,7 +155,7 @@ void main() {
     expect(find.text('Tìm (2 từ khoá)'), findsOneWidget);
     await t.tap(find.byKey(const Key('shops-search')));
     await t.pumpAndSettle();
-    expect(find.text('1 cửa hàng'), findsOneWidget);
+    expect(find.text('1 cửa hàng'), findsOneWidget); // gateway cũ không trả radiusKm → không ghi bán kính
     expect(find.textContaining('Không tìm được: gỗ công nghiệp'), findsOneWidget);
     expect(api.writes, isEmpty);
   });
