@@ -79,6 +79,12 @@ Code: `services/gateway/src/modules/rooms/rooms.service.ts`.
 Thợ chủ hoặc khách đã chấp nhận tạo được. Chỉ để xem: không đổi dự toán, báo giá.
 Code: `services/gateway/src/modules/previews/previews.service.ts`.
 
+## Ảnh tình trạng phòng (`room_condition_photo`, B6)
+`processing → done | failed`, `failed → processing` (thợ bấm thử lại). Hàng đợi chạy vision `/wall-condition` từng ảnh.
+`processing` quá 15 phút (gateway khởi động lại) được coi là `failed`. Bỏ ảnh = đặt `removedAt` (không xoá bản ghi).
+Tình trạng khu vực (`room_condition`): `confirmedAt` đặt khi thợ xác nhận, xoá khi thêm ảnh mới (phải xác nhận lại).
+AI dự toán chỉ đọc khi có `confirmedAt`. Code: `services/gateway/src/modules/room-conditions/`.
+
 ## Yêu cầu bảo hành (`warranty_claim`, H3)
 `open → accepted → resolved → closed`, `open → rejected`, `resolved → accepted` (khách: chưa đạt, `reopenCount`+1).
 Khách tạo khi dự án `warranty` và chưa quá `warrantyUntil`; thợ nhận (hẹn `visitAt`) / từ chối (bắt buộc lý do) /

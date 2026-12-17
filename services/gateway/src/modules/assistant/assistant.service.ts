@@ -15,6 +15,7 @@ import type {
   Surface,
 } from '../../store/types.js';
 import { catalogService } from '../catalog/catalog.service.js';
+import { conditionForAI } from '../room-conditions/room-conditions.logic.js';
 import { photosService } from '../photos/photos.service.js';
 import type { MessageBody, ProposalInput } from './assistant.schema.js';
 
@@ -46,6 +47,9 @@ export function assistantService(deps: Deps) {
   // ------------------------------------------------------------------ bối cảnh gửi AI
   async function context(p: Project) {
     const ms = await store.measurements.listByProject(p.id);
+    // B6: tình trạng khu vực đã xác nhận (chỉ lỗi còn tick). Khu vực chưa có → không gửi gì.
+    const conds = await store.roomConditions.listByProject(p.id);
+    const condPhotos = await store.roomConditionPhotos.listByProject(p.id);
     const works = (await python.catalogWorks(p.region)) as {
       items: { surface: Surface; work: string; label?: string | null; norm_name: string; materials: { id: string }[] }[];
     };
@@ -59,6 +63,13 @@ export function assistantService(deps: Deps) {
           id: r.id, name: r.name, kind: r.kind,
           ...(m?.areas ? { floor_m2: m.areas.floorM2, wall_m2: m.areas.wallNetM2, ceiling_m2: m.areas.ceilingM2 } : {}),
           ...(m ? { length_m: m.lengthM, width_m: m.widthM, height_m: m.heightM } : {}),
+          ...(() => {
+            const c = conditionForAI(
+              conds.find((x) => x.roomId === r.id),
+              condPhotos.filter((x) => x.roomId === r.id),
+            );
+            return c ? { condition: c } : {};
+          })(),
         };
       }),
       works: works.items.map((w) => ({

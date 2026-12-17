@@ -10,6 +10,22 @@ Stage = Literal["gather", "review", "offer_image", "done"]
 Surface = Literal["floor", "wall", "ceiling"]
 
 
+class DefectCtx(BaseModel):
+    label: str = Field(description="nhãn model, vd. Minor_Crack")
+    name: str = Field(description="tên tiếng Việt, vd. Nứt nhỏ (nứt chân chim)")
+    photos: int = Field(description="số ảnh thấy lỗi này")
+    regions: int = Field(description="số vùng khoanh được trên các ảnh")
+    max_confidence: float
+
+
+class RoomConditionCtx(BaseModel):
+    """B6: tình trạng khu vực từ ảnh tường, ĐÃ được thợ xác nhận; chỉ các lỗi thợ giữ lại."""
+
+    confirmed_at: str
+    photos: int
+    defects: list[DefectCtx] = []
+
+
 class RoomCtx(BaseModel):
     id: str
     name: str
@@ -20,6 +36,7 @@ class RoomCtx(BaseModel):
     length_m: str | None = None
     width_m: str | None = None
     height_m: str | None = None
+    condition: RoomConditionCtx | None = None
 
 
 class WorkCtx(BaseModel):

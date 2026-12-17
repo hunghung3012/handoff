@@ -20,6 +20,8 @@ import type {
   PunchItem,
   Quote,
   RetexturePreview,
+  RoomCondition,
+  RoomConditionPhoto,
   AssistantConversation,
   BankTransaction,
   Review,
@@ -161,6 +163,8 @@ export function createMemoryStore(file?: string): Store {
     changeOrders: scoped<ChangeOrder>('changeOrders'),
     punchItems: scoped<PunchItem>('punchItems'),
     previews: scoped<RetexturePreview>('previews'),
+    roomConditions: scoped<RoomCondition>('roomConditions'),
+    roomConditionPhotos: scoped<RoomConditionPhoto>('roomConditionPhotos'),
     warrantyClaims: scoped<WarrantyClaim>('warrantyClaims'),
     assistantConversations: scoped<AssistantConversation>('assistantConversations'),
     reviews: (() => {

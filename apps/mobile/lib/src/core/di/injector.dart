@@ -11,6 +11,7 @@ import '../../features/payments/data/payments_repository.dart';
 import '../../features/profile/profile_screen.dart';
 import '../../features/projects/data/projects_repository.dart';
 import '../../features/quotes/data/quotes_repository.dart';
+import '../../features/room_conditions/data/room_conditions_repository.dart';
 import '../../features/rooms/data/rooms_repository.dart';
 import '../../features/previews/data/previews_repository.dart';
 import '../../features/assistant/data/assistant_repository.dart';
@@ -55,6 +56,7 @@ Future<void> configureDependencies() async {
     ..registerLazySingleton(() => InvitesRepository(getIt()))
     ..registerLazySingleton(() => RoomsRepository(getIt()))
     ..registerLazySingleton(() => PreviewsRepository(getIt()))
+    ..registerLazySingleton(() => RoomConditionsRepository(getIt()))
     ..registerLazySingleton(() => ProjectPhotosRepository(getIt()))
     ..registerLazySingleton(() => AdminRepository(getIt()))
     ..registerLazySingleton(() => WarrantyRepository(getIt()))

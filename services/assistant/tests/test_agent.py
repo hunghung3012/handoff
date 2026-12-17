@@ -112,3 +112,21 @@ def test_review_without_items_is_nudged_once(catalog):
     r = a.chat(ChatRequest(context=CTX, text="gợi ý"))
     assert r.stage == "review" and len(r.proposal) == 1
     assert "thiếu items" in llm.calls[1][1][-1].tool_results[0].content["error"]
+
+
+def test_confirmed_room_condition_reaches_llm_and_prompt_explains_it(catalog):
+    """B6: tình trạng khu vực đã xác nhận đi vào bối cảnh; prompt dặn chỉ gợi ý bằng công việc có trong catalog."""
+    import copy
+
+    ctx = copy.deepcopy(CTX)
+    ctx["rooms"][0]["condition"] = {
+        "confirmed_at": "2026-12-17T12:00:00Z",
+        "photos": 2,
+        "defects": [{"label": "Minor_Crack", "name": "Nứt nhỏ (nứt chân chim)", "photos": 2, "regions": 3,
+                     "max_confidence": 0.91}],
+    }
+    a, llm = advisor(catalog, [reply(stage="gather", message="Phòng có nứt nhỏ, cần bả lại")])
+    a.chat(ChatRequest(context=ctx, text="Gợi ý sơn"))
+    system, msgs, _ = llm.calls[0]
+    assert "Nứt nhỏ (nứt chân chim)" in msgs[-1].text and '"regions": 3' in msgs[-1].text
+    assert "Tình trạng khu vực" in system and "không bịa mã công việc" in system

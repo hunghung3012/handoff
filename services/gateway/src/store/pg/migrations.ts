@@ -584,6 +584,41 @@ export const MIGRATIONS: { name: string; up: (s: string) => string }[] = [
       CREATE INDEX material_imports_contractor ON ${s}.material_imports (contractor_id, created_at);
     `,
   },
+  {
+    // B6: tình trạng khu vực từ ảnh tường (model ViT ở vision, ADR-0012). Ảnh là ảnh dự án kind 'survey'.
+    name: '0022_room_conditions',
+    up: (s) => `
+      CREATE TABLE ${s}.room_conditions (
+        id uuid PRIMARY KEY,
+        project_id uuid NOT NULL REFERENCES ${s}.projects(id) ON DELETE CASCADE,
+        room_id uuid NOT NULL UNIQUE REFERENCES ${s}.rooms(id) ON DELETE CASCADE,
+        unchecked_labels jsonb NOT NULL DEFAULT '[]',
+        confirmed_at timestamptz,
+        confirmed_by text,
+        created_at timestamptz NOT NULL DEFAULT now(),
+        updated_at timestamptz
+      );
+      CREATE INDEX room_conditions_project ON ${s}.room_conditions (project_id);
+      CREATE TABLE ${s}.room_condition_photos (
+        id uuid PRIMARY KEY,
+        project_id uuid NOT NULL REFERENCES ${s}.projects(id) ON DELETE CASCADE,
+        room_id uuid NOT NULL REFERENCES ${s}.rooms(id) ON DELETE CASCADE,
+        condition_id uuid NOT NULL REFERENCES ${s}.room_conditions(id) ON DELETE CASCADE,
+        photo_id uuid NOT NULL REFERENCES ${s}.photos(id),
+        batch_id uuid NOT NULL,
+        status text NOT NULL CHECK (status IN ('processing','done','failed')),
+        result jsonb,
+        model text,
+        error text,
+        removed_at timestamptz,
+        created_by text NOT NULL,
+        created_at timestamptz NOT NULL DEFAULT now(),
+        started_at timestamptz,
+        finished_at timestamptz
+      );
+      CREATE INDEX room_condition_photos_project ON ${s}.room_condition_photos (project_id, created_at);
+    `,
+  },
 ];
 
 /** Tạo schema nếu chưa có rồi chạy các migration chưa chạy, mỗi cái trong 1 transaction. */

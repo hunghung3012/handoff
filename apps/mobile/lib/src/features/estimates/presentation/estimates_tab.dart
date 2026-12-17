@@ -5,7 +5,12 @@ import 'package:pull_down_button/pull_down_button.dart';
 
 import '../../../common/common.dart';
 import '../../../core/di/injector.dart';
+import '../../../core/photos/project_photos_repository.dart';
+import '../../../core/result/result.dart';
 import '../../assistant/presentation/assistant_chat_screen.dart' show openAssistantChat;
+import '../../room_conditions/data/room_conditions_repository.dart';
+import '../../room_conditions/presentation/room_conditions_section.dart';
+import '../../rooms/data/rooms_repository.dart';
 import '../data/estimates_repository.dart';
 import 'compare_screen.dart';
 import 'estimate_builder_screen.dart';
@@ -23,6 +28,7 @@ class EstimatesTab extends StatefulWidget {
     this.onCreateQuote,
     this.location,
     this.repo,
+    this.conditions,
   });
   final String projectId;
 
@@ -35,6 +41,9 @@ class EstimatesTab extends StatefulWidget {
   /// Địa chỉ công trình (hiện ở thẻ + màn hạng mục như app cũ).
   final String? location;
   final EstimatesRepository? repo;
+
+  /// B6: mục Tình trạng phòng. null → dựng từ getIt nếu đã đăng ký (test không đăng ký thì ẩn).
+  final RoomConditionsSection Function(BuildContext context)? conditions;
 
   @override
   State<EstimatesTab> createState() => EstimatesTabState();
@@ -146,6 +155,31 @@ class EstimatesTabState extends State<EstimatesTab> {
     );
   }
 
+  Widget? _conditions(BuildContext context) {
+    if (widget.conditions != null) return widget.conditions!(context);
+    if (!getIt.isRegistered<RoomConditionsRepository>()) return null;
+    final rooms = getIt<RoomsRepository>(), photos = getIt<ProjectPhotosRepository>();
+    return RoomConditionsSection(
+      projectId: widget.projectId,
+      canEdit: widget.canEdit,
+      repo: getIt<RoomConditionsRepository>(),
+      loadRooms: () async => switch (await rooms.list(widget.projectId)) {
+        Ok(:final value) => Ok([for (final r in value) (r.id, r.name)]),
+        Err(:final error) => Err(error),
+      },
+      uploadPhoto: (roomId, bytes, filename) async => switch (await photos.upload(
+        widget.projectId,
+        kind: 'survey',
+        bytes: bytes,
+        filename: filename,
+        roomId: roomId,
+      )) {
+        Ok(:final value) => Ok(value.id),
+        Err(:final error) => Err(error),
+      },
+    );
+  }
+
   @override
   Widget build(BuildContext context) => AsyncView<List<Json>>(
     loader: _loader,
@@ -153,6 +187,7 @@ class EstimatesTabState extends State<EstimatesTab> {
     builder: (_, items) => ListView(
       padding: tabListPadding(),
       children: [
+        ?_conditions(context),
         if (widget.canEdit)
           Padding(
             padding: EdgeInsets.only(bottom: 12.h),

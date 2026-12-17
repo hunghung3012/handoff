@@ -313,6 +313,28 @@ paths:
         "400": { description: Thiếu ảnh / không phải ảnh / grid sai }
         "413": { description: Ảnh quá 15 MB }
         "502": { description: "vision lỗi (vd. model chưa sẵn sàng), message ghi lý do" }
+  /v1/projects/{id}/room-conditions:
+    get: { summary: "B6: tình trạng các khu vực đã có ảnh (thẻ ngoài tab Dự toán). Chỉ thợ chủ", parameters: [{ name: id, in: path, required: true, schema: { type: string } }], responses: { "200": { description: "{ items: RoomConditionSummary[] } (roomId, roomName, photoCount, progress { batchTotal, batchDone, batchFailed, percent, running }, findings[{ label, labelVi, checked, photoCount, regionCount, maxConfidence, photoIds }], confirmedAt, needsConfirm, thumbs[{ id, thumbUrl, status, hasDefect }])" } } }
+  /v1/projects/{id}/rooms/{roomId}/condition:
+    get: { summary: "B6: tình trạng 1 khu vực: tóm tắt + từng ảnh (status, thumbUrl, url, width, height, overall, tiles[{ row, col, box, label, labelVi, confidence, uncertain }], findings, error?)", parameters: [{ name: id, in: path, required: true, schema: { type: string } }, { name: roomId, in: path, required: true, schema: { type: string } }], responses: { "200": { description: RoomCondition } } }
+  /v1/projects/{id}/rooms/{roomId}/condition/photos:
+    post:
+      summary: "B6: thêm ảnh khảo sát (đã tải lên kind survey) → 1 lượt mới, hàng đợi vision chạy nền. Xoá xác nhận cũ"
+      parameters: [{ name: id, in: path, required: true, schema: { type: string } }, { name: roomId, in: path, required: true, schema: { type: string } }]
+      requestBody: { content: { application/json: { schema: { type: object, required: [photoIds], properties: { photoIds: { type: array, minItems: 1, maxItems: 10, items: { type: string } } } } } } }
+      responses: { "202": { description: RoomCondition }, "400": { description: "Ảnh đã có / không phải survey / khác khu vực / quá 40 ảnh" } }
+  /v1/projects/{id}/rooms/{roomId}/condition/findings:
+    patch:
+      summary: "B6: tick / bỏ tick 1 loại lỗi của khu vực (mặc định tick)"
+      parameters: [{ name: id, in: path, required: true, schema: { type: string } }, { name: roomId, in: path, required: true, schema: { type: string } }]
+      requestBody: { content: { application/json: { schema: { type: object, required: [label, checked], properties: { label: { type: string, enum: [Algae, Dampness, Major_Crack, Minor_Crack, Peeling, Spalling, Stain] }, checked: { type: boolean } } } } } }
+      responses: { "200": { description: RoomCondition } }
+  /v1/projects/{id}/rooms/{roomId}/condition/confirm:
+    post: { summary: "B6: thợ xác nhận tình trạng → AI dự toán đọc được các lỗi còn tick", parameters: [{ name: id, in: path, required: true, schema: { type: string } }, { name: roomId, in: path, required: true, schema: { type: string } }], responses: { "200": { description: RoomCondition }, "400": { description: Chưa có ảnh xong }, "409": { description: Đang phân tích } } }
+  /v1/room-condition-photos/{id}/retry:
+    post: { summary: "B6: chạy lại ảnh lỗi (failed → processing)", parameters: [{ name: id, in: path, required: true, schema: { type: string } }], responses: { "202": { description: RoomCondition }, "409": { description: Ảnh không ở trạng thái lỗi } } }
+  /v1/room-condition-photos/{id}/remove:
+    post: { summary: "B6: bỏ ảnh khỏi tình trạng khu vực (giữ bản ghi, không tính lỗi)", parameters: [{ name: id, in: path, required: true, schema: { type: string } }], responses: { "200": { description: RoomCondition } } }
   /v1/retexture/textures:
     get:
       summary: "C3: thư viện mẫu bề mặt để xem trước (vision, data/textures). Không có giá"

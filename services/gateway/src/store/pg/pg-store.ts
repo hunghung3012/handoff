@@ -94,6 +94,8 @@ const DEFS = {
   punchItems: { table: 'punch_items' },
   photos: { table: 'photos' },
   previews: { table: 'previews', json: ['surfaces', 'applied', 'notes'] },
+  roomConditions: { table: 'room_conditions', json: ['uncheckedLabels'] },
+  roomConditionPhotos: { table: 'room_condition_photos', json: ['result'] },
   warrantyClaims: { table: 'warranty_claims' },
   reviews: { table: 'reviews' },
   assistantConversations: { table: 'assistant_conversations', json: ['messages', 'proposal'] },
@@ -207,6 +209,8 @@ function storeOn(db: Db, schema: string, root: Kysely<any>): Store {
     changeOrders: scoped<any>(DEFS.changeOrders),
     punchItems: scoped<any>(DEFS.punchItems),
     previews: scoped<any>(DEFS.previews),
+    roomConditions: scoped<any>(DEFS.roomConditions),
+    roomConditionPhotos: scoped<any>(DEFS.roomConditionPhotos),
     warrantyClaims: scoped<any>(DEFS.warrantyClaims),
     assistantConversations: scoped<any>(DEFS.assistantConversations),
     reviews: {
