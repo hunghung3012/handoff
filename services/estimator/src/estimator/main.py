@@ -23,10 +23,14 @@ from .documents import (
 from .engine import EstimateError, calculate, calculate_delta
 from .geometry import AreasRequest, AreasResponse, GeometryError, areas
 from .material_import import (
+    ApplyRequest,
+    ApplyResponse,
+    CatalogPrice,
     CategoryRef,
     ImportFileError,
     ParseResult,
     Tables,
+    apply_mapping,
     extract_tables,
     parse_template,
     template_xlsx,
@@ -386,3 +390,17 @@ def material_import_extract(f: ImportFile) -> Tables:
         return extract_tables(f.filename, _decode(f))
     except ImportFileError as e:
         raise HTTPException(status_code=422, detail=str(e)) from e
+
+
+@app.post("/materials/import/apply", response_model=ApplyResponse, dependencies=[Depends(require_internal_key)])
+def material_import_apply(req: ApplyRequest, region: str = "ha-noi") -> ApplyResponse:
+    """Nhập qua AI: dựng bảng từ file theo cách ghép cột AI đưa + kiểm nguồn từng giá (file / người dùng / Sở XD)."""
+    catalog = get_catalog()
+    ids = {p.catalog_material_id for p in req.patches if p.catalog_material_id}
+    prices = {}
+    for mid in ids:
+        m = catalog.materials.get(mid)
+        if m is not None:
+            prices[mid] = CatalogPrice(id=m.id, category_id=m.category_id, name=m.name,
+                                       unit_price=int(m.unit_price) if m.unit_price is not None else None)
+    return apply_mapping(req, _import_categories(), prices)

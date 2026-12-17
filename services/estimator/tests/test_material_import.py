@@ -126,3 +126,61 @@ def test_api_template_parse_extract_and_bad_file():
 
     bad = client.post("/materials/import/parse", json={"filename": "a.docx", "file_b64": b64(b"hello")})
     assert bad.status_code == 422 and "Excel" in bad.json()["detail"]
+
+
+def test_apply_ai_mapping_checks_every_price_source():
+    from estimator.material_import import (
+        ApplyRequest,
+        CatalogPrice,
+        Mapping,
+        Patch,
+        Sheet,
+        Tables,
+        amounts_in,
+        apply_mapping,
+    )
+
+    assert {185000, 1200000} <= amounts_in("dòng 3 giá 185k, dòng 4 là 1,2 triệu") and 98000 in amounts_in("98.000đ")
+    doc = Tables(kind="xlsx", sheets=[Sheet(name="BG", rows=[
+        ["STT", "Tên hàng", "ĐVT", "Đơn giá"],
+        ["1", "Gạch vân gỗ 60x60", "m2", "185.000"],
+        ["2", "Sơn Dulux", "thùng", "1.250.000"],
+        ["3", "Gạch chống trơn", "m2", ""],
+        ["4", "Gạch thẻ", "m2", ""],
+        ["5", "Gạch bông", "m2", ""],
+        ["6", "Hàng tặng", "", ""],
+    ])])
+    catalog = {"gach-lat-nen:a": CatalogPrice(id="gach-lat-nen:a", category_id="gach-lat-nen", name="x", unit_price=200000)}
+    req = ApplyRequest(
+        document=doc,
+        mappings=[Mapping(sheet="BG", first_row=2, columns={"name": 1, "unit": 2, "unit_price": 3}, category_id="gach-lat-nen")],
+        patches=[
+            Patch(ref="BG!R3", field="category_id", value="son-noi-that"),
+            Patch(ref="BG!R4", field="unit_price_vnd", value=150000, price_source="user"),
+            Patch(ref="BG!R5", field="unit_price_vnd", value=123456, price_source="user"),  # người dùng không nói số này
+            Patch(ref="BG!R6", field="unit_price_vnd", value=1, price_source="catalog", catalog_material_id="gach-lat-nen:a"),
+        ],
+        excluded=["BG!R7"],
+        user_texts=["Gạch chống trơn giá 150k nhé"],
+    )
+    rows = {r.ref: r for r in apply_mapping(req, CATS, catalog).rows}
+    assert set(rows) == {"BG!R2", "BG!R3", "BG!R4", "BG!R5", "BG!R6"}
+    a = rows["BG!R2"]
+    assert a.ok and a.unit_price_vnd == 185000 and a.price_source == "document" and a.ai_filled == ["category_id"]
+    b = rows["BG!R3"]  # sơn tính theo lít, file ghi thùng → chặn
+    assert not b.ok and any("cần quy đổi giá" in i for i in b.issues)
+    c = rows["BG!R4"]
+    assert c.ok and c.unit_price_vnd == 150000 and c.price_source == "user"
+    d = rows["BG!R5"]
+    assert not d.ok and d.unit_price_vnd is None and any("không thấy số này" in n for n in d.notes)
+    e = rows["BG!R6"]  # giá Sở XD: lấy đúng giá công bố, không lấy số AI ghi
+    assert e.ok and e.unit_price_vnd == 200000 and e.price_source == "catalog" and e.price_ref == "gach-lat-nen:a"
+
+
+def test_api_apply():
+    r = client.post("/materials/import/apply", json={
+        "document": {"kind": "csv", "sheets": [{"name": "CSV", "rows": [["Gạch X", "99000"]]}]},
+        "mappings": [{"sheet": "CSV", "first_row": 1, "columns": {"name": 0, "unit_price": 1}, "category_id": "gach-lat-nen"}],
+    })
+    assert r.status_code == 200
+    assert r.json()["ok"] == 1 and r.json()["rows"][0]["unit"] == "m2"

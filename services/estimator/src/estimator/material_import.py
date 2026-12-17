@@ -366,3 +366,217 @@ def template_xlsx(categories: list[CategoryRef]) -> bytes:
     buf = io.BytesIO()
     wb.save(buf)
     return buf.getvalue()
+
+
+# ----------------------------------------------------------------------------- qua AI: áp cách ghép cột + sửa của AI
+# AI (service assistant) KHÔNG trả bảng vật liệu: nó trả cách ghép cột + vài ô sửa theo lời người dùng. Estimator dựng
+# bảng từ chính file đã đọc và kiểm nguồn từng con số tiền (luật 4: AI không tự ra số tiền):
+# - giá lấy từ ô trong file → nguồn "document";
+# - giá người dùng nói trong chat → phải thấy đúng số đó trong tin nhắn của người dùng → nguồn "user";
+# - giá tham khảo Sở XD → phải là sản phẩm có trong catalog, cùng nhóm, đúng giá công bố → nguồn "catalog".
+FIELDS = tuple(c.key for c in COLUMNS)
+PATCH_FIELDS = (*[f for f in FIELDS if f not in ("unit_price", "category")], "unit_price_vnd", "category_id")
+
+
+class Mapping(BaseModel):
+    """Cách đọc 1 bảng: cột nào là trường nào, dữ liệu từ dòng nào (số dòng như AI thấy: R1 = dòng đầu của bảng)."""
+
+    sheet: str
+    first_row: int = Field(ge=1)
+    last_row: int | None = None
+    columns: dict[str, int] = Field(default_factory=dict, description="trường → chỉ số cột (0 = cột đầu)")
+    category_id: str | None = Field(default=None, description="nhóm chung cho mọi dòng của bảng")
+    category_by_value: dict[str, str] = Field(default_factory=dict, description="giá trị ô cột nhóm → mã nhóm")
+
+
+class Patch(BaseModel):
+    ref: str = Field(description="'<tên bảng>!R<số dòng>'")
+    field: str
+    value: str | int | None = None
+    price_source: str | None = Field(default=None, description="unit_price_vnd: user | catalog")
+    catalog_material_id: str | None = None
+
+
+class CatalogPrice(BaseModel):
+    id: str
+    category_id: str
+    name: str
+    unit_price: int | None
+
+
+class ApplyRequest(BaseModel):
+    document: Tables
+    mappings: list[Mapping] = Field(default_factory=list)
+    patches: list[Patch] = Field(default_factory=list)
+    excluded: list[str] = Field(default_factory=list)
+    user_texts: list[str] = Field(default_factory=list, description="mọi tin nhắn người dùng (để kiểm giá 'user')")
+
+
+class DraftRow(BaseModel):
+    ref: str
+    name: str | None = None
+    category_id: str | None = None
+    unit: str | None = None
+    unit_price_vnd: int | None = None
+    price_source: str | None = None
+    price_ref: str | None = None
+    code: str | None = None
+    brand: str | None = None
+    spec: str | None = None
+    color: str | None = None
+    origin: str | None = None
+    supplier: str | None = None
+    quoted_at: str | None = None
+    note: str | None = None
+    #: trường do AI điền / sửa (không lấy nguyên văn từ file)
+    ai_filled: list[str] = Field(default_factory=list)
+    #: lỗi chặn nhập (thiếu tên / nhóm / giá, sai đơn vị…)
+    issues: list[str] = Field(default_factory=list)
+    #: lưu ý không chặn (AI bỏ giá không có nguồn…)
+    notes: list[str] = Field(default_factory=list)
+    ok: bool = False
+
+
+class ApplyResponse(BaseModel):
+    rows: list[DraftRow]
+    total: int
+    ok: int
+
+
+_AMOUNT = re.compile(r"(\d+(?:[.,]\d+)*)(?:\s*(k|nghìn|ngàn|nghin|ngan|tr|triệu|trieu)(?!\w))?", re.IGNORECASE)
+
+
+def amounts_in(text: str) -> set[int]:
+    """Số tiền người dùng gõ: '185000', '185.000', '185k', '1,2 triệu' → số nguyên đồng."""
+    out: set[int] = set()
+    for num, unit in _AMOUNT.findall(text):
+        mult = {"k": 1000, "nghìn": 1000, "ngàn": 1000, "nghin": 1000, "ngan": 1000,
+                "tr": 1_000_000, "triệu": 1_000_000, "trieu": 1_000_000}.get(unit.lower(), 1)
+        if re.fullmatch(r"\d{1,3}([.,]\d{3})+", num):
+            out.add(int(re.sub(r"[.,]", "", num)) * mult)
+        try:
+            v = Decimal(num.replace(",", ".")) * mult
+        except ArithmeticError:
+            continue
+        if v == v.to_integral_value():
+            out.add(int(v))
+    return out
+
+
+def apply_mapping(req: ApplyRequest, categories: list[CategoryRef], catalog: dict[str, CatalogPrice]) -> ApplyResponse:
+    cats = {c.id: c for c in categories}
+    by_name = {fold(c.name): c for c in categories}
+    sheets = {s.name: s for s in req.document.sheets}
+    said = set().union(*(amounts_in(t) for t in req.user_texts)) if req.user_texts else set()
+    patches: dict[str, list[Patch]] = {}
+    for p in req.patches:
+        patches.setdefault(p.ref, []).append(p)
+    excluded = set(req.excluded)
+    rows: list[DraftRow] = []
+    for m in req.mappings:
+        sheet = sheets.get(m.sheet)
+        if sheet is None:
+            continue
+        width = max((len(r) for r in sheet.rows), default=0)
+        cols = {k: v for k, v in m.columns.items() if k in FIELDS and 0 <= v < width}
+        last = min(m.last_row or len(sheet.rows), len(sheet.rows))
+        for n in range(m.first_row, last + 1):
+            ref = f"{sheet.name}!R{n}"
+            raw = sheet.rows[n - 1]
+            vals = {k: (raw[j] if j < len(raw) else "").strip() for k, j in cols.items()}
+            if ref in excluded or not any(vals.values()):
+                continue
+            rows.append(_build_row(ref, vals, m, patches.get(ref, []), cats, by_name, catalog, said))
+    return ApplyResponse(rows=rows, total=len(rows), ok=sum(r.ok for r in rows))
+
+
+def _build_row(ref: str, vals: dict[str, str], m: Mapping, patches: list[Patch], cats: dict[str, CategoryRef],
+               by_name: dict[str, CategoryRef], catalog: dict[str, CatalogPrice], said: set[int]) -> DraftRow:
+    r = DraftRow(ref=ref)
+    for k in ("name", "code", "brand", "spec", "color", "origin", "supplier", "note"):
+        if vals.get(k):
+            setattr(r, k, vals[k][:BY_KEY[k].max_len])
+    if vals.get("quoted_at"):
+        r.quoted_at = _date(vals["quoted_at"])
+        if r.quoted_at is None:
+            r.notes.append(f"Ngày báo giá '{vals['quoted_at']}' không đọc được, đã bỏ")
+    # Nhóm: ô cột nhóm (theo bảng tra AI đưa, hoặc trùng tên/mã nhóm) → nhóm chung của bảng.
+    cell_cat = vals.get("category", "")
+    cat = None
+    if cell_cat:
+        cid = m.category_by_value.get(cell_cat)
+        cat = cats.get(cid or "") or cats.get(cell_cat) or by_name.get(fold(cell_cat))
+    if cat is None and m.category_id:
+        cat = cats.get(m.category_id)
+        if cat:
+            r.ai_filled.append("category_id")
+    file_unit = vals.get("unit", "")
+    unit_ok = False
+    if vals.get("unit_price"):
+        r.unit_price_vnd = _price(vals["unit_price"])
+        if r.unit_price_vnd is None:
+            r.issues.append(f"Giá '{vals['unit_price']}' không đọc được thành số tiền")
+        else:
+            r.price_source = "document"
+    for p in patches:
+        if p.field == "category_id":
+            c = cats.get(str(p.value or ""))
+            if c:
+                cat = c
+                _mark(r, "category_id")
+        elif p.field == "unit":
+            # AI chỉ được xác nhận "giá đã là theo đơn vị của nhóm" (người dùng đã trả lời), không đổi đơn vị.
+            unit_ok = True
+        elif p.field == "unit_price_vnd":
+            _price_patch(r, p, catalog, said, cat)
+        elif p.field in PATCH_FIELDS:
+            v = None if p.value in (None, "") else str(p.value)
+            if p.field == "quoted_at" and v:
+                v = _date(v)
+            setattr(r, p.field, v[:BY_KEY[p.field].max_len] if v and p.field in BY_KEY else v)
+            _mark(r, p.field)
+    if cat:
+        r.category_id, r.unit = cat.id, cat.unit
+        if file_unit and norm_unit(file_unit) != norm_unit(cat.unit) and not unit_ok:
+            r.issues.append(f"File ghi đơn vị '{file_unit}', nhóm {cat.name} tính theo {cat.unit}: cần quy đổi giá")
+        if r.price_ref and catalog.get(r.price_ref) and catalog[r.price_ref].category_id != cat.id:
+            r.notes.append("Giá tham khảo Sở XD khác nhóm, đã bỏ")
+            r.unit_price_vnd = r.price_source = r.price_ref = None
+    else:
+        r.issues.append("Chưa xác định được nhóm vật liệu")
+    if not r.name:
+        r.issues.append("Thiếu tên vật liệu")
+    if r.unit_price_vnd is None and not any(i.startswith("Giá '") for i in r.issues):
+        r.issues.append("Thiếu đơn giá")
+    r.ok = not r.issues
+    return r
+
+
+def _mark(r: DraftRow, f: str) -> None:
+    if f not in r.ai_filled:
+        r.ai_filled.append(f)
+
+
+def _price_patch(r: DraftRow, p: Patch, catalog: dict[str, CatalogPrice], said: set[int], cat: CategoryRef | None) -> None:
+    try:
+        v = int(p.value) if p.value is not None else None
+    except (TypeError, ValueError):
+        v = None
+    if p.price_source == "user" and v and v > 0:
+        if v in said:
+            r.unit_price_vnd, r.price_source, r.price_ref = v, "user", None
+            r.issues = [i for i in r.issues if not i.startswith("Giá '")]
+            _mark(r, "unit_price_vnd")
+        else:
+            r.notes.append(f"AI điền giá {v:,} đ nhưng không thấy số này trong tin nhắn của anh/chị, đã bỏ".replace(",", "."))
+    elif p.price_source == "catalog" and p.catalog_material_id:
+        mat = catalog.get(p.catalog_material_id)
+        if mat is None or mat.unit_price is None:
+            r.notes.append("AI chọn giá tham khảo không có trong catalog Sở XD, đã bỏ")
+        else:
+            # Lấy đúng giá công bố, không lấy số AI ghi.
+            r.unit_price_vnd, r.price_source, r.price_ref = mat.unit_price, "catalog", mat.id
+            r.issues = [i for i in r.issues if not i.startswith("Giá '")]
+            _mark(r, "unit_price_vnd")
+    else:
+        r.notes.append("AI điền giá không rõ nguồn, đã bỏ")
