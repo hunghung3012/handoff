@@ -59,7 +59,7 @@ class _MyMaterialsScreenState extends State<MyMaterialsScreen> {
   Future<void> _edit([MaterialItem? m]) async {
     final saved = await showDialog<bool>(
       context: context,
-      builder: (_) => _MaterialForm(repo: _repo, categories: _cats, item: m),
+      builder: (_) => MaterialFormDialog(repo: _repo, categories: _cats, item: m),
     );
     if (saved == true) await _load();
   }
@@ -150,23 +150,43 @@ class _MyMaterialsScreenState extends State<MyMaterialsScreen> {
       );
 }
 
-class _MaterialForm extends StatefulWidget {
-  const _MaterialForm({required this.repo, required this.categories, this.item});
+/// Thêm / sửa vật liệu của thợ (dùng chung: màn Vật liệu của tôi, trang quản lý vật liệu).
+class MaterialFormDialog extends StatefulWidget {
+  const MaterialFormDialog({super.key, required this.repo, required this.categories, this.item});
   final CatalogRepository repo;
   final List<MaterialCategory> categories;
   final MaterialItem? item;
 
   @override
-  State<_MaterialForm> createState() => _MaterialFormState();
+  State<MaterialFormDialog> createState() => MaterialFormDialogState();
 }
 
-class _MaterialFormState extends State<_MaterialForm> {
+class MaterialFormDialogState extends State<MaterialFormDialog> {
   late String _cat = widget.item?.categoryId ?? widget.categories.firstWhere((c) => c.resourceId != null, orElse: () => widget.categories.first).id;
   late final _name = TextEditingController(text: widget.item?.name);
   late final _brand = TextEditingController(text: widget.item?.brand);
   late final _spec = TextEditingController(text: widget.item?.spec);
   late final _price = TextEditingController(text: widget.item?.unitPrice?.toString());
   late final _note = TextEditingController(text: widget.item?.note);
+  late final _code = TextEditingController(text: widget.item?.code);
+  late final _color = TextEditingController(text: widget.item?.color);
+  late final _origin = TextEditingController(text: widget.item?.origin);
+  late final _supplier = TextEditingController(text: widget.item?.supplier);
+  late final _quoted = TextEditingController(text: _toVnDate(widget.item?.quotedAt));
+
+  static String? _toVnDate(String? iso) {
+    final d = iso == null ? null : DateTime.tryParse(iso);
+    return d == null ? null : '${d.day.toString().padLeft(2, '0')}/${d.month.toString().padLeft(2, '0')}/${d.year}';
+  }
+
+  /// dd/mm/yyyy → yyyy-mm-dd; trống → ''; sai → null.
+  static String? _toIso(String s) {
+    if (s.trim().isEmpty) return '';
+    final m = RegExp(r'^(\d{1,2})/(\d{1,2})/(\d{4})$').firstMatch(s.trim());
+    if (m == null) return null;
+    final d = DateTime.tryParse('${m.group(3)}-${m.group(2)!.padLeft(2, '0')}-${m.group(1)!.padLeft(2, '0')}');
+    return d?.toIso8601String().substring(0, 10);
+  }
   String? _error;
   bool _busy = false;
 
@@ -176,6 +196,11 @@ class _MaterialFormState extends State<_MaterialForm> {
     final price = int.tryParse(_price.text.replaceAll(RegExp(r'[.\s,đ]'), ''));
     if (_name.text.trim().isEmpty || price == null || price <= 0) {
       setState(() => _error = 'Cần tên và giá > 0');
+      return;
+    }
+    final quoted = _toIso(_quoted.text);
+    if (quoted == null) {
+      setState(() => _error = 'Ngày báo giá dạng dd/mm/yyyy');
       return;
     }
     setState(() => _busy = true);
@@ -189,6 +214,11 @@ class _MaterialFormState extends State<_MaterialForm> {
         spec: _spec.text.trim(),
         unitPriceVnd: price,
         note: _note.text.trim(),
+        code: _code.text.trim(),
+        color: _color.text.trim(),
+        origin: _origin.text.trim(),
+        supplier: _supplier.text.trim(),
+        quotedAt: quoted,
       ),
       success: (m) => 'Đã lưu "${m.name}"',
     );
@@ -220,7 +250,12 @@ class _MaterialFormState extends State<_MaterialForm> {
               keyboardType: TextInputType.number,
               decoration: InputDecoration(labelText: 'Giá (đ/${_c.unit}, chưa VAT)'),
             ),
-            TextField(controller: _note, decoration: const InputDecoration(labelText: 'Nguồn giá (vd. báo giá đại lý X ngày …)')),
+            TextField(controller: _code, decoration: const InputDecoration(labelText: 'Mã sản phẩm')),
+            TextField(controller: _color, decoration: const InputDecoration(labelText: 'Màu')),
+            TextField(controller: _origin, decoration: const InputDecoration(labelText: 'Xuất xứ')),
+            TextField(controller: _supplier, decoration: const InputDecoration(labelText: 'Nhà cung cấp / đại lý')),
+            TextField(controller: _quoted, decoration: const InputDecoration(labelText: 'Ngày báo giá (dd/mm/yyyy)')),
+            TextField(controller: _note, decoration: const InputDecoration(labelText: 'Ghi chú (vd. nguồn giá, điều kiện)')),
             if (_error != null) Padding(padding: const EdgeInsets.only(top: 8), child: Text(_error!, style: TextStyle(color: Theme.of(context).colorScheme.error))),
           ]),
         ),

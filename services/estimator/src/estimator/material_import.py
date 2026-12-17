@@ -538,7 +538,11 @@ def _build_row(ref: str, vals: dict[str, str], m: Mapping, patches: list[Patch],
     if cat:
         r.category_id, r.unit = cat.id, cat.unit
         if file_unit and norm_unit(file_unit) != norm_unit(cat.unit) and not unit_ok:
-            r.issues.append(f"File ghi đơn vị '{file_unit}', nhóm {cat.name} tính theo {cat.unit}: cần quy đổi giá")
+            if r.price_source == "user":
+                # Giá người dùng tự nói trong chat là giá theo đơn vị của nhóm (AI đã hỏi theo đơn vị đó).
+                r.notes.append(f"File ghi '{file_unit}', giá anh/chị báo được hiểu là đồng/{cat.unit}")
+            else:
+                r.issues.append(f"File ghi đơn vị '{file_unit}', nhóm {cat.name} tính theo {cat.unit}: cần quy đổi giá")
         if r.price_ref and catalog.get(r.price_ref) and catalog[r.price_ref].category_id != cat.id:
             r.notes.append("Giá tham khảo Sở XD khác nhóm, đã bỏ")
             r.unit_price_vnd = r.price_source = r.price_ref = None

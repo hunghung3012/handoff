@@ -23,7 +23,7 @@ def reply(**args):
 
 
 def test_prompt_library_is_versioned_and_separate():
-    assert LIB.version == "material-import/1.0.0"
+    assert LIB.version == "material-import/1.1.0"
     s = LIB.system_prompt()
     assert "Không bao giờ tự nghĩ ra số tiền" in s and "Checklist kiểm tra tài liệu" in s
     assert set(LIB.reply_schema["required"]) == {"message", "ready"}
@@ -47,7 +47,7 @@ def test_first_turn_maps_columns_and_drops_invalid_parts(catalog):
         ready=False,
     )])
     r = MaterialImporter(llm, LIB, catalog).chat(ImportChatRequest(document=DOC, event="start"))
-    assert r.prompt_version == "material-import/1.0.0" and r.questions[0].options == ["Tôi nhập giá", "Lấy giá Sở XD"]
+    assert r.prompt_version == "material-import/1.1.0" and r.questions[0].options == ["Tôi nhập giá", "Lấy giá Sở XD"]
     assert len(r.mappings) == 1 and r.mappings[0].columns == {"name": 1, "unit": 2, "unit_price": 3}
     assert [(p.ref, p.field) for p in r.patches] == [("BG!R2", "brand")]
     assert r.excluded == ["BG!R4"]

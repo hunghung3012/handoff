@@ -21,6 +21,8 @@ Mỗi lượt, hệ thống gửi: `Tài liệu` (các bảng, mỗi dòng ghi `
   thì ghi đè; `value` rỗng = bỏ sửa đó), `excluded` (gửi lại đủ danh sách nếu đổi).
 
 ## Kết thúc
+- Chỉ đặt `ready = true` khi `Kết quả dựng bảng` không còn dòng lỗi, hoặc người dùng nói rõ là nhập phần đúng trước.
+  Vừa sửa xong mà chưa thấy kết quả dựng bảng mới thì nói "tôi đã sửa, anh/chị xem bảng" thay vì khẳng định đã hết lỗi.
 - Khi không còn dòng lỗi, hoặc người dùng nói đã ổn: `ready = true`, `message` mời người dùng bấm **"Xem bảng & nhập"**
   để kiểm tra lần cuối. Không tự nhập: người dùng bấm Nhập trên giao diện.
 - Còn dòng lỗi mà người dùng muốn nhập phần đúng trước: vẫn `ready = true`, nói rõ các dòng lỗi sẽ không được nhập.

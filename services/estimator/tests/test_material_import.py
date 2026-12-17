@@ -157,18 +157,22 @@ def test_apply_ai_mapping_checks_every_price_source():
         patches=[
             Patch(ref="BG!R3", field="category_id", value="son-noi-that"),
             Patch(ref="BG!R4", field="unit_price_vnd", value=150000, price_source="user"),
+            Patch(ref="BG!R3", field="unit_price_vnd", value=98000, price_source="user"),
             Patch(ref="BG!R5", field="unit_price_vnd", value=123456, price_source="user"),  # người dùng không nói số này
             Patch(ref="BG!R6", field="unit_price_vnd", value=1, price_source="catalog", catalog_material_id="gach-lat-nen:a"),
         ],
         excluded=["BG!R7"],
-        user_texts=["Gạch chống trơn giá 150k nhé"],
+        user_texts=["Gạch chống trơn giá 150k nhé", "sơn 98k một lít"],
     )
     rows = {r.ref: r for r in apply_mapping(req, CATS, catalog).rows}
     assert set(rows) == {"BG!R2", "BG!R3", "BG!R4", "BG!R5", "BG!R6"}
+    req2 = req.model_copy(update={"patches": [], "user_texts": []})
+    b0 = {r.ref: r for r in apply_mapping(req2, CATS, catalog).rows}["BG!R3"]  # chưa ai báo giá theo lít → chặn
+    assert not b0.ok and any("cần quy đổi giá" in i for i in b0.issues)
     a = rows["BG!R2"]
     assert a.ok and a.unit_price_vnd == 185000 and a.price_source == "document" and a.ai_filled == ["category_id"]
-    b = rows["BG!R3"]  # sơn tính theo lít, file ghi thùng → chặn
-    assert not b.ok and any("cần quy đổi giá" in i for i in b.issues)
+    b = rows["BG!R3"]  # sơn tính theo lít, file ghi thùng; người dùng báo giá theo lít → hết chặn, ghi lưu ý
+    assert b.ok and b.unit_price_vnd == 98000 and b.price_source == "user" and "đồng/lít" in b.notes[0]
     c = rows["BG!R4"]
     assert c.ok and c.unit_price_vnd == 150000 and c.price_source == "user"
     d = rows["BG!R5"]

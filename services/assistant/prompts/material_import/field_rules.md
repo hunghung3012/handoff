@@ -19,6 +19,9 @@
 - Gạch, tấm thạch cao: **m2**. Sơn, sơn lót: **lít**. Bột bả, xi măng, keo dán gạch: **kg**.
 - File ghi theo thùng / bao / hộp / viên: **không tự chia**. Hỏi người dùng giá theo đơn vị của nhóm, hoặc để người
   dùng xác nhận "giá trong file đã là theo m2/lít/kg" → patch `unit` (giá trị = đơn vị của nhóm) cho các dòng đó.
+- Người dùng nói giá theo đơn vị của nhóm (vd. "sơn Dulux 98k một lít") → patch `unit_price_vnd` (`price_source` user)
+  **và** patch `unit` = đơn vị của nhóm cho đúng dòng đó. Người dùng nói giá theo đơn vị khác (vd. "1,25 triệu một
+  thùng") → hỏi lại giá theo đơn vị của nhóm, không tự chia.
 
 ## Patch hợp lệ
 - `field` thuộc: name, category_id, unit, unit_price_vnd, code, brand, spec, color, origin, supplier, quoted_at, note.

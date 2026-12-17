@@ -1,0 +1,188 @@
+import 'material.dart';
+
+/// Số 13: 1 dòng vật liệu chuẩn bị nhập (server đã chuẩn hoá + kiểm nguồn giá).
+class ImportRow {
+  const ImportRow({
+    required this.ref,
+    required this.ok,
+    this.name,
+    this.categoryId,
+    this.unit,
+    this.unitPriceVnd,
+    this.priceSource,
+    this.code,
+    this.brand,
+    this.spec,
+    this.color,
+    this.origin,
+    this.supplier,
+    this.quotedAt,
+    this.note,
+    this.aiFilled = const [],
+    this.issues = const [],
+    this.notes = const [],
+  });
+
+  /// Vị trí trong file, dạng `bảng!R12`.
+  final String ref;
+  final bool ok;
+  final String? name;
+  final String? categoryId;
+  final String? unit;
+  final int? unitPriceVnd;
+
+  /// document | user | catalog
+  final String? priceSource;
+  final String? code;
+  final String? brand;
+  final String? spec;
+  final String? color;
+  final String? origin;
+  final String? supplier;
+  final String? quotedAt;
+  final String? note;
+
+  /// Trường AI điền / sửa (không lấy nguyên văn từ file) → tô màu cho người dùng soát.
+  final List<String> aiFilled;
+
+  /// Lỗi chặn nhập.
+  final List<String> issues;
+
+  /// Lưu ý không chặn (AI bỏ giá không có nguồn…).
+  final List<String> notes;
+
+  /// "BG!R12" → "BG · dòng 12".
+  String get where {
+    final m = RegExp(r'^(.*)!R(\d+)$').firstMatch(ref);
+    return m == null ? ref : '${m.group(1)} · dòng ${m.group(2)}';
+  }
+
+  factory ImportRow.fromJson(Json j) => ImportRow(
+        ref: j['ref'] as String,
+        ok: j['ok'] as bool? ?? false,
+        name: j['name'] as String?,
+        categoryId: j['categoryId'] as String?,
+        unit: j['unit'] as String?,
+        unitPriceVnd: (j['unitPriceVnd'] as num?)?.toInt(),
+        priceSource: j['priceSource'] as String?,
+        code: j['code'] as String?,
+        brand: j['brand'] as String?,
+        spec: j['spec'] as String?,
+        color: j['color'] as String?,
+        origin: j['origin'] as String?,
+        supplier: j['supplier'] as String?,
+        quotedAt: j['quotedAt'] as String?,
+        note: j['note'] as String?,
+        aiFilled: [for (final x in (j['aiFilled'] as List? ?? const [])) x as String],
+        issues: [for (final x in (j['issues'] as List? ?? const [])) x as String],
+        notes: [for (final x in (j['notes'] as List? ?? const [])) x as String],
+      );
+}
+
+class ImportQuestion {
+  const ImportQuestion(this.id, this.text, this.options);
+  final String id;
+  final String text;
+  final List<String> options;
+}
+
+class ImportMessage {
+  const ImportMessage({required this.fromUser, required this.text, required this.at, this.questions = const [], this.dropped = const []});
+  final bool fromUser;
+  final String text;
+  final DateTime at;
+  final List<ImportQuestion> questions;
+  final List<String> dropped;
+
+  factory ImportMessage.fromJson(Json j) => ImportMessage(
+        fromUser: j['role'] == 'user',
+        text: j['text'] as String? ?? '',
+        at: DateTime.tryParse(j['at'] as String? ?? '')?.toLocal() ?? DateTime.now(),
+        questions: [
+          for (final q in (j['questions'] as List? ?? const []))
+            ImportQuestion(q['id'] as String, q['text'] as String, [for (final o in (q['options'] as List? ?? const [])) o as String]),
+        ],
+        dropped: [for (final x in (j['dropped'] as List? ?? const [])) x as String],
+      );
+}
+
+class ImportError {
+  const ImportError({required this.message, this.sheet, this.row, this.column});
+  final String message;
+  final String? sheet;
+  final int? row;
+  final String? column;
+
+  factory ImportError.fromJson(Json j) => ImportError(
+        message: j['message'] as String,
+        sheet: j['sheet'] as String?,
+        row: (j['row'] as num?)?.toInt(),
+        column: j['column'] as String?,
+      );
+}
+
+/// 1 lần nhập vật liệu từ file (theo mẫu / qua AI).
+class ImportSession {
+  const ImportSession({
+    required this.id,
+    required this.mode,
+    required this.filename,
+    required this.committed,
+    required this.ready,
+    required this.rows,
+    required this.errors,
+    required this.messages,
+    required this.total,
+    required this.okCount,
+    this.warnings = const [],
+    this.promptVersion,
+  });
+
+  final String id;
+
+  /// template | ai
+  final String mode;
+  final String filename;
+  final bool committed;
+  final bool ready;
+  final List<ImportRow> rows;
+  final List<ImportError> errors;
+  final List<ImportMessage> messages;
+  final int total;
+  final int okCount;
+  final List<String> warnings;
+  final String? promptVersion;
+
+  bool get isAi => mode == 'ai';
+
+  factory ImportSession.fromJson(Json j) => ImportSession(
+        id: j['id'] as String,
+        mode: j['mode'] as String,
+        filename: j['filename'] as String,
+        committed: j['status'] == 'committed',
+        ready: j['ready'] as bool? ?? false,
+        rows: [for (final r in (j['rows'] as List? ?? const [])) ImportRow.fromJson(r as Json)],
+        errors: [for (final e in (j['errors'] as List? ?? const [])) ImportError.fromJson(e as Json)],
+        messages: [for (final m in (j['messages'] as List? ?? const [])) ImportMessage.fromJson(m as Json)],
+        total: ((j['stats'] as Map?)?['total'] as num?)?.toInt() ?? 0,
+        okCount: ((j['stats'] as Map?)?['ok'] as num?)?.toInt() ?? 0,
+        warnings: [for (final w in (j['warnings'] as List? ?? const [])) w as String],
+        promptVersion: j['promptVersion'] as String?,
+      );
+}
+
+/// Kết quả bấm Nhập.
+class ImportResult {
+  const ImportResult(this.created, this.updated, this.skipped);
+  final int created;
+  final int updated;
+  final int skipped;
+}
+
+/// Nhãn nguồn giá (khớp PRICE_LABEL ở gateway).
+const priceSourceLabel = {
+  'manual': 'Giá thợ nhập',
+  'document': 'Giá từ file',
+  'user': 'Giá thợ báo cho AI',
+  'catalog': 'Giá tham khảo Sở XD',
+};
