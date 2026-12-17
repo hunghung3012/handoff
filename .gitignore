@@ -38,3 +38,6 @@ apps/mobile/ios/Pods/
 *.pt
 *.safetensors
 data/**/raw/
+
+# Trọng số PyTorch (model B6 ở services/vision/models/wall_quality)
+*.pth

@@ -76,3 +76,19 @@ UV texture theo `cover_cm` (vân gạch 60×60 hiện đúng 60×60 cm) → nhâ
 - Vân vật liệu theo kích thước MoGe chưa chỉnh thang đo (lệch ~5%), đủ cho xem trước, không dùng để tính khối lượng.
 - Test: `tests/test_retexture.py` (API + phòng hộp tổng hợp), `tests/test_retexture_real.py` (`slow`, ảnh phong2:
   tường phủ 44%, trần 19%).
+
+## Tình trạng tường (B6, thử nghiệm)
+Model ViT-B/16 phân 8 lớp (rêu, ẩm, nứt lớn, nứt nhỏ, bình thường, bong tróc sơn, bong vỡ vữa, ố bẩn) do hung train.
+Cách train, số liệu, giới hạn: [wall-condition-model.md](wall-condition-model.md). Quyết định: ADR-0012.
+
+- Interface `WallAssessor` (`src/vision/wall_condition.py`): `MockWallAssessor` (CI) và `VitWallAssessor`.
+  Chọn bằng `WALL_ASSESSOR=mock|vit`; `vit` cần `uv sync --extra ml` và trọng số ở `WALL_MODEL_PATH`
+  (mặc định `models/wall_quality/best_model.pth`, không có trong git), đúng `WALL_MODEL_SHA256`.
+- `POST /wall-condition` (cần `X-Internal-Key` nếu đặt): `{ photo, grid?: 1..4 = 3 }`
+  → `{ mode, model, width, height, grid, overall: [{ label, label_vi, p }] (top 3), overall_uncertain,
+  tiles: [{ row, col, box: [x0, y0, x1, y1] (0..1), label, label_vi, confidence, uncertain }],
+  findings: [{ label, label_vi, max_confidence, whole_image, tiles: [[hàng, cột]] }], notes[] }`.
+  Ảnh như `/retexture` (URL ký, data URL, đường dẫn file), xoay theo EXIF, đọc được HEIC.
+  `422`: ảnh hỏng / không tải được. `503`: thiếu torch, thiếu file trọng số hoặc sai sha256 (`detail` ghi lý do).
+- Lỗi gợi ý = nhãn khác `Normal`, độ tin cậy ≥ 0,6 (`MIN_CONFIDENCE`, tạm). Ô dưới ngưỡng đánh dấu `uncertain`.
+- Test: `tests/test_wall_condition.py` (gộp kết quả, API mock, thiếu model → 503; `slow`: nạp model thật).

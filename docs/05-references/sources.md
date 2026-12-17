@@ -9,6 +9,8 @@ Ký hiệu dùng trong toàn bộ docs:
 | **CAC2** | github.com/hao206/Construction-AI-Copilot-2 | `tham_khao/cac2` | LLM không tự tính, người xác nhận, override giá, cảnh báo giá cũ, hạng chất lượng, so phương án |
 | **App cũ** | contruction-estimator (Flutter, của hung) | `tham_khao/contruction-estimator` | Clean architecture, Cubit, Dio, Result, chuỗi estimate → proposal → change order → invoice, ProposalStatus + superseded, AI chat có "inquiry". **Toàn bộ giao diện Flutter** chép / dựng theo app cũ (12/2026), bảng kiểm từng file: [old-app-ui-map.md](old-app-ui-map.md) |
 | **Đo phòng** | room_measure (của hung) | `D:\DATN\room_measure` | MoGe-2 đo D×R×C, marker ArUco, retexture đúng tỉ lệ, số liệu thực nghiệm |
+| **BD3** | Kaggle `praveenkottari/bd3-dataset-for-building-defect-detection` | (tải trên Kaggle khi train) | 7 lớp ảnh khuyết tật tường (B6), chỉ dùng ảnh gốc, bỏ bản augmented. Xem [wall-condition-model.md](../03-services/wall-condition-model.md) |
+| **MBDD2025** | Bộ ảnh khuyết tật công trình MBDD2025 (Kaggle, nhãn bounding box VOC) | (tải trên Kaggle khi train) | Cắt box `leakage` làm lớp `Dampness` (B6) |
 | **Mới** | Đề xuất trong quá trình thiết kế | | Lời mời khớp SĐT/email đã xác thực, AI kiểm tra báo giá, truyền sai số đo sang tiền, đánh giá thợ |
 
 ## Ví dụ định mức (CWICR, đối chiếu văn bản gốc trước khi dùng)

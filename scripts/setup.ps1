@@ -13,8 +13,8 @@ if (-not (Get-Command pnpm -ErrorAction SilentlyContinue)) { corepack enable; co
 foreach ($svc in 'estimator', 'vision', 'assistant') {
   Write-Host "== services/$svc ==" -ForegroundColor Cyan
   Push-Location "$root/services/$svc"
-  # vision đo thật (MEASURER=moge trong .env) cần torch + MoGe: uv sync --extra ml
-  $ml = ($svc -eq 'vision') -and (Test-Path .env) -and (Select-String -Path .env -Pattern '^MEASURER=moge' -Quiet)
+  # vision đo thật (MEASURER=moge) hoặc model tường (WALL_ASSESSOR=vit, B6) cần torch: uv sync --extra ml
+  $ml = ($svc -eq 'vision') -and (Test-Path .env) -and (Select-String -Path .env -Pattern '^(MEASURER=moge|WALL_ASSESSOR=vit)' -Quiet)
   if ($ml) { uv sync --extra ml } else { uv sync }
   Pop-Location
 }

@@ -16,6 +16,8 @@ export interface PythonServices {
   textureImage(id: string): Promise<{ data: Buffer; contentType: string }>;
   /** vision C3: dán mẫu lên 1 ảnh phòng → ảnh trước/sau (base64 JPEG). Chậm như measure → job nền. */
   retexture(body: unknown): Promise<unknown>;
+  /** vision B6: gợi ý tình trạng tường từ 1 ảnh (ViT, CPU vài giây; lần đầu nạp model ~10–20 s). */
+  wallCondition(body: { photo: string; grid: number }): Promise<unknown>;
   /** assistant C5: 1 lượt chat (LLM, có thể vài chục giây). Lỗi LLM → UPSTREAM_ERROR có lý do. */
   assistantChat(body: unknown): Promise<unknown>;
   /** assistant C5: ảnh minh hoạ (tạm: ảnh giữ chỗ). */
@@ -174,6 +176,8 @@ export function createPythonServices(config: Config, fetchImpl: typeof fetch = f
     textureImage: (id) => callBinary(config.VISION_URL, `/textures/${encodeURIComponent(id)}/image`),
     retexture: (body) =>
       call(config.VISION_URL, '/retexture', { method: 'POST', body: JSON.stringify(body) }, 15 * 60_000),
+    wallCondition: (body) =>
+      call(config.VISION_URL, '/wall-condition', { method: 'POST', body: JSON.stringify(body) }, 3 * 60_000),
     measure: (body) =>
       call(config.VISION_URL, '/measure', { method: 'POST', body: JSON.stringify(body) }, 15 * 60_000),
   };

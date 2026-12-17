@@ -92,3 +92,46 @@ class RetextureResponse(BaseModel):
     applied: list[AppliedSurface]
     mode: str
     notes: list[str] = []
+
+
+# ----------------------------------------------------------------------------- B6 tình trạng tường
+class WallConditionRequest(BaseModel):
+    photo: str = Field(description="1 ảnh tường: URL https (ký, có hạn), data URL base64 hoặc đường dẫn file")
+    grid: int = Field(default=3, ge=1, le=4, description="chia ảnh grid × grid ô để khoanh chỗ lỗi; 1 = chỉ cả ảnh")
+
+
+class WallClassProb(BaseModel):
+    label: str = Field(description="nhãn model, ví dụ Minor_Crack")
+    label_vi: str
+    p: float = Field(ge=0, le=1)
+
+
+class WallTile(BaseModel):
+    row: int
+    col: int
+    box: list[float] = Field(min_length=4, max_length=4, description="[x0, y0, x1, y1] tỉ lệ 0..1 theo ảnh đã xoay EXIF")
+    label: str
+    label_vi: str
+    confidence: float
+    uncertain: bool = Field(description="độ tin cậy dưới ngưỡng: không tính là lỗi")
+
+
+class WallFinding(BaseModel):
+    label: str
+    label_vi: str
+    max_confidence: float
+    whole_image: bool = False
+    tiles: list[list[int]] = Field(default_factory=list, description="các ô [hàng, cột] thấy lỗi này")
+
+
+class WallConditionResponse(BaseModel):
+    mode: str
+    model: str | None = None
+    width: int
+    height: int
+    grid: int
+    overall: list[WallClassProb] = Field(description="top 3 lớp cho cả ảnh, giảm dần")
+    overall_uncertain: bool
+    tiles: list[WallTile] = []
+    findings: list[WallFinding] = Field(default=[], description="lỗi gợi ý (khác Bình thường, đủ tin cậy)")
+    notes: list[str] = []
