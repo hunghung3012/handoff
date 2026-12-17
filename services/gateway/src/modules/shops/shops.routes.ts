@@ -6,7 +6,8 @@ import type { Deps } from '../../deps.js';
 import { requireUser } from '../../shared/auth.js';
 import { AppError } from '../../shared/errors.js';
 import { createRateLimiter } from '../../shared/rate-limit.js';
-import { distanceKm, type ShopHit } from '../../shops/index.js';
+import { distanceKm, normalizeHours, type ShopHit } from '../../shops/index.js';
+import type { SavedShop } from '../../store/types.js';
 
 const Keyword = z.object({
   id: z.string().regex(/^[a-z0-9-]{1,40}$/),
@@ -54,9 +55,16 @@ const SaveShop = z.object({
   category: opt(120),
   rating: z.number().min(0).max(5).optional(),
   ratingCount: z.number().int().min(0).default(0),
+  /** Giờ mở cửa nguyên văn Google ("Thứ Hai" → "07:00–17:30"), để tab Đã lưu vẫn biết đang mở / đóng. */
+  openingHours: z
+    .record(z.string().max(30), z.string().max(80))
+    .refine((r) => Object.keys(r).length <= 14, 'Tối đa 14 dòng giờ')
+    .optional(),
   note: z.string().trim().max(500).optional(),
 });
 const NotePatch = z.object({ note: z.string().trim().max(500) });
+
+const withHours = (s: SavedShop, now = new Date()) => ({ ...s, ...normalizeHours(s.openingHours, now) });
 
 /** Đọc file từ khoá mỗi lần gọi: sửa file là có hiệu lực, không cần khởi động lại. File sai → lỗi rõ ràng. */
 async function loadKeywords(file: string): Promise<ShopKeyword[]> {
@@ -140,7 +148,9 @@ export async function shopsRoutes(app: FastifyInstance, { shops, config, store }
       .map((h) => ({ ...h, distanceKm: Math.round(distanceKm(center, h) * 100) / 100 }))
       .filter((h) => h.distanceKm <= radiusKm)
       .sort((a, b) => a.distanceKm - b.distanceKm || a.name.localeCompare(b.name, 'vi'));
-    const items = inRange.slice(0, config.SHOP_SEARCH_MAX_RESULTS);
+    // Giờ mở cửa chuẩn hoá theo giờ VN lúc trả về (không cache: "đang mở" đổi theo phút).
+    const now = new Date();
+    const items = inRange.slice(0, config.SHOP_SEARCH_MAX_RESULTS).map((h) => ({ ...h, ...normalizeHours(h.openingHours, now) }));
     return {
       provider: shops.name,
       center,
@@ -163,7 +173,8 @@ export async function shopsRoutes(app: FastifyInstance, { shops, config, store }
     const u = requireUser(req, 'contractor');
     const items = await store.savedShops.listByContractor(u.uid);
     items.sort((a, b) => (b.createdAt > a.createdAt ? 1 : b.createdAt < a.createdAt ? -1 : 0));
-    return { items };
+    const now = new Date();
+    return { items: items.map((s) => withHours(s, now)) };
   });
 
   /** Lưu (hoặc lưu lại = cập nhật bản chụp) 1 cửa hàng. Cùng placeKey → cùng 1 dòng. */
@@ -173,14 +184,14 @@ export async function shopsRoutes(app: FastifyInstance, { shops, config, store }
     const { note, ...rest } = body;
     const saved = await store.savedShops.upsert({ ...rest, contractorId: u.uid, ...(note !== undefined ? { note } : {}) });
     reply.status(saved.updatedAt ? 200 : 201);
-    return saved;
+    return withHours(saved);
   });
 
   app.patch<{ Params: { id: string } }>('/v1/me/saved-shops/:id', async (req) => {
     const u = requireUser(req, 'contractor');
     await own(u.uid, req.params.id);
     const { note } = NotePatch.parse(req.body);
-    return store.savedShops.update(req.params.id, { note, updatedAt: new Date().toISOString() });
+    return withHours(await store.savedShops.update(req.params.id, { note, updatedAt: new Date().toISOString() }));
   });
 
   app.delete<{ Params: { id: string } }>('/v1/me/saved-shops/:id', async (req, reply) => {

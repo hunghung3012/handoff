@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { createSerperShopSearch, toShopHit } from '../src/shops/serper.js';
-import { createCachedShopSearch, distanceKm, type ShopHit, type ShopSearchProvider } from '../src/shops/index.js';
+import { createCachedShopSearch, distanceKm, normalizeHours, type ShopHit, type ShopSearchProvider } from '../src/shops/index.js';
 import { AppError } from '../src/shared/errors.js';
 import { KHACH, THO, testApp } from './helpers.js';
 
@@ -238,5 +238,63 @@ describe('C7 đại lý đã lưu /v1/me/saved-shops', () => {
     for (const bad of [{ ...HIT, lat: 91 }, { ...HIT, name: '' }, { ...HIT, cid: 'abc' }, { ...HIT, rating: 6 }]) {
       expect((await app.inject({ method: 'POST', url: '/v1/me/saved-shops', headers: THO, payload: bad })).statusCode).toBe(400);
     }
+  });
+});
+
+describe('C7 chuẩn hoá giờ mở cửa (giờ VN)', () => {
+  // Serper: thứ tự lộn xộn, bắt đầu từ Thứ Sáu.
+  const RAW = {
+    'Thứ Sáu': '06:00–17:00', 'Thứ Bảy': '06:00–17:00', 'Chủ Nhật': 'Đóng cửa', 'Thứ Hai': '06:00–17:00',
+    'Thứ Ba': 'Mở cửa cả ngày', 'Thứ Tư': '07:00–11:30, 13:30–17:00', 'Thứ Năm': '18:00–02:00',
+  };
+  /** Giờ VN → Date (UTC = VN − 7). 2026-12-18 là Thứ 6. */
+  const vn = (iso: string) => new Date(`${iso}+07:00`);
+
+  it('7 ngày đúng thứ tự Thứ 2 → Chủ nhật, đánh dấu hôm nay theo giờ VN (không theo múi giờ máy)', () => {
+    const h = normalizeHours(RAW, vn('2026-12-18T10:00:00'));
+    expect(h.weeklyHours!.map((d) => d.day)).toEqual(['Thứ 2', 'Thứ 3', 'Thứ 4', 'Thứ 5', 'Thứ 6', 'Thứ 7', 'Chủ nhật']);
+    expect(h.weeklyHours!.map((d) => d.hours)).toEqual([
+      '06:00–17:00', 'Mở cửa cả ngày', '07:00–11:30, 13:30–17:00', '18:00–02:00', '06:00–17:00', '06:00–17:00', 'Đóng cửa',
+    ]);
+    expect(h.weeklyHours!.filter((d) => d.isToday).map((d) => d.day)).toEqual(['Thứ 6']);
+    expect(h).toMatchObject({ openNow: true, todayHours: '06:00–17:00' });
+    // 23:30 UTC Thứ 5 = 06:30 Thứ 6 ở VN.
+    expect(normalizeHours(RAW, new Date('2026-12-17T23:30:00Z'))).toMatchObject({ todayHours: '06:00–17:00', openNow: true });
+  });
+
+  it('đang mở / đã đóng: ngoài giờ, nghỉ trưa, cả ngày, đóng cửa, ca qua nửa đêm', () => {
+    expect(normalizeHours(RAW, vn('2026-12-18T17:00:00')).openNow).toBe(false); // đúng giờ đóng
+    expect(normalizeHours(RAW, vn('2026-12-18T05:59:00')).openNow).toBe(false);
+    expect(normalizeHours(RAW, vn('2026-12-16T12:00:00')).openNow).toBe(false); // Thứ 4 nghỉ trưa
+    expect(normalizeHours(RAW, vn('2026-12-16T14:00:00')).openNow).toBe(true);
+    expect(normalizeHours(RAW, vn('2026-12-15T03:00:00')).openNow).toBe(true); // Thứ 3 cả ngày
+    expect(normalizeHours(RAW, vn('2026-12-20T10:00:00'))).toMatchObject({ openNow: false, todayHours: 'Đóng cửa' }); // CN
+    expect(normalizeHours(RAW, vn('2026-12-17T23:00:00')).openNow).toBe(true); // Thứ 5 18:00–02:00
+    expect(normalizeHours(RAW, vn('2026-12-18T01:30:00')).openNow).toBe(true); // còn ca đêm Thứ 5
+  });
+
+  it('không có giờ → null hết; thiếu ngày → hours null; tiếng Anh / chữ lạ → openNow null', () => {
+    expect(normalizeHours(null)).toEqual({ openNow: null, todayHours: null, weeklyHours: null });
+    expect(normalizeHours({})).toEqual({ openNow: null, todayHours: null, weeklyHours: null });
+    const en = normalizeHours({ Friday: 'Open 24 hours', Monday: 'Closed' }, vn('2026-12-18T10:00:00'));
+    expect(en).toMatchObject({ openNow: true, todayHours: 'Open 24 hours' });
+    expect(en.weeklyHours![1]).toEqual({ day: 'Thứ 3', hours: null, isToday: false });
+    expect(normalizeHours({ 'Thứ Sáu': 'Theo lịch hẹn' }, vn('2026-12-18T10:00:00')).openNow).toBeNull();
+  });
+
+  it('API trả openNow / todayHours / weeklyHours cho kết quả tìm và đại lý đã lưu', async () => {
+    const shops: ShopSearchProvider = { name: 'fake', nearby: async () => [shop('a', 10.86, 106.77, { openingHours: RAW })] };
+    const app = await testApp({ shops });
+    const item = (await search(app, { lat: 10.85, lng: 106.77, keywords: ['vlxd'] })).json().items[0];
+    expect(item.weeklyHours).toHaveLength(7);
+    expect(typeof item.openNow).toBe('boolean');
+    const saved = await app.inject({
+      method: 'POST', url: '/v1/me/saved-shops', headers: THO,
+      payload: { placeKey: 'a', name: 'A', lat: 10.86, lng: 106.77, openingHours: RAW },
+    });
+    expect(saved.json().weeklyHours).toHaveLength(7);
+    expect((await app.inject({ url: '/v1/me/saved-shops', headers: THO })).json().items[0].openingHours).toEqual(RAW);
+    const plain = await app.inject({ method: 'POST', url: '/v1/me/saved-shops', headers: THO, payload: { placeKey: 'b', name: 'B', lat: 10.86, lng: 106.77 } });
+    expect(plain.json()).toMatchObject({ openNow: null, todayHours: null, weeklyHours: null });
   });
 });

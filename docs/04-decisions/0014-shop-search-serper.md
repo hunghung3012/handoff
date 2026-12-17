@@ -34,6 +34,10 @@ Google, SĐT, giờ mở cửa, `cid` / `placeId`. Gói miễn phí ~2.500 lư�
   Lưu lại cùng tiệm = cập nhật bản chụp, giữ id + ghi chú. Vật liệu vẫn lưu nhà cung cấp là chữ (`supplier`), không khoá
   ngoại tới `saved_shops`: bỏ lưu tiệm không làm hỏng vật liệu cũ; ô Nhà cung cấp có nút chọn từ đại lý đã lưu để
   đúng tên, không gõ sai.
+- **Giờ mở cửa chuẩn hoá ở gateway** (`src/shops/hours.ts`): Serper trả object "Thứ Hai" → "07:00–17:30" lộn thứ tự,
+  có thể tiếng Anh. Gateway trả thêm `openNow` (theo giờ VN UTC+7, hiểu "Mở cửa cả ngày", "Đóng cửa", nhiều ca trong ngày,
+  ca qua nửa đêm), `todayHours`, `weeklyHours` (đúng 7 dòng Thứ 2 → Chủ nhật, `isToday`). Tính lúc trả về, không cache.
+  App chỉ vẽ: chấm xanh / đỏ, bấm cả dòng xổ lịch tuần, hôm nay tô đậm. Đại lý đã lưu giữ cả giờ (migration 0024).
 
 ## Hệ quả
 - Số sao là của Google Maps, cửa hàng nhỏ thường chỉ 1–4 lượt: chỉ để tham khảo, app ghi rõ số lượt.

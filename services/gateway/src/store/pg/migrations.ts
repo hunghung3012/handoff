@@ -645,6 +645,11 @@ export const MIGRATIONS: { name: string; up: (s: string) => string }[] = [
       );
     `,
   },
+  {
+    // C7: giờ mở cửa của đại lý đã lưu (bản chụp), để tab Đã lưu vẫn hiện đang mở / đã đóng.
+    name: '0024_saved_shop_hours',
+    up: (s) => `ALTER TABLE ${s}.saved_shops ADD COLUMN opening_hours jsonb;`,
+  },
 ];
 
 /** Tạo schema nếu chưa có rồi chạy các migration chưa chạy, mỗi cái trong 1 transaction. */

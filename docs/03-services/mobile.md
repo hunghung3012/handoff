@@ -89,7 +89,8 @@ có SĐT), Chỉ đường (`Shop.mapsUri`). Sắp "Gần nhất" / "Đánh giá
 Nút lưu (bookmark) trên thẻ → `SavedShopsRepository` (`/v1/me/saved-shops`); nút "Đã lưu (N)" xem lại tiệm quen
 (ghi chú riêng, gọi, chỉ đường, không tốn lượt Serper). "Nhập vật liệu" mở `MaterialFormDialog` (catalog) điền sẵn nhà
 cung cấp, SĐT + địa chỉ, nhóm theo `category` của từ khoá. `MaterialFormDialog` có nút chọn nhà cung cấp từ đại lý đã
-lưu (`pickSavedShop`). Test: `test/shops_test.dart`.
+lưu (`pickSavedShop`). Giờ mở cửa: `ShopHours` (chấm xanh / đỏ, bấm cả dòng xổ lịch Thứ 2 → CN, hôm nay tô đậm),
+vẽ thẳng `openNow` / `todayHours` / `weeklyHours` của gateway, không tự tính thứ. Test: `test/shops_test.dart`.
 
 ## Bản đồ
 Module `lib/src/core/maps/` (import `core/maps/maps.dart`), đăng ký sẵn trong DI:
