@@ -463,6 +463,8 @@ export interface SavedShop {
   /** Sao / lượt đánh giá Google lúc lưu. */
   rating?: number;
   ratingCount: number;
+  /** Giờ mở cửa nguyên văn Google lúc lưu (migration 0024). */
+  openingHours?: Record<string, string>;
   /** Ghi chú riêng của thợ (vd. "anh Hùng, chiết khấu 5%"). */
   note?: string;
   createdAt: string;

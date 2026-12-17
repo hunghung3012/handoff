@@ -787,14 +787,14 @@ paths:
         - { name: keywords, in: query, description: "id từ khoá, phân cách dấu phẩy (≤ 30)", schema: { type: string } }
         - { name: extra, in: query, description: "từ khoá tự gõ, lặp lại tham số (≤ 5, mỗi từ 2–100 ký tự)", schema: { type: array, items: { type: string } }, style: form, explode: true }
       responses:
-        "200": { description: "{ provider, center: { lat, lng }, radiusKm, truncated, items: [{ id, cid?, name, address, lat, lng, distanceKm, rating?, ratingCount, phone?, website?, category?, openingHours?, thumbnailUrl?, matched: [label] }], failed: [{ query, labels, message }] }" }
+        "200": { description: "{ provider, center: { lat, lng }, radiusKm, truncated, items: [{ id, cid?, name, address, lat, lng, distanceKm, rating?, ratingCount, phone?, website?, category?, openingHours?, openNow (bool|null, giờ VN), todayHours?, weeklyHours ([{ day: 'Thứ 2'…'Chủ nhật', hours|null, isToday }] × 7 | null), thumbnailUrl?, matched: [label] }], failed: [{ query, labels, message }] }" }
         "400": { description: "Không có từ khoá / id lạ / toạ độ sai" }
         "429": { description: "Vượt SHOP_SEARCH_RATE_PER_MIN" }
         "502": { description: "Chưa có SERPER_API_KEY, hoặc mọi từ khoá đều lỗi (key sai, hết lượt, mất mạng)" }
   /v1/me/saved-shops:
     get:
       summary: "C7: đại lý đã lưu của thợ (bản chụp cửa hàng), mới lưu lên đầu"
-      responses: { "200": { description: "{ items: [SavedShop { id, provider, placeKey, cid?, name, address, lat, lng, phone?, website?, category?, rating?, ratingCount, note?, createdAt, updatedAt? }] }" } }
+      responses: { "200": { description: "{ items: [SavedShop { id, provider, placeKey, cid?, name, address, lat, lng, phone?, website?, category?, rating?, ratingCount, openingHours?, openNow, todayHours, weeklyHours, note?, createdAt, updatedAt? }] }" } }
     post:
       summary: "C7: lưu 1 cửa hàng từ kết quả tìm (placeKey = id kết quả). Cùng placeKey → cập nhật bản chụp, giữ id + ghi chú"
       requestBody: { content: { application/json: { schema: { type: object, required: [placeKey, name, lat, lng], properties: { placeKey: { type: string }, cid: { type: string }, name: { type: string }, address: { type: string }, lat: { type: number }, lng: { type: number }, phone: { type: string }, website: { type: string }, category: { type: string }, rating: { type: number }, ratingCount: { type: integer }, note: { type: string } } } } } }

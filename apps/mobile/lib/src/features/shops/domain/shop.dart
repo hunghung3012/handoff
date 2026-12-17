@@ -54,6 +54,9 @@ class Shop extends Equatable {
     this.website,
     this.category,
     this.openingHours,
+    this.openNow,
+    this.todayHours,
+    this.weeklyHours,
     this.thumbnailUrl,
     this.matched = const [],
   });
@@ -71,7 +74,17 @@ class Shop extends Equatable {
   final String? phone;
   final String? website;
   final String? category;
+  /// Giờ nguyên văn Google (chỉ để gửi lại khi lưu đại lý). Màn hình dùng 3 trường chuẩn hoá dưới.
   final Map<String, String>? openingHours;
+
+  /// Gateway tính theo giờ VN: đang mở / đã đóng / null (không rõ).
+  final bool? openNow;
+
+  /// Giờ hôm nay nguyên văn ("06:00–17:00", "Mở cửa cả ngày", "Đóng cửa").
+  final String? todayHours;
+
+  /// Đúng 7 dòng Thứ 2 → Chủ nhật; null = tiệm không có giờ mở cửa trên Google Maps.
+  final List<DayHours>? weeklyHours;
   final String? thumbnailUrl;
 
   /// Nhãn các từ khoá tìm ra cửa hàng này.
@@ -92,31 +105,12 @@ class Shop extends Equatable {
     openingHours: (j['openingHours'] as Map<String, dynamic>?)?.map(
       (k, v) => MapEntry(k, v as String),
     ),
+    openNow: j['openNow'] as bool?,
+    todayHours: j['todayHours'] as String?,
+    weeklyHours: DayHours.listFrom(j['weeklyHours']),
     thumbnailUrl: j['thumbnailUrl'] as String?,
     matched: [for (final m in (j['matched'] as List? ?? const [])) m as String],
   );
-
-  /// Tên thứ theo cách Google Maps tiếng Việt ghi trong giờ mở cửa (DateTime.weekday 1 = Thứ Hai).
-  static const weekdayNames = [
-    'Thứ Hai',
-    'Thứ Ba',
-    'Thứ Tư',
-    'Thứ Năm',
-    'Thứ Sáu',
-    'Thứ Bảy',
-    'Chủ Nhật',
-  ];
-
-  /// Giờ mở cửa của ngày [now], null nếu Google không có (màn hình ẩn dòng giờ).
-  String? hoursOn(DateTime now) {
-    final h = openingHours;
-    if (h == null) return null;
-    final want = weekdayNames[now.weekday - 1].toLowerCase();
-    for (final e in h.entries) {
-      if (e.key.trim().toLowerCase() == want) return e.value;
-    }
-    return null;
-  }
 
   /// Mở trang cửa hàng trên Google Maps (có cid), không có thì chỉ đường tới toạ độ.
   Uri get mapsUri => cid != null
@@ -136,6 +130,7 @@ class Shop extends Equatable {
     'category': ?category,
     'rating': ?rating,
     'ratingCount': ratingCount,
+    'openingHours': ?openingHours,
   };
 
   /// Ghi chú gợi ý khi nhập vật liệu từ tiệm này: SĐT + địa chỉ.
@@ -150,6 +145,28 @@ class Shop extends Equatable {
 
   @override
   List<Object?> get props => [id, distanceKm, rating, ratingCount, matched];
+}
+
+/// 1 dòng lịch mở cửa (gateway chuẩn hoá, đúng thứ tự Thứ 2 → Chủ nhật).
+class DayHours extends Equatable {
+  const DayHours({required this.day, this.hours, this.isToday = false});
+
+  /// "Thứ 2" … "Chủ nhật".
+  final String day;
+
+  /// null = Google không có ngày này.
+  final String? hours;
+  final bool isToday;
+
+  static List<DayHours>? listFrom(Object? j) => j is List
+      ? [
+          for (final x in j.cast<Map<String, dynamic>>())
+            DayHours(day: x['day'] as String, hours: x['hours'] as String?, isToday: x['isToday'] as bool? ?? false),
+        ]
+      : null;
+
+  @override
+  List<Object?> get props => [day, hours, isToday];
 }
 
 /// Từ khoá tìm lỗi (các từ khoá khác vẫn có kết quả).
@@ -267,6 +284,10 @@ class SavedShop extends Equatable {
       phone: j['phone'] as String?,
       website: j['website'] as String?,
       category: j['category'] as String?,
+      openingHours: (j['openingHours'] as Map<String, dynamic>?)?.map((k, v) => MapEntry(k, v as String)),
+      openNow: j['openNow'] as bool?,
+      todayHours: j['todayHours'] as String?,
+      weeklyHours: DayHours.listFrom(j['weeklyHours']),
     ),
   );
 

@@ -33,10 +33,22 @@ Shop _shop(String id, double km, {double? rating, int count = 0, String? phone, 
       phone: phone,
     );
 
-Map<String, Object?> _shopJson(String id, double km, {double? rating, int count = 0, String? phone, Map<String, String>? hours}) => {
+const _week = ['Thứ 2', 'Thứ 3', 'Thứ 4', 'Thứ 5', 'Thứ 6', 'Thứ 7', 'Chủ nhật'];
+
+/// Giờ đã chuẩn hoá như gateway trả: hôm nay = Thứ 6.
+Map<String, Object?> _hours({required bool openNow, String today = '06:00–17:00'}) => {
+      'openNow': openNow,
+      'todayHours': today,
+      'weeklyHours': [
+        for (final (i, d) in _week.indexed)
+          {'day': d, 'hours': i == 6 ? 'Đóng cửa' : (i == 4 ? today : '06:00–17:00'), 'isToday': i == 4},
+      ],
+    };
+
+Map<String, Object?> _shopJson(String id, double km, {double? rating, int count = 0, String? phone, Map<String, Object?>? hours}) => {
       'id': id, 'cid': null, 'name': 'Cửa hàng $id', 'address': 'Địa chỉ $id', 'lat': 10.86, 'lng': 106.77,
       'distanceKm': km, 'rating': rating, 'ratingCount': count, 'phone': phone, 'website': null, 'category': null,
-      'openingHours': hours, 'thumbnailUrl': null, 'matched': ['Vật liệu xây dựng'],
+      'thumbnailUrl': null, 'matched': ['Vật liệu xây dựng'], ...?hours,
     };
 
 const _keywords = {
@@ -64,10 +76,11 @@ void main() {
     test('chỉ đường: có cid → trang cửa hàng Google Maps, không có → chỉ đường tới toạ độ; giờ hôm nay theo thứ', () {
       expect(_shop('a', 1, cid: '123').mapsUri.toString(), 'https://www.google.com/maps?cid=123');
       expect(_shop('b', 1).mapsUri.toString(), contains('/maps/dir/?api=1&destination=10.86%2C106.77'));
-      final s = Shop.fromJson(_shopJson('h', 1, hours: {'Thứ Hai': '07:00–17:00'}));
-      expect(s.hoursOn(DateTime(2026, 12, 14)), '07:00–17:00'); // Thứ Hai
-      expect(s.hoursOn(DateTime(2026, 12, 15)), isNull);
-      expect(Shop.fromJson(_shopJson('x', 1)).hoursOn(DateTime(2026, 12, 14)), isNull);
+      final s = Shop.fromJson(_shopJson('h', 1, hours: _hours(openNow: true)));
+      expect(s.weeklyHours!.map((d) => d.day), _week);
+      expect(s.weeklyHours!.singleWhere((d) => d.isToday).day, 'Thứ 6');
+      expect((s.openNow, s.todayHours), (true, '06:00–17:00'));
+      expect(Shop.fromJson(_shopJson('x', 1)).weeklyHours, isNull);
     });
 
     test('tick sẵn: từ khoá đánh dấu default; file không đánh dấu từ nào → tick hết', () {
@@ -110,7 +123,7 @@ void main() {
             'failed': [],
           },
     }, signIn: false);
-    await t.pumpWidget(uiApp(ShopsScreen(location: _NoGps(), now: () => DateTime(2026, 12, 14))));
+    await t.pumpWidget(uiApp(ShopsScreen(location: _NoGps())));
     await t.pumpAndSettle();
 
     expect(find.text('Tìm quanh: Dự án: Nhà anh Nam'), findsOneWidget);
@@ -124,7 +137,7 @@ void main() {
     expect(find.text('2,4 km'), findsOneWidget);
     expect(find.text(' 4,9'), findsOneWidget);
     expect(find.text('Chưa có đánh giá'), findsOneWidget);
-    expect(find.textContaining('Hôm nay'), findsNothing);
+    expect(find.text('Chưa có thông tin giờ mở cửa'), findsNWidgets(2));
     expect(t.widget<ButtonStyleButton>(find.byKey(const Key('call-xa'))).onPressed, isNull);
     expect(t.widget<ButtonStyleButton>(find.byKey(const Key('call-gan'))).onPressed, isNotNull);
     expect(find.text('Không có SĐT'), findsOneWidget);
@@ -271,5 +284,37 @@ void main() {
       expect(t.widget<TextField>(find.byKey(const Key('mm-supplier'))).controller!.text, 'Trung tâm pha màu Hùng Phát');
       expect(find.text('SĐT +84 90 000 0000 · Địa chỉ Trung tâm pha màu Hùng Phát'), findsOneWidget);
     });
+  });
+
+  testWidgets('giờ mở cửa: thu gọn chấm xanh / đỏ, bấm cả dòng xổ lịch Thứ 2 → CN, hôm nay tô đậm', (t) async {
+    await t.binding.setSurfaceSize(const Size(500, 1400));
+    Widget card(Map<String, Object?> j) => uiApp(Scaffold(body: ListView(children: [ShopCard(shop: Shop.fromJson(j))])));
+
+    await t.pumpWidget(card(_shopJson('mo', 1, hours: _hours(openNow: true))));
+    expect(find.text('Đang mở · Hôm nay: 06:00–17:00', findRichText: true), findsOneWidget);
+    expect(find.byKey(const Key('week-mo')), findsNothing);
+    await t.tap(find.text('Đang mở · Hôm nay: 06:00–17:00', findRichText: true));
+    await t.pumpAndSettle();
+    expect(find.byKey(const Key('week-mo')), findsOneWidget);
+    final days = t.widgetList<Text>(find.descendant(of: find.byKey(const Key('week-mo')), matching: find.byType(Text))).map((x) => x.data).toList();
+    expect(days, [
+      'Thứ 2', '06:00–17:00', 'Thứ 3', '06:00–17:00', 'Thứ 4', '06:00–17:00', 'Thứ 5', '06:00–17:00',
+      'Thứ 6 (Hôm nay)', '06:00–17:00', 'Thứ 7', '06:00–17:00', 'Chủ nhật', 'Đóng cửa',
+    ]);
+    expect(t.widget<Text>(find.text('Thứ 6 (Hôm nay)')).style!.fontWeight, FontWeight.w700);
+    expect(t.widget<Text>(find.text('Thứ 2')).style!.fontWeight, FontWeight.w400);
+    await t.tap(find.byKey(const Key('hours-mo')));
+    await t.pumpAndSettle();
+    expect(find.byKey(const Key('week-mo')), findsNothing);
+
+    await t.pumpWidget(card(_shopJson('dong', 1, hours: _hours(openNow: false))));
+    expect(find.text('Đã đóng · Hôm nay: 06:00–17:00', findRichText: true), findsOneWidget);
+    await t.pumpWidget(card(_shopJson('cn', 1, hours: _hours(openNow: false, today: 'Đóng cửa'))));
+    expect(find.text('Đã đóng cửa hôm nay', findRichText: true), findsOneWidget);
+    await t.pumpWidget(card(_shopJson('ca', 1, hours: _hours(openNow: true, today: 'Mở cửa cả ngày'))));
+    expect(find.text('Đang mở · Mở cửa cả ngày', findRichText: true), findsOneWidget);
+    await t.pumpWidget(card(_shopJson('none', 1)));
+    expect(find.text('Chưa có thông tin giờ mở cửa'), findsOneWidget);
+    expect(find.byIcon(Icons.keyboard_arrow_down), findsNothing);
   });
 }

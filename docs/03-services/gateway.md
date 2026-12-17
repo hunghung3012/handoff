@@ -87,7 +87,8 @@ Mọi thứ liên quan vị trí đi qua `src/geo` (ADR-0008):
 `GET /v1/shops/search` (chỉ thợ): đọc `SHOP_KEYWORDS_FILE` mỗi lần, gọi song song mỗi câu, gộp trùng, `distanceKm`
 haversine từ đúng tâm, sắp gần → xa, từ khoá lỗi vào `failed[]`. Test truyền `shops` giả qua `testApp({ shops })`
 (mặc định `null` = chưa cấu hình, không gọi Serper thật). Đại lý đã lưu: `/v1/me/saved-shops` (GET / POST upsert theo
-`placeKey` / PATCH ghi chú / DELETE), `store.savedShops`, bảng `saved_shops` (migration 0023).
+`placeKey` / PATCH ghi chú / DELETE), `store.savedShops`, bảng `saved_shops` (migration 0023, giờ mở cửa 0024).
+Giờ mở cửa: `normalizeHours` (`src/shops/hours.ts`) thêm `openNow` / `todayHours` / `weeklyHours` theo giờ VN cho cả 2 API.
 - Env: `SERPER_API_KEY` (không có → 502 báo thiếu key), `SHOP_KEYWORDS_FILE` (`../../data/shop-search/keywords.json`),
   `SHOP_SEARCH_CACHE_TTL_S` (86400), `SHOP_SEARCH_CACHE_MAX` (2000), `SHOP_SEARCH_ZOOM` (14),
   `SHOP_SEARCH_RATE_PER_MIN` (10), `SHOP_SEARCH_RADIUS_KM` (15, tiệm xa hơn bị bỏ), `SHOP_SEARCH_MAX_RESULTS` (100).

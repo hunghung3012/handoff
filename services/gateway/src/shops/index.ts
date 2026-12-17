@@ -3,6 +3,7 @@ import { createSerperShopSearch } from './serper.js';
 import { createCachedShopSearch, type ShopSearchProvider } from './shop-search.js';
 
 export * from './shop-search.js';
+export * from './hours.js';
 
 /** Có SERPER_API_KEY → Serper bọc cache; không có → null (API tìm cửa hàng báo chưa cấu hình). */
 export function createShopSearch(config: Config): ShopSearchProvider | null {

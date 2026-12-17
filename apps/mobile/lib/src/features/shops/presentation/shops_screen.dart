@@ -15,6 +15,7 @@ import '../../projects/domain/project.dart';
 import '../data/saved_shops_repository.dart';
 import '../data/shops_repository.dart';
 import '../domain/shop.dart';
+import 'shop_hours.dart';
 
 /// Tâm tìm cửa hàng: GPS máy, địa chỉ 1 dự án, điểm chọn trên bản đồ, hoặc tâm mặc định khi không có gì.
 enum ShopCenterKind { gps, project, map, fallback }
@@ -37,7 +38,6 @@ class ShopsScreen extends StatefulWidget {
     this.projects,
     this.location,
     this.mapConfig,
-    this.now,
   });
   final ShopsRepository? repo;
   final SavedShopsRepository? saved;
@@ -45,9 +45,6 @@ class ShopsScreen extends StatefulWidget {
   final ProjectsRepository? projects;
   final LocationService? location;
   final MapConfig? mapConfig;
-
-  /// Giờ hiện tại (test truyền cố định) để chọn dòng giờ mở cửa hôm nay.
-  final DateTime Function()? now;
 
   @override
   State<ShopsScreen> createState() => _ShopsScreenState();
@@ -684,14 +681,12 @@ class _ShopsScreenState extends State<ShopsScreen> {
 
   Widget _resultList(ShopSearchResult r) {
     final items = sortShops(r.items, _sort);
-    final now = (widget.now ?? DateTime.now)();
     return SliverPadding(
       padding: EdgeInsets.symmetric(horizontal: UIConst.horizontalPadding.w),
       sliver: SliverList.builder(
         itemCount: items.length,
         itemBuilder: (_, i) => ShopCard(
           shop: items[i],
-          now: now,
           saved: _savedByKey.containsKey(items[i].id),
           onToggleSave: () => _toggleSave(items[i]),
           onAddMaterial: () => _addMaterial(items[i]),
@@ -722,7 +717,6 @@ class _ShopsScreenState extends State<ShopsScreen> {
   ];
 
   Widget _savedList() {
-    final now = (widget.now ?? DateTime.now)();
     final items = _saved ?? const <SavedShop>[];
     return SliverPadding(
       padding: EdgeInsets.symmetric(horizontal: UIConst.horizontalPadding.w),
@@ -730,7 +724,6 @@ class _ShopsScreenState extends State<ShopsScreen> {
         itemCount: items.length,
         itemBuilder: (_, i) => ShopCard(
           shop: items[i].shop,
-          now: now,
           saved: true,
           note: items[i].note,
           onToggleSave: () => _unsave(items[i]),
@@ -747,7 +740,6 @@ class ShopCard extends StatelessWidget {
   const ShopCard({
     super.key,
     required this.shop,
-    required this.now,
     this.saved = false,
     this.note,
     this.onToggleSave,
@@ -755,8 +747,6 @@ class ShopCard extends StatelessWidget {
     this.onEditNote,
   });
   final Shop shop;
-  final DateTime now;
-
   /// Đã có trong "Đại lý đã lưu" (biểu tượng lưu tô đậm, bấm = bỏ lưu).
   final bool saved;
 
@@ -772,7 +762,6 @@ class ShopCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final hours = shop.hoursOn(now);
     final grey = TextStyle(fontSize: 13.sp, color: ColorName.gray55);
     return Card(
       key: Key('shop-${shop.id}'),
@@ -860,11 +849,7 @@ class ShopCard extends StatelessWidget {
                 padding: EdgeInsets.only(top: 4.h),
                 child: Text(shop.address, style: grey),
               ),
-            if (hours != null)
-              Padding(
-                padding: EdgeInsets.only(top: 2.h),
-                child: Text('Hôm nay: $hours', style: grey),
-              ),
+            ShopHours(shop: shop),
             if (note != null)
               Padding(
                 padding: EdgeInsets.only(top: 4.h),
