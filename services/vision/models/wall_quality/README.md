@@ -18,7 +18,8 @@ Quyết định: [ADR-0012](../../../../docs/04-decisions/0012-wall-condition-vi
 - `best_model.pth`: 343 280 809 byte, sha256 `a439a24223257d12e12ed2cf1131a3cecc1a9fa900a4befb852d7cbdd8c0e121`.
 - Service vision kiểm sha256 này khi nạp (`WALL_MODEL_SHA256`); sai bản hoặc thiếu file → `/wall-condition` trả 503.
 - Máy khác clone repo: chép file vào đúng thư mục này (hoặc đặt `WALL_MODEL_PATH`), rồi `uv sync --extra ml`
-  và `WALL_ASSESSOR=vit` trong `services/vision/.env`. Nơi tải chung (GitHub Release / HuggingFace) chưa chốt.
+  và `WALL_ASSESSOR=vit` trong `services/vision/.env`. hung chốt (2026-12-17): file chỉ để trên máy chạy,
+  không đưa lên kho tải chung; máy nào cần thì chép tay.
 
 ## Thông tin trong checkpoint
 - Khoá: `model_state_dict, class_names, arch, mean, std, val_acc`; `arch = vit_b_16`, `val_acc = 0.9313`.

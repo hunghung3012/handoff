@@ -1,6 +1,6 @@
 # ADR-0012: Đánh giá tình trạng tường bằng model phân loại ViT-B/16 tự train, chạy trong vision
 
-- Trạng thái: Đã chốt cho bản thử nghiệm độc lập (2026-12-17). Cách gắn vào dự án và nơi lưu trọng số: còn đề xuất.
+- Trạng thái: Đã chốt cho bản thử nghiệm độc lập (2026-12-17). Cách gắn vào dự án: còn đề xuất.
 - Ngày: 2026-12-17
 
 ## Bối cảnh
@@ -39,5 +39,6 @@ app, giống cách làm chuyển khoản G4. Chi tiết train: [wall-condition-m
 - Lần gọi đầu chậm hơn (~10 s nạp model + kiểm sha256), sau đó ~3 s/ảnh với lưới 3 × 3 trên CPU.
 - Model là tập đóng 8 lớp: ảnh không phải tường vẫn ra 1 trong 8 lớp với độ tin cậy có thể cao. Phải hướng dẫn chụp
   cận và giữ bước người xác nhận; hướng cải thiện ghi ở doc model mục 8.
-- Việc còn mở (cần hung chọn): nơi phân phối trọng số cho máy khác (GitHub Release / HuggingFace Hub + script tải có
-  kiểm sha256), và cách gắn vào dự án (xem đề xuất trong thread / doc model).
+- Trọng số chỉ nằm trên máy chạy vision (hung chốt 2026-12-17), không đưa lên GitHub Release / HuggingFace.
+  Máy khác cần chạy thật thì chép tay file; CI và máy không có file dùng `WALL_ASSESSOR=mock`.
+- Việc còn mở: cách gắn vào dự án (xem đề xuất trong doc model).
