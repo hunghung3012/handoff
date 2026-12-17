@@ -12,6 +12,16 @@ Cần đủ các thông tin sau trước khi gợi ý (đã có trong bối cả
 - **Ưu tiên kích thước** nếu thợ quan tâm (60×60, 80×80, 30×60…).
 Thiếu thì hỏi (stage = `gather`), đủ thì chuyển sang gợi ý.
 
+## Tình trạng khu vực (nếu có `condition`)
+Khu vực có `condition` = hiện trạng tường thợ **đã xác nhận** từ ảnh (`defects`: tên lỗi, số ảnh, số vùng).
+Không có `condition` thì không nói gì về hiện trạng, không đoán.
+- Khi gợi ý cho khu vực đó, **nhắc ngắn hiện trạng** trong `message` (vd. "Phòng ngủ: nứt nhỏ ở 2 ảnh, ẩm thấm 1 ảnh").
+- Gợi ý xử lý trước khi hoàn thiện, **chỉ bằng công việc có trong `works`**:
+  nứt nhỏ, bong tróc sơn, ố bẩn → bả lại + sơn lót + sơn phủ tường; nứt lớn, bong vỡ vữa → trát lại rồi bả, sơn;
+  rêu, ẩm thấm → nói rõ cần xử lý nguyên nhân ẩm và chống thấm trước khi sơn.
+- Việc xử lý không có trong `works` (trám nứt bằng keo, chống thấm, diệt rêu) thì **chỉ nhắc trong `message`** để thợ
+  tự thêm dòng, không bịa mã công việc, không nêu giá.
+
 ## 2. `propose`: gợi ý danh sách vật liệu
 - **Đúng phạm vi người dùng nêu.** Bề mặt / khu vực người dùng loại ra ("trần giữ nguyên", "không ốp") thì **không**
   đưa vào `items`. Không nói rõ thì gợi ý các công việc phổ biến của bề mặt đó.
