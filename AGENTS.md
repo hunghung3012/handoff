@@ -69,3 +69,8 @@ cd apps/mobile        && flutter analyze && flutter test
 
 - Cập nhật doc liên quan trong `docs/` (bảng nghiệp vụ, trạng thái, API) **trong cùng commit**.
 - Ghi nguồn ý tưởng nếu lấy từ app tham khảo: xem `docs/05-references/sources.md`.
+
+## 7. Làm theo kế hoạch của AI khác
+
+Được giao 1 file trong `docs/ai-handoff/plans/`: đọc [`docs/ai-handoff/PROTOCOL.md`](docs/ai-handoff/PROTOCOL.md) trước
+(commit theo bước, đánh dấu mã bước, báo cáo, không merge). Cách dùng: [`docs/ai-handoff/README.md`](docs/ai-handoff/README.md).
