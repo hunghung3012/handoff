@@ -6,8 +6,9 @@
 #                        đăng nhập ảo trừ khi thêm -NoDevLogin. Phiên đăng nhập giữ 10 giờ (SESSION_HOURS / SESSION_MAX_HOURS).
 #   -DebugBuild  Flutter chạy bản debug (hot reload, nhưng tải ~27 MB / ~250 file JS, mở trang ~12 s, mọi màn dựng chậm).
 #                Mặc định chạy bản release: nhanh, không hot reload (sửa code xong chạy lại script).
+#   -Tunnel      mở thêm cửa sổ ngrok (scripts/tunnel.ps1) để SePay gửi webhook chuyển khoản thật, xem docs/setup/sepay-webhook.md
 #   Bản đồ nhỏ trong thẻ địa chỉ (chi tiết dự án, hồ sơ) tắt mặc định; bật: MAP_PREVIEW=true trong .secrets/local.env.
-param([switch]$NoApp, [int]$WebPort = 5173, [switch]$Chrome, [ValidateSet('dev', 'firebase')][string]$Auth = 'firebase', [switch]$NoDevLogin, [switch]$DebugBuild)
+param([switch]$NoApp, [int]$WebPort = 5173, [switch]$Chrome, [ValidateSet('dev', 'firebase')][string]$Auth = 'firebase', [switch]$NoDevLogin, [switch]$DebugBuild, [switch]$Tunnel)
 $root = Split-Path -Parent $PSScriptRoot
 # Cấu hình riêng của máy (gitignored): .secrets/local.env dạng KEY=VALUE, ví dụ PG_HOME, MAPBOX_PUBLIC_TOKEN.
 # Biến môi trường đã đặt sẵn được ưu tiên hơn file.
@@ -40,6 +41,8 @@ Open 'vision :8002'    "$root/services/vision"    'uv run uvicorn vision.main:ap
 # Trợ lý AI (C5): đọc GEMINI_API_KEY từ .secrets/local.env (đã nạp vào biến môi trường ở trên).
 Open 'assistant :8003' "$root/services/assistant" 'uv run uvicorn assistant.main:app --reload --port 8003'
 Open 'gateway :8080'   "$root/services/gateway"   'pnpm dev'
+# G4: đường hầm ngrok cho webhook SePay (NGROK_DOMAIN trong .secrets/local.env).
+if ($Tunnel) { Open 'ngrok (webhook SePay)' $root "& '$PSScriptRoot/tunnel.ps1'" }
 # Token Mapbox công khai cho ảnh nền bản đồ (ADR-0008), đọc từ biến môi trường nếu có.
 $defines = " --dart-define AUTH_MODE=$Auth"
 if ($env:MAPBOX_PUBLIC_TOKEN) { $defines += " --dart-define MAPBOX_PUBLIC_TOKEN=$($env:MAPBOX_PUBLIC_TOKEN)" }
