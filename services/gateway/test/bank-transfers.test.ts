@@ -145,7 +145,7 @@ describe('G4: yêu cầu chuyển khoản + đối soát tự động', () => {
     expect(pdf.statusCode).toBe(200);
     expect(pdf.headers['content-disposition']).toContain(`bien-nhan-${req.code}.pdf`);
     const sent = JSON.parse(pdf.body.replace('%PDF-fake receipt ', ''));
-    expect(sent).toMatchObject({ code: req.code, requested_vnd: 1500000, received_vnd: 1500000, account_no: '0123456789' });
+    expect(sent).toMatchObject({ code: req.code, requested_vnd: 1500000, received_vnd: 1500000, remaining_vnd: 0, over_vnd: 0, account_no: '0123456789' });
     expect(sent.transactions[0]).toMatchObject({ provider: 'sepay', provider_tx_id: String(first.id), reference_code: first.referenceCode, amount_vnd: 1000000 });
     expect(sent.fingerprint).toMatch(/^[0-9a-f]{64}$/);
   });

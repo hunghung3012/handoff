@@ -259,6 +259,7 @@ export function bankTransfersService(
         description: r.description,
         requestedVnd: r.amountVnd,
         receivedVnd: r.receivedVnd,
+        remainingVnd: r.remainingVnd,
         overVnd: r.overVnd,
         overStatus: r.overpayment?.status,
         overNote: r.overpayment?.note,
