@@ -3,13 +3,18 @@ import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:handoff_mobile/src/common/common.dart';
+import 'package:handoff_mobile/src/core/di/injector.dart';
 import 'package:handoff_mobile/src/core/result/result.dart';
+import 'package:handoff_mobile/src/core/session/session_cubit.dart';
+import 'package:handoff_mobile/src/features/estimates/presentation/estimates_tab.dart';
 import 'package:handoff_mobile/src/features/room_conditions/data/room_conditions_repository.dart';
 import 'package:handoff_mobile/src/features/room_conditions/domain/room_condition.dart';
 import 'package:handoff_mobile/src/features/room_conditions/presentation/room_condition_controller.dart';
 import 'package:handoff_mobile/src/features/room_conditions/presentation/room_condition_screen.dart';
-import 'package:handoff_mobile/src/features/room_conditions/presentation/room_conditions_section.dart';
+import 'package:handoff_mobile/src/features/room_conditions/presentation/room_conditions_summary.dart';
+import 'package:handoff_mobile/src/features/rooms/presentation/rooms_tab.dart';
 
+import 'helpers/fake_api.dart';
 import 'helpers/ui.dart';
 
 Map<String, dynamic> _finding(
@@ -62,6 +67,8 @@ Map<String, dynamic> _photo(String id, {String status = 'done', List<String> lab
 };
 
 Map<String, dynamic> _cond({
+  String roomId = 'r1',
+  String roomName = 'Phòng ngủ',
   bool running = false,
   int percent = 100,
   List<Map<String, dynamic>> findings = const [],
@@ -69,8 +76,8 @@ Map<String, dynamic> _cond({
   String? confirmedAt,
   bool needsConfirm = true,
 }) => {
-  'roomId': 'r1',
-  'roomName': 'Phòng ngủ',
+  'roomId': roomId,
+  'roomName': roomName,
   'photoCount': photos.isEmpty ? 2 : photos.length,
   'progress': {'batchTotal': 2, 'batchDone': running ? 1 : 2, 'batchFailed': 0, 'percent': percent, 'running': running},
   'findings': findings,
@@ -84,15 +91,10 @@ Map<String, dynamic> _cond({
 
 /// Repository giả: [gets] trả lần lượt (lần cuối lặp lại), ghi lại thao tác.
 class _Repo implements RoomConditionsRepository {
-  _Repo(this.gets, {this.listed = const []});
+  _Repo(this.gets);
   final List<Map<String, dynamic>> gets;
-  final List<Map<String, dynamic>> listed;
   final calls = <String>[];
   int _i = 0;
-
-  @override
-  Future<Result<List<RoomCondition>>> list(String projectId) async =>
-      Ok([for (final j in listed) RoomCondition.fromJson(j)]);
 
   @override
   Future<Result<RoomCondition>> get(String projectId, String roomId) async {
@@ -143,35 +145,213 @@ RoomConditionController _ctl(_Repo repo, {List<UploadFile> picked = const []}) =
   uploadPhoto: (bytes, name) async => Ok('ph-$name'),
 );
 
+/// B6 [4]: tạo RoomCondition nhanh cho unit test tóm tắt.
+RoomCondition _rc(
+  String id,
+  String name, {
+  int photoCount = 1,
+  bool running = false,
+  bool confirmed = true,
+  bool needsConfirm = false,
+  List<(String label, String vi)> checked = const [],
+}) => RoomCondition(
+  roomId: id,
+  roomName: name,
+  photoCount: photoCount,
+  progress: ConditionProgress(running: running, percent: running ? 50 : 100),
+  confirmedAt: confirmed ? '2026-12-17T10:00:00Z' : null,
+  needsConfirm: needsConfirm,
+  findings: [
+    for (final (l, vi) in checked)
+      ConditionFinding(label: l, labelVi: vi, checked: true, photoCount: 1, regionCount: 1, maxConfidence: 0.9),
+  ],
+);
+
 void main() {
-  testWidgets('mục ngoài tab Dự toán: khu vực chưa có ảnh có nút thêm, khu vực đang phân tích hiện %', (t) async {
+  group('conditionsSummaryText', () {
+    test('0 phòng → null; có phòng nhưng chưa có ảnh → chưa khảo sát', () {
+      expect(conditionsSummaryText(const [], const {}), isNull);
+      expect(conditionsSummaryText(const [('r1', 'Phòng ngủ')], const {}), 'Hiện trạng tường: chưa khảo sát');
+      expect(
+        conditionsSummaryText(const [('r1', 'Phòng ngủ')], {'r1': _rc('r1', 'Phòng ngủ', photoCount: 0)}),
+        'Hiện trạng tường: chưa khảo sát',
+      );
+    });
+
+    test('1 phòng có 2 lỗi tick + chưa xác nhận → đúng chuỗi ví dụ', () {
+      final text = conditionsSummaryText(const [('r1', 'Phòng ngủ')], {
+        'r1': _rc(
+          'r1',
+          'Phòng ngủ',
+          confirmed: false,
+          needsConfirm: true,
+          checked: const [('Dampness', 'Ẩm thấm'), ('Minor_Crack', 'Nứt nhỏ')],
+        ),
+      });
+      expect(text, 'Hiện trạng tường: Phòng ngủ (Ẩm thấm, Nứt nhỏ) · 1 phòng chưa xác nhận');
+    });
+
+    test('3 phòng có lỗi → nêu 2 phòng + "+1 phòng có lỗi"; phòng 3 lỗi → "(A, B, +1)"', () {
+      final text = conditionsSummaryText(
+        const [('r1', 'Phòng ngủ'), ('r2', 'Bếp'), ('r3', 'Khách')],
+        {
+          'r1': _rc('r1', 'Phòng ngủ', checked: const [('A', 'A'), ('B', 'B'), ('C', 'C')]),
+          'r2': _rc('r2', 'Bếp', checked: const [('D', 'D')]),
+          'r3': _rc('r3', 'Khách', checked: const [('E', 'E')]),
+        },
+      );
+      expect(text, 'Hiện trạng tường: Phòng ngủ (A, B, +1) · Bếp (D) · +1 phòng có lỗi');
+    });
+
+    test('có phòng đang chạy → có phần N phòng đang phân tích', () {
+      final text = conditionsSummaryText(const [('r1', 'Phòng ngủ')], {
+        'r1': _rc(
+          'r1',
+          'Phòng ngủ',
+          running: true,
+          confirmed: false,
+          needsConfirm: true,
+          checked: const [('Minor_Crack', 'Nứt nhỏ')],
+        ),
+      });
+      expect(text, 'Hiện trạng tường: Phòng ngủ (Nứt nhỏ) · 1 phòng đang phân tích · 1 phòng chưa xác nhận');
+    });
+
+    test('có ảnh, không lỗi, đã xác nhận hết → không thấy lỗi rõ', () {
+      final text = conditionsSummaryText(const [('r1', 'Phòng ngủ')], {'r1': _rc('r1', 'Phòng ngủ')});
+      expect(text, 'Hiện trạng tường: không thấy lỗi rõ');
+    });
+  });
+
+  testWidgets('tab Dự toán: thẻ tóm tắt nằm trên Chat AI, không còn mục lớn, bấm Chi tiết gọi onOpenRooms', (t) async {
     await t.binding.setSurfaceSize(const Size(500, 1000));
-    final repo = _Repo(
-      const [],
-      listed: [
-        _cond(running: true, percent: 50, findings: [_finding('Minor_Crack', 'Nứt nhỏ', 0.91)]),
-      ],
-    );
+    await bootWithFakeApi({
+      'GET /v1/projects/p1/estimates': (_) => {'items': const []},
+      'GET /v1/projects/p1/rooms': (_) => {
+        'items': [
+          {'id': 'r1', 'name': 'Phòng ngủ', 'kind': 'bedroom'},
+        ],
+      },
+      'GET /v1/projects/p1/room-conditions': (_) => {
+        'items': [
+          _cond(
+            findings: [_finding('Dampness', 'Ẩm thấm', 0.91), _finding('Minor_Crack', 'Nứt nhỏ', 0.85)],
+          ),
+        ],
+      },
+    }, signIn: false);
+
+    var openedRooms = false;
     await t.pumpWidget(
       uiApp(
         Scaffold(
-          body: RoomConditionsSection(
-            projectId: 'p1',
-            repo: repo,
-            pollEvery: const Duration(hours: 1),
-            loadRooms: () async => const Ok([('r1', 'Phòng ngủ'), ('r2', 'Bếp')]),
-            uploadPhoto: (_, _, _) async => const Ok('x'),
-          ),
+          body: EstimatesTab(projectId: 'p1', onOpenRooms: () => openedRooms = true),
         ),
       ),
     );
+    await t.pumpAndSettle();
+
+    expect(find.byKey(const Key('room-conditions')), findsNothing);
+    final summaryFinder = find.byKey(const Key('conditions-summary'));
+    final assistantFinder = find.byKey(const Key('open-assistant'));
+    expect(summaryFinder, findsOneWidget);
+    expect(assistantFinder, findsOneWidget);
+    expect(t.getTopLeft(summaryFinder).dy, lessThan(t.getTopLeft(assistantFinder).dy));
+    expect(
+      find.text('Hiện trạng tường: Phòng ngủ (Ẩm thấm, Nứt nhỏ) · 1 phòng chưa xác nhận', findRichText: true),
+      findsOneWidget,
+    );
+
+    await t.tap(find.byKey(const Key('conditions-summary-open')));
+    await t.pump();
+    expect(openedRooms, isTrue);
+    await getIt<SessionCubit>().close();
+  });
+
+  testWidgets('tab Khu vực (thợ): hiện lỗi, %, nút chụp, và bấm khối mở RoomConditionScreen', (t) async {
+    await t.binding.setSurfaceSize(const Size(500, 1200));
+    await bootWithFakeApi({
+      'GET /v1/projects/p1/rooms': (_) => {
+        'items': [
+          {'id': 'r1', 'name': 'Phòng ngủ', 'kind': 'bedroom'},
+          {'id': 'r2', 'name': 'Phòng khách', 'kind': 'living'},
+          {'id': 'r3', 'name': 'Bếp', 'kind': 'kitchen'},
+        ],
+      },
+      'GET /v1/projects/p1/photos?kind=measure': (_) => {'items': const []},
+      'GET /v1/projects/p1/room-conditions': (_) => {
+        'items': [
+          _cond(
+            roomId: 'r1',
+            roomName: 'Phòng ngủ',
+            findings: [_finding('Minor_Crack', 'Nứt nhỏ', 0.91)],
+          ),
+          _cond(roomId: 'r2', roomName: 'Phòng khách', running: true, percent: 50),
+        ],
+      },
+      'GET /v1/projects/p1/rooms/r1/condition': (_) => _cond(
+        roomId: 'r1',
+        roomName: 'Phòng ngủ',
+        findings: [_finding('Minor_Crack', 'Nứt nhỏ', 0.91)],
+        photos: [_photo('c1', labels: ['Minor_Crack'])],
+      ),
+    }, signIn: false);
+
+    await t.pumpWidget(uiApp(const RoomsTab(projectId: 'p1', canEdit: true)));
     await t.pump();
     await t.pump();
-    expect(find.text('Tình trạng phòng'), findsOneWidget);
-    expect(find.byKey(const Key('condition-percent')), findsOneWidget);
-    expect(find.text('50%'), findsWidgets);
-    expect(find.text('Nứt nhỏ'), findsOneWidget);
-    expect(find.text('+ Thêm ảnh tình trạng'), findsOneWidget, reason: 'Bếp chưa có ảnh');
+
+    final r1 = find.byKey(const Key('room-condition-r1'));
+    final r2 = find.byKey(const Key('room-condition-r2'));
+    final r3 = find.byKey(const Key('room-condition-r3'));
+    expect(r1, findsOneWidget);
+    expect(r2, findsOneWidget);
+    expect(r3, findsOneWidget);
+    expect(find.descendant(of: r1, matching: find.text('Nứt nhỏ')), findsOneWidget);
+    expect(find.descendant(of: r2, matching: find.byKey(const Key('condition-percent'))), findsOneWidget);
+    expect(find.descendant(of: r2, matching: find.text('50%')), findsWidgets);
+    expect(find.descendant(of: r3, matching: find.text('+ Chụp tình trạng tường')), findsOneWidget);
+
+    await t.tap(r1);
+    await t.pump();
+    await t.pump(const Duration(milliseconds: 400));
+    expect(find.byType(RoomConditionScreen), findsOneWidget);
+
+    // Huỷ widget tree để timer polling trong RoomsTab được dispose sạch.
+    await t.pumpWidget(const SizedBox.shrink());
+    await getIt<SessionCubit>().close();
+  });
+
+  testWidgets('tab Khu vực (khách): ẩn khối khi phòng chưa có ảnh, chỉ hiện phòng đã có ảnh', (t) async {
+    await t.binding.setSurfaceSize(const Size(500, 1000));
+    await bootWithFakeApi({
+      'GET /v1/projects/p1/rooms': (_) => {
+        'items': [
+          {'id': 'r1', 'name': 'Phòng ngủ', 'kind': 'bedroom'},
+          {'id': 'r2', 'name': 'Bếp', 'kind': 'kitchen'},
+        ],
+      },
+      'GET /v1/projects/p1/photos?kind=measure': (_) => {'items': const []},
+      'GET /v1/projects/p1/room-conditions': (_) => {
+        'items': [
+          _cond(
+            roomId: 'r1',
+            roomName: 'Phòng ngủ',
+            confirmedAt: '2026-12-17T10:00:00Z',
+            needsConfirm: false,
+            findings: [_finding('Minor_Crack', 'Nứt nhỏ', 0.91)],
+          ),
+        ],
+      },
+    }, role: UserRole.client, signIn: false);
+
+    await t.pumpWidget(uiApp(const RoomsTab(projectId: 'p1', canEdit: false)));
+    await t.pumpAndSettle();
+
+    expect(find.byKey(const Key('room-condition-r1')), findsOneWidget);
+    expect(find.byKey(const Key('room-condition-r2')), findsNothing);
+    expect(find.text('+ Chụp tình trạng tường'), findsNothing);
+    await getIt<SessionCubit>().close();
   });
 
   testWidgets('trang tình trạng: lỗi hiện dần khi phân tích, mặc định tick, bỏ tick, xác nhận', (t) async {
