@@ -216,6 +216,15 @@ class MaterialImporter:
         for k in bad:
             dropped.append(f"Bảng '{m.sheet}': cột '{k}' = {m.columns[k]} không hợp lệ")
             m.columns.pop(k)
+        # 1 cột chỉ là 1 trường (model hay ghép 'quy cách' trùng cột tên / đơn vị): giữ trường quan trọng hơn (thứ tự FIELDS).
+        taken: dict[int, str] = {}
+        for k in sorted(m.columns, key=FIELDS.index):
+            col = m.columns[k]
+            if col in taken:
+                dropped.append(f"Bảng '{m.sheet}': cột {col} đã là '{taken[col]}', bỏ ghép thêm '{k}'")
+                m.columns.pop(k)
+            else:
+                taken[col] = k
         if "name" not in m.columns:
             dropped.append(f"Bảng '{m.sheet}': thiếu cột tên vật liệu, bỏ cách ghép này")
             return None

@@ -23,7 +23,7 @@ def reply(**args):
 
 
 def test_prompt_library_is_versioned_and_separate():
-    assert LIB.version == "material-import/1.1.0"
+    assert LIB.version == "material-import/1.2.0"
     s = LIB.system_prompt()
     assert "Không bao giờ tự nghĩ ra số tiền" in s and "Checklist kiểm tra tài liệu" in s
     assert set(LIB.reply_schema["required"]) == {"message", "ready"}
@@ -34,7 +34,7 @@ def test_first_turn_maps_columns_and_drops_invalid_parts(catalog):
         message="File có 2 vật liệu gạch.",
         questions=[{"id": "q1", "text": "Dòng 2 chưa có giá?", "options": ["Tôi nhập giá", "Lấy giá Sở XD"]}],
         mappings=[
-            {"sheet": "BG", "first_row": 2, "last_row": 3, "columns": {"name": 1, "unit": 2, "unit_price": 3, "color": 9},
+            {"sheet": "BG", "first_row": 2, "last_row": 3, "columns": {"name": 1, "unit": 2, "unit_price": 3, "color": 9, "spec": 1},
              "category_id": "gach-lat-nen"},
             {"sheet": "Không có", "first_row": 1, "columns": {"name": 0}},
         ],
@@ -47,11 +47,12 @@ def test_first_turn_maps_columns_and_drops_invalid_parts(catalog):
         ready=False,
     )])
     r = MaterialImporter(llm, LIB, catalog).chat(ImportChatRequest(document=DOC, event="start"))
-    assert r.prompt_version == "material-import/1.1.0" and r.questions[0].options == ["Tôi nhập giá", "Lấy giá Sở XD"]
+    assert r.prompt_version == "material-import/1.2.0" and r.questions[0].options == ["Tôi nhập giá", "Lấy giá Sở XD"]
     assert len(r.mappings) == 1 and r.mappings[0].columns == {"name": 1, "unit": 2, "unit_price": 3}
     assert [(p.ref, p.field) for p in r.patches] == [("BG!R2", "brand")]
     assert r.excluded == ["BG!R4"]
     assert any("Không có bảng" in d for d in r.dropped) and any("không ghi nguồn" in d for d in r.dropped)
+    assert any("bỏ ghép thêm 'spec'" in d for d in r.dropped)  # 1 cột chỉ 1 trường
     # AI thấy file theo dòng R<n> và danh sách nhóm; nội dung file đánh dấu là dữ liệu.
     system, msgs, tools = llm.calls[0]
     assert "trợ lý nhập dữ liệu vật liệu" in system
