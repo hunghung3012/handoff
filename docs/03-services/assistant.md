@@ -42,6 +42,9 @@ Mỗi câu trả lời ghi `prompt_version` + `model` (gateway lưu vào tin nh�
 - `POST /chat` `{context, history[], text?, image?{url|b64}, event?, stage, proposal[]}` →
   `{stage, message, questions[], proposal|null, observations, dropped[], prompt_version, model, tool_calls}`.
   `422` ảnh hỏng; `503` LLM / catalog lỗi (có lý do, vd. hết quota).
+- `POST /material-import/chat` (C6, [ADR-0013](../04-decisions/0013-ai-material-import-mapping.md)) `{document, history[], text?, event?, mappings[], patches[], excluded[], preview[]}` →
+  `{message, questions[], mappings[], patches[], excluded[], ready, dropped[], prompt_version, model}`. Bộ prompt riêng
+  `prompts/material_import/` (manifest version riêng). AI không trả bảng, không tự ra giá.
 - `POST /images/generate` `{context, proposal[], material_names}` → `{image_b64, generator, placeholder, caption}`.
   Interface `ImageGenerator`; **tạm** `PlaceholderImageGenerator` (ảnh tổng hợp liệt kê vật liệu) để thử luồng gửi ảnh
   (hung chốt 2026-12-16). Sau: retexture C3 / AI sinh ảnh, cùng interface.

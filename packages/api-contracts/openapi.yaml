@@ -482,6 +482,26 @@ paths:
       responses: { "200": { description: Milestone } }
   /v1/milestones/{id}/confirm:
     post: { summary: "G2: thợ xác nhận đã nhận (client_paid → confirmed)", parameters: [{ name: id, in: path, required: true, schema: { type: string } }], responses: { "200": { description: Milestone } } }
+  /v1/me/materials/import-template.xlsx:
+    get: { summary: "C6: file Excel mẫu nhập vật liệu", responses: { "200": { description: xlsx } } }
+  /v1/me/materials/imports:
+    post:
+      summary: "C6: tải file (multipart mode=template|ai, file ≤ 10 MB). Theo mẫu: bảng đã kiểm hoặc lỗi dòng/cột. Qua AI: chạy lượt đầu"
+      responses: { "201": { description: "MaterialImport { id, mode, filename, status open|committed, ready, rows[{ref, name, categoryId, unit, unitPriceVnd, priceSource document|user|catalog, code, brand, spec, color, origin, supplier, quotedAt, note, aiFilled[], issues[], notes[], ok}], errors[{sheet,row,column,message}], messages[{role,text,at,questions?,dropped?}], stats{total,ok}, warnings[], promptVersion }" }, "400": { description: File sai loại / hỏng } }
+  /v1/me/materials/imports/{id}:
+    get: { summary: "C6: xem phiên nhập", parameters: [{ name: id, in: path, required: true, schema: { type: string } }], responses: { "200": { description: MaterialImport } } }
+  /v1/me/materials/imports/{id}/messages:
+    post:
+      summary: "C6: 1 lượt chat với AI (chỉ mode ai, phiên còn mở)"
+      parameters: [{ name: id, in: path, required: true, schema: { type: string } }]
+      requestBody: { content: { application/json: { schema: { type: object, required: [text], properties: { text: { type: string, maxLength: 2000 } } } } } }
+      responses: { "200": { description: MaterialImport } }
+  /v1/me/materials/imports/{id}/commit:
+    post:
+      summary: "C6: nhập các dòng đạt (trừ skipRefs) vào vật liệu của tôi; trùng tên+nhóm+hãng+quy cách → cập nhật"
+      parameters: [{ name: id, in: path, required: true, schema: { type: string } }]
+      requestBody: { content: { application/json: { schema: { type: object, properties: { skipRefs: { type: array, items: { type: string } } } } } } }
+      responses: { "200": { description: "{ created, updated, skipped, batchId }" }, "409": { description: Đã nhập / còn lỗi / không có dòng nào } }
   /v1/bank-transfers/config:
     get: { summary: "G4: tài khoản nhận tiền, tiền tố mã, trạng thái cấu hình webhook (thợ)", responses: { "200": { description: "{ account: { bin, accountNo, accountName, bankName? } | null, codePrefix, webhook: { auth: apikey|hmac, configured, path } }" } } }
   /v1/bank-transfers:
