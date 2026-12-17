@@ -21,6 +21,8 @@ class Settings(BaseSettings):
     gemini_base_url: str = "https://generativelanguage.googleapis.com/v1beta"
     estimator_url: str = "http://localhost:8001"
     prompts_dir: str = str(SERVICE_ROOT / "prompts")
+    # Bộ prompt nhập vật liệu qua AI (C1, số 13), manifest + version riêng.
+    import_prompts_dir: str = str(SERVICE_ROOT / "prompts" / "material_import")
     image_generator: Literal["placeholder"] = "placeholder"
     # Số vòng gọi công cụ tối đa trong 1 lượt (chặn vòng lặp vô hạn / tốn phí).
     max_tool_steps: int = 8
