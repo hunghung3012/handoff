@@ -250,7 +250,7 @@ def moment(iso: str | None) -> str:
     """ISO (UTC) → giờ Việt Nam dd/mm/yyyy HH:MM:SS."""
     if not iso:
         return "–"
-    return datetime.fromisoformat(iso.replace("Z", "+00:00")).astimezone(VN_TZ).strftime("%d/%m/%Y %H:%M:%S")
+    return datetime.fromisoformat(iso).astimezone(VN_TZ).strftime("%d/%m/%Y %H:%M:%S")
 
 
 _DIGITS = ["không", "một", "hai", "ba", "bốn", "năm", "sáu", "bảy", "tám", "chín"]
@@ -534,9 +534,6 @@ def render_acceptance(d: AcceptanceDoc) -> bytes:
     return _build(story, f"Biên bản nghiệm thu – {d.project.name}")
 
 
-OVER = {"open": "Chưa xử lý", "refunded": "Đã hoàn cho khách", "credited": "Trừ vào lần thanh toán sau"}
-
-
 def render_receipt(d: ReceiptDoc) -> bytes:
     st = _styles()
     c = d.contractor
@@ -566,20 +563,23 @@ def render_receipt(d: ReceiptDoc) -> bytes:
             Paragraph(vnd(t.amount_vnd), st["cellr"]),
         ])
     story.append(_table(rows, [30 * mm, 24 * mm, 38 * mm, 50 * mm, 28 * mm]))
-    # Chênh lệch: thiếu (đỏ) / thừa (cam, kèm cách xử lý) / đủ (xanh). Số do estimator đối soát, ở đây chỉ in.
+    # Chênh lệch: Thiếu (đỏ) / Dư (cam) / Đủ (xanh). Số do estimator đối soát, ở đây chỉ in.
     if d.remaining_vnd:
-        diff, color = f"Còn thiếu {vnd(d.remaining_vnd)}", "#B91C1C"
+        diff_vnd, diff, color = d.remaining_vnd, "Thiếu", "#B91C1C"
     elif d.over_vnd:
-        label = OVER.get(d.over_status or "open", d.over_status or "")
-        diff, color = f"Thừa {vnd(d.over_vnd)} ({label})", "#B45309"
+        diff_vnd, diff, color = d.over_vnd, "Dư", "#B45309"
     else:
-        diff, color = "Đủ, không chênh lệch", "#15803D"
+        diff_vnd, diff, color = 0, "Đủ", "#15803D"
+
+    def money(v: int) -> str:
+        return f"{v:,}".replace(",", ".") + " VNĐ"
+
     n = len(d.transactions)
     summary = [
-        [Paragraph("Số tiền cần chuyển", st["cell"]), Paragraph(vnd(d.requested_vnd), st["cellr"])],
-        [Paragraph(f"Số tiền thực nhận ({n} lần chuyển)", st["cell"]),
-         Paragraph(f"<b>{vnd(d.received_vnd)}</b>", st["cellr"])],
-        [Paragraph("<b>Chênh lệch</b>", st["cell"]), Paragraph(f"<b><font color='{color}'>{_esc(diff)}</font></b>", st["cellr"])],
+        [Paragraph("Số tiền cần chuyển", st["cell"]), Paragraph(money(d.requested_vnd), st["cellr"])],
+        [Paragraph(f"Số tiền thực nhận ({n} lần chuyển)", st["cell"]), Paragraph(f"<b>{money(d.received_vnd)}</b>", st["cellr"])],
+        [Paragraph("Số tiền chênh lệch", st["cell"]), Paragraph(money(diff_vnd), st["cellr"])],
+        [Paragraph("<b>Chênh lệch</b>", st["cell"]), Paragraph(f"<b><font color='{color}'>{diff}</font></b>", st["cellr"])],
     ]
     t = _table(summary, [110 * mm, 60 * mm], header=False)
     story += [Spacer(1, 3 * mm), t,

@@ -110,7 +110,7 @@ gắn tài nguyên (keo dán gạch) chỉ để xem.
 - `POST /payments/reconcile` (G4): `{requested_vnd > 0, received_vnd[] (mỗi khoản > 0)}` →
   `{received_vnd, remaining_vnd, over_vnd, status: unpaid|partial|paid|overpaid}`: đối soát chuyển khoản.
 - `POST /contract/value`: `{base_vnd, change_orders_vnd[]}` → `{change_orders_vnd, total_vnd}`.
-- `POST /documents/receipt` (G4): biên nhận chuyển khoản (giao dịch ngân hàng đã khớp; cần chuyển, thực nhận, chênh lệch thiếu/thừa/đủ; bằng chữ; mã SHA-256).
+- `POST /documents/receipt` (G4): biên nhận chuyển khoản (giao dịch ngân hàng đã khớp; cần chuyển, thực nhận, số tiền chênh lệch (VNĐ), chênh lệch Đủ/Dư/Thiếu; bằng chữ; mã SHA-256).
 - `POST /documents/quote | contract | acceptance`: dữ liệu (đã kiểm quyền, đã có số tiền) → PDF A4 tiếng Việt
   (reportlab, font Be Vietnam Pro – OFL, `services/estimator/assets/fonts`). Chỉ trình bày, không tính tiền.
   Báo giá/hợp đồng in kèm mục "Lưu ý về nguồn giá và định mức" (giá tạm, định mức chưa đối chiếu).
