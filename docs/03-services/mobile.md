@@ -80,6 +80,14 @@ danh sách "Đã thử" của khu vực. Ảnh mẫu tải thẳng từ gateway 
 - Màu cố định theo loại lỗi ở `domain/room_condition.dart` (`defectColors`), dùng chung chấm, khung, chip.
 - Test: `test/room_condition_test.dart`.
 
+## Cửa hàng vật tư (C7)
+`features/shops/`: tab thứ 4 "Cửa hàng" của thợ, chỉ dựng khi mở lần đầu (xin quyền vị trí, tốn lượt Serper).
+`ShopsRepository` (`/v1/shops/keywords`, `GET /v1/shops/search`). `ShopsScreen`: tâm = GPS, lỗi GPS → dự án đầu tiên có
+toạ độ (không thì tâm mặc định) + ghi chú; nút "Đổi": GPS / từng dự án có toạ độ / chọn trên bản đồ. Từ khoá tick hết
+mặc định, bỏ tick / gõ thêm (≤ 5). Thẻ: km, sao + lượt (Google), loại, địa chỉ, giờ hôm nay, nút Gọi (tắt khi không
+có SĐT), Chỉ đường (`Shop.mapsUri`). Sắp "Gần nhất" / "Đánh giá cao" (`sortShops`, ≥ 5 lượt lên trước).
+Test: `test/shops_test.dart`.
+
 ## Bản đồ
 Module `lib/src/core/maps/` (import `core/maps/maps.dart`), đăng ký sẵn trong DI:
 | Thành phần | Dùng khi |

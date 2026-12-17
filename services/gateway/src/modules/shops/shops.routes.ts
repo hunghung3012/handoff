@@ -1,0 +1,119 @@
+import { readFile } from 'node:fs/promises';
+import { resolve } from 'node:path';
+import type { FastifyInstance } from 'fastify';
+import { z } from 'zod';
+import type { Deps } from '../../deps.js';
+import { requireUser } from '../../shared/auth.js';
+import { AppError } from '../../shared/errors.js';
+import { createRateLimiter } from '../../shared/rate-limit.js';
+import { distanceKm, type ShopHit } from '../../shops/index.js';
+
+const Keyword = z.object({
+  id: z.string().regex(/^[a-z0-9-]{1,40}$/),
+  label: z.string().trim().min(1).max(60),
+  query: z.string().trim().min(2).max(100),
+});
+const KeywordsFile = z.object({ version: z.literal(1), keywords: z.array(Keyword).min(1).max(30) });
+export type ShopKeyword = z.infer<typeof Keyword>;
+
+const MAX_QUERIES = 20;
+/** Query lặp lại (?extra=a&extra=b) ra mảng, 1 lần ra chuỗi: chuẩn hoá về mảng. */
+const many = <T extends z.ZodTypeAny>(item: T) =>
+  z.preprocess((v) => (v === undefined ? [] : Array.isArray(v) ? v : [v]), z.array(item));
+const Search = z
+  .object({
+    lat: z.coerce.number().min(-90).max(90),
+    lng: z.coerce.number().min(-180).max(180),
+    /** id từ khoá trong file, phân cách dấu phẩy (mặc định app gửi tất cả, người dùng bỏ tick bớt). */
+    keywords: z
+      .string()
+      .default('')
+      .transform((s) => s.split(',').map((x) => x.trim()).filter(Boolean))
+      .pipe(z.array(z.string()).max(30)),
+    /** Từ khoá người dùng tự gõ thêm, mỗi từ 1 tham số `extra`. */
+    extra: many(z.string().trim().min(2).max(100)).pipe(z.array(z.string()).max(5)),
+  })
+  .refine((b) => b.keywords.length + b.extra.length > 0, 'Chọn hoặc gõ ít nhất 1 từ khoá');
+
+/** Đọc file từ khoá mỗi lần gọi: sửa file là có hiệu lực, không cần khởi động lại. File sai → lỗi rõ ràng. */
+async function loadKeywords(file: string): Promise<ShopKeyword[]> {
+  let raw: unknown;
+  try {
+    raw = JSON.parse(await readFile(resolve(file), 'utf8'));
+  } catch (e) {
+    throw new AppError('INTERNAL', `Không đọc được file từ khoá ${file}: ${(e as Error).message}`);
+  }
+  const parsed = KeywordsFile.safeParse(raw);
+  if (!parsed.success) throw new AppError('INTERNAL', `File từ khoá ${file} sai định dạng: ${parsed.error.issues[0]?.message}`);
+  const ids = new Set<string>();
+  for (const k of parsed.data.keywords) {
+    if (ids.has(k.id)) throw new AppError('INTERNAL', `File từ khoá ${file} trùng id "${k.id}"`);
+    ids.add(k.id);
+  }
+  return parsed.data.keywords;
+}
+
+/**
+ * C7 tìm cửa hàng vật tư quanh 1 điểm (chỉ thợ). Mỗi từ khoá = 1 lần gọi Serper (có cache 24 giờ theo khu vực ~1 km).
+ * Gộp trùng giữa các từ khoá, tự tính khoảng cách haversine từ đúng tâm đã chọn và sắp gần → xa
+ * (thứ tự của Google ưu tiên độ nổi tiếng, không theo khoảng cách). docs/03-services/gateway.md#tìm-cửa-hàng.
+ */
+export async function shopsRoutes(app: FastifyInstance, { shops, config }: Deps) {
+  const limiter = createRateLimiter({ limit: config.SHOP_SEARCH_RATE_PER_MIN, windowMs: 60_000 });
+
+  app.get('/v1/shops/keywords', async (req) => {
+    requireUser(req, 'contractor');
+    return { items: await loadKeywords(config.SHOP_KEYWORDS_FILE) };
+  });
+
+  // GET: chỉ đọc (không xoá cache đọc của app như các lệnh ghi).
+  app.get('/v1/shops/search', async (req) => {
+    const u = requireUser(req, 'contractor');
+    const body = Search.parse(req.query);
+    const all = await loadKeywords(config.SHOP_KEYWORDS_FILE);
+    const byId = new Map(all.map((k) => [k.id, k]));
+    const unknown = body.keywords.filter((id) => !byId.has(id));
+    if (unknown.length) throw new AppError('VALIDATION_ERROR', `Từ khoá không có trong danh sách: ${unknown.join(', ')}`);
+
+    // Mỗi câu tìm 1 lần (trùng câu thì gộp nhãn).
+    const queries = new Map<string, string[]>();
+    const add = (query: string, label: string) => {
+      const q = query.trim().replace(/\s+/g, ' ');
+      const key = q.toLowerCase();
+      queries.set(key, [...(queries.get(key) ?? [q]), label]);
+    };
+    for (const id of new Set(body.keywords)) add(byId.get(id)!.query, byId.get(id)!.label);
+    for (const x of body.extra) add(x, x.trim());
+    if (queries.size > MAX_QUERIES) throw new AppError('VALIDATION_ERROR', `Tối đa ${MAX_QUERIES} từ khoá mỗi lần tìm`);
+    if (!shops) throw new AppError('UPSTREAM_ERROR', 'Chưa cấu hình tìm cửa hàng: thiếu SERPER_API_KEY ở gateway');
+    limiter.hit(u.uid);
+
+    const center = { lat: body.lat, lng: body.lng };
+    const runs = await Promise.allSettled(
+      [...queries.values()].map(async ([q, ...labels]) => ({ labels, hits: await shops.nearby(q!, center) })),
+    );
+    const failed: { query: string; labels: string[]; message: string }[] = [];
+    const merged = new Map<string, ShopHit & { matched: string[] }>();
+    [...queries.values()].forEach(([q, ...labels], i) => {
+      const r = runs[i]!;
+      if (r.status === 'rejected') {
+        failed.push({ query: q!, labels, message: (r.reason as Error).message });
+        return;
+      }
+      for (const h of r.value.hits) {
+        const prev = merged.get(h.id);
+        if (prev) prev.matched = [...new Set([...prev.matched, ...labels])];
+        else merged.set(h.id, { ...h, matched: [...labels] });
+      }
+    });
+    // Tất cả câu đều lỗi → báo lỗi của câu đầu (thường cùng nguyên nhân: key sai, hết lượt, mất mạng).
+    if (failed.length === queries.size) {
+      const first = runs.find((r) => r.status === 'rejected') as PromiseRejectedResult;
+      throw first.reason;
+    }
+    const items = [...merged.values()]
+      .map((h) => ({ ...h, distanceKm: Math.round(distanceKm(center, h) * 100) / 100 }))
+      .sort((a, b) => a.distanceKm - b.distanceKm || a.name.localeCompare(b.name, 'vi'));
+    return { provider: shops.name, center, items, failed };
+  });
+}

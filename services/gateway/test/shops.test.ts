@@ -1,0 +1,188 @@
+import { describe, expect, it } from 'vitest';
+import { createSerperShopSearch, toShopHit } from '../src/shops/serper.js';
+import { createCachedShopSearch, distanceKm, type ShopHit, type ShopSearchProvider } from '../src/shops/index.js';
+import { AppError } from '../src/shared/errors.js';
+import { KHACH, THO, testApp } from './helpers.js';
+
+/** Rút gọn từ 1 phản hồi thật của Serper /maps (2026-12). */
+const SERPER_PLACE = {
+  position: 1,
+  title: 'Cửa Hàng vật tư Điện Lạnh Store',
+  address: '15 Đ. số 1, KP2, Linh Xuân, Hồ Chí Minh, Việt Nam',
+  latitude: 10.8752596,
+  longitude: 106.7648717,
+  rating: 4.9,
+  ratingCount: 20,
+  type: 'Cửa hàng đồ gia dụng',
+  phoneNumber: '+84 939 864 621',
+  openingHours: { 'Thứ Hai': 'Mở cửa cả ngày', 'Chủ Nhật': 'Mở cửa cả ngày' },
+  thumbnailUrl: 'https://lh3.googleusercontent.com/x',
+  cid: '13985252965148523091',
+  placeId: 'ChIJP4jzsHnZdDERU_qniXmZFcI',
+};
+
+const OPTS = { apiKey: 'k-test', country: 'vn', language: 'vi', zoom: 14 };
+
+function fakeFetch(body: unknown, status = 200) {
+  const calls: { url: string; init: RequestInit }[] = [];
+  const fn = (async (url: string, init: RequestInit) => {
+    calls.push({ url, init });
+    return new Response(JSON.stringify(body), { status });
+  }) as unknown as typeof fetch;
+  return { fn, calls };
+}
+
+const shop = (id: string, lat: number, lng: number, extra: Partial<ShopHit> = {}): ShopHit => ({
+  id, cid: null, name: `Cửa hàng ${id}`, address: `Địa chỉ ${id}`, lat, lng, rating: 4.5, ratingCount: 10,
+  phone: null, website: null, category: null, openingHours: null, thumbnailUrl: null, ...extra,
+});
+
+describe('C7 Serper → ShopHit', () => {
+  it('đổi đủ trường, cửa hàng nhỏ thiếu SĐT / giờ / sao → null, thiếu toạ độ hoặc tên → bỏ', () => {
+    expect(toShopHit(SERPER_PLACE)).toEqual({
+      id: 'ChIJP4jzsHnZdDERU_qniXmZFcI', cid: '13985252965148523091', name: 'Cửa Hàng vật tư Điện Lạnh Store',
+      address: '15 Đ. số 1, KP2, Linh Xuân, Hồ Chí Minh, Việt Nam', lat: 10.8752596, lng: 106.7648717,
+      rating: 4.9, ratingCount: 20, phone: '+84 939 864 621', website: null, category: 'Cửa hàng đồ gia dụng',
+      openingHours: { 'Thứ Hai': 'Mở cửa cả ngày', 'Chủ Nhật': 'Mở cửa cả ngày' }, thumbnailUrl: 'https://lh3.googleusercontent.com/x',
+    });
+    expect(toShopHit({ title: 'VLXD Hà', latitude: 10.8, longitude: 106.7, cid: '42' })).toMatchObject({
+      id: 'cid:42', cid: '42', rating: null, ratingCount: 0, phone: null, openingHours: null, address: '',
+    });
+    expect(toShopHit({ title: 'X', latitude: 10.8 })).toBeNull();
+    expect(toShopHit({ latitude: 10.8, longitude: 106.7 })).toBeNull();
+  });
+
+  it('gọi /maps với ll=@lat,lng,zoom, gl/hl, key ở header; lỗi HTTP → thông điệp rõ, không lộ key', async () => {
+    const { fn, calls } = fakeFetch({ places: [SERPER_PLACE, { title: 'không toạ độ' }] });
+    const hits = await createSerperShopSearch(OPTS, fn).nearby('cửa hàng vật tư', { lat: 10.85, lng: 106.77 });
+    expect(hits.map((h) => h.id)).toEqual(['ChIJP4jzsHnZdDERU_qniXmZFcI']);
+    expect(calls[0]!.url).toBe('https://google.serper.dev/maps');
+    expect(new Headers(calls[0]!.init.headers).get('x-api-key')).toBe('k-test');
+    expect(JSON.parse(calls[0]!.init.body as string)).toEqual({ q: 'cửa hàng vật tư', ll: '@10.85,106.77,14z', gl: 'vn', hl: 'vi' });
+
+    const denied = createSerperShopSearch(OPTS, fakeFetch({ message: 'Unauthorized.' }, 403).fn).nearby('x', { lat: 0, lng: 0 });
+    await expect(denied).rejects.toMatchObject({ code: 'UPSTREAM_ERROR', message: expect.stringContaining('SERPER_API_KEY') });
+    await expect(denied).rejects.not.toMatchObject({ message: expect.stringContaining('k-test') });
+    const credits = createSerperShopSearch(OPTS, fakeFetch({ message: 'Not enough credits' }, 400).fn).nearby('x', { lat: 0, lng: 0 });
+    await expect(credits).rejects.toMatchObject({ code: 'UPSTREAM_ERROR', message: 'Serper trả 400: Not enough credits' });
+  });
+});
+
+describe('C7 cache + khoảng cách', () => {
+  it('cùng từ khoá (khác hoa thường / khoảng trắng), lệch vài trăm mét → trúng cache; ô khác, hết hạn → gọi lại; lỗi không cache', async () => {
+    let calls = 0;
+    let fail = false;
+    let t = 0;
+    const inner: ShopSearchProvider = {
+      name: 'fake',
+      nearby: async () => {
+        calls++;
+        if (fail) throw new AppError('UPSTREAM_ERROR', 'down');
+        return [shop('a', 10.85, 106.77)];
+      },
+    };
+    const c = createCachedShopSearch(inner, { ttlMs: 1000, maxEntries: 10, now: () => t });
+    await c.nearby('Sơn', { lat: 10.8512, lng: 106.7711 });
+    await c.nearby(' sơn ', { lat: 10.8538, lng: 106.7689 });
+    expect(calls).toBe(1);
+    await c.nearby('sơn', { lat: 10.87, lng: 106.77 });
+    expect(calls).toBe(2);
+    t = 1001;
+    await c.nearby('sơn', { lat: 10.85, lng: 106.77 });
+    expect(calls).toBe(3);
+    fail = true;
+    await expect(c.nearby('gạch', { lat: 10.85, lng: 106.77 })).rejects.toThrow('down');
+    fail = false;
+    await expect(c.nearby('gạch', { lat: 10.85, lng: 106.77 })).resolves.toHaveLength(1);
+    expect(calls).toBe(5);
+  });
+
+  it('haversine: Hà Nội → TP.HCM ≈ 1.140 km, cùng điểm = 0', () => {
+    expect(distanceKm({ lat: 21.0285, lng: 105.8542 }, { lat: 10.7769, lng: 106.7009 })).toBeCloseTo(1140, -1);
+    expect(distanceKm({ lat: 10.85, lng: 106.77 }, { lat: 10.85, lng: 106.77 })).toBe(0);
+  });
+});
+
+type SearchArgs = { lat: number; lng: number; keywords?: string[]; extra?: string[] };
+/** GET /v1/shops/search: keywords phân cách dấu phẩy, mỗi từ gõ thêm 1 tham số extra. */
+function search(app: { inject: (o: object) => any }, a: SearchArgs, headers: Record<string, string> = THO) {
+  const p = new URLSearchParams({ lat: String(a.lat), lng: String(a.lng) });
+  if (a.keywords) p.set('keywords', a.keywords.join(','));
+  for (const x of a.extra ?? []) p.append('extra', x);
+  return app.inject({ url: `/v1/shops/search?${p}`, headers });
+}
+
+describe('C7 API /v1/shops', () => {
+  const CENTER = { lat: 10.85, lng: 106.77 };
+  /** Giả Serper: Google xếp cửa hàng xa (nổi tiếng) lên đầu; "gạch" và "VLXD" cùng trả cửa hàng "chung". */
+  const fakeShops = (opts: { failOn?: string[] } = {}): ShopSearchProvider & { queries: string[] } => {
+    const queries: string[] = [];
+    return {
+      name: 'fake',
+      queries,
+      nearby: async (q) => {
+        queries.push(q);
+        if (opts.failOn?.some((f) => q.includes(f))) throw new AppError('UPSTREAM_ERROR', `Serper trả 500 cho ${q}`);
+        if (q.includes('gạch')) return [shop('xa', 10.95, 106.77), shop('chung', 10.86, 106.77)];
+        return [shop('chung', 10.86, 106.77), shop('gan', 10.851, 106.77)];
+      },
+    };
+  };
+
+  it('danh sách từ khoá từ data/shop-search/keywords.json: chỉ thợ', async () => {
+    const app = await testApp();
+    const r = await app.inject({ url: '/v1/shops/keywords', headers: THO });
+    expect(r.statusCode).toBe(200);
+    expect(r.json().items.length).toBeGreaterThanOrEqual(10);
+    expect(r.json().items[0]).toEqual({ id: 'vlxd', label: 'Vật liệu xây dựng', query: 'cửa hàng vật liệu xây dựng' });
+    expect((await app.inject({ url: '/v1/shops/keywords', headers: KHACH })).statusCode).toBe(403);
+  });
+
+  it('gộp trùng giữa từ khoá, tự tính km từ đúng tâm và sắp gần → xa (không theo thứ tự Google)', async () => {
+    const shops = fakeShops();
+    const app = await testApp({ shops });
+    const r = await search(app, { ...CENTER, keywords: ['vlxd', 'gach'], extra: ['  Cửa hàng VẬT LIỆU xây dựng ', 'gỗ công nghiệp'] });
+    expect(r.statusCode).toBe(200);
+    const body = r.json();
+    // Câu gõ thêm trùng câu của "vlxd" (khác hoa thường / khoảng trắng) → chỉ gọi 1 lần.
+    expect(shops.queries.sort()).toEqual(['cửa hàng gạch ốp lát', 'cửa hàng vật liệu xây dựng', 'gỗ công nghiệp'].sort());
+    expect(body.items.map((x: any) => x.id)).toEqual(['gan', 'chung', 'xa']);
+    expect(body.items[0].distanceKm).toBeCloseTo(0.11, 2);
+    expect(body.items[2].distanceKm).toBeCloseTo(11.12, 1);
+    expect(body.items[1].matched.sort()).toEqual(['Cửa hàng VẬT LIỆU xây dựng', 'Gạch ốp lát', 'Vật liệu xây dựng', 'gỗ công nghiệp'].sort());
+    expect(body).toMatchObject({ provider: 'fake', center: CENTER, failed: [] });
+  });
+
+  it('1 từ khoá lỗi → vẫn trả phần còn lại + danh sách lỗi; tất cả lỗi → báo lỗi', async () => {
+    const app = await testApp({ shops: fakeShops({ failOn: ['gạch'] }) });
+    const part = await search(app, { ...CENTER, keywords: ['vlxd', 'gach'] });
+    expect(part.statusCode).toBe(200);
+    expect(part.json().items.map((x: any) => x.id)).toEqual(['gan', 'chung']);
+    expect(part.json().failed).toEqual([{ query: 'cửa hàng gạch ốp lát', labels: ['Gạch ốp lát'], message: expect.stringContaining('500') }]);
+    const all = await search(app, { ...CENTER, keywords: ['gach'] });
+    expect(all.json().error).toMatchObject({ code: 'UPSTREAM_ERROR', message: expect.stringContaining('500') });
+  });
+
+  it('kiểm đầu vào: không từ khoá, id lạ, toạ độ sai → 400; khách → 403; chưa có SERPER_API_KEY → báo rõ', async () => {
+    const app = await testApp({ shops: fakeShops() });
+    const post = (payload: SearchArgs, headers = THO) => search(app, payload, headers);
+    expect((await post({ ...CENTER })).statusCode).toBe(400);
+    const unknown = await post({ ...CENTER, keywords: ['khong-co'] });
+    expect(unknown.statusCode).toBe(400);
+    expect(unknown.json().error.message).toContain('khong-co');
+    expect((await post({ lat: 91, lng: 0, keywords: ['vlxd'] })).statusCode).toBe(400);
+    expect((await post({ ...CENTER, extra: ['a'] })).statusCode).toBe(400);
+    expect((await post({ ...CENTER, keywords: ['vlxd'] }, KHACH)).statusCode).toBe(403);
+
+    const bare = await testApp();
+    const r = await search(bare, { ...CENTER, keywords: ['vlxd'] });
+    expect(r.json().error.message).toContain('SERPER_API_KEY');
+  });
+
+  it('vượt SHOP_SEARCH_RATE_PER_MIN → 429', async () => {
+    const app = await testApp({ shops: fakeShops(), env: { SHOP_SEARCH_RATE_PER_MIN: '1' } });
+    const post = () => search(app, { ...CENTER, keywords: ['vlxd'] });
+    expect((await post()).statusCode).toBe(200);
+    expect((await post()).statusCode).toBe(429);
+  });
+});

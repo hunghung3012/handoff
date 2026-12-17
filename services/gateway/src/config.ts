@@ -32,6 +32,16 @@ const Env = z.object({
   GEO_CACHE_TTL_S: z.coerce.number().int().positive().default(600),
   GEO_CACHE_MAX: z.coerce.number().int().positive().default(1000),
   GEO_RATE_PER_MIN: z.coerce.number().int().positive().default(60),
+  // C7 tìm cửa hàng vật tư gần nhất: Serper (Google Maps qua API). Không có key → API báo chưa cấu hình.
+  SERPER_API_KEY: z.string().default(''),
+  // File danh sách từ khoá mặc định (JSON), đường dẫn tính từ thư mục chạy gateway.
+  SHOP_KEYWORDS_FILE: z.string().default('../../data/shop-search/keywords.json'),
+  // Nhớ kết quả cùng từ khoá + khu vực (~1 km) bao lâu (giây), mặc định 24 giờ.
+  SHOP_SEARCH_CACHE_TTL_S: z.coerce.number().int().positive().default(86_400),
+  SHOP_SEARCH_CACHE_MAX: z.coerce.number().int().positive().default(2000),
+  // Zoom Google Maps khi tìm quanh điểm (14 ≈ vài km), số lần tìm mỗi phút / người dùng.
+  SHOP_SEARCH_ZOOM: z.coerce.number().int().min(10).max(18).default(14),
+  SHOP_SEARCH_RATE_PER_MIN: z.coerce.number().int().positive().default(10),
   DATA_FILE: z.string().default('.data/db.json'),
   ESTIMATOR_URL: z.string().default('http://localhost:8001'),
   VISION_URL: z.string().default('http://localhost:8002'),
