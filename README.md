@@ -73,7 +73,10 @@ Cần: Node 20+ (có pnpm qua `corepack enable`), Python 3.11+ với [uv](https:
 
 Mở **http://localhost:5173** (Flutter biên dịch bản release ~1–2 phút; đăng nhập Firebase thật, vẫn có nút đăng nhập ảo).
 Tuỳ chọn: `-WebPort 3000`, `-DebugBuild` (bản debug, chậm hơn nhiều), `-Chrome` (tự mở Chrome, debug, có hot reload),
-`-Auth dev` (chỉ đăng nhập ảo), `-NoApp` (chỉ backend). Kiểm tra backend: http://localhost:8080/health.
+`-Auth dev` (chỉ đăng nhập ảo), `-NoApp` (chỉ backend), `-Tunnel` (mở ngrok cho webhook SePay). Kiểm tra backend: http://localhost:8080/health.
+
+Chuyển khoản VietQR (G4): trang thử `http://localhost:8080/dev/bank-transfers` (có giả lập). Chuyển tiền thật qua SePay
+cần đường hầm ngrok: cài 1 lần rồi mỗi lần bật máy chạy `./scripts/dev.ps1 -Tunnel`, xem [`docs/setup/sepay-webhook.md`](docs/setup/sepay-webhook.md).
 
 Đăng nhập dev (`AUTH_MODE=dev`, chưa dùng Firebase): chọn **Thợ** → User ID `tho1`; hoặc **Khách hàng** → `kh1`,
 SĐT `0901234567` (coi như đã OTP). Khách chỉ thấy dự án sau khi chấp nhận lời mời khớp SĐT/email.
