@@ -215,6 +215,8 @@ class _ProjectDetailScreenState extends State<ProjectDetailScreen> {
         projectId: id,
         location: p['address'] as String?,
         onCreateQuote: (e, tier) => _createQuote(ctx, tabs, e, tier),
+        /// B6 [3.3]: bấm Chi tiết ở thẻ tóm tắt tình trạng → sang tab Khu vực.
+        onOpenRooms: () => _goTo(ctx, tabs, _Tab.rooms),
       ),
       _Tab.proposals => ProposalsTab(key: ValueKey('prop$_gen'), projectId: id),
       _Tab.quotes => QuotesTab(
