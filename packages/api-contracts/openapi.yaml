@@ -296,6 +296,23 @@ paths:
                 takenAt: { type: string, format: date-time }
                 file: { type: array, items: { type: string, format: binary } }
       responses: { "201": { description: "{ items: (Photo & { thumbUrl, duplicate })[] }" }, "413": { description: Ảnh quá 25 MB } }
+  /v1/wall-condition/assess:
+    post:
+      summary: "B6 (thử nghiệm): gợi ý tình trạng tường từ 1 ảnh (model ViT ở vision, ADR-0012). Chỉ thợ. Không lưu; kết quả là gợi ý, thợ xác nhận"
+      requestBody:
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file]
+              properties:
+                file: { type: string, format: binary, description: "JPG, PNG hoặc HEIC, ≤ 15 MB" }
+                grid: { type: integer, minimum: 1, maximum: 4, default: 3, description: "chia ảnh grid × grid ô để khoanh chỗ lỗi; 1 = chỉ cả ảnh" }
+      responses:
+        "200": { description: "{ mode, model, width, height, grid, overall: { label, labelVi, p }[] (top 3), overallUncertain, tiles: { row, col, box: [x0, y0, x1, y1] (0..1), label, labelVi, confidence, uncertain }[], findings: { label, labelVi, maxConfidence, wholeImage, tiles: [hàng, cột][] }[], notes[] }" }
+        "400": { description: Thiếu ảnh / không phải ảnh / grid sai }
+        "413": { description: Ảnh quá 15 MB }
+        "502": { description: "vision lỗi (vd. model chưa sẵn sàng), message ghi lý do" }
   /v1/retexture/textures:
     get:
       summary: "C3: thư viện mẫu bề mặt để xem trước (vision, data/textures). Không có giá"

@@ -27,6 +27,7 @@ import { profilesRoutes } from './modules/profiles/profiles.routes.js';
 import { quotesRoutes } from './modules/quotes/quotes.routes.js';
 import { reviewsRoutes } from './modules/reviews/reviews.routes.js';
 import { roomsRoutes } from './modules/rooms/rooms.routes.js';
+import { wallConditionRoutes } from './modules/wall-condition/wall-condition.routes.js';
 import { warrantyRoutes } from './modules/warranty/warranty.routes.js';
 import { registerAuth } from './shared/auth.js';
 import { createFirebaseVerifier } from './shared/token-verifier.js';
@@ -105,5 +106,7 @@ export async function buildApp(overrides: Partial<Deps> = {}, logger: boolean | 
   await app.register(assistantRoutes, deps);
   // G4: chuyển khoản VietQR + webhook SePay (thử nghiệm, chưa gắn đợt thanh toán).
   await app.register(bankTransfersRoutes, deps);
+  // B6: gợi ý tình trạng tường từ ảnh (thử nghiệm, chưa gắn dự án / ảnh B2).
+  await app.register(wallConditionRoutes, deps);
   return app;
 }

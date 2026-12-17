@@ -210,6 +210,10 @@ export const fakePython: PythonServices = {
     if (!['G03', 'P02', 'T01'].includes(id)) throw new AppError('NOT_FOUND', `Không tìm thấy /textures/${id}/image`);
     return { data: Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, ...Buffer.from(id)]), contentType: 'image/png' };
   },
+  // Giả vision B6: không có model → test nào cần thì tự ghi đè.
+  wallCondition: async () => {
+    throw new Error('vision B6 chưa giả lập trong test này');
+  },
   retexture: async (body) => {
     const b = body as { photo: string; surfaces: Record<string, string> };
     if (!b.photo.startsWith('fake://')) throw new Error('vision cần URL ảnh');
