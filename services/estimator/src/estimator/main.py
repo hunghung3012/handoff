@@ -1,9 +1,11 @@
+import base64
 from datetime import date
 from decimal import Decimal
 from functools import lru_cache
 from typing import Annotated
 
 from fastapi import Depends, FastAPI, HTTPException, Query, Response
+from pydantic import BaseModel
 
 from .admin_prices import PriceImportRequest
 from .catalog import Catalog
@@ -20,6 +22,15 @@ from .documents import (
 )
 from .engine import EstimateError, calculate, calculate_delta
 from .geometry import AreasRequest, AreasResponse, GeometryError, areas
+from .material_import import (
+    CategoryRef,
+    ImportFileError,
+    ParseResult,
+    Tables,
+    extract_tables,
+    parse_template,
+    template_xlsx,
+)
 from .materials import Material, search
 from .models import CalcRequest, CalcResponse, DeltaRequest, DeltaResponse
 from .money import (
@@ -332,3 +343,46 @@ def document_acceptance(d: AcceptanceDoc) -> Response:
 def document_receipt(d: ReceiptDoc) -> Response:
     """G4: PDF biên nhận chuyển khoản (dữ liệu giao dịch SePay)."""
     return Response(render_receipt(d), media_type="application/pdf")
+
+
+# ----------------------------------------------------------------------------- C1 nhập vật liệu (số 13)
+class ImportFile(BaseModel):
+    filename: str
+    file_b64: str
+    region: str = "ha-noi"
+
+
+def _import_categories() -> list[CategoryRef]:
+    return [CategoryRef(id=c.id, name=c.name, unit=c.unit) for c in get_catalog().material_categories.values()]
+
+
+def _decode(f: ImportFile) -> bytes:
+    try:
+        return base64.b64decode(f.file_b64, validate=True)
+    except ValueError as e:
+        raise HTTPException(status_code=422, detail="file_b64 không phải base64") from e
+
+
+@app.get("/materials/import/template", dependencies=[Depends(require_internal_key)])
+def material_import_template() -> Response:
+    """File Excel mẫu nhập vật liệu (tiêu đề cột cố định + sheet nhóm vật liệu)."""
+    return Response(template_xlsx(_import_categories()),
+                    media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
+
+
+@app.post("/materials/import/parse", response_model=ParseResult, dependencies=[Depends(require_internal_key)])
+def material_import_parse(f: ImportFile) -> ParseResult:
+    """Nhập theo mẫu: đọc + kiểm từng dòng; có lỗi thì trả lỗi theo dòng / cột, không trả dòng nào."""
+    try:
+        return parse_template(f.filename, _decode(f), _import_categories())
+    except ImportFileError as e:
+        raise HTTPException(status_code=422, detail=str(e)) from e
+
+
+@app.post("/materials/import/extract", response_model=Tables, dependencies=[Depends(require_internal_key)])
+def material_import_extract(f: ImportFile) -> Tables:
+    """Nhập qua AI: đọc nguyên các bảng trong file thành ô chữ (AI ghép cột ở service assistant)."""
+    try:
+        return extract_tables(f.filename, _decode(f))
+    except ImportFileError as e:
+        raise HTTPException(status_code=422, detail=str(e)) from e
