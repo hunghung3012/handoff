@@ -10,6 +10,8 @@ import { migrate } from './migrations.js';
 pg.types.setTypeParser(20, (v) => Number(v));
 // timestamptz → ISO 8601 UTC như bản memory/Firestore.
 pg.types.setTypeParser(1184, (v) => new Date(v).toISOString());
+// date (ngày báo giá) → 'YYYY-MM-DD' như bản memory (mặc định pg đổi thành Date theo múi giờ máy).
+pg.types.setTypeParser(1082, (v) => v);
 // numeric (khối lượng, %) giữ chuỗi decimal: không mất chính xác. Cột nào cần number thì đổi ở TableDef.
 
 /** Mô tả 1 bảng: cột JSONB phải stringify khi ghi; cột numeric muốn đọc ra number. */
@@ -98,6 +100,7 @@ const DEFS = {
   contractors: { table: 'contractors', json: ['logo', 'officeLocation', 'specialties'] },
   users: { table: 'users' },
   contractorMaterials: { table: 'contractor_materials', json: ['photo'], numbers: ['unitPriceVnd'] },
+  materialImports: { table: 'material_imports', json: ['document', 'messages', 'aiState', 'rows', 'errors', 'result'] },
   transferRequests: { table: 'transfer_requests', json: ['bank', 'overpayment'] },
   bankTransactions: { table: 'bank_transactions', json: ['raw'] },
 } satisfies Record<string, TableDef>;
@@ -244,6 +247,10 @@ function storeOn(db: Db, schema: string, root: Kysely<any>): Store {
       async remove(id: string) {
         if (isUuid(id)) await q().deleteFrom('contractor_materials').where('id', '=', id).execute();
       },
+    },
+    materialImports: {
+      ...t<any>(DEFS.materialImports),
+      listByContractor: (cid: string) => t<any>(DEFS.materialImports).where('contractorId', cid),
     },
     transferRequests: {
       ...t<any>(DEFS.transferRequests),

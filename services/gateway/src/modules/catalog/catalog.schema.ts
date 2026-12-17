@@ -26,6 +26,12 @@ export const ContractorMaterialBody = z.object({
   spec: z.string().trim().max(200).optional(),
   unitPriceVnd: z.number().int().positive().max(1_000_000_000),
   note: z.string().trim().max(300).optional(),
+  // Số 12: thuộc tính thêm, trống = không có.
+  code: z.string().trim().max(60).optional(),
+  color: z.string().trim().max(60).optional(),
+  origin: z.string().trim().max(60).optional(),
+  supplier: z.string().trim().max(120).optional(),
+  quotedAt: z.iso.date().optional(),
 });
 export type ContractorMaterialBody = z.infer<typeof ContractorMaterialBody>;
 export const ContractorMaterialPatch = ContractorMaterialBody.partial();

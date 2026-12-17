@@ -2,8 +2,16 @@ import type { Deps } from '../../deps.js';
 import { camelize } from '../../shared/case.js';
 import { AppError } from '../../shared/errors.js';
 import { fold } from '../../shared/text.js';
-import type { ContractorMaterial } from '../../store/types.js';
+import type { ContractorMaterial, MaterialPriceSource } from '../../store/types.js';
 import type { ContractorMaterialBody, MaterialQuery } from './catalog.schema.js';
+
+/** Nhãn nguồn giá hiện trên thẻ vật liệu (biết giá nào cần soát lại). */
+export const PRICE_LABEL: Record<MaterialPriceSource, string> = {
+  manual: 'Giá thợ nhập',
+  document: 'Giá từ file báo giá',
+  user: 'Giá thợ báo khi nhập qua AI',
+  catalog: 'Giá tham khảo Sở XD',
+};
 
 export interface MaterialCategory {
   id: string;
@@ -38,12 +46,16 @@ export function catalogService({ store, python, files }: Deps) {
 
   function view(m: ContractorMaterial, cats: MaterialCategory[]) {
     const c = cats.find((x) => x.id === m.categoryId);
+    const { source: origin, ...rest } = m;
     return {
-      ...m,
+      ...rest,
       category: c?.name ?? m.categoryId,
       resourceId: c?.resourceId ?? null,
       selectable: Boolean(c?.resourceId),
-      source: { label: 'Giá thợ nhập' },
+      // `source` giữ dạng cũ { label } cho màn chọn vật liệu; cách nhập (tay / mẫu / AI) ở `importedVia`.
+      source: { label: PRICE_LABEL[m.priceSource ?? 'manual'] },
+      importedVia: origin ?? 'manual',
+      priceSource: m.priceSource ?? 'manual',
       custom: true,
       ...(m.photo ? { photoUrl: files.thumbnailUrl(m.photo).url } : {}),
     };
@@ -107,14 +119,18 @@ export function catalogService({ store, python, files }: Deps) {
 
     async create(uid: string, b: ContractorMaterialBody) {
       const c = await category(b.categoryId);
-      const m = await store.contractorMaterials.create({ ...b, contractorId: uid, unit: c.unit });
+      const m = await store.contractorMaterials.create({ ...b, contractorId: uid, unit: c.unit, priceSource: 'manual', source: 'manual' });
       return view(m, [c]);
     },
 
     async update(uid: string, id: string, b: Partial<ContractorMaterialBody>) {
       const cur = await own(uid, id);
       const c = await category(b.categoryId ?? cur.categoryId);
-      const m = await store.contractorMaterials.update(id, { ...b, unit: c.unit, updatedAt: new Date().toISOString() });
+      // Thợ sửa giá tay → nguồn giá thành 'manual' (bỏ mã tham khảo Sở XD nếu có).
+      const price = b.unitPriceVnd !== undefined && b.unitPriceVnd !== cur.unitPriceVnd
+        ? { priceSource: 'manual' as const, priceRef: null as unknown as undefined }
+        : {};
+      const m = await store.contractorMaterials.update(id, { ...b, ...price, unit: c.unit, updatedAt: new Date().toISOString() });
       return view(m, [c]);
     },
 

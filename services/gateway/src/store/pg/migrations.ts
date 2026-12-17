@@ -546,6 +546,44 @@ export const MIGRATIONS: { name: string; up: (s: string) => string }[] = [
         ADD CONSTRAINT transfer_requests_status_check CHECK (status IN ('pending','partial','paid','cancelled'));
     `,
   },
+  {
+    // Số 12–13: thuộc tính vật liệu thợ + nguồn giá; phiên nhập vật liệu từ file (theo mẫu / qua AI).
+    name: '0021_material_attributes_imports',
+    up: (s) => `
+      ALTER TABLE ${s}.contractor_materials
+        ADD COLUMN code text CHECK (length(code) <= 60),
+        ADD COLUMN color text CHECK (length(color) <= 60),
+        ADD COLUMN origin text CHECK (length(origin) <= 60),
+        ADD COLUMN supplier text CHECK (length(supplier) <= 120),
+        ADD COLUMN quoted_at date,
+        ADD COLUMN price_source text NOT NULL DEFAULT 'manual' CHECK (price_source IN ('manual','document','user','catalog')),
+        ADD COLUMN price_ref text,
+        ADD COLUMN source text NOT NULL DEFAULT 'manual' CHECK (source IN ('manual','template','ai')),
+        ADD COLUMN import_batch_id uuid;
+      CREATE TABLE ${s}.material_imports (
+        id uuid PRIMARY KEY,
+        contractor_id text NOT NULL,
+        mode text NOT NULL CHECK (mode IN ('template','ai')),
+        filename text NOT NULL,
+        file_sha256 text NOT NULL,
+        status text NOT NULL CHECK (status IN ('open','committed')),
+        document jsonb,
+        messages jsonb NOT NULL DEFAULT '[]',
+        ai_state jsonb,
+        ready boolean NOT NULL DEFAULT false,
+        rows jsonb NOT NULL DEFAULT '[]',
+        errors jsonb NOT NULL DEFAULT '[]',
+        prompt_version text,
+        model text,
+        batch_id uuid,
+        committed_at timestamptz,
+        result jsonb,
+        updated_at timestamptz,
+        created_at timestamptz NOT NULL DEFAULT now()
+      );
+      CREATE INDEX material_imports_contractor ON ${s}.material_imports (contractor_id, created_at);
+    `,
+  },
 ];
 
 /** Tạo schema nếu chưa có rồi chạy các migration chưa chạy, mỗi cái trong 1 transaction. */

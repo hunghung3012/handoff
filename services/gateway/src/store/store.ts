@@ -7,6 +7,7 @@ import type {
   Estimate,
   Invite,
   Measurement,
+  MaterialImport,
   Photo,
   Milestone,
   ProgressUpdate,
@@ -96,6 +97,13 @@ export interface Store {
     listByContractor(contractorId: string): Promise<ContractorMaterial[]>;
     update(id: string, patch: Partial<ContractorMaterial>): Promise<ContractorMaterial>;
     remove(id: string): Promise<void>;
+  };
+  /** Số 13: phiên nhập vật liệu từ file. */
+  materialImports: {
+    create(m: Omit<MaterialImport, 'id' | 'createdAt'>): Promise<MaterialImport>;
+    get(id: string): Promise<MaterialImport | undefined>;
+    listByContractor(contractorId: string): Promise<MaterialImport[]>;
+    update(id: string, patch: Partial<MaterialImport>): Promise<MaterialImport>;
   };
   /** G4: yêu cầu chuyển khoản VietQR. */
   transferRequests: {

@@ -18,6 +18,7 @@ import { geoRoutes } from './modules/geo/geo.routes.js';
 import { authRoutes } from './modules/auth/auth.routes.js';
 import { healthRoutes } from './modules/health/health.routes.js';
 import { invitesRoutes } from './modules/invites/invites.routes.js';
+import { materialImportsRoutes } from './modules/material-imports/material-imports.routes.js';
 import { projectsRoutes } from './modules/projects/projects.routes.js';
 import { paymentsRoutes } from './modules/payments/payments.routes.js';
 import { paymentsService } from './modules/payments/payments.service.js';
@@ -86,6 +87,8 @@ export async function buildApp(overrides: Partial<Deps> = {}, logger: boolean | 
   await app.register(invitesRoutes, deps);
   await app.register(estimatesRoutes, deps);
   await app.register(catalogRoutes, deps);
+  // Số 13: nhập vật liệu từ file (theo mẫu / qua AI).
+  await app.register(materialImportsRoutes, deps);
   await app.register(photosRoutes, deps);
   await app.register(profilesRoutes, deps);
   await app.register(roomsRoutes, deps);

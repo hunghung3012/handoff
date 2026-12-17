@@ -456,6 +456,79 @@ export interface ContractorMaterial {
   note?: string;
   /** Ảnh sản phẩm trên Cloudinary (ADR-0007). */
   photo?: { publicId: string; version: number; format: string };
+  /** Số 12: thuộc tính thêm (trống = không có). */
+  code?: string;
+  color?: string;
+  origin?: string;
+  supplier?: string;
+  /** Ngày báo giá YYYY-MM-DD. */
+  quotedAt?: string;
+  /** Giá từ đâu: thợ nhập tay | ô trong file import | thợ nói trong chat AI | tham khảo Sở XD (priceRef = mã). */
+  priceSource?: MaterialPriceSource;
+  priceRef?: string;
+  /** Vật liệu vào bằng cách nào + lô import (số 13). */
+  source?: 'manual' | 'template' | 'ai';
+  importBatchId?: string;
+  createdAt: string;
+  updatedAt?: string;
+}
+
+export type MaterialPriceSource = 'manual' | 'document' | 'user' | 'catalog';
+
+/** Một dòng vật liệu chuẩn bị nhập (estimator đã chuẩn hoá + kiểm). */
+export interface ImportRow {
+  ref: string;
+  name?: string;
+  categoryId?: string;
+  unit?: string;
+  unitPriceVnd?: number;
+  priceSource?: MaterialPriceSource;
+  priceRef?: string;
+  code?: string;
+  brand?: string;
+  spec?: string;
+  color?: string;
+  origin?: string;
+  supplier?: string;
+  quotedAt?: string;
+  note?: string;
+  aiFilled: string[];
+  issues: string[];
+  notes: string[];
+  ok: boolean;
+}
+
+export interface ImportMessage {
+  role: 'user' | 'assistant';
+  text: string;
+  at: string;
+  questions?: { id: string; text: string; options: string[] }[];
+  /** Phần AI trả bị hệ thống loại (hiện cho người dùng biết). */
+  dropped?: string[];
+}
+
+/** Số 13: 1 lần nhập vật liệu từ file (theo mẫu hoặc qua AI). Nhập xong → status committed + batch. */
+export interface MaterialImport {
+  id: string;
+  contractorId: string;
+  mode: 'template' | 'ai';
+  filename: string;
+  fileSha256: string;
+  status: 'open' | 'committed';
+  /** Bảng thô đã đọc từ file (qua AI). */
+  document?: { kind: string; sheets: { name: string; rows: string[][] }[]; truncated: boolean };
+  messages: ImportMessage[];
+  /** Trạng thái AI (cách ghép cột / ô sửa / dòng bỏ), dạng snake_case như API Python. */
+  aiState?: { mappings: unknown[]; patches: unknown[]; excluded: string[] };
+  ready: boolean;
+  rows: ImportRow[];
+  /** Lỗi định dạng (theo mẫu): dòng / cột / thông điệp. */
+  errors: { sheet?: string; row?: number; column?: string; message: string }[];
+  promptVersion?: string;
+  model?: string;
+  batchId?: string;
+  committedAt?: string;
+  result?: { created: number; updated: number };
   createdAt: string;
   updatedAt?: string;
 }
