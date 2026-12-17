@@ -1,6 +1,7 @@
 import type { PythonServices } from './clients/python.js';
 import type { Config } from './config.js';
 import type { GeoProvider } from './geo/index.js';
+import type { ShopSearchProvider } from './shops/index.js';
 import type { FileStorage } from './storage/file-storage.js';
 import type { TokenVerifier } from './shared/token-verifier.js';
 import type { Store } from './store/store.js';
@@ -12,5 +13,7 @@ export interface Deps {
   python: PythonServices;
   files: FileStorage;
   geo: GeoProvider;
+  /** C7 tìm cửa hàng; null khi chưa có SERPER_API_KEY. */
+  shops: ShopSearchProvider | null;
   verifier: TokenVerifier;
 }

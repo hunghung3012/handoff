@@ -8,6 +8,7 @@ import type { Store } from '../src/store/store.js';
 import type { PythonServices } from '../src/clients/python.js';
 import { loadConfig } from '../src/config.js';
 import type { GeoProvider } from '../src/geo/index.js';
+import type { ShopSearchProvider } from '../src/shops/index.js';
 import { AppError } from '../src/shared/errors.js';
 import type { TokenVerifier } from '../src/shared/token-verifier.js';
 
@@ -310,13 +311,15 @@ export async function testStore(): Promise<Store> {
 }
 
 export async function testApp(
-  opts: { store?: Store; python?: Partial<PythonServices>; env?: Record<string, string> } = {},
+  opts: { store?: Store; python?: Partial<PythonServices>; env?: Record<string, string>; shops?: ShopSearchProvider | null } = {},
 ) {
   return buildApp({
     config: loadConfig(opts.env ?? {}),
     verifier: fakeVerifier,
     python: { ...fakePython, ...opts.python },
     geo: fakeGeo,
+    // Không gọi Serper thật trong test: mặc định "chưa cấu hình", test C7 truyền bản giả.
+    shops: opts.shops ?? null,
     store: opts.store ?? (await testStore()),
   });
 }

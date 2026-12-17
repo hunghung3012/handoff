@@ -66,6 +66,11 @@ File nguồn (không lên git): `data/raw/prices/ha-noi-2026q3/*.pdf`, parquet C
   `MAP_PREVIEW=true` trong `.secrets/local.env`. Mạng máy dev tải ảnh nền Mapbox rất chậm (2,5–9 s mỗi ô, đo 16/12/2026).
 - Chưa có token: OSM (chỉ dev). Mạng máy dev chính chặn DNS `openstreetmap.org` → không có ảnh nền / địa chỉ.
 
+## Tìm cửa hàng (C7, ADR-0014)
+`SERPER_API_KEY=...` (lấy ở serper.dev → API Key) trong `.secrets/local.env` (dev.ps1 nạp thành biến môi trường cho
+gateway) hoặc `services/gateway/.env`. Thiếu key: tab Cửa hàng báo "thiếu SERPER_API_KEY". Từ khoá mặc định:
+`data/shop-search/keywords.json`.
+
 ## Chuyển khoản SePay (G4, ADR-0011)
 Tài khoản nhận + secret webhook trong `services/gateway/.env`, tên miền ngrok `NGROK_DOMAIN` trong `.secrets/local.env`.
 Mỗi lần bật máy: `./scripts/dev.ps1 -Tunnel`. Cài lần đầu, payload mẫu, sự cố: [sepay-webhook.md](sepay-webhook.md).

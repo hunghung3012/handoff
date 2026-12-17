@@ -17,3 +17,4 @@ Mỗi quyết định lớn một file `NNNN-ten-ngan.md` theo [mẫu](../templa
 | [0011](0011-vietqr-bank-transfer-webhook.md) | Chuyển khoản VietQR, đối soát tự động qua webhook SePay | Đã chốt |
 | [0012](0012-wall-condition-vit-classifier.md) | Đánh giá tình trạng tường: ViT-B/16 tự train chạy trong vision | Đã chốt (bản thử) |
 | [0013](0013-ai-material-import-mapping.md) | Nhập vật liệu qua AI: AI trả cách ghép cột, estimator dựng bảng và kiểm nguồn giá | Đã chốt (bản thử) |
+| [0014](0014-shop-search-serper.md) | Tìm cửa hàng vật tư gần nhất qua Serper (Google Maps), gateway tự tính khoảng cách | Đã chốt |

@@ -1,0 +1,17 @@
+{
+  "version": 1,
+  "keywords": [
+    { "id": "vlxd", "label": "Vật liệu xây dựng", "query": "cửa hàng vật liệu xây dựng" },
+    { "id": "gach", "label": "Gạch ốp lát", "query": "cửa hàng gạch ốp lát" },
+    { "id": "son", "label": "Sơn nước - bột bả", "query": "đại lý sơn nước" },
+    { "id": "thach-cao", "label": "Trần thạch cao", "query": "vật tư trần thạch cao" },
+    { "id": "san-go", "label": "Sàn gỗ - nhựa", "query": "cửa hàng sàn gỗ" },
+    { "id": "chong-tham", "label": "Keo - chống thấm", "query": "cửa hàng vật liệu chống thấm" },
+    { "id": "xi-mang", "label": "Xi măng - cát đá", "query": "đại lý xi măng cát đá" },
+    { "id": "dien-nuoc", "label": "Điện nước", "query": "cửa hàng điện nước" },
+    { "id": "sat-thep", "label": "Sắt thép", "query": "cửa hàng sắt thép xây dựng" },
+    { "id": "thiet-bi-vs", "label": "Thiết bị vệ sinh", "query": "cửa hàng thiết bị vệ sinh" },
+    { "id": "cua-nhom-kinh", "label": "Nhôm kính - cửa", "query": "cửa hàng nhôm kính" },
+    { "id": "kim-khi", "label": "Kim khí - dụng cụ", "query": "cửa hàng kim khí dụng cụ" }
+  ]
+}

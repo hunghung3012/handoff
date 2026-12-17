@@ -4,6 +4,8 @@ import Fastify from 'fastify';
 import { createPythonServices } from './clients/python.js';
 import { loadConfig, type Config } from './config.js';
 import { createGeoProvider } from './geo/index.js';
+import { createShopSearch } from './shops/index.js';
+import { shopsRoutes } from './modules/shops/shops.routes.js';
 import type { Deps } from './deps.js';
 import { acceptanceRoutes } from './modules/acceptance/acceptance.routes.js';
 import { adminRoutes } from './modules/admin/admin.routes.js';
@@ -59,6 +61,7 @@ export async function buildApp(overrides: Partial<Deps> = {}, logger: boolean | 
     python: overrides.python ?? createPythonServices(config),
     files: overrides.files ?? createFileStorage(config),
     geo: overrides.geo ?? createGeoProvider(config),
+    shops: overrides.shops !== undefined ? overrides.shops : createShopSearch(config),
     verifier: overrides.verifier ?? createFirebaseVerifier(config.FIREBASE_PROJECT_ID || undefined, {
         maxSessionMs: config.SESSION_MAX_HOURS * 3_600_000,
         revocationTtlMs: config.AUTH_REVOCATION_CHECK_S * 1000,
@@ -114,5 +117,7 @@ export async function buildApp(overrides: Partial<Deps> = {}, logger: boolean | 
   await app.register(wallConditionRoutes, deps);
   // B6: tình trạng khu vực từ ảnh tường (lưu theo khu vực, AI dự toán đọc khi đã xác nhận).
   await app.register(roomConditionsRoutes, deps);
+  // C7: tìm cửa hàng vật tư quanh vị trí của thợ (Serper / Google Maps).
+  await app.register(shopsRoutes, deps);
   return app;
 }

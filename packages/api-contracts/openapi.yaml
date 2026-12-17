@@ -774,6 +774,23 @@ paths:
       summary: "Địa chỉ → toạ độ (thợ), ưu tiên gần lat/lng"
       parameters: [{ name: q, in: query, required: true, schema: { type: string } }, { name: lat, in: query, schema: { type: number } }, { name: lng, in: query, schema: { type: number } }]
       responses: { "200": { description: "{ provider, items: [{ lat, lng, address }] }" } }
+  /v1/shops/keywords:
+    get:
+      summary: "C7: từ khoá tìm cửa hàng mặc định (data/shop-search/keywords.json). Chỉ thợ"
+      responses: { "200": { description: "{ items: [{ id, label, query }] }" }, "403": { description: Không phải thợ } }
+  /v1/shops/search:
+    get:
+      summary: "C7: cửa hàng quanh lat/lng (Serper / Google Maps), gộp trùng, km haversine từ tâm, sắp gần → xa. Chỉ thợ, cache 24 giờ"
+      parameters:
+        - { name: lat, in: query, required: true, schema: { type: number } }
+        - { name: lng, in: query, required: true, schema: { type: number } }
+        - { name: keywords, in: query, description: "id từ khoá, phân cách dấu phẩy (≤ 30)", schema: { type: string } }
+        - { name: extra, in: query, description: "từ khoá tự gõ, lặp lại tham số (≤ 5, mỗi từ 2–100 ký tự)", schema: { type: array, items: { type: string } }, style: form, explode: true }
+      responses:
+        "200": { description: "{ provider, center: { lat, lng }, items: [{ id, cid?, name, address, lat, lng, distanceKm, rating?, ratingCount, phone?, website?, category?, openingHours?, thumbnailUrl?, matched: [label] }], failed: [{ query, labels, message }] }" }
+        "400": { description: "Không có từ khoá / id lạ / toạ độ sai" }
+        "429": { description: "Vượt SHOP_SEARCH_RATE_PER_MIN" }
+        "502": { description: "Chưa có SERPER_API_KEY, hoặc mọi từ khoá đều lỗi (key sai, hết lượt, mất mạng)" }
   /v1/auth/config:
     get:
       summary: "Công khai: chế độ đăng nhập của gateway"
