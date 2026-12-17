@@ -35,6 +35,8 @@ class FakeApi extends ApiClient {
   Future<Result<T>> put<T>(String path, Object? body, T Function(dynamic json) parse) async =>
       _answer('PUT', path, body, parse);
   @override
+  Future<Result<void>> delete(String path) async => _answer('DELETE', path, null, (_) {});
+  @override
   Future<Result<T>> patch<T>(String path, Object? body, T Function(dynamic json) parse) async =>
       _answer('PATCH', path, body, parse);
 }

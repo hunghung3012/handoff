@@ -4,7 +4,13 @@ import '../../../core/maps/maps.dart';
 
 /// 1 từ khoá mặc định (data/shop-search/keywords.json ở repo, đọc qua GET /v1/shops/keywords).
 class ShopKeyword extends Equatable {
-  const ShopKeyword({required this.id, required this.label, required this.query, this.isDefault = false});
+  const ShopKeyword({
+    required this.id,
+    required this.label,
+    required this.query,
+    this.isDefault = false,
+    this.categoryId,
+  });
   final String id;
   final String label;
   final String query;
@@ -12,12 +18,16 @@ class ShopKeyword extends Equatable {
   /// Tick sẵn khi mở tab (file đánh dấu `default: true`).
   final bool isDefault;
 
+  /// Nhóm vật liệu chọn sẵn khi "Nhập vật liệu" từ tiệm tìm ra bằng từ khoá này.
+  final String? categoryId;
+
   factory ShopKeyword.fromJson(Map<String, dynamic> j) => ShopKeyword(
-        id: j['id'] as String,
-        label: j['label'] as String,
-        query: j['query'] as String,
-        isDefault: j['default'] as bool? ?? false,
-      );
+    id: j['id'] as String,
+    label: j['label'] as String,
+    query: j['query'] as String,
+    isDefault: j['default'] as bool? ?? false,
+    categoryId: j['category'] as String?,
+  );
 
   /// Từ khoá tick sẵn: các từ đánh dấu mặc định; file không đánh dấu từ nào thì tick hết.
   static Iterable<String> defaultIds(List<ShopKeyword> all) {
@@ -26,7 +36,7 @@ class ShopKeyword extends Equatable {
   }
 
   @override
-  List<Object?> get props => [id, label, query, isDefault];
+  List<Object?> get props => [id, label, query, isDefault, categoryId];
 }
 
 /// 1 cửa hàng quanh tâm tìm (C7). Sao / lượt đánh giá là của Google Maps. Các trường null = Google không có.
@@ -36,7 +46,7 @@ class Shop extends Equatable {
     required this.name,
     required this.address,
     required this.point,
-    required this.distanceKm,
+    this.distanceKm,
     this.cid,
     this.rating,
     this.ratingCount = 0,
@@ -54,8 +64,8 @@ class Shop extends Equatable {
   final String address;
   final GeoPoint point;
 
-  /// Đường chim bay từ tâm tìm, gateway tính (haversine).
-  final double distanceKm;
+  /// Đường chim bay từ tâm tìm, gateway tính (haversine). null: đại lý đã lưu (không có tâm tìm).
+  final double? distanceKm;
   final double? rating;
   final int ratingCount;
   final String? phone;
@@ -68,24 +78,34 @@ class Shop extends Equatable {
   final List<String> matched;
 
   factory Shop.fromJson(Map<String, dynamic> j) => Shop(
-        id: j['id'] as String,
-        cid: j['cid'] as String?,
-        name: j['name'] as String,
-        address: j['address'] as String? ?? '',
-        point: GeoPoint((j['lat'] as num).toDouble(), (j['lng'] as num).toDouble()),
-        distanceKm: (j['distanceKm'] as num).toDouble(),
-        rating: (j['rating'] as num?)?.toDouble(),
-        ratingCount: (j['ratingCount'] as num?)?.toInt() ?? 0,
-        phone: j['phone'] as String?,
-        website: j['website'] as String?,
-        category: j['category'] as String?,
-        openingHours: (j['openingHours'] as Map<String, dynamic>?)?.map((k, v) => MapEntry(k, v as String)),
-        thumbnailUrl: j['thumbnailUrl'] as String?,
-        matched: [for (final m in (j['matched'] as List? ?? const [])) m as String],
-      );
+    id: j['id'] as String,
+    cid: j['cid'] as String?,
+    name: j['name'] as String,
+    address: j['address'] as String? ?? '',
+    point: GeoPoint((j['lat'] as num).toDouble(), (j['lng'] as num).toDouble()),
+    distanceKm: (j['distanceKm'] as num?)?.toDouble(),
+    rating: (j['rating'] as num?)?.toDouble(),
+    ratingCount: (j['ratingCount'] as num?)?.toInt() ?? 0,
+    phone: j['phone'] as String?,
+    website: j['website'] as String?,
+    category: j['category'] as String?,
+    openingHours: (j['openingHours'] as Map<String, dynamic>?)?.map(
+      (k, v) => MapEntry(k, v as String),
+    ),
+    thumbnailUrl: j['thumbnailUrl'] as String?,
+    matched: [for (final m in (j['matched'] as List? ?? const [])) m as String],
+  );
 
   /// Tên thứ theo cách Google Maps tiếng Việt ghi trong giờ mở cửa (DateTime.weekday 1 = Thứ Hai).
-  static const weekdayNames = ['Thứ Hai', 'Thứ Ba', 'Thứ Tư', 'Thứ Năm', 'Thứ Sáu', 'Thứ Bảy', 'Chủ Nhật'];
+  static const weekdayNames = [
+    'Thứ Hai',
+    'Thứ Ba',
+    'Thứ Tư',
+    'Thứ Năm',
+    'Thứ Sáu',
+    'Thứ Bảy',
+    'Chủ Nhật',
+  ];
 
   /// Giờ mở cửa của ngày [now], null nếu Google không có (màn hình ẩn dòng giờ).
   String? hoursOn(DateTime now) {
@@ -103,6 +123,27 @@ class Shop extends Equatable {
       ? Uri.https('www.google.com', '/maps', {'cid': cid!})
       : googleMapsDirectionsUri(point);
 
+  /// Bản gửi lên POST /v1/me/saved-shops (bản chụp lúc lưu).
+  Map<String, dynamic> toSaveJson() => {
+    'placeKey': id,
+    'cid': ?cid,
+    'name': name,
+    'address': address,
+    'lat': point.lat,
+    'lng': point.lng,
+    'phone': ?phone,
+    'website': ?website,
+    'category': ?category,
+    'rating': ?rating,
+    'ratingCount': ratingCount,
+  };
+
+  /// Ghi chú gợi ý khi nhập vật liệu từ tiệm này: SĐT + địa chỉ.
+  String get contactNote => [
+    if (phone != null) 'SĐT ${phone!}',
+    if (address.isNotEmpty) address,
+  ].join(' · ');
+
   /// Có ít nhất [minReviews] lượt đánh giá mới coi số sao là đáng tin để xếp lên đầu.
   static const minReviews = 5;
   bool get trustedRating => rating != null && ratingCount >= minReviews;
@@ -113,14 +154,24 @@ class Shop extends Equatable {
 
 /// Từ khoá tìm lỗi (các từ khoá khác vẫn có kết quả).
 class ShopSearchFailure {
-  const ShopSearchFailure({required this.query, required this.labels, required this.message});
+  const ShopSearchFailure({
+    required this.query,
+    required this.labels,
+    required this.message,
+  });
   final String query;
   final List<String> labels;
   final String message;
 }
 
 class ShopSearchResult {
-  const ShopSearchResult({required this.center, required this.items, this.failed = const [], this.radiusKm, this.truncated = 0});
+  const ShopSearchResult({
+    required this.center,
+    required this.items,
+    this.failed = const [],
+    this.radiusKm,
+    this.truncated = 0,
+  });
   final GeoPoint center;
 
   /// Gateway chỉ giữ tiệm trong bán kính này (km).
@@ -136,8 +187,14 @@ class ShopSearchResult {
   factory ShopSearchResult.fromJson(Map<String, dynamic> j) {
     final c = j['center'] as Map<String, dynamic>;
     return ShopSearchResult(
-      center: GeoPoint((c['lat'] as num).toDouble(), (c['lng'] as num).toDouble()),
-      items: [for (final x in j['items'] as List) Shop.fromJson(x as Map<String, dynamic>)],
+      center: GeoPoint(
+        (c['lat'] as num).toDouble(),
+        (c['lng'] as num).toDouble(),
+      ),
+      items: [
+        for (final x in j['items'] as List)
+          Shop.fromJson(x as Map<String, dynamic>),
+      ],
       radiusKm: (j['radiusKm'] as num?)?.toDouble(),
       truncated: (j['truncated'] as num?)?.toInt() ?? 0,
       failed: [
@@ -160,7 +217,11 @@ List<Shop> sortShops(List<Shop> items, ShopSort sort) {
   final out = [...items];
   switch (sort) {
     case ShopSort.nearest:
-      out.sort((a, b) => a.distanceKm.compareTo(b.distanceKm));
+      out.sort(
+        (a, b) => (a.distanceKm ?? double.infinity).compareTo(
+          b.distanceKm ?? double.infinity,
+        ),
+      );
     case ShopSort.topRated:
       int tier(Shop s) => s.trustedRating ? 0 : (s.rating != null ? 1 : 2);
       out.sort((a, b) {
@@ -169,8 +230,46 @@ List<Shop> sortShops(List<Shop> items, ShopSort sort) {
         final r = (b.rating ?? 0).compareTo(a.rating ?? 0);
         if (r != 0) return r;
         final n = b.ratingCount.compareTo(a.ratingCount);
-        return n != 0 ? n : a.distanceKm.compareTo(b.distanceKm);
+        return n != 0
+            ? n
+            : (a.distanceKm ?? double.infinity).compareTo(
+                b.distanceKm ?? double.infinity,
+              );
       });
   }
   return out;
+}
+
+/// Đại lý thợ đã lưu (bản chụp cửa hàng lúc lưu + ghi chú riêng). Mở lại không tốn lượt Serper.
+class SavedShop extends Equatable {
+  const SavedShop({required this.id, required this.shop, this.note});
+  final String id;
+  final Shop shop;
+  final String? note;
+
+  factory SavedShop.fromJson(Map<String, dynamic> j) => SavedShop(
+    id: j['id'] as String,
+    note: switch (j['note']) {
+      final String n when n.trim().isNotEmpty => n,
+      _ => null,
+    },
+    shop: Shop(
+      id: j['placeKey'] as String,
+      cid: j['cid'] as String?,
+      name: j['name'] as String,
+      address: j['address'] as String? ?? '',
+      point: GeoPoint(
+        (j['lat'] as num).toDouble(),
+        (j['lng'] as num).toDouble(),
+      ),
+      rating: (j['rating'] as num?)?.toDouble(),
+      ratingCount: (j['ratingCount'] as num?)?.toInt() ?? 0,
+      phone: j['phone'] as String?,
+      website: j['website'] as String?,
+      category: j['category'] as String?,
+    ),
+  );
+
+  @override
+  List<Object?> get props => [id, shop, note];
 }

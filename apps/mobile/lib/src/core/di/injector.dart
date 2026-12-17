@@ -13,6 +13,7 @@ import '../../features/projects/data/projects_repository.dart';
 import '../../features/quotes/data/quotes_repository.dart';
 import '../../features/room_conditions/data/room_conditions_repository.dart';
 import '../../features/rooms/data/rooms_repository.dart';
+import '../../features/shops/data/saved_shops_repository.dart';
 import '../../features/shops/data/shops_repository.dart';
 import '../../features/previews/data/previews_repository.dart';
 import '../../features/assistant/data/assistant_repository.dart';
@@ -71,6 +72,7 @@ Future<void> configureDependencies() async {
     ..registerLazySingleton(() => AcceptanceRepository(getIt()))
     ..registerLazySingleton(() => ProfileRepository(getIt()))
     ..registerLazySingleton(() => ShopsRepository(getIt()))
+    ..registerLazySingleton(() => SavedShopsRepository(getIt()))
     // Bản đồ dùng chung (core/maps, ADR-0008).
     ..registerSingleton(MapConfig.fromEnvironment())
     ..registerLazySingleton<LocationService>(() => const GeolocatorLocationService())

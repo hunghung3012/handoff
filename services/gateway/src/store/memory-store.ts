@@ -25,6 +25,7 @@ import type {
   AssistantConversation,
   BankTransaction,
   Review,
+  SavedShop,
   TransferRequest,
   WarrantyClaim,
 } from './types.js';
@@ -193,6 +194,24 @@ export function createMemoryStore(file?: string): Store {
           rows.set(uid, row);
           save();
           return structuredClone(row);
+        },
+      };
+    })(),
+    savedShops: (() => {
+      const t = table<SavedShop>(db, 'savedShops', save);
+      return {
+        get: t.get,
+        update: t.update,
+        listByContractor: async (cid: string) => t.all().filter((x) => x.contractorId === cid),
+        async upsert(data: Omit<SavedShop, 'id' | 'createdAt' | 'updatedAt'>) {
+          const old = t.all().find((x) => x.contractorId === data.contractorId && x.placeKey === data.placeKey);
+          if (!old) return t.create(data);
+          const { note, ...snapshot } = data;
+          return t.update(old.id, { ...snapshot, ...(note !== undefined ? { note } : {}), updatedAt: new Date().toISOString() });
+        },
+        async remove(id: string) {
+          db.savedShops?.delete(id);
+          save();
         },
       };
     })(),
