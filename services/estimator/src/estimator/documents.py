@@ -194,6 +194,7 @@ class ReceiptDoc(BaseModel):
     description: str
     requested_vnd: int
     received_vnd: int
+    remaining_vnd: int = 0
     over_vnd: int = 0
     over_status: str | None = None
     over_note: str | None = None
@@ -565,16 +566,25 @@ def render_receipt(d: ReceiptDoc) -> bytes:
             Paragraph(vnd(t.amount_vnd), st["cellr"]),
         ])
     story.append(_table(rows, [30 * mm, 24 * mm, 38 * mm, 50 * mm, 28 * mm]))
-    summary = [
-        [Paragraph("Số tiền yêu cầu", st["cell"]), Paragraph(vnd(d.requested_vnd), st["cellr"])],
-        [Paragraph("<b>Tổng đã nhận</b>", st["cell"]), Paragraph(f"<b>{vnd(d.received_vnd)}</b>", st["cellr"])],
-    ]
-    if d.over_vnd:
+    # Chênh lệch: thiếu (đỏ) / thừa (cam, kèm cách xử lý) / đủ (xanh). Số do estimator đối soát, ở đây chỉ in.
+    if d.remaining_vnd:
+        diff, color = f"Còn thiếu {vnd(d.remaining_vnd)}", "#B91C1C"
+    elif d.over_vnd:
         label = OVER.get(d.over_status or "open", d.over_status or "")
-        summary.append([Paragraph(f"Chuyển thừa ({label})", st["cell"]), Paragraph(vnd(d.over_vnd), st["cellr"])])
-    t = _table(summary, [140 * mm, 30 * mm], header=False)
+        diff, color = f"Thừa {vnd(d.over_vnd)} ({label})", "#B45309"
+    else:
+        diff, color = "Đủ, không chênh lệch", "#15803D"
+    n = len(d.transactions)
+    summary = [
+        [Paragraph("Số tiền cần chuyển", st["cell"]), Paragraph(vnd(d.requested_vnd), st["cellr"])],
+        [Paragraph(f"Số tiền thực nhận ({n} lần chuyển)", st["cell"]),
+         Paragraph(f"<b>{vnd(d.received_vnd)}</b>", st["cellr"])],
+        [Paragraph("<b>Chênh lệch</b>", st["cell"]), Paragraph(f"<b><font color='{color}'>{_esc(diff)}</font></b>", st["cellr"])],
+    ]
+    t = _table(summary, [110 * mm, 60 * mm], header=False)
     story += [Spacer(1, 3 * mm), t,
-              Paragraph(f"Bằng chữ: <i>{vnd_words(d.received_vnd)}</i>.", st["p"])]
+              Paragraph(f"Cần chuyển bằng chữ: <i>{vnd_words(d.requested_vnd)}</i>.", st["p"]),
+              Paragraph(f"Thực nhận bằng chữ: <i>{vnd_words(d.received_vnd)}</i>.", st["p"])]
     if d.over_vnd and d.over_note:
         story.append(Paragraph(f"Ghi chú tiền thừa: {_esc(d.over_note)}", st["p"]))
     story += [

@@ -132,6 +132,11 @@ def test_receipt_pdf():
     r = client.post("/documents/receipt", json=body)
     assert r.status_code == 200, r.text
     t = text_of(r.content)
-    for s in ("BIÊN NHẬN THANH TOÁN", "HD7K2Q9X", "FT24012345678", "17/12/2026 09:15:30", "1.600.000 đ",
-              "Một triệu sáu trăm nghìn đồng", "Đã hoàn cho khách", "không thay thế hoá đơn GTGT"):
+    for s in ("BIÊN NHẬN THANH TOÁN", "HD7K2Q9X", "FT24012345678", "17/12/2026 09:15:30", "Số tiền cần chuyển",
+              "Số tiền thực nhận (2 lần chuyển)", "1.600.000 đ", "Thừa 100.000 đ (Đã hoàn cho khách)",
+              "Một triệu năm trăm nghìn đồng", "Một triệu sáu trăm nghìn đồng", "không thay thế hoá đơn GTGT"):
         assert s in t, s
+    exact = {**body, "received_vnd": 1500000, "over_vnd": 0, "over_status": None}
+    assert "Đủ, không chênh lệch" in text_of(client.post("/documents/receipt", json=exact).content)
+    short = {**body, "received_vnd": 1000000, "remaining_vnd": 500000, "over_vnd": 0, "over_status": None}
+    assert "Còn thiếu 500.000 đ" in text_of(client.post("/documents/receipt", json=short).content)
