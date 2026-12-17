@@ -106,7 +106,8 @@ class _ShopsScreenState extends State<ShopsScreen> {
           _center = p != null
               ? ShopCenter(p.location!.point, 'Dự án: ${p.name}', ShopCenterKind.project)
               : ShopCenter(_mapConfig.defaultCenter, 'Tâm mặc định (Hà Nội)', ShopCenterKind.fallback);
-          _centerNote = '${e.message}. Đang tìm quanh ${p != null ? 'dự án "${p.name}"' : 'tâm mặc định'}, '
+          // Chỉ lấy câu đầu: câu sau của LocationFailure hướng dẫn kéo bản đồ (dành cho màn chọn vị trí).
+          _centerNote = '${e.message.split('.').first}. Đang tìm quanh ${p != null ? 'dự án "${p.name}"' : 'tâm mặc định'}, '
               'bấm "Đổi" để chọn điểm khác.';
         } else {
           _centerNote = e.message;
