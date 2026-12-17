@@ -7,8 +7,12 @@ import 'package:image_picker/image_picker.dart';
 import '../../../common/common.dart';
 import '../../../core/di/injector.dart';
 import '../../../core/i18n/labels.dart';
+import '../../../core/photos/project_photos_repository.dart';
 import '../../../core/result/result.dart';
 import '../../previews/presentation/preview_screen.dart';
+import '../../room_conditions/data/room_conditions_repository.dart';
+import '../../room_conditions/domain/room_condition.dart';
+import '../../room_conditions/presentation/room_condition_tile.dart';
 import '../data/rooms_repository.dart';
 import '../domain/room.dart';
 
@@ -38,16 +42,20 @@ class _RoomsTabState extends State<RoomsTab> {
   /// không vào dải ảnh của thẻ, cũng không làm ảnh nguồn cho Xem trước vật liệu.
   List<PhotoRef> get _roomPhotos => [for (final p in _loader.data?.photos ?? const <PhotoRef>[]) if (p.kind == 'measure') p];
   Timer? _poll;
+  Map<String, RoomCondition> _conds = {};
+  Timer? _condPoll;
 
   @override
   void initState() {
     super.initState();
     _load();
+    _loadConditions();
   }
 
   @override
   void dispose() {
     _poll?.cancel();
+    _condPoll?.cancel();
     _loader.dispose();
     super.dispose();
   }
@@ -68,6 +76,46 @@ class _RoomsTabState extends State<RoomsTab> {
     if (_rooms.any((x) => x.latest?.isProcessing ?? false)) {
       _poll = Timer(const Duration(seconds: 3), _load);
     }
+  }
+
+  /// B6 [3.2]: tải tình trạng tường song song với khu vực, tự hỏi lại mỗi 2s khi còn phòng đang phân tích.
+  Future<void> _loadConditions() async {
+    if (!getIt.isRegistered<RoomConditionsRepository>()) return;
+    final res = await getIt<RoomConditionsRepository>().list(widget.projectId);
+    if (!mounted) return;
+    if (res case Ok(:final value)) {
+      setState(() => _conds = {for (final c in value) c.roomId: c});
+    }
+    _condPoll?.cancel();
+    if (_conds.values.any((c) => c.progress.running)) {
+      _condPoll = Timer(const Duration(seconds: 2), _loadConditions);
+    }
+  }
+
+  /// B6 [3.2]: mở trang tình trạng tường của phòng (ảnh kind 'survey'), quay về thì tải lại.
+  Future<void> _openCondition(Room r) async {
+    final photos = getIt<ProjectPhotosRepository>();
+    await openRoomCondition(
+      context,
+      repo: getIt<RoomConditionsRepository>(),
+      projectId: widget.projectId,
+      roomId: r.id,
+      roomName: r.name,
+      current: _conds[r.id],
+      canEdit: widget.canEdit,
+      uploadPhoto: (roomId, bytes, filename) async => switch (await photos.upload(
+        widget.projectId,
+        kind: 'survey',
+        bytes: bytes,
+        filename: filename,
+        roomId: roomId,
+      )) {
+        Ok(:final value) => Ok(value.id),
+        Err(:final error) => Err(error),
+      },
+    );
+    if (!mounted) return;
+    await (_loadConditions(), _load()).wait;
   }
 
   void _toast(String m) => context.toast(m);
@@ -263,6 +311,18 @@ class _RoomsTabState extends State<RoomsTab> {
                   child: FilledButton(onPressed: () => _confirm(pending), child: const Text('Kiểm tra + xác nhận')),
                 ),
             ],
+          ],
+          if (getIt.isRegistered<RoomConditionsRepository>() &&
+              ((_conds[r.id] != null && !_conds[r.id]!.empty) || widget.canEdit)) ...[
+            const Divider(height: 16),
+            RoomConditionTile(
+              key: Key('room-condition-${r.id}'),
+              name: r.name,
+              cond: _conds[r.id],
+              canEdit: widget.canEdit,
+              showName: false,
+              onTap: () => _openCondition(r),
+            ),
           ],
           Wrap(spacing: 8, children: [
             if (widget.canEdit) ...[
