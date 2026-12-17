@@ -1,0 +1,16 @@
+Classification Report:
+              precision    recall  f1-score   support
+
+       Algae     0.9609    0.9919    0.9762       124
+    Dampness     0.9840    0.9919    0.9880       124
+ Major_Crack     0.8761    0.8534    0.8646       116
+ Minor_Crack     0.8824    0.9130    0.8974       115
+      Normal     0.9915    0.9915    0.9915       118
+     Peeling     0.9184    0.8738    0.8955       103
+    Spalling     0.9327    0.9700    0.9510       100
+       Stain     0.9596    0.9135    0.9360       104
+
+    accuracy                         0.9392       904
+   macro avg     0.9382    0.9374    0.9375       904
+weighted avg     0.9391    0.9392    0.9389       904
+
