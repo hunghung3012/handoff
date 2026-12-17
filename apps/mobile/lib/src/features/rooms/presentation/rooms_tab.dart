@@ -34,8 +34,9 @@ class _RoomsTabState extends State<RoomsTab> {
     label: 'Tải khu vực',
   );
   List<Room> get _rooms => _loader.data?.rooms ?? const [];
-  /// Ảnh chụp khu vực (ảnh trước/sau của xem trước vật liệu nằm ở màn Xem trước).
-  List<PhotoRef> get _roomPhotos => [for (final p in _loader.data?.photos ?? const <PhotoRef>[]) if (p.kind != 'preview') p];
+  /// Chỉ ảnh đo khu vực (kind 'measure'): ảnh tình trạng tường ('survey', chụp cận chỗ hư) và ảnh xem trước ('preview')
+  /// không vào dải ảnh của thẻ, cũng không làm ảnh nguồn cho Xem trước vật liệu.
+  List<PhotoRef> get _roomPhotos => [for (final p in _loader.data?.photos ?? const <PhotoRef>[]) if (p.kind == 'measure') p];
   Timer? _poll;
 
   @override
@@ -52,7 +53,7 @@ class _RoomsTabState extends State<RoomsTab> {
   }
 
   Future<Result<({List<Room> rooms, List<PhotoRef> photos})>> _fetch() async {
-    final (r, ph) = await (_repo.list(widget.projectId), _repo.photos(widget.projectId)).wait;
+    final (r, ph) = await (_repo.list(widget.projectId), _repo.photos(widget.projectId, kind: 'measure')).wait;
     return switch (r) {
       Ok(:final value) => Ok((rooms: value, photos: ph is Ok<List<PhotoRef>> ? ph.value : const <PhotoRef>[])),
       Err(:final error) => Err(error),

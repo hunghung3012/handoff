@@ -1,0 +1,38 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:handoff_mobile/src/core/di/injector.dart';
+import 'package:handoff_mobile/src/core/session/session_cubit.dart';
+import 'package:handoff_mobile/src/features/rooms/presentation/rooms_tab.dart';
+
+import 'helpers/fake_api.dart';
+import 'helpers/ui.dart';
+
+void main() {
+  testWidgets('thẻ khu vực chỉ hiện ảnh đo (measure), không lẫn ảnh tình trạng tường / xem trước', (t) async {
+    await t.binding.setSurfaceSize(const Size(500, 900));
+    final api = await bootWithFakeApi({
+      'GET /v1/projects/p1/rooms': (_) => {
+            'items': [
+              {'id': 'r1', 'name': 'Phòng khách', 'kind': 'living'},
+              {'id': 'r2', 'name': 'Phòng ngủ', 'kind': 'bedroom'},
+            ],
+          },
+      // Chỉ trả khi app hỏi đúng kind=measure; gateway lẫn ảnh khác vào thì app vẫn lọc.
+      'GET /v1/projects/p1/photos?kind=measure': (_) => {
+            'items': [
+              {'id': 'm1', 'kind': 'measure', 'thumbUrl': 'https://x/m1.jpg', 'roomId': 'r1'},
+              {'id': 's1', 'kind': 'survey', 'thumbUrl': 'https://x/s1.jpg', 'roomId': 'r2'},
+            ],
+          },
+    }, signIn: false);
+    await t.pumpWidget(uiApp(const RoomsTab(projectId: 'p1', canEdit: true)));
+    await t.pumpAndSettle();
+    final urls = t.widgetList<Image>(find.byType(Image)).map((i) => (i.image as NetworkImage).url).toList();
+    expect(urls, ['https://x/m1.jpg']);
+    // Xem trước vật liệu chỉ có ở khu vực có ảnh đo.
+    expect(find.byKey(const Key('preview-r1')), findsOneWidget);
+    expect(find.byKey(const Key('preview-r2')), findsNothing);
+    expect(api.writes, isEmpty);
+    await getIt<SessionCubit>().close();
+  });
+}

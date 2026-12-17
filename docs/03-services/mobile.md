@@ -78,6 +78,8 @@ danh sách "Đã thử" của khu vực. Ảnh mẫu tải thẳng từ gateway 
 - `RoomConditionScreen`: thanh %, dải ảnh (bấm: xem / phân tích lại / bỏ), danh sách lỗi có ô tick (mặc định tick),
   nút Xác nhận ở đáy. `FindingPhotosScreen`: vuốt ảnh có lỗi đó, khung + nhãn % theo ô lưới, ô "Giữ lỗi này".
 - Màu cố định theo loại lỗi ở `domain/room_condition.dart` (`defectColors`), dùng chung chấm, khung, chip.
+- Ảnh tình trạng là kind `survey`: tab Khu vực chỉ lấy ảnh `measure` (`photos(kind: 'measure')`) cho dải ảnh của thẻ
+  và làm ảnh nguồn Xem trước vật liệu, nên ảnh chụp cận chỗ hư không lẫn vào (test `test/rooms_tab_test.dart`).
 - Test: `test/room_condition_test.dart`.
 
 ## Cửa hàng vật tư (C7)
