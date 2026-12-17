@@ -15,6 +15,8 @@ import type {
   PunchItem,
   Quote,
   RetexturePreview,
+  RoomCondition,
+  RoomConditionPhoto,
   AssistantConversation,
   BankTransaction,
   BankTxMatch,
@@ -74,6 +76,9 @@ export interface Store {
   warrantyClaims: ProjectScoped<WarrantyClaim>;
   /** C3: xem trước vật liệu. */
   previews: ProjectScoped<RetexturePreview>;
+  /** B6: tình trạng khu vực (1 / khu vực) và ảnh đã đánh giá. */
+  roomConditions: ProjectScoped<RoomCondition>;
+  roomConditionPhotos: ProjectScoped<RoomConditionPhoto>;
   photos: ProjectScoped<Photo> & {
     findBySha(projectId: string, sha256: string): Promise<Photo | undefined>;
   };

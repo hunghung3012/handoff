@@ -19,7 +19,7 @@ Cột **Trạng thái code**: `todo` / `wip` / `done` / `stub`. Cập nhật khi
 | B3 | Đo kích thước phòng | HT | PY vision /measure (MoGe-2, job nền) | P1 | Đo phòng | done (phong2 < 2%) |
 | B4 | Xác nhận/sửa số đo, nhập tay | T | N + PY /geometry/areas | P1 | CAC2 | done |
 | B5 | Trừ cửa/cửa sổ | T | N/PY | P2 | Đo phòng | done (nhập tay) |
-| B6 | Nhận diện hiện trạng (tình trạng tường: nứt, ẩm, rêu, bong tróc…) | HT | PY vision /wall-condition (ViT-B/16 tự train, ADR-0012) + GW /v1/wall-condition/assess | P3 | Mới | wip (thử nghiệm độc lập: trang /dev/wall-condition, chưa gắn ảnh dự án, chưa lưu, chưa có màn Flutter) |
+| B6 | Nhận diện hiện trạng (tình trạng tường: nứt, ẩm, rêu, bong tróc…) | HT | PY vision /wall-condition (ViT-B/16 tự train, ADR-0012) + GW /v1/wall-condition/assess | P3 | Mới | wip (tình trạng khu vực trong tab Dự toán: ảnh khảo sát → % tiến độ → lỗi ≥ 60 % có tick → xác nhận → AI dự toán đọc; [spec](features/b6-room-condition.md); trang thử /dev/wall-condition) |
 | C1 | Catalog vật liệu + màn chọn vật liệu, vật liệu thợ tự nhập | T, AD | PY materials (công bố giá → nhóm, quy đổi) + GW /v1/catalog | P1 | OCE, CWICR | done (271 sp / 10 nhóm, [spec](features/c1-material-catalog.md)) |
 | C6 | Quản lý vật liệu (2 tab Sở XD / của tôi, đủ thuộc tính) + nhập từ Excel / CSV / PDF có chữ: theo mẫu hoặc qua AI | T | PY estimator (đọc file, kiểm giá) + PY assistant (ghép cột) + GW /v1/me/materials/imports | P2 | Mới | wip (trang thử `/dev/materials`, chưa gắn menu, chưa OCR; [spec](features/c1-material-import.md), [ADR-0013](../04-decisions/0013-ai-material-import-mapping.md)) |
 | C2 | Chọn công việc theo bề mặt (+ ghi đè giá vật liệu có lý do) | T | N + PY /catalog/works | P1 | CAC2 | done (bản đơn giản, chưa catalog ảnh) |

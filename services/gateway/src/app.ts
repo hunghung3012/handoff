@@ -27,6 +27,7 @@ import { previewsRoutes } from './modules/previews/previews.routes.js';
 import { profilesRoutes } from './modules/profiles/profiles.routes.js';
 import { quotesRoutes } from './modules/quotes/quotes.routes.js';
 import { reviewsRoutes } from './modules/reviews/reviews.routes.js';
+import { roomConditionsRoutes } from './modules/room-conditions/room-conditions.routes.js';
 import { roomsRoutes } from './modules/rooms/rooms.routes.js';
 import { wallConditionRoutes } from './modules/wall-condition/wall-condition.routes.js';
 import { warrantyRoutes } from './modules/warranty/warranty.routes.js';
@@ -111,5 +112,7 @@ export async function buildApp(overrides: Partial<Deps> = {}, logger: boolean | 
   await app.register(bankTransfersRoutes, deps);
   // B6: gợi ý tình trạng tường từ ảnh (thử nghiệm, chưa gắn dự án / ảnh B2).
   await app.register(wallConditionRoutes, deps);
+  // B6: tình trạng khu vực từ ảnh tường (lưu theo khu vực, AI dự toán đọc khi đã xác nhận).
+  await app.register(roomConditionsRoutes, deps);
   return app;
 }

@@ -759,3 +759,81 @@ export interface BankTransaction {
   /** Payload gốc để tra soát. */
   raw: unknown;
 }
+
+// ----------------------------------------------------------------------------- B6 tình trạng phòng
+/** 1 vùng / cả ảnh mà model đánh giá tường (vision /wall-condition, đã đổi camelCase). */
+export interface WallClassProb {
+  label: string;
+  labelVi: string;
+  p: number;
+}
+export interface WallTile {
+  row: number;
+  col: number;
+  /** [x0, y0, x1, y1] tỉ lệ 0..1 theo ảnh đã xoay EXIF. */
+  box: number[];
+  label: string;
+  labelVi: string;
+  confidence: number;
+  uncertain: boolean;
+}
+export interface WallFinding {
+  label: string;
+  labelVi: string;
+  maxConfidence: number;
+  wholeImage: boolean;
+  /** Các ô [hàng, cột] thấy lỗi này. */
+  tiles: number[][];
+}
+export interface WallAssessment {
+  mode: string;
+  model: string | null;
+  width: number;
+  height: number;
+  grid: number;
+  overall: WallClassProb[];
+  overallUncertain: boolean;
+  tiles: WallTile[];
+  findings: WallFinding[];
+  notes: string[];
+}
+
+/**
+ * B6: tình trạng 1 khu vực (1 bản ghi / khu vực). Lỗi gộp từ các ảnh, tick lưu theo loại lỗi.
+ * AI dự toán chỉ đọc khi đã xác nhận (confirmedAt) và chỉ lỗi còn tick. docs/01-requirements/features/b6-room-condition.md
+ */
+export interface RoomCondition {
+  id: string;
+  projectId: string;
+  roomId: string;
+  /** Loại lỗi thợ đã bỏ tick (mặc định mọi lỗi đều tick). */
+  uncheckedLabels: string[];
+  /** null = chưa xác nhận / có ảnh mới sau lần xác nhận trước. */
+  confirmedAt?: string | null;
+  confirmedBy?: string | null;
+  createdAt: string;
+  updatedAt?: string;
+}
+
+export type RoomConditionPhotoStatus = 'processing' | 'done' | 'failed';
+
+/** B6: 1 ảnh khảo sát đưa vào đánh giá. Ảnh là ảnh dự án kind 'survey' (ADR-0007). */
+export interface RoomConditionPhoto {
+  id: string;
+  projectId: string;
+  roomId: string;
+  conditionId: string;
+  photoId: string;
+  /** Lượt thêm ảnh: % tiến độ tính trên lượt mới nhất. */
+  batchId: string;
+  status: RoomConditionPhotoStatus;
+  result?: WallAssessment;
+  model?: string;
+  error?: string | null;
+  /** Thợ bỏ ảnh: không tính vào lỗi / AI, giữ bản ghi để truy vết. */
+  removedAt?: string | null;
+  createdBy: string;
+  createdAt: string;
+  startedAt?: string | null;
+  finishedAt?: string | null;
+}

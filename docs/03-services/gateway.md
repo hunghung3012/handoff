@@ -42,6 +42,7 @@ src/
     payments/             # G1–G3 + F1: đợt thanh toán (sinh khi duyệt báo giá), tiến độ, mở đợt theo mốc
     bank-transfers/       # G4: yêu cầu chuyển khoản VietQR, webhook SePay, đối soát, giả lập + trang test /dev/bank-transfers
     wall-condition/       # B6 (thử nghiệm): ảnh tường → vision /wall-condition, trang test /dev/wall-condition
+    room-conditions/      # B6: tình trạng khu vực (ảnh khảo sát → hàng đợi vision, % tiến độ, tick lỗi, xác nhận → AI dự toán)
     photos/               # ảnh dự án: multipart → FileStorage (Cloudinary), URL ký, thu nhỏ
     previews/             # C3: mẫu bề mặt (vision), xem trước vật liệu = job nền → ảnh trước/sau lên Cloudinary
     quotes/               # E1, E3, E5: báo giá từ dự toán, gửi, version, khách duyệt, khoá snapshot
