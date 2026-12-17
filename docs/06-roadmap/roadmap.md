@@ -23,5 +23,5 @@ Nguồn chi tiết: cột Trạng thái trong [bảng nghiệp vụ](../01-requi
 
 - C5 trợ lý AI gợi ý vật liệu ✅ (services/assistant, ADR-0010; ảnh minh hoạ còn là ảnh giữ chỗ).
 
-Còn lại: E7 (chat), AI phụ (E2, I1), P3 (A8, B6, F2), sinh ảnh minh hoạ thật cho C5.
+Còn lại: E7 (chat), AI phụ (E2, I1), P3 (A8, F2), sinh ảnh minh hoạ thật cho C5. B6 (tình trạng tường) đang thử nghiệm độc lập, chờ gắn vào dự án.
 Dữ liệu: 58 mã định mức chưa đối chiếu văn bản gốc; giá nhân công / ca máy còn tạm (cần QĐ 2036, 2037/QĐ-SXD).
