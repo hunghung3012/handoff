@@ -89,7 +89,7 @@ haversine từ đúng tâm, sắp gần → xa, từ khoá lỗi vào `failed[]`
 (mặc định `null` = chưa cấu hình, không gọi Serper thật).
 - Env: `SERPER_API_KEY` (không có → 502 báo thiếu key), `SHOP_KEYWORDS_FILE` (`../../data/shop-search/keywords.json`),
   `SHOP_SEARCH_CACHE_TTL_S` (86400), `SHOP_SEARCH_CACHE_MAX` (2000), `SHOP_SEARCH_ZOOM` (14),
-  `SHOP_SEARCH_RATE_PER_MIN` (10).
+  `SHOP_SEARCH_RATE_PER_MIN` (10), `SHOP_SEARCH_RADIUS_KM` (15, tiệm xa hơn bị bỏ), `SHOP_SEARCH_MAX_RESULTS` (100).
 
 ## Thêm module
 1. Copy `src/modules/clients` → đổi tên.

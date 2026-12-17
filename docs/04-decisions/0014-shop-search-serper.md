@@ -12,12 +12,13 @@ Google, SĐT, giờ mở cửa, `cid` / `placeId`. Gói miễn phí ~2.500 lư�
 ## Quyết định
 - **Serper ở gateway** (`src/shops/serper.ts`, interface `ShopSearchProvider`): key `SERPER_API_KEY` chỉ ở server
   (luật 6), app gọi `GET /v1/shops/search` (luật 3). Đổi nhà cung cấp (Google Places, Goong…) = thêm 1 bản cài.
-- **Từ khoá mặc định trong file** `data/shop-search/keywords.json` (`{ version, keywords: [{ id, label, query }] }`),
-  gateway đọc mỗi lần gọi: sửa file là đổi danh sách, không sửa code. App tick hết mặc định, thợ bỏ tick / gõ thêm
-  (≤ 5 từ). Mỗi câu tìm 1 lần Serper, chạy song song; trùng câu (khác hoa thường / khoảng trắng) gộp lại.
+- **Từ khoá mặc định trong file** `data/shop-search/keywords.json` (`{ version, keywords: [{ id, label, query, default }] }`),
+  gateway đọc mỗi lần gọi: sửa file là đổi danh sách, không sửa code. App chỉ tick sẵn 3 từ phổ biến (`default: true`:
+  vật liệu xây dựng, gạch ốp lát, sơn; hung chốt 18/12/2026, đỡ tốn lượt), thợ tick thêm / bỏ tick / gõ thêm (≤ 5 từ). Mỗi câu tìm 1 lần Serper, chạy song song; trùng câu (khác hoa thường / khoảng trắng) gộp lại.
 - **Gateway tự tính khoảng cách** (haversine, đường chim bay) từ đúng tâm thợ chọn tới từng cửa hàng và **sắp gần → xa**:
   Google xếp theo độ liên quan / độ nổi tiếng, không theo khoảng cách. Gộp trùng giữa các từ khoá theo `placeId`
-  (không có thì `cid`, rồi tên + địa chỉ), ghi lại từ khoá nào ra cửa hàng đó.
+  (không có thì `cid`, rồi tên + địa chỉ), ghi lại từ khoá nào ra cửa hàng đó. Chỉ giữ tiệm trong **bán kính 15 km**
+  (`SHOP_SEARCH_RADIUS_KM`) và tối đa **100 tiệm gần nhất** (`SHOP_SEARCH_MAX_RESULTS`), trả `truncated` = số tiệm bị cắt.
 - **Cache 24 giờ** (`SHOP_SEARCH_CACHE_TTL_S`) theo câu tìm chuẩn hoá + tâm làm tròn 2 chữ số thập phân (ô ~1,1 km):
   GPS nhích vài mét, bấm lại trong khu vực vẫn trúng cache, không tốn lượt. Lỗi không cache. Giới hạn
   `SHOP_SEARCH_RATE_PER_MIN` lần tìm / phút / người dùng.
@@ -29,7 +30,7 @@ Google, SĐT, giờ mở cửa, `cid` / `placeId`. Gói miễn phí ~2.500 lư�
 
 ## Hệ quả
 - Số sao là của Google Maps, cửa hàng nhỏ thường chỉ 1–4 lượt: chỉ để tham khảo, app ghi rõ số lượt.
-- Mỗi lần tìm với 12 từ khoá mặc định tốn tới 12 lượt Serper (lần đầu ở 1 khu vực), các lần sau trong 24 giờ miễn phí.
+- Mỗi lần tìm tốn 1 lượt Serper cho mỗi từ khoá đang tick (mặc định 3) ở khu vực mới, các lần sau trong 24 giờ miễn phí.
   Cache nằm trong RAM 1 instance gateway: khởi động lại là mất.
 - Khoảng cách là đường chim bay, không phải quãng đường đi.
 - Phụ thuộc dịch vụ bên thứ ba lấy dữ liệu Google: Serper đổi định dạng / ngừng → chỉ sửa `serper.ts`.

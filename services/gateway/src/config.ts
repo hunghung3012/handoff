@@ -42,6 +42,9 @@ const Env = z.object({
   // Zoom Google Maps khi tìm quanh điểm (14 ≈ vài km), số lần tìm mỗi phút / người dùng.
   SHOP_SEARCH_ZOOM: z.coerce.number().int().min(10).max(18).default(14),
   SHOP_SEARCH_RATE_PER_MIN: z.coerce.number().int().positive().default(10),
+  // Chỉ giữ tiệm trong bán kính (km, đường chim bay) và tối đa bao nhiêu tiệm gần nhất mỗi lần tìm.
+  SHOP_SEARCH_RADIUS_KM: z.coerce.number().positive().default(15),
+  SHOP_SEARCH_MAX_RESULTS: z.coerce.number().int().positive().default(100),
   DATA_FILE: z.string().default('.data/db.json'),
   ESTIMATOR_URL: z.string().default('http://localhost:8001'),
   VISION_URL: z.string().default('http://localhost:8002'),

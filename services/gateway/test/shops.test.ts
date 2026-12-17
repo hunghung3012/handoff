@@ -134,7 +134,9 @@ describe('C7 API /v1/shops', () => {
     const r = await app.inject({ url: '/v1/shops/keywords', headers: THO });
     expect(r.statusCode).toBe(200);
     expect(r.json().items.length).toBeGreaterThanOrEqual(10);
-    expect(r.json().items[0]).toEqual({ id: 'vlxd', label: 'Vật liệu xây dựng', query: 'cửa hàng vật liệu xây dựng' });
+    expect(r.json().items[0]).toEqual({ id: 'vlxd', label: 'Vật liệu xây dựng', query: 'cửa hàng vật liệu xây dựng', default: true });
+    // Mặc định chỉ tick 3 từ khoá phổ biến (mỗi từ = 1 lượt Serper).
+    expect(r.json().items.filter((k: any) => k.default).map((k: any) => k.id)).toEqual(['vlxd', 'gach', 'son']);
     expect((await app.inject({ url: '/v1/shops/keywords', headers: KHACH })).statusCode).toBe(403);
   });
 
@@ -150,7 +152,18 @@ describe('C7 API /v1/shops', () => {
     expect(body.items[0].distanceKm).toBeCloseTo(0.11, 2);
     expect(body.items[2].distanceKm).toBeCloseTo(11.12, 1);
     expect(body.items[1].matched.sort()).toEqual(['Cửa hàng VẬT LIỆU xây dựng', 'Gạch ốp lát', 'Vật liệu xây dựng', 'gỗ công nghiệp'].sort());
-    expect(body).toMatchObject({ provider: 'fake', center: CENTER, failed: [] });
+    expect(body).toMatchObject({ provider: 'fake', center: CENTER, radiusKm: 15, truncated: 0, failed: [] });
+  });
+
+  it('bỏ tiệm ngoài SHOP_SEARCH_RADIUS_KM, giữ tối đa SHOP_SEARCH_MAX_RESULTS tiệm gần nhất', async () => {
+    const near = await testApp({ shops: fakeShops(), env: { SHOP_SEARCH_RADIUS_KM: '5' } });
+    const r = await search(near, { ...CENTER, keywords: ['vlxd', 'gach'] });
+    expect(r.json()).toMatchObject({ radiusKm: 5, truncated: 0 });
+    expect(r.json().items.map((x: any) => x.id)).toEqual(['gan', 'chung']);
+    const few = await testApp({ shops: fakeShops(), env: { SHOP_SEARCH_MAX_RESULTS: '1' } });
+    const f = await search(few, { ...CENTER, keywords: ['vlxd', 'gach'] });
+    expect(f.json().items.map((x: any) => x.id)).toEqual(['gan']);
+    expect(f.json().truncated).toBe(2);
   });
 
   it('1 từ khoá lỗi → vẫn trả phần còn lại + danh sách lỗi; tất cả lỗi → báo lỗi', async () => {

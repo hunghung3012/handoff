@@ -4,16 +4,29 @@ import '../../../core/maps/maps.dart';
 
 /// 1 từ khoá mặc định (data/shop-search/keywords.json ở repo, đọc qua GET /v1/shops/keywords).
 class ShopKeyword extends Equatable {
-  const ShopKeyword({required this.id, required this.label, required this.query});
+  const ShopKeyword({required this.id, required this.label, required this.query, this.isDefault = false});
   final String id;
   final String label;
   final String query;
 
-  factory ShopKeyword.fromJson(Map<String, dynamic> j) =>
-      ShopKeyword(id: j['id'] as String, label: j['label'] as String, query: j['query'] as String);
+  /// Tick sẵn khi mở tab (file đánh dấu `default: true`).
+  final bool isDefault;
+
+  factory ShopKeyword.fromJson(Map<String, dynamic> j) => ShopKeyword(
+        id: j['id'] as String,
+        label: j['label'] as String,
+        query: j['query'] as String,
+        isDefault: j['default'] as bool? ?? false,
+      );
+
+  /// Từ khoá tick sẵn: các từ đánh dấu mặc định; file không đánh dấu từ nào thì tick hết.
+  static Iterable<String> defaultIds(List<ShopKeyword> all) {
+    final marked = all.where((k) => k.isDefault);
+    return (marked.isEmpty ? all : marked).map((k) => k.id);
+  }
 
   @override
-  List<Object?> get props => [id, label, query];
+  List<Object?> get props => [id, label, query, isDefault];
 }
 
 /// 1 cửa hàng quanh tâm tìm (C7). Sao / lượt đánh giá là của Google Maps. Các trường null = Google không có.
@@ -107,8 +120,14 @@ class ShopSearchFailure {
 }
 
 class ShopSearchResult {
-  const ShopSearchResult({required this.center, required this.items, this.failed = const []});
+  const ShopSearchResult({required this.center, required this.items, this.failed = const [], this.radiusKm, this.truncated = 0});
   final GeoPoint center;
+
+  /// Gateway chỉ giữ tiệm trong bán kính này (km).
+  final double? radiusKm;
+
+  /// Số tiệm trong bán kính bị cắt vì vượt giới hạn số kết quả.
+  final int truncated;
 
   /// Gateway đã sắp gần → xa.
   final List<Shop> items;
@@ -119,6 +138,8 @@ class ShopSearchResult {
     return ShopSearchResult(
       center: GeoPoint((c['lat'] as num).toDouble(), (c['lng'] as num).toDouble()),
       items: [for (final x in j['items'] as List) Shop.fromJson(x as Map<String, dynamic>)],
+      radiusKm: (j['radiusKm'] as num?)?.toDouble(),
+      truncated: (j['truncated'] as num?)?.toInt() ?? 0,
       failed: [
         for (final f in (j['failed'] as List? ?? const []))
           ShopSearchFailure(

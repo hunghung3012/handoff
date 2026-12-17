@@ -83,8 +83,8 @@ danh sách "Đã thử" của khu vực. Ảnh mẫu tải thẳng từ gateway 
 ## Cửa hàng vật tư (C7)
 `features/shops/`: tab thứ 4 "Cửa hàng" của thợ, chỉ dựng khi mở lần đầu (xin quyền vị trí, tốn lượt Serper).
 `ShopsRepository` (`/v1/shops/keywords`, `GET /v1/shops/search`). `ShopsScreen`: tâm = GPS, lỗi GPS → dự án đầu tiên có
-toạ độ (không thì tâm mặc định) + ghi chú; nút "Đổi": GPS / từng dự án có toạ độ / chọn trên bản đồ. Từ khoá tick hết
-mặc định, bỏ tick / gõ thêm (≤ 5). Thẻ: km, sao + lượt (Google), loại, địa chỉ, giờ hôm nay, nút Gọi (tắt khi không
+toạ độ (không thì tâm mặc định) + ghi chú; nút "Đổi": GPS / từng dự án có toạ độ / chọn trên bản đồ. Tick sẵn từ khoá
+`default` (3 từ), tick thêm / bỏ tick / gõ thêm (≤ 5). Đầu danh sách ghi bán kính, số tiệm bị ẩn khi vượt giới hạn. Thẻ: km, sao + lượt (Google), loại, địa chỉ, giờ hôm nay, nút Gọi (tắt khi không
 có SĐT), Chỉ đường (`Shop.mapsUri`). Sắp "Gần nhất" / "Đánh giá cao" (`sortShops`, ≥ 5 lượt lên trước).
 Test: `test/shops_test.dart`.
 

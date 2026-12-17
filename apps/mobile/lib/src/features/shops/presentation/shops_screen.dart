@@ -21,8 +21,8 @@ class ShopCenter {
   final ShopCenterKind kind;
 }
 
-/// Tab Cửa hàng (C7, chỉ thợ): tìm cửa hàng vật tư quanh vị trí hiện tại. Mặc định tick hết từ khoá trong file
-/// (data/shop-search/keywords.json), bỏ tick bớt hoặc gõ thêm. Gateway gọi Serper (Google Maps), tự tính km, sắp gần → xa.
+/// Tab Cửa hàng (C7, chỉ thợ): tìm cửa hàng vật tư quanh vị trí hiện tại. Mặc định tick các từ khoá `default` trong file
+/// (data/shop-search/keywords.json), tick thêm / bỏ tick hoặc gõ thêm. Gateway gọi Serper (Google Maps), tự tính km, sắp gần → xa.
 class ShopsScreen extends StatefulWidget {
   const ShopsScreen({super.key, this.repo, this.projects, this.location, this.mapConfig, this.now});
   final ShopsRepository? repo;
@@ -77,7 +77,7 @@ class _ShopsScreenState extends State<ShopsScreen> {
       kw.when(
         ok: (items) {
           _keywords = items;
-          _selected.addAll(items.map((k) => k.id));
+          _selected.addAll(ShopKeyword.defaultIds(items));
         },
         err: (e) => _error = 'Không tải được danh sách từ khoá: ${e.message}',
       );
@@ -335,7 +335,13 @@ class _ShopsScreenState extends State<ShopsScreen> {
             ),
           ),
         Row(children: [
-          Expanded(child: Text('${r.items.length} cửa hàng', style: const TextStyle(fontWeight: FontWeight.w600))),
+          Expanded(
+            child: Text(
+              '${r.items.length} cửa hàng${r.radiusKm == null ? '' : ' trong ${_fmtKm(r.radiusKm!)} km'}',
+              key: const Key('shops-count'),
+              style: const TextStyle(fontWeight: FontWeight.w600),
+            ),
+          ),
           SegmentedButton<ShopSort>(
             showSelectedIcon: false,
             segments: const [
@@ -346,9 +352,17 @@ class _ShopsScreenState extends State<ShopsScreen> {
             onSelectionChanged: (s) => setState(() => _sort = s.first),
           ),
         ]),
+        if (r.truncated > 0)
+          Padding(
+            padding: EdgeInsets.only(top: 4.h),
+            child: Text('Chỉ hiện ${r.items.length} tiệm gần nhất, ẩn ${r.truncated} tiệm xa hơn.',
+                style: TextStyle(fontSize: 12.sp, color: ColorName.gray77)),
+          ),
         SizedBox(height: 8.h),
         if (r.items.isEmpty) const Text('Không có cửa hàng nào quanh điểm này. Thử đổi điểm hoặc thêm từ khoá.'),
       ]);
+
+  static String _fmtKm(double km) => km == km.roundToDouble() ? '${km.round()}' : km.toStringAsFixed(1).replaceAll('.', ',');
 
   Widget _resultList(ShopSearchResult r) {
     final items = sortShops(r.items, _sort);
