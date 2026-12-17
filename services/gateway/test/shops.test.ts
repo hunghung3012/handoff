@@ -199,3 +199,44 @@ describe('C7 API /v1/shops', () => {
     expect((await post()).statusCode).toBe(429);
   });
 });
+
+describe('C7 đại lý đã lưu /v1/me/saved-shops', () => {
+  const HIT = {
+    placeKey: 'ChIJP4jzsHnZdDERU_qniXmZFcI', cid: '13985252965148523091', name: 'Trung tâm pha màu Hùng Phát',
+    address: '15 Đ. số 1, Linh Xuân', lat: 10.8752596, lng: 106.7648717, phone: '+84 939 864 621',
+    category: 'Cửa hàng sơn', rating: 4.9, ratingCount: 20,
+  };
+
+  it('lưu bản chụp (201), lưu lại cùng cửa hàng → cập nhật, giữ id + ghi chú (200); thợ khác không thấy', async () => {
+    const app = await testApp();
+    const a = await app.inject({ method: 'POST', url: '/v1/me/saved-shops', headers: THO, payload: { ...HIT, note: 'anh Hùng, CK 5%' } });
+    expect(a.statusCode).toBe(201);
+    expect(a.json()).toMatchObject({ ...HIT, provider: 'serper', contractorId: 'tho1', note: 'anh Hùng, CK 5%' });
+    const again = await app.inject({ method: 'POST', url: '/v1/me/saved-shops', headers: THO, payload: { ...HIT, rating: 4.8, ratingCount: 25, phone: '' } });
+    expect(again.statusCode).toBe(200);
+    expect(again.json()).toMatchObject({ id: a.json().id, rating: 4.8, ratingCount: 25, note: 'anh Hùng, CK 5%' });
+    expect(again.json().phone).toBeUndefined();
+
+    const other = await app.inject({ method: 'POST', url: '/v1/me/saved-shops', headers: THO, payload: { ...HIT, placeKey: 'cid:42', cid: '42', name: 'VLXD Hà' } });
+    const list = (await app.inject({ url: '/v1/me/saved-shops', headers: THO })).json().items;
+    expect(list.map((x: any) => x.id)).toEqual([other.json().id, a.json().id]);
+    const tho2 = { 'x-dev-user': 'tho2:contractor' };
+    expect((await app.inject({ url: '/v1/me/saved-shops', headers: tho2 })).json().items).toEqual([]);
+    expect((await app.inject({ url: '/v1/me/saved-shops', headers: KHACH })).statusCode).toBe(403);
+  });
+
+  it('sửa ghi chú, xoá; của thợ khác → 404; dữ liệu sai → 400', async () => {
+    const app = await testApp();
+    const a = (await app.inject({ method: 'POST', url: '/v1/me/saved-shops', headers: THO, payload: HIT })).json();
+    const tho2 = { 'x-dev-user': 'tho2:contractor' };
+    expect((await app.inject({ method: 'PATCH', url: `/v1/me/saved-shops/${a.id}`, headers: tho2, payload: { note: 'x' } })).statusCode).toBe(404);
+    const p = await app.inject({ method: 'PATCH', url: `/v1/me/saved-shops/${a.id}`, headers: THO, payload: { note: 'giao hàng miễn phí' } });
+    expect(p.json().note).toBe('giao hàng miễn phí');
+    expect((await app.inject({ method: 'DELETE', url: `/v1/me/saved-shops/${a.id}`, headers: tho2 })).statusCode).toBe(404);
+    expect((await app.inject({ method: 'DELETE', url: `/v1/me/saved-shops/${a.id}`, headers: THO })).statusCode).toBe(204);
+    expect((await app.inject({ url: '/v1/me/saved-shops', headers: THO })).json().items).toEqual([]);
+    for (const bad of [{ ...HIT, lat: 91 }, { ...HIT, name: '' }, { ...HIT, cid: 'abc' }, { ...HIT, rating: 6 }]) {
+      expect((await app.inject({ method: 'POST', url: '/v1/me/saved-shops', headers: THO, payload: bad })).statusCode).toBe(400);
+    }
+  });
+});

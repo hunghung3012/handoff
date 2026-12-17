@@ -21,6 +21,7 @@ import type {
   BankTransaction,
   BankTxMatch,
   Review,
+  SavedShop,
   TransferRequest,
   WarrantyClaim,
 } from './types.js';
@@ -101,6 +102,15 @@ export interface Store {
     get(id: string): Promise<ContractorMaterial | undefined>;
     listByContractor(contractorId: string): Promise<ContractorMaterial[]>;
     update(id: string, patch: Partial<ContractorMaterial>): Promise<ContractorMaterial>;
+    remove(id: string): Promise<void>;
+  };
+  /** C7: đại lý đã lưu của thợ (duy nhất theo contractorId + placeKey). */
+  savedShops: {
+    /** Chưa có (contractorId, placeKey) → tạo; có rồi → cập nhật bản chụp, giữ id + ghi chú cũ nếu không gửi. */
+    upsert(s: Omit<SavedShop, 'id' | 'createdAt' | 'updatedAt'>): Promise<SavedShop>;
+    get(id: string): Promise<SavedShop | undefined>;
+    listByContractor(contractorId: string): Promise<SavedShop[]>;
+    update(id: string, patch: Partial<SavedShop>): Promise<SavedShop>;
     remove(id: string): Promise<void>;
   };
   /** Số 13: phiên nhập vật liệu từ file. */

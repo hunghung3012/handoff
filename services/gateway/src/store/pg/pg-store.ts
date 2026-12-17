@@ -102,6 +102,7 @@ const DEFS = {
   contractors: { table: 'contractors', json: ['logo', 'officeLocation', 'specialties'] },
   users: { table: 'users' },
   contractorMaterials: { table: 'contractor_materials', json: ['photo'], numbers: ['unitPriceVnd'] },
+  savedShops: { table: 'saved_shops', numbers: ['rating'] },
   materialImports: { table: 'material_imports', json: ['document', 'messages', 'aiState', 'rows', 'errors', 'result'] },
   transferRequests: { table: 'transfer_requests', json: ['bank', 'overpayment'] },
   bankTransactions: { table: 'bank_transactions', json: ['raw'] },
@@ -250,6 +251,28 @@ function storeOn(db: Db, schema: string, root: Kysely<any>): Store {
       },
       async remove(id: string) {
         if (isUuid(id)) await q().deleteFrom('contractor_materials').where('id', '=', id).execute();
+      },
+    },
+    savedShops: {
+      ...t<any>(DEFS.savedShops),
+      listByContractor: (cid: string) => t<any>(DEFS.savedShops).where('contractorId', cid),
+      async upsert(data: Record<string, unknown>) {
+        const now = new Date().toISOString();
+        const values = toDb(DEFS.savedShops, { ...data, id: randomUUID() });
+        // Lưu lại cùng cửa hàng: cập nhật bản chụp, không đổi id / ngày lưu; note chỉ đổi khi có gửi.
+        const snapshot = ['provider', 'cid', 'name', 'address', 'lat', 'lng', 'phone', 'website', 'category', 'rating', 'ratingCount'];
+        const set: Record<string, unknown> = Object.fromEntries(snapshot.map((c) => [c, values[c] ?? null]));
+        if (data.note !== undefined) set.note = values.note ?? null;
+        const row = await q()
+          .insertInto('saved_shops')
+          .values(values)
+          .onConflict((oc) => oc.columns(['contractorId', 'placeKey']).doUpdateSet({ ...set, updatedAt: now }))
+          .returningAll()
+          .executeTakeFirstOrThrow();
+        return fromDb(DEFS.savedShops, row);
+      },
+      async remove(id: string) {
+        if (isUuid(id)) await q().deleteFrom('saved_shops').where('id', '=', id).execute();
       },
     },
     materialImports: {

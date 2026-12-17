@@ -1,6 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:handoff_mobile/src/core/di/injector.dart';
 import 'package:handoff_mobile/src/core/maps/maps.dart';
+import 'package:handoff_mobile/src/features/catalog/domain/material.dart';
+import 'package:handoff_mobile/src/features/catalog/presentation/my_materials_screen.dart';
 import 'package:handoff_mobile/src/features/shops/data/shops_repository.dart';
 import 'package:handoff_mobile/src/features/shops/domain/shop.dart';
 import 'package:handoff_mobile/src/features/shops/presentation/shops_screen.dart';
@@ -40,7 +43,7 @@ const _keywords = {
   'items': [
     {'id': 'vlxd', 'label': 'Vật liệu xây dựng', 'query': 'cửa hàng vật liệu xây dựng', 'default': true},
     {'id': 'gach', 'label': 'Gạch ốp lát', 'query': 'cửa hàng gạch ốp lát', 'default': true},
-    {'id': 'son', 'label': 'Sơn', 'query': 'đại lý sơn', 'default': false},
+    {'id': 'son', 'label': 'Sơn', 'query': 'đại lý sơn', 'default': false, 'category': 'son-noi-that'},
   ],
 };
 
@@ -93,6 +96,7 @@ void main() {
     final searchPath = ShopsRepository.searchPath(const GeoPoint(10.85, 106.77), keywordIds: ['vlxd', 'gach']);
     await bootWithFakeApi({
       'GET /v1/shops/keywords': (_) => _keywords,
+      'GET /v1/me/saved-shops': (_) => {'items': []},
       'GET /v1/projects': (_) => {'items': [project]},
       'GET $searchPath': (_) => {
             'provider': 'fake',
@@ -132,6 +136,7 @@ void main() {
     final second = ShopsRepository.searchPath(const GeoPoint(10.85, 106.77), keywordIds: ['vlxd'], extra: ['gỗ công nghiệp']);
     final api = await bootWithFakeApi({
       'GET /v1/shops/keywords': (_) => _keywords,
+      'GET /v1/me/saved-shops': (_) => {'items': []},
       'GET /v1/projects': (_) => {'items': []},
       'GET $first': (_) => {'provider': 'fake', 'center': {'lat': 10.85, 'lng': 106.77}, 'items': [], 'failed': []},
       'GET $second': (_) => {
@@ -157,6 +162,114 @@ void main() {
     await t.pumpAndSettle();
     expect(find.text('1 cửa hàng'), findsOneWidget); // gateway cũ không trả radiusKm → không ghi bán kính
     expect(find.textContaining('Không tìm được: gỗ công nghiệp'), findsOneWidget);
-    expect(api.writes, isEmpty);
+    expect(api.writes, isEmpty); // tìm là GET, không xoá cache đọc
+  });
+
+  group('C7 đại lý đã lưu + nhập vật liệu từ tiệm', () {
+    Map<String, Object?> saved(String id, String placeKey, String name, {String? note}) => {
+          'id': id, 'contractorId': 'tho1', 'provider': 'serper', 'placeKey': placeKey, 'name': name,
+          'address': 'Địa chỉ $name', 'lat': 10.86, 'lng': 106.77, 'phone': '+84 90 000 0000', 'rating': 4.5,
+          'ratingCount': 9, 'note': ?note, 'createdAt': '2026-12-18T00:00:00Z',
+        };
+    const cats = {
+      'items': [
+        {'id': 'gach-lat-nen', 'name': 'Gạch lát nền', 'unit': 'm2', 'resourceId': 'tile_floor'},
+        {'id': 'son-noi-that', 'name': 'Sơn phủ nội thất', 'unit': 'lít', 'resourceId': 'paint_interior'},
+      ],
+    };
+
+    testWidgets('lưu / bỏ lưu từ thẻ kết quả, tab Đã lưu có ghi chú, nhập vật liệu điền sẵn tiệm + nhóm theo từ khoá', (t) async {
+      await t.binding.setSurfaceSize(const Size(500, 1800));
+      final path = ShopsRepository.searchPath(const GeoPoint(10.85, 106.77), keywordIds: ['vlxd', 'gach']);
+      Object? posted;
+      Object? material;
+      final api = await bootWithFakeApi({
+        'GET /v1/shops/keywords': (_) => _keywords,
+        'GET /v1/me/saved-shops': (_) => {'items': [saved('s1', 'quen', 'Tiệm quen', note: 'anh Hùng, CK 5%')]},
+        'GET /v1/projects': (_) => {'items': []},
+        'GET /v1/catalog/categories': (_) => cats,
+        'POST /v1/me/saved-shops': (b) {
+          posted = b;
+          return saved('s2', 'hung-phat', 'Cửa hàng hung-phat');
+        },
+        'DELETE /v1/me/saved-shops/s1': (_) => null,
+        'POST /v1/me/materials': (b) {
+          material = b;
+          return {'id': 'm1', 'categoryId': 'son-noi-that', 'name': 'Dulux 5in1', 'unit': 'lít', 'unitPriceVnd': 185000};
+        },
+        'GET $path': (_) => {
+              'provider': 'fake',
+              'center': {'lat': 10.85, 'lng': 106.77},
+              'items': [
+                {..._shopJson('hung-phat', 0.4, phone: '+84 939 864 621'), 'matched': ['Sơn']},
+                _shopJson('quen', 0.9),
+              ],
+              'failed': [],
+            },
+      }, signIn: false);
+      await t.pumpWidget(uiApp(ShopsScreen(location: _Gps())));
+      await t.pumpAndSettle();
+
+      Icon icon(String id) => t.widget<Icon>(find.descendant(of: find.byKey(Key('save-$id')), matching: find.byType(Icon)));
+      expect(icon('quen').icon, Icons.bookmark);
+      expect(icon('hung-phat').icon, Icons.bookmark_border);
+      await t.tap(find.byKey(const Key('save-hung-phat')));
+      await t.pumpAndSettle();
+      expect(posted, containsPair('placeKey', 'hung-phat'));
+      expect((posted! as Map)['phone'], '+84 939 864 621');
+      expect(icon('hung-phat').icon, Icons.bookmark);
+      expect(find.text('Đã lưu (2)'), findsOneWidget);
+
+      // Nhập vật liệu: tiệm tìm ra bằng từ khoá "Sơn" → nhóm Sơn phủ nội thất, nhà cung cấp = tên tiệm.
+      await t.tap(find.byKey(const Key('add-material-hung-phat')));
+      await t.pumpAndSettle();
+      expect(find.text('Thêm vật liệu'), findsOneWidget);
+      expect(find.text('Sơn phủ nội thất'), findsOneWidget);
+      expect(t.widget<TextField>(find.byKey(const Key('mm-supplier'))).controller!.text, 'Cửa hàng hung-phat');
+      await t.enterText(find.byKey(const Key('mm-name')), 'Dulux 5in1');
+      await t.enterText(find.byKey(const Key('mm-price')), '185.000');
+      await t.tap(find.text('Lưu'));
+      await t.pumpAndSettle();
+      expect(material, {
+        'categoryId': 'son-noi-that', 'name': 'Dulux 5in1', 'unitPriceVnd': 185000,
+        'note': 'SĐT +84 939 864 621 · Địa chỉ hung-phat', 'supplier': 'Cửa hàng hung-phat',
+      });
+
+      // Tab Đã lưu: ghi chú riêng, bỏ lưu có hỏi lại.
+      await t.tap(find.text('Đã lưu (2)'));
+      await t.pumpAndSettle();
+      expect(find.text('Ghi chú: anh Hùng, CK 5%'), findsOneWidget);
+      expect(find.text('Tiệm quen'), findsOneWidget);
+      await t.tap(find.byKey(const Key('save-quen')));
+      await t.pumpAndSettle();
+      await t.tap(find.byKey(const Key('unsave-ok')));
+      await t.pumpAndSettle();
+      expect(find.text('Tiệm quen'), findsNothing);
+      expect(api.writes, contains('DELETE /v1/me/saved-shops/s1'));
+    });
+
+    testWidgets('form vật liệu: chọn nhà cung cấp từ đại lý đã lưu, ghi chú trống thì điền liên hệ', (t) async {
+      await t.binding.setSurfaceSize(const Size(500, 1400));
+      await bootWithFakeApi({
+        'GET /v1/me/saved-shops': (_) => {'items': [saved('s1', 'quen', 'Trung tâm pha màu Hùng Phát')]},
+      }, signIn: false);
+      final cats0 = [for (final c in cats['items']!) MaterialCategory.fromJson(c)];
+      await t.pumpWidget(uiApp(Builder(builder: (ctx) => Scaffold(
+            body: Center(
+              child: TextButton(
+                onPressed: () => showDialog<bool>(context: ctx, builder: (_) => MaterialFormDialog(repo: getIt(), categories: cats0)),
+                child: const Text('mở'),
+              ),
+            ),
+          ))));
+      await t.tap(find.text('mở'));
+      await t.pumpAndSettle();
+      await t.tap(find.byKey(const Key('mm-pick-shop')));
+      await t.pumpAndSettle();
+      await t.tap(find.byKey(const Key('saved-shop-s1')));
+      await t.pumpAndSettle();
+      expect(t.widget<TextField>(find.byKey(const Key('mm-supplier'))).controller!.text, 'Trung tâm pha màu Hùng Phát');
+      expect(find.text('SĐT +84 90 000 0000 · Địa chỉ Trung tâm pha màu Hùng Phát'), findsOneWidget);
+    });
   });
 }

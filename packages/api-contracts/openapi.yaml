@@ -777,7 +777,7 @@ paths:
   /v1/shops/keywords:
     get:
       summary: "C7: từ khoá tìm cửa hàng mặc định (data/shop-search/keywords.json). Chỉ thợ"
-      responses: { "200": { description: "{ items: [{ id, label, query, default }] } (default = app tick sẵn)" }, "403": { description: Không phải thợ } }
+      responses: { "200": { description: "{ items: [{ id, label, query, default, category? }] } (default = app tick sẵn; category = nhóm vật liệu gợi ý)" }, "403": { description: Không phải thợ } }
   /v1/shops/search:
     get:
       summary: "C7: cửa hàng quanh lat/lng (Serper / Google Maps), gộp trùng, km haversine từ tâm, chỉ giữ trong SHOP_SEARCH_RADIUS_KM (15), tối đa SHOP_SEARCH_MAX_RESULTS (100) gần nhất. Chỉ thợ, cache 24 giờ"
@@ -791,6 +791,22 @@ paths:
         "400": { description: "Không có từ khoá / id lạ / toạ độ sai" }
         "429": { description: "Vượt SHOP_SEARCH_RATE_PER_MIN" }
         "502": { description: "Chưa có SERPER_API_KEY, hoặc mọi từ khoá đều lỗi (key sai, hết lượt, mất mạng)" }
+  /v1/me/saved-shops:
+    get:
+      summary: "C7: đại lý đã lưu của thợ (bản chụp cửa hàng), mới lưu lên đầu"
+      responses: { "200": { description: "{ items: [SavedShop { id, provider, placeKey, cid?, name, address, lat, lng, phone?, website?, category?, rating?, ratingCount, note?, createdAt, updatedAt? }] }" } }
+    post:
+      summary: "C7: lưu 1 cửa hàng từ kết quả tìm (placeKey = id kết quả). Cùng placeKey → cập nhật bản chụp, giữ id + ghi chú"
+      requestBody: { content: { application/json: { schema: { type: object, required: [placeKey, name, lat, lng], properties: { placeKey: { type: string }, cid: { type: string }, name: { type: string }, address: { type: string }, lat: { type: number }, lng: { type: number }, phone: { type: string }, website: { type: string }, category: { type: string }, rating: { type: number }, ratingCount: { type: integer }, note: { type: string } } } } } }
+      responses: { "201": { description: "SavedShop (mới)" }, "200": { description: "SavedShop (đã có, cập nhật)" }, "400": { description: Dữ liệu sai } }
+  /v1/me/saved-shops/{id}:
+    patch:
+      summary: "C7: sửa ghi chú đại lý đã lưu"
+      requestBody: { content: { application/json: { schema: { type: object, required: [note], properties: { note: { type: string, maxLength: 500 } } } } } }
+      responses: { "200": { description: SavedShop }, "404": { description: "Không có / của thợ khác" } }
+    delete:
+      summary: "C7: bỏ lưu (vật liệu đã ghi tên tiệm giữ nguyên)"
+      responses: { "204": { description: Đã xoá }, "404": { description: "Không có / của thợ khác" } }
   /v1/auth/config:
     get:
       summary: "Công khai: chế độ đăng nhập của gateway"

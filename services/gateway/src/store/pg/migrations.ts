@@ -619,6 +619,32 @@ export const MIGRATIONS: { name: string; up: (s: string) => string }[] = [
       CREATE INDEX room_condition_photos_project ON ${s}.room_condition_photos (project_id, created_at);
     `,
   },
+  {
+    // C7: đại lý / cửa hàng thợ đã lưu từ kết quả tìm cửa hàng (bản chụp, ADR-0014).
+    name: '0023_saved_shops',
+    up: (s) => `
+      CREATE TABLE ${s}.saved_shops (
+        id uuid PRIMARY KEY,
+        contractor_id text NOT NULL,
+        provider text NOT NULL CHECK (length(provider) <= 20),
+        place_key text NOT NULL CHECK (length(place_key) <= 300),
+        cid text CHECK (cid ~ '^[0-9]{1,30}$'),
+        name text NOT NULL CHECK (length(name) BETWEEN 1 AND 200),
+        address text NOT NULL DEFAULT '' CHECK (length(address) <= 300),
+        lat double precision NOT NULL CHECK (lat BETWEEN -90 AND 90),
+        lng double precision NOT NULL CHECK (lng BETWEEN -180 AND 180),
+        phone text CHECK (length(phone) <= 40),
+        website text CHECK (length(website) <= 500),
+        category text CHECK (length(category) <= 120),
+        rating numeric(2,1) CHECK (rating BETWEEN 0 AND 5),
+        rating_count int NOT NULL DEFAULT 0 CHECK (rating_count >= 0),
+        note text CHECK (length(note) <= 500),
+        created_at timestamptz NOT NULL DEFAULT now(),
+        updated_at timestamptz,
+        UNIQUE (contractor_id, place_key)
+      );
+    `,
+  },
 ];
 
 /** Tạo schema nếu chưa có rồi chạy các migration chưa chạy, mỗi cái trong 1 transaction. */

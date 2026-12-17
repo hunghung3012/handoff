@@ -86,7 +86,10 @@ danh sách "Đã thử" của khu vực. Ảnh mẫu tải thẳng từ gateway 
 toạ độ (không thì tâm mặc định) + ghi chú; nút "Đổi": GPS / từng dự án có toạ độ / chọn trên bản đồ. Tick sẵn từ khoá
 `default` (3 từ), tick thêm / bỏ tick / gõ thêm (≤ 5). Đầu danh sách ghi bán kính, số tiệm bị ẩn khi vượt giới hạn. Thẻ: km, sao + lượt (Google), loại, địa chỉ, giờ hôm nay, nút Gọi (tắt khi không
 có SĐT), Chỉ đường (`Shop.mapsUri`). Sắp "Gần nhất" / "Đánh giá cao" (`sortShops`, ≥ 5 lượt lên trước).
-Test: `test/shops_test.dart`.
+Nút lưu (bookmark) trên thẻ → `SavedShopsRepository` (`/v1/me/saved-shops`); nút "Đã lưu (N)" xem lại tiệm quen
+(ghi chú riêng, gọi, chỉ đường, không tốn lượt Serper). "Nhập vật liệu" mở `MaterialFormDialog` (catalog) điền sẵn nhà
+cung cấp, SĐT + địa chỉ, nhóm theo `category` của từ khoá. `MaterialFormDialog` có nút chọn nhà cung cấp từ đại lý đã
+lưu (`pickSavedShop`). Test: `test/shops_test.dart`.
 
 ## Bản đồ
 Module `lib/src/core/maps/` (import `core/maps/maps.dart`), đăng ký sẵn trong DI:

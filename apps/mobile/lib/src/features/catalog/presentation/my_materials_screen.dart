@@ -8,6 +8,8 @@ import '../../../core/di/injector.dart';
 import '../../../core/result/result.dart';
 import '../data/catalog_repository.dart';
 import '../domain/material.dart';
+import '../../shops/data/saved_shops_repository.dart';
+import '../../shops/presentation/saved_shop_picker.dart';
 import 'material_picker_screen.dart';
 
 /// C1 (thợ): vật liệu tự nhập (giá đại lý, hàng tồn…) — dùng khi lập dự toán như sản phẩm công bố giá.
@@ -150,28 +152,50 @@ class _MyMaterialsScreenState extends State<MyMaterialsScreen> {
       );
 }
 
-/// Thêm / sửa vật liệu của thợ (dùng chung: màn Vật liệu của tôi, trang quản lý vật liệu).
+/// Thêm / sửa vật liệu của thợ (dùng chung: màn Vật liệu của tôi, trang quản lý vật liệu, thẻ cửa hàng C7).
+/// Ô "Nhà cung cấp / đại lý" có nút chọn từ "Đại lý đã lưu".
 class MaterialFormDialog extends StatefulWidget {
-  const MaterialFormDialog({super.key, required this.repo, required this.categories, this.item});
+  const MaterialFormDialog({
+    super.key,
+    required this.repo,
+    required this.categories,
+    this.item,
+    this.initialSupplier,
+    this.initialNote,
+    this.initialCategoryId,
+    this.savedShops,
+  });
   final CatalogRepository repo;
   final List<MaterialCategory> categories;
   final MaterialItem? item;
+
+  /// Thêm mới từ thẻ cửa hàng: điền sẵn nhà cung cấp, ghi chú (SĐT, địa chỉ), nhóm (theo từ khoá tìm ra tiệm).
+  final String? initialSupplier;
+  final String? initialNote;
+  final String? initialCategoryId;
+
+  /// Nguồn "Đại lý đã lưu"; mặc định lấy trong DI (không có thì ẩn nút chọn).
+  final SavedShopsRepository? savedShops;
 
   @override
   State<MaterialFormDialog> createState() => MaterialFormDialogState();
 }
 
 class MaterialFormDialogState extends State<MaterialFormDialog> {
-  late String _cat = widget.item?.categoryId ?? widget.categories.firstWhere((c) => c.resourceId != null, orElse: () => widget.categories.first).id;
+  late String _cat = widget.item?.categoryId ??
+      (widget.categories.any((c) => c.id == widget.initialCategoryId) ? widget.initialCategoryId! : null) ??
+      widget.categories.firstWhere((c) => c.resourceId != null, orElse: () => widget.categories.first).id;
+  late final SavedShopsRepository? _savedShops =
+      widget.savedShops ?? (getIt.isRegistered<SavedShopsRepository>() ? getIt<SavedShopsRepository>() : null);
   late final _name = TextEditingController(text: widget.item?.name);
   late final _brand = TextEditingController(text: widget.item?.brand);
   late final _spec = TextEditingController(text: widget.item?.spec);
   late final _price = TextEditingController(text: widget.item?.unitPrice?.toString());
-  late final _note = TextEditingController(text: widget.item?.note);
+  late final _note = TextEditingController(text: widget.item?.note ?? widget.initialNote);
   late final _code = TextEditingController(text: widget.item?.code);
   late final _color = TextEditingController(text: widget.item?.color);
   late final _origin = TextEditingController(text: widget.item?.origin);
-  late final _supplier = TextEditingController(text: widget.item?.supplier);
+  late final _supplier = TextEditingController(text: widget.item?.supplier ?? widget.initialSupplier);
   late final _quoted = TextEditingController(text: _toVnDate(widget.item?.quotedAt));
 
   static String? _toVnDate(String? iso) {
@@ -189,6 +213,16 @@ class MaterialFormDialogState extends State<MaterialFormDialog> {
   }
   String? _error;
   bool _busy = false;
+
+  Future<void> _pickShop() async {
+    final s = await pickSavedShop(context, _savedShops!);
+    if (s == null || !mounted) return;
+    setState(() {
+      _supplier.text = s.shop.name;
+      // Ghi chú đang trống thì điền liên hệ của tiệm.
+      if (_note.text.trim().isEmpty) _note.text = s.shop.contactNote;
+    });
+  }
 
   MaterialCategory get _c => widget.categories.firstWhere((c) => c.id == _cat);
 
@@ -253,7 +287,21 @@ class MaterialFormDialogState extends State<MaterialFormDialog> {
             TextField(controller: _code, decoration: const InputDecoration(labelText: 'Mã sản phẩm')),
             TextField(controller: _color, decoration: const InputDecoration(labelText: 'Màu')),
             TextField(controller: _origin, decoration: const InputDecoration(labelText: 'Xuất xứ')),
-            TextField(controller: _supplier, decoration: const InputDecoration(labelText: 'Nhà cung cấp / đại lý')),
+            TextField(
+              key: const Key('mm-supplier'),
+              controller: _supplier,
+              decoration: InputDecoration(
+                labelText: 'Nhà cung cấp / đại lý',
+                suffixIcon: _savedShops == null
+                    ? null
+                    : IconButton(
+                        key: const Key('mm-pick-shop'),
+                        tooltip: 'Chọn từ đại lý đã lưu',
+                        icon: const Icon(Icons.storefront_outlined),
+                        onPressed: _pickShop,
+                      ),
+              ),
+            ),
             TextField(controller: _quoted, decoration: const InputDecoration(labelText: 'Ngày báo giá (dd/mm/yyyy)')),
             TextField(controller: _note, decoration: const InputDecoration(labelText: 'Ghi chú (vd. nguồn giá, điều kiện)')),
             if (_error != null) Padding(padding: const EdgeInsets.only(top: 8), child: Text(_error!, style: TextStyle(color: Theme.of(context).colorScheme.error))),

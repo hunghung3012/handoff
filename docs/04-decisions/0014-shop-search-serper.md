@@ -27,6 +27,13 @@ Google, SĐT, giờ mở cửa, `cid` / `placeId`. Gói miễn phí ~2.500 lư�
   mặc định Hà Nội, kèm ghi chú vì sao; đổi được sang dự án khác hoặc chọn trên bản đồ (`pickLocation`).
   "Đánh giá cao": tiệm có ≥ 5 lượt đánh giá lên trước, rồi sao, rồi số lượt (tránh tiệm 1 lượt 5★ đứng đầu).
   Chỉ đường: `https://www.google.com/maps?cid=<cid>`, không có `cid` thì chỉ đường tới toạ độ.
+- **Nối với vật liệu** (hung chốt 18/12/2026): thẻ cửa hàng có "Nhập vật liệu" mở `MaterialFormDialog` điền sẵn
+  Nhà cung cấp = tên tiệm, Ghi chú = SĐT + địa chỉ, Nhóm theo `category` của từ khoá tìm ra tiệm (file từ khoá).
+- **Đại lý đã lưu**: bảng `saved_shops` (migration 0023), mỗi thợ 1 dòng / cửa hàng (`UNIQUE (contractor_id, place_key)`),
+  lưu **bản chụp** (tên, địa chỉ, toạ độ, SĐT, cid, sao lúc lưu) + ghi chú riêng. Mở lại, gọi, chỉ đường không gọi Serper.
+  Lưu lại cùng tiệm = cập nhật bản chụp, giữ id + ghi chú. Vật liệu vẫn lưu nhà cung cấp là chữ (`supplier`), không khoá
+  ngoại tới `saved_shops`: bỏ lưu tiệm không làm hỏng vật liệu cũ; ô Nhà cung cấp có nút chọn từ đại lý đã lưu để
+  đúng tên, không gõ sai.
 
 ## Hệ quả
 - Số sao là của Google Maps, cửa hàng nhỏ thường chỉ 1–4 lượt: chỉ để tham khảo, app ghi rõ số lượt.

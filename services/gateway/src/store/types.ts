@@ -442,6 +442,33 @@ export interface ContractorProfile {
  * C1: vật liệu thợ tự nhập (giá đại lý, hàng tồn…). Dùng khi lập dự toán như sản phẩm trong catalog;
  * estimator tính tiền, báo giá ghi "Giá thợ nhập". Đơn vị = đơn vị của nhóm (server đặt, không lấy từ app).
  */
+/**
+ * C7: đại lý / cửa hàng thợ đã lưu từ kết quả tìm (bản chụp lúc lưu): mở lại không tốn lượt Serper, chọn nhanh
+ * làm "Nhà cung cấp" khi thêm vật liệu. Mỗi thợ lưu 1 cửa hàng 1 lần (placeKey), lưu lại = cập nhật bản chụp.
+ */
+export interface SavedShop {
+  id: string;
+  contractorId: string;
+  /** Nguồn dữ liệu (serper) + khoá cửa hàng của nguồn đó (placeId Google / cid:… / name:…). */
+  provider: string;
+  placeKey: string;
+  cid?: string;
+  name: string;
+  address: string;
+  lat: number;
+  lng: number;
+  phone?: string;
+  website?: string;
+  category?: string;
+  /** Sao / lượt đánh giá Google lúc lưu. */
+  rating?: number;
+  ratingCount: number;
+  /** Ghi chú riêng của thợ (vd. "anh Hùng, chiết khấu 5%"). */
+  note?: string;
+  createdAt: string;
+  updatedAt?: string;
+}
+
 export interface ContractorMaterial {
   id: string;
   contractorId: string;

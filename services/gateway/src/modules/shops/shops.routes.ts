@@ -14,6 +14,8 @@ const Keyword = z.object({
   query: z.string().trim().min(2).max(100),
   /** App tick sẵn từ khoá này khi mở tab (mỗi từ khoá tick = 1 lượt Serper ở khu vực mới). */
   default: z.boolean().default(false),
+  /** Nhóm vật liệu (catalog) chọn sẵn khi "Nhập vật liệu" từ tiệm tìm ra bằng từ khoá này. */
+  category: z.string().regex(/^[a-z0-9-]{1,60}$/).optional(),
 });
 const KeywordsFile = z.object({ version: z.literal(1), keywords: z.array(Keyword).min(1).max(30) });
 export type ShopKeyword = z.infer<typeof Keyword>;
@@ -36,6 +38,25 @@ const Search = z
     extra: many(z.string().trim().min(2).max(100)).pipe(z.array(z.string()).max(5)),
   })
   .refine((b) => b.keywords.length + b.extra.length > 0, 'Chọn hoặc gõ ít nhất 1 từ khoá');
+
+const opt = (max: number) => z.string().trim().max(max).optional().transform((v) => v || undefined);
+/** Bản chụp 1 cửa hàng (lấy từ kết quả /v1/shops/search) để lưu vào "Đại lý đã lưu". */
+const SaveShop = z.object({
+  provider: z.string().regex(/^[a-z]{1,20}$/).default('serper'),
+  placeKey: z.string().trim().min(1).max(300),
+  cid: z.string().regex(/^\d{1,30}$/).optional(),
+  name: z.string().trim().min(1).max(200),
+  address: z.string().trim().max(300).default(''),
+  lat: z.number().min(-90).max(90),
+  lng: z.number().min(-180).max(180),
+  phone: opt(40),
+  website: opt(500),
+  category: opt(120),
+  rating: z.number().min(0).max(5).optional(),
+  ratingCount: z.number().int().min(0).default(0),
+  note: z.string().trim().max(500).optional(),
+});
+const NotePatch = z.object({ note: z.string().trim().max(500) });
 
 /** Đọc file từ khoá mỗi lần gọi: sửa file là có hiệu lực, không cần khởi động lại. File sai → lỗi rõ ràng. */
 async function loadKeywords(file: string): Promise<ShopKeyword[]> {
@@ -60,7 +81,7 @@ async function loadKeywords(file: string): Promise<ShopKeyword[]> {
  * Gộp trùng giữa các từ khoá, tự tính khoảng cách haversine từ đúng tâm đã chọn và sắp gần → xa
  * (thứ tự của Google ưu tiên độ nổi tiếng, không theo khoảng cách). docs/03-services/gateway.md#tìm-cửa-hàng.
  */
-export async function shopsRoutes(app: FastifyInstance, { shops, config }: Deps) {
+export async function shopsRoutes(app: FastifyInstance, { shops, config, store }: Deps) {
   const limiter = createRateLimiter({ limit: config.SHOP_SEARCH_RATE_PER_MIN, windowMs: 60_000 });
 
   app.get('/v1/shops/keywords', async (req) => {
@@ -129,5 +150,43 @@ export async function shopsRoutes(app: FastifyInstance, { shops, config }: Deps)
       truncated: inRange.length - items.length,
       failed,
     };
+  });
+
+  // Đại lý đã lưu (C7): bản chụp cửa hàng, mới lưu lên đầu. Không gọi Serper.
+  const own = async (uid: string, id: string) => {
+    const s = await store.savedShops.get(id);
+    if (!s || s.contractorId !== uid) throw new AppError('NOT_FOUND', 'Không tìm thấy đại lý đã lưu');
+    return s;
+  };
+
+  app.get('/v1/me/saved-shops', async (req) => {
+    const u = requireUser(req, 'contractor');
+    const items = await store.savedShops.listByContractor(u.uid);
+    items.sort((a, b) => (b.createdAt > a.createdAt ? 1 : b.createdAt < a.createdAt ? -1 : 0));
+    return { items };
+  });
+
+  /** Lưu (hoặc lưu lại = cập nhật bản chụp) 1 cửa hàng. Cùng placeKey → cùng 1 dòng. */
+  app.post('/v1/me/saved-shops', async (req, reply) => {
+    const u = requireUser(req, 'contractor');
+    const body = SaveShop.parse(req.body);
+    const { note, ...rest } = body;
+    const saved = await store.savedShops.upsert({ ...rest, contractorId: u.uid, ...(note !== undefined ? { note } : {}) });
+    reply.status(saved.updatedAt ? 200 : 201);
+    return saved;
+  });
+
+  app.patch<{ Params: { id: string } }>('/v1/me/saved-shops/:id', async (req) => {
+    const u = requireUser(req, 'contractor');
+    await own(u.uid, req.params.id);
+    const { note } = NotePatch.parse(req.body);
+    return store.savedShops.update(req.params.id, { note, updatedAt: new Date().toISOString() });
+  });
+
+  app.delete<{ Params: { id: string } }>('/v1/me/saved-shops/:id', async (req, reply) => {
+    const u = requireUser(req, 'contractor');
+    await own(u.uid, req.params.id);
+    await store.savedShops.remove(req.params.id);
+    reply.status(204);
   });
 }
