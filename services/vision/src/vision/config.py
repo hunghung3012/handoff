@@ -23,6 +23,11 @@ class Settings(BaseSettings):
     # C3 xem trước vật liệu. Để trống = theo MEASURER (máy đo thật thì retexture thật).
     retexturer: Literal["mock", "moge"] | None = None
     textures_dir: str = str(REPO_ROOT / "data" / "textures")
+    # B6 đánh giá tình trạng tường: mock | vit (vit cần uv sync --extra ml + file trọng số).
+    wall_assessor: Literal["mock", "vit"] = "mock"
+    wall_model_path: str = str(REPO_ROOT / "services" / "vision" / "models" / "wall_quality" / "best_model.pth")
+    # Ghim đúng bản trọng số đã đánh giá (models/wall_quality/README.md). Để trống = không kiểm.
+    wall_model_sha256: str = "a439a24223257d12e12ed2cf1131a3cecc1a9fa900a4befb852d7cbdd8c0e121"
 
     @property
     def retexturer_kind(self) -> str:

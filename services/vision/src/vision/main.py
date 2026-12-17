@@ -11,10 +11,13 @@ from .models import (
     RetextureRequest,
     RetextureResponse,
     TextureList,
+    WallConditionRequest,
+    WallConditionResponse,
 )
 from .pipeline.errors import ModelUnavailable
 from .retexture import RetextureError, get_retexturer
 from .textures import TextureLibrary, get_library
+from .wall_condition import get_wall_assessor
 
 app = FastAPI(title="Handoff vision", version="0.1.0")
 log = logging.getLogger("vision")
@@ -36,7 +39,13 @@ async def require_internal_key(x_internal_key: str | None = Header(default=None)
 @app.get("/health")
 def health() -> dict:
     st = get_settings()
-    return {"status": "ok", "service": "vision", "measurer": st.measurer, "retexturer": st.retexturer_kind}
+    return {
+        "status": "ok",
+        "service": "vision",
+        "measurer": st.measurer,
+        "retexturer": st.retexturer_kind,
+        "wall_assessor": st.wall_assessor,
+    }
 
 
 @app.post("/measure", response_model=MeasureResponse, dependencies=[Depends(require_internal_key)])
@@ -80,5 +89,19 @@ def retexture(req: RetextureRequest) -> RetextureResponse:
     except ModelUnavailable as e:
         log.error("%s", e)
         raise HTTPException(status_code=503, detail="Dịch vụ xem trước chưa sẵn sàng (chưa nạp được model). Thử lại sau.") from e
+    except NotImplementedError as e:
+        raise HTTPException(status_code=501, detail=str(e)) from e
+
+
+@app.post("/wall-condition", response_model=WallConditionResponse, dependencies=[Depends(require_internal_key)])
+def wall_condition(req: WallConditionRequest) -> WallConditionResponse:
+    """B6: gợi ý tình trạng tường từ 1 ảnh (ViT-B/16, CPU ~0,3 s/ô). Thợ xác nhận trước khi dùng."""
+    try:
+        return get_wall_assessor(get_settings().wall_assessor).assess(req)
+    except MeasureError as e:  # WallConditionError là MeasureError: ảnh hỏng / không tải được
+        raise HTTPException(status_code=422, detail=str(e)) from e
+    except ModelUnavailable as e:
+        log.error("%s", e)
+        raise HTTPException(status_code=503, detail=f"Model đánh giá tường chưa sẵn sàng: {e}") from e
     except NotImplementedError as e:
         raise HTTPException(status_code=501, detail=str(e)) from e
