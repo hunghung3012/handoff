@@ -68,6 +68,18 @@ sàn / tường / trần → tác vụ nền tới khi job xong → `BeforeAfter
 danh sách "Đã thử" của khu vực. Ảnh mẫu tải thẳng từ gateway (`API_BASE_URL` + `imageUrl`, public).
 Ảnh `kind=preview` không hiện ở dải ảnh của thẻ khu vực.
 
+## Tình trạng phòng (B6)
+`features/room_conditions/`: `RoomConditionsRepository` (`/v1/projects/{id}/room-conditions`,
+`/v1/projects/{id}/rooms/{roomId}/condition[/photos|/findings|/confirm]`, `/v1/room-condition-photos/{id}/retry|remove`).
+- `RoomConditionsSection`: mục đầu tab Dự toán, mỗi khu vực 1 dòng (ảnh nhỏ viền đỏ nếu có lỗi, % khi đang phân tích,
+  chip lỗi đang tick, đã / chưa xác nhận). Hỏi lại mỗi 2 giây khi còn khu vực đang chạy.
+- `RoomConditionController` (dùng chung 2 màn): chọn ảnh → tải từng ảnh lên kind `survey` → gửi đánh giá → hỏi lại
+  mỗi 1,5 giây tới khi hết `running` (lỗi của ảnh xong trước hiện trước); tick, xác nhận, thử lại, bỏ ảnh.
+- `RoomConditionScreen`: thanh %, dải ảnh (bấm: xem / phân tích lại / bỏ), danh sách lỗi có ô tick (mặc định tick),
+  nút Xác nhận ở đáy. `FindingPhotosScreen`: vuốt ảnh có lỗi đó, khung + nhãn % theo ô lưới, ô "Giữ lỗi này".
+- Màu cố định theo loại lỗi ở `domain/room_condition.dart` (`defectColors`), dùng chung chấm, khung, chip.
+- Test: `test/room_condition_test.dart`.
+
 ## Bản đồ
 Module `lib/src/core/maps/` (import `core/maps/maps.dart`), đăng ký sẵn trong DI:
 | Thành phần | Dùng khi |

@@ -1,6 +1,6 @@
 # Feature: Tình trạng phòng từ ảnh tường (B6)
 
-- Trạng thái: đang làm
+- Trạng thái: xong (chưa có màn cho khách, chưa vào PDF)
 - Ưu tiên: P3
 - Nguồn ý tưởng: Mới (model hung tự train, [wall-condition-model.md](../../03-services/wall-condition-model.md), ADR-0012)
 
@@ -69,10 +69,10 @@ findings, error? }]`.
 
 ## Test cần có
 - [x] vision: gộp kết quả, ngưỡng 60 %, API (test_wall_condition.py)
-- [ ] gateway: thêm ảnh → % tiến độ → lỗi gộp theo khu vực; tick; xác nhận; thêm ảnh sau xác nhận → cần xác nhận lại;
+- [x] gateway: thêm ảnh → % tiến độ → lỗi gộp theo khu vực; tick; xác nhận; thêm ảnh sau xác nhận → cần xác nhận lại;
       bỏ ảnh; thử lại; ảnh khác khu vực / khác loại bị từ chối; khách không thấy; AI chỉ nhận lỗi đã xác nhận + còn tick
-- [ ] assistant: bối cảnh khu vực có `condition`, prompt nhắc hiện trạng
-- [ ] Flutter: thẻ ngoài hiện %, trang tình trạng hiện lỗi + tick, màn ảnh có khung
+- [x] assistant: bối cảnh khu vực có `condition`, prompt nhắc hiện trạng
+- [x] Flutter: thẻ ngoài hiện %, trang tình trạng hiện lỗi + tick, màn ảnh có khung
 
 ## Ngoài phạm vi
 - Khách xem tình trạng phòng, đưa vào PDF báo giá / biên bản nghiệm thu (để sau, dữ liệu đã sẵn).
