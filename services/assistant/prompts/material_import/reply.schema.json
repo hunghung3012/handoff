@@ -1,0 +1,71 @@
+{
+  "$comment": "Tham số công cụ `reply` của trợ lý nhập vật liệu. Dạng con của OpenAPI 3 (không dùng additionalProperties) để mọi nhà cung cấp LLM dùng được.",
+  "type": "object",
+  "properties": {
+    "message": {"type": "string", "description": "Lời nhắn tiếng Việt cho người dùng: đã làm gì ở lượt này"},
+    "questions": {
+      "type": "array",
+      "description": "Câu hỏi cần người dùng trả lời (tối đa 3), mỗi câu 2-5 lựa chọn nhanh",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {"type": "string"},
+          "text": {"type": "string"},
+          "options": {"type": "array", "items": {"type": "string"}}
+        },
+        "required": ["id", "text", "options"]
+      }
+    },
+    "mappings": {
+      "type": "array",
+      "description": "Cách đọc từng bảng. Gửi lại ĐỦ danh sách khi có thay đổi; bỏ trống nếu giữ nguyên.",
+      "items": {
+        "type": "object",
+        "properties": {
+          "sheet": {"type": "string", "description": "Tên bảng đúng như trong Tài liệu"},
+          "first_row": {"type": "integer", "description": "Dòng dữ liệu đầu tiên (số R)"},
+          "last_row": {"type": "integer", "description": "Dòng dữ liệu cuối (số R); bỏ trống = tới hết bảng"},
+          "columns": {
+            "type": "object",
+            "description": "Chỉ số cột (0 = cột đầu) của từng trường; trường không có cột thì bỏ",
+            "properties": {
+              "name": {"type": "integer"}, "category": {"type": "integer"}, "unit": {"type": "integer"},
+              "unit_price": {"type": "integer"}, "code": {"type": "integer"}, "brand": {"type": "integer"},
+              "spec": {"type": "integer"}, "color": {"type": "integer"}, "origin": {"type": "integer"},
+              "supplier": {"type": "integer"}, "quoted_at": {"type": "integer"}, "note": {"type": "integer"}
+            }
+          },
+          "category_id": {"type": "string", "description": "Nhóm chung cho mọi dòng của bảng (nếu cả bảng 1 nhóm)"},
+          "category_by_value": {
+            "type": "array",
+            "description": "Giá trị ô cột phân loại → mã nhóm",
+            "items": {"type": "object", "properties": {"value": {"type": "string"}, "category_id": {"type": "string"}}, "required": ["value", "category_id"]}
+          }
+        },
+        "required": ["sheet", "first_row", "columns"]
+      }
+    },
+    "patches": {
+      "type": "array",
+      "description": "Ô cần điền / sửa (chỉ những cái mới hoặc thay đổi ở lượt này). value rỗng = bỏ sửa trước đó.",
+      "items": {
+        "type": "object",
+        "properties": {
+          "ref": {"type": "string", "description": "<tên bảng>!R<số dòng>"},
+          "field": {"type": "string", "enum": ["name", "category_id", "unit", "unit_price_vnd", "code", "brand", "spec", "color", "origin", "supplier", "quoted_at", "note"]},
+          "value": {"type": "string"},
+          "price_source": {"type": "string", "enum": ["user", "catalog"], "description": "Bắt buộc khi field = unit_price_vnd"},
+          "catalog_material_id": {"type": "string", "description": "Mã sản phẩm Sở XD khi price_source = catalog"}
+        },
+        "required": ["ref", "field"]
+      }
+    },
+    "excluded": {
+      "type": "array",
+      "description": "Toàn bộ dòng bỏ qua (không phải vật liệu / người dùng bảo bỏ). Bỏ trống nếu giữ nguyên.",
+      "items": {"type": "string"}
+    },
+    "ready": {"type": "boolean", "description": "true khi bảng đã sẵn sàng để người dùng xem lần cuối và bấm Nhập"}
+  },
+  "required": ["message", "ready"]
+}

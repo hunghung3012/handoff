@@ -7,6 +7,7 @@ from .agent import AgentError, MaterialAdvisor
 from .catalog import CatalogClient, CatalogError
 from .config import get_settings
 from .images import create_image_generator
+from .import_agent import ImportChatRequest, ImportChatResponse, MaterialImporter
 from .llm.base import LLMError
 from .llm.factory import create_provider
 from .models import ChatRequest, ChatResponse, ImageRequest, ImageResponse
@@ -46,7 +47,7 @@ def advisor(region: str) -> MaterialAdvisor:
 def health() -> dict:
     s = get_settings()
     return {"status": "ok", "service": "assistant", "provider": s.llm_provider, "model": s.llm_model,
-            "prompts": get_library(s.prompts_dir).version, "configured": bool(s.gemini_api_key) or s.llm_provider != "gemini"}
+            "prompts": get_library(s.prompts_dir).version, "import_prompts": get_library(s.import_prompts_dir).version, "configured": bool(s.gemini_api_key) or s.llm_provider != "gemini"}
 
 
 @app.post("/chat", response_model=ChatResponse, dependencies=[Depends(require_internal_key)])
@@ -65,3 +66,16 @@ def generate_image(req: ImageRequest) -> ImageResponse:
     if not req.proposal:
         raise HTTPException(status_code=422, detail="Chưa có vật liệu nào để minh hoạ")
     return create_image_generator(get_settings().image_generator).generate(req)
+
+
+@app.post("/material-import/chat", response_model=ImportChatResponse, dependencies=[Depends(require_internal_key)])
+def material_import_chat(req: ImportChatRequest) -> ImportChatResponse:
+    """C1 (số 13): nhập vật liệu qua AI. 1 lượt: đọc file + trạng thái → cách ghép cột / ô sửa / câu hỏi."""
+    s = get_settings()
+    importer = MaterialImporter(provider(), get_library(s.import_prompts_dir),
+                                CatalogClient(s.estimator_url, s.internal_key, req.region), s.max_tool_steps)
+    try:
+        return importer.chat(req)
+    except (LLMError, CatalogError) as e:
+        log.error("%s", e)
+        raise HTTPException(status_code=503, detail=f"Trợ lý AI tạm thời không trả lời được: {e}") from e

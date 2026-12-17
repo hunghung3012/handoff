@@ -8,6 +8,7 @@ import 'package:handoff_mobile/src/common/common.dart';
 import 'package:handoff_mobile/src/core/result/result.dart';
 import 'package:handoff_mobile/src/features/catalog/data/catalog_repository.dart';
 import 'package:handoff_mobile/src/features/catalog/domain/material.dart';
+import 'package:handoff_mobile/src/features/catalog/domain/material_import.dart';
 import 'package:handoff_mobile/src/features/catalog/presentation/material_picker_screen.dart';
 
 const _tile = MaterialCategory(
@@ -59,8 +60,19 @@ class _FakeRepo implements CatalogRepository {
   @override
   Future<Result<void>> deleteMine(String id) async => const Ok(null);
   @override
-  Future<Result<MaterialItem>> saveMine({String? id, required String categoryId, required String name, String? brand, String? spec, required int unitPriceVnd, String? note}) async =>
+  Future<Result<MaterialItem>> saveMine({String? id, required String categoryId, required String name, String? brand, String? spec, required int unitPriceVnd, String? note, String? code, String? color, String? origin, String? supplier, String? quotedAt}) async =>
       throw UnimplementedError();
+  @override
+  Future<Result<Uint8List>> importTemplate() async => throw UnimplementedError();
+  @override
+  Future<Result<ImportSession>> startImport(String mode, Uint8List bytes, String filename, {void Function(double)? onProgress}) async =>
+      throw UnimplementedError();
+  @override
+  Future<Result<ImportSession>> importSession(String id) async => throw UnimplementedError();
+  @override
+  Future<Result<ImportSession>> sendImportMessage(String id, String text) async => throw UnimplementedError();
+  @override
+  Future<Result<ImportResult>> commitImport(String id, {List<String> skipRefs = const []}) async => throw UnimplementedError();
   @override
   Future<Result<MaterialItem>> uploadPhoto(String id, Uint8List bytes, String filename, {void Function(double)? onProgress, CancelToken? cancelToken}) async =>
       throw UnimplementedError();

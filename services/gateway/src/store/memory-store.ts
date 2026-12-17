@@ -12,6 +12,7 @@ import type {
   Estimate,
   Invite,
   Measurement,
+  MaterialImport,
   Photo,
   Milestone,
   ProgressUpdate,
@@ -190,6 +191,10 @@ export function createMemoryStore(file?: string): Store {
           return structuredClone(row);
         },
       };
+    })(),
+    materialImports: (() => {
+      const t = table<MaterialImport>(db, 'materialImports', save);
+      return { create: t.create, get: t.get, update: t.update, listByContractor: async (cid: string) => t.all().filter((x) => x.contractorId === cid) };
     })(),
     transferRequests: (() => {
       const t = table<TransferRequest>(db, 'transferRequests', save);

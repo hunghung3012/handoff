@@ -78,6 +78,13 @@ class MaterialItem extends Equatable {
     this.issues = const [],
     this.photoUrl,
     this.note,
+    this.code,
+    this.color,
+    this.origin,
+    this.supplier,
+    this.quotedAt,
+    this.priceSource,
+    this.importedVia,
   });
 
   final String id;
@@ -102,6 +109,21 @@ class MaterialItem extends Equatable {
   final String? photoUrl;
   final String? note;
 
+  /// Số 12: thuộc tính thêm của vật liệu thợ (null = không có).
+  final String? code;
+  final String? color;
+  final String? origin;
+  final String? supplier;
+
+  /// Ngày báo giá YYYY-MM-DD.
+  final String? quotedAt;
+
+  /// Nguồn giá: manual | document | user | catalog (vật liệu thợ).
+  final String? priceSource;
+
+  /// Cách vào danh mục: manual | template | ai.
+  final String? importedVia;
+
   /// Sản phẩm công bố giá (từ /v1/catalog/materials).
   factory MaterialItem.fromJson(Json j) => MaterialItem(
         id: j['id'] as String,
@@ -121,6 +143,13 @@ class MaterialItem extends Equatable {
         issues: [for (final i in (j['issues'] as List? ?? const [])) i as String],
         photoUrl: j['photoUrl'] as String?,
         note: j['note'] as String?,
+        code: j['code'] as String?,
+        color: j['color'] as String?,
+        origin: j['origin'] as String?,
+        supplier: j['supplier'] as String?,
+        quotedAt: j['quotedAt'] as String?,
+        priceSource: j['priceSource'] as String?,
+        importedVia: j['importedVia'] as String?,
       );
 
   /// Gửi gateway khi lập dự toán: chỉ id (giá do server lấy).

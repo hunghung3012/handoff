@@ -5,6 +5,7 @@ import 'package:dio/dio.dart' show CancelToken;
 import '../../../core/network/api_client.dart';
 import '../../../core/result/result.dart';
 import '../domain/material.dart';
+import '../domain/material_import.dart';
 
 /// C1: danh mục vật liệu qua gateway (/v1/catalog/*, /v1/me/materials).
 class CatalogRepository {
@@ -45,6 +46,11 @@ class CatalogRepository {
     String? spec,
     required int unitPriceVnd,
     String? note,
+    String? code,
+    String? color,
+    String? origin,
+    String? supplier,
+    String? quotedAt,
   }) {
     final body = {
       'categoryId': categoryId,
@@ -53,6 +59,11 @@ class CatalogRepository {
       if (spec != null && spec.isNotEmpty) 'spec': spec,
       'unitPriceVnd': unitPriceVnd,
       if (note != null && note.isNotEmpty) 'note': note,
+      if (code != null && code.isNotEmpty) 'code': code,
+      if (color != null && color.isNotEmpty) 'color': color,
+      if (origin != null && origin.isNotEmpty) 'origin': origin,
+      if (supplier != null && supplier.isNotEmpty) 'supplier': supplier,
+      if (quotedAt != null && quotedAt.isNotEmpty) 'quotedAt': quotedAt,
     };
     parse(dynamic j) => MaterialItem.fromJson(j as Json);
     return id == null ? _api.post('/v1/me/materials', body, parse) : _api.patch('/v1/me/materials/$id', body, parse);
@@ -74,5 +85,31 @@ class CatalogRepository {
         files: [(bytes, filename)],
         parse: (j) => MaterialItem.fromJson(j as Json),
         onProgress: onProgress,
+      );
+
+  // ----------------------------------------------------------------- số 13: nhập vật liệu từ file
+  /// File Excel mẫu (tiêu đề cột cố định + sheet nhóm vật liệu).
+  Future<Result<Uint8List>> importTemplate() => _api.getBytes('/v1/me/materials/import-template.xlsx');
+
+  /// mode: template | ai. Qua AI: server chạy luôn lượt đầu (AI đọc file, hỏi lại) → có thể vài chục giây.
+  Future<Result<ImportSession>> startImport(String mode, Uint8List bytes, String filename, {void Function(double)? onProgress}) =>
+      _api.upload(
+        '/v1/me/materials/imports',
+        fields: {'mode': mode},
+        files: [(bytes, filename)],
+        parse: (j) => ImportSession.fromJson(j as Json),
+        onProgress: onProgress,
+      );
+
+  Future<Result<ImportSession>> importSession(String id) =>
+      _api.get('/v1/me/materials/imports/$id', (j) => ImportSession.fromJson(j as Json));
+
+  Future<Result<ImportSession>> sendImportMessage(String id, String text) =>
+      _api.post('/v1/me/materials/imports/$id/messages', {'text': text}, (j) => ImportSession.fromJson(j as Json));
+
+  Future<Result<ImportResult>> commitImport(String id, {List<String> skipRefs = const []}) => _api.post(
+        '/v1/me/materials/imports/$id/commit',
+        {'skipRefs': skipRefs},
+        (j) => ImportResult(((j as Json)['created'] as num).toInt(), (j['updated'] as num).toInt(), (j['skipped'] as num? ?? 0).toInt()),
       );
 }

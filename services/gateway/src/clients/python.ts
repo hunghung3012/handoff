@@ -57,6 +57,16 @@ export interface PythonServices {
     over_vnd: number;
     status: 'unpaid' | 'partial' | 'paid' | 'overpaid';
   }>;
+  /** estimator số 13: file Excel mẫu nhập vật liệu. */
+  materialImportTemplate(): Promise<{ data: Buffer; contentType: string }>;
+  /** estimator số 13: đọc file theo mẫu → dòng đã chuẩn hoá hoặc lỗi dòng / cột. 422 = file sai loại / hỏng. */
+  materialImportParse(body: { filename: string; file_b64: string }): Promise<unknown>;
+  /** estimator số 13: đọc nguyên bảng thô (cho AI). */
+  materialImportExtract(body: { filename: string; file_b64: string }): Promise<unknown>;
+  /** estimator số 13: dựng bảng từ cách ghép cột của AI + kiểm nguồn giá. */
+  materialImportApply(body: unknown): Promise<unknown>;
+  /** assistant số 13: 1 lượt chat nhập vật liệu qua AI (LLM, có thể vài chục giây). */
+  assistantMaterialImport(body: unknown): Promise<unknown>;
   /** estimator: % hoàn thành chung theo trọng số giá trị. */
   progressOverall(body: { lines: { weight_vnd: number; percent: string }[] }): Promise<{ overall_pct: string }>;
   /** estimator: giá trị HĐ + phát sinh. */
@@ -143,6 +153,15 @@ export function createPythonServices(config: Config, fetchImpl: typeof fetch = f
       call(config.ESTIMATOR_URL, '/payments/reconcile', { method: 'POST', body: JSON.stringify(body) }) as ReturnType<
         PythonServices['paymentsReconcile']
       >,
+    materialImportTemplate: () => callBinary(config.ESTIMATOR_URL, '/materials/import/template'),
+    materialImportParse: (body) =>
+      call(config.ESTIMATOR_URL, '/materials/import/parse', { method: 'POST', body: JSON.stringify(body) }, 60_000),
+    materialImportExtract: (body) =>
+      call(config.ESTIMATOR_URL, '/materials/import/extract', { method: 'POST', body: JSON.stringify(body) }, 60_000),
+    materialImportApply: (body) =>
+      call(config.ESTIMATOR_URL, '/materials/import/apply', { method: 'POST', body: JSON.stringify(body) }),
+    assistantMaterialImport: (body) =>
+      call(config.ASSISTANT_URL, '/material-import/chat', { method: 'POST', body: JSON.stringify(body) }, 5 * 60_000),
     progressOverall: (body) =>
       call(config.ESTIMATOR_URL, '/progress/overall', { method: 'POST', body: JSON.stringify(body) }) as Promise<{ overall_pct: string }>,
     contractValue: (body) =>

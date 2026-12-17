@@ -1,0 +1,162 @@
+import 'dart:typed_data';
+
+import 'package:dio/dio.dart' show CancelToken;
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:handoff_mobile/src/common/common.dart';
+import 'package:handoff_mobile/src/core/di/injector.dart';
+import 'package:handoff_mobile/src/core/result/result.dart';
+import 'package:handoff_mobile/src/features/catalog/data/catalog_repository.dart';
+import 'package:handoff_mobile/src/features/catalog/domain/material.dart';
+import 'package:handoff_mobile/src/features/catalog/domain/material_import.dart';
+import 'package:handoff_mobile/src/features/catalog/presentation/import/ai_import_screen.dart';
+import 'package:handoff_mobile/src/features/catalog/presentation/import/import_choice_sheet.dart';
+import 'package:handoff_mobile/src/features/catalog/presentation/materials_manager_screen.dart';
+
+const _tile = MaterialCategory(id: 'gach-lat-nen', name: 'Gạch lát nền', unit: 'm2', resourceId: 'tile_floor');
+
+ImportRow _row(String ref, {String? name, int? price, bool ok = true, List<String> ai = const [], List<String> issues = const []}) =>
+    ImportRow(ref: ref, ok: ok, name: name, categoryId: 'gach-lat-nen', unit: 'm2', unitPriceVnd: price, priceSource: price == null ? null : 'document', aiFilled: ai, issues: issues);
+
+ImportSession _session({String mode = 'ai', List<ImportRow> rows = const [], List<ImportError> errors = const [], List<ImportMessage> messages = const [], bool ready = false}) =>
+    ImportSession(
+      id: 's1', mode: mode, filename: 'bao-gia.xlsx', committed: false, ready: ready, rows: rows, errors: errors, messages: messages,
+      total: rows.length, okCount: rows.where((r) => r.ok).length,
+    );
+
+class _FakeRepo implements CatalogRepository {
+  final sent = <String>[];
+  final commits = <List<String>>[];
+  late ImportSession next;
+
+  @override
+  Future<Result<List<MaterialCategory>>> categories() async => const Ok([_tile]);
+  @override
+  Future<Result<MaterialSearchResult>> search(MaterialFilter f, {int page = 1, int pageSize = 20}) async => const Ok(MaterialSearchResult(
+        items: [MaterialItem(id: 'p1', categoryId: 'gach-lat-nen', name: 'Gạch công bố 60x60', unit: 'm2', unitPrice: 200000, custom: false, selectable: true, verified: true, sourceLabel: 'Công bố giá')],
+        mine: [],
+        total: 1,
+        page: 1,
+      ));
+  @override
+  Future<Result<Json>> detail(String id) async => const Ok({});
+  @override
+  Future<Result<List<MaterialItem>>> mine() async => const Ok([
+        MaterialItem(id: 'm1', categoryId: 'gach-lat-nen', category: 'Gạch lát nền', name: 'Gạch của tôi', unit: 'm2', unitPrice: 185000, custom: true,
+            selectable: true, verified: false, sourceLabel: 'Giá từ file báo giá', code: 'VG01', supplier: 'Đại lý A', priceSource: 'document', importedVia: 'ai'),
+      ]);
+  @override
+  Future<Result<void>> deleteMine(String id) async => const Ok(null);
+  @override
+  Future<Result<MaterialItem>> saveMine({String? id, required String categoryId, required String name, String? brand, String? spec, required int unitPriceVnd, String? note, String? code, String? color, String? origin, String? supplier, String? quotedAt}) async =>
+      throw UnimplementedError();
+  @override
+  Future<Result<MaterialItem>> uploadPhoto(String id, Uint8List bytes, String filename, {void Function(double)? onProgress, CancelToken? cancelToken}) async =>
+      throw UnimplementedError();
+  @override
+  Future<Result<Uint8List>> importTemplate() async => Ok(Uint8List(0));
+  @override
+  Future<Result<ImportSession>> startImport(String mode, Uint8List bytes, String filename, {void Function(double)? onProgress}) async => Ok(next);
+  @override
+  Future<Result<ImportSession>> importSession(String id) async => Ok(next);
+  @override
+  Future<Result<ImportSession>> sendImportMessage(String id, String text) async {
+    sent.add(text);
+    return Ok(next);
+  }
+
+  @override
+  Future<Result<ImportResult>> commitImport(String id, {List<String> skipRefs = const []}) async {
+    commits.add(skipRefs);
+    return const Ok(ImportResult(1, 0, 1));
+  }
+}
+
+void main() {
+  setUpAll(() {
+    if (!getIt.isRegistered<BackgroundTasks>()) getIt.registerSingleton(BackgroundTasks());
+  });
+
+  testWidgets('2 tab: Sở Xây dựng (chỉ xem) và Của tôi (thuộc tính, nhãn nguồn giá, nút Import)', (t) async {
+    await t.binding.setSurfaceSize(const Size(1000, 1400));
+    await t.pumpWidget(MaterialApp(home: MaterialsManagerScreen(repo: _FakeRepo())));
+    await t.pumpAndSettle();
+    expect(find.text('Sở Xây dựng'), findsOneWidget);
+    expect(find.text('Gạch công bố 60x60'), findsOneWidget);
+    await t.tap(find.text('Của tôi'));
+    await t.pumpAndSettle();
+    expect(find.text('Gạch của tôi'), findsOneWidget);
+    expect(find.text('VG01'), findsOneWidget);
+    expect(find.text('Giá từ file'), findsOneWidget);
+    expect(find.text('Nhập qua AI'), findsOneWidget);
+    await t.tap(find.byKey(const Key('mine-import')));
+    await t.pumpAndSettle();
+    expect(find.text('Tài liệu theo mẫu'), findsOneWidget);
+    expect(find.text('Import qua AI'), findsOneWidget);
+    expect(find.text('Tải file mẫu'), findsOneWidget);
+  });
+
+  testWidgets('theo mẫu sai định dạng → hộp lỗi theo dòng / cột', (t) async {
+    final repo = _FakeRepo()
+      ..next = _session(mode: 'template', errors: const [ImportError(message: "'1tr2' không phải số tiền", row: 4, column: 'Đơn giá (đồng)')]);
+    await t.pumpWidget(MaterialApp(home: Builder(
+      builder: (ctx) => TextButton(
+        onPressed: () => showImportChoiceSheet(ctx, repo: repo, categories: const [_tile], pick: () async => (Uint8List(1), 'a.xlsx')),
+        child: const Text('mở'),
+      ),
+    )));
+    await t.tap(find.text('mở'));
+    await t.pumpAndSettle();
+    await t.tap(find.byKey(const Key('import-template')));
+    await t.pumpAndSettle();
+    expect(find.text('File chưa đúng định dạng'), findsOneWidget);
+    expect(find.text('Dòng 4'), findsOneWidget);
+    expect(find.text("Đơn giá (đồng): '1tr2' không phải số tiền"), findsOneWidget);
+  });
+
+  testWidgets('qua AI: câu hỏi có nút trả lời nhanh, sẵn sàng → bảng (ô AI điền, dòng lỗi không chọn) → nhập', (t) async {
+    await t.binding.setSurfaceSize(const Size(1200, 1400));
+    final repo = _FakeRepo()
+      ..next = _session(rows: [_row('BG!R2', name: 'Gạch vân gỗ', price: 185000, ai: ['category_id']), _row('BG!R3', name: 'Gạch chống trơn', ok: false, issues: ['Thiếu đơn giá'])], messages: [
+        ImportMessage(fromUser: false, text: 'File có 2 vật liệu gạch.', at: DateTime(2026, 12, 17, 9),
+            questions: const [ImportQuestion('p', 'Giá gạch chống trơn?', ['Lấy giá Sở XD', 'Bỏ dòng này'])]),
+      ]);
+    var done = false;
+    await t.pumpWidget(MaterialApp(home: Builder(
+      builder: (ctx) => TextButton(
+        onPressed: () async => done = await Navigator.of(ctx).push<bool>(MaterialPageRoute(
+              builder: (_) => AiImportScreen(repo: repo, categories: const [_tile], file: (Uint8List(1), 'bao-gia.xlsx')),
+            )) ?? false,
+        child: const Text('mở'),
+      ),
+    )));
+    await t.tap(find.text('mở'));
+    await t.pumpAndSettle();
+    expect(find.text('File có 2 vật liệu gạch.'), findsOneWidget);
+    expect(find.text('1/2 dòng nhập được'), findsOneWidget);
+
+    repo.next = _session(ready: true, rows: [_row('BG!R2', name: 'Gạch vân gỗ', price: 185000, ai: ['category_id']), _row('BG!R3', name: 'Gạch chống trơn', ok: false, issues: ['Thiếu đơn giá'])], messages: [
+      ...repo.next.messages,
+      ImportMessage(fromUser: true, text: 'Bỏ dòng này', at: DateTime(2026, 12, 17, 9, 1)),
+      ImportMessage(fromUser: false, text: 'Đã xong, mời xem bảng.', at: DateTime(2026, 12, 17, 9, 1)),
+    ]);
+    await t.tap(find.text('Bỏ dòng này'));
+    await t.pumpAndSettle();
+    expect(repo.sent, ['Bỏ dòng này']);
+    expect(find.text('Bảng đã sẵn sàng'), findsOneWidget);
+
+    await t.tap(find.byKey(const Key('ai-open-table')));
+    await t.pumpAndSettle();
+    expect(find.text('Gạch vân gỗ'), findsOneWidget);
+    expect(find.byIcon(Icons.auto_awesome), findsWidgets); // ô nhóm do AI điền
+    expect(find.text('Thiếu đơn giá'), findsOneWidget);
+    expect(find.text('Nhập 1 vật liệu vào "Của tôi"'), findsOneWidget);
+    await t.tap(find.byKey(const Key('import-commit')));
+    await t.pumpAndSettle();
+    expect(find.text('Đã nhập vào "Của tôi"'), findsOneWidget);
+    await t.tap(find.text('Xong'));
+    await t.pumpAndSettle();
+    expect(repo.commits, [<String>[]]);
+    expect(done, isTrue);
+  });
+}

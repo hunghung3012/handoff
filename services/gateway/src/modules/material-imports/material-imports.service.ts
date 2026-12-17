@@ -1,0 +1,178 @@
+import { createHash, randomUUID } from 'node:crypto';
+import { z } from 'zod';
+import type { Deps } from '../../deps.js';
+import { camelize } from '../../shared/case.js';
+import { AppError } from '../../shared/errors.js';
+import { fold } from '../../shared/text.js';
+import type { ImportRow, MaterialImport } from '../../store/types.js';
+import { catalogService } from '../catalog/catalog.service.js';
+
+export const MessageBody = z.object({ text: z.string().trim().min(1).max(2000) });
+export const CommitBody = z.object({
+  /** Dòng người dùng bỏ chọn trên bảng xem trước (ref). */
+  skipRefs: z.array(z.string()).max(1000).default([]),
+});
+
+type AiState = { mappings: unknown[]; patches: unknown[]; excluded: string[] };
+type AssistantReply = AiState & {
+  message: string;
+  questions: { id: string; text: string; options: string[] }[];
+  ready: boolean;
+  dropped: string[];
+  prompt_version: string;
+  model: string;
+};
+
+/**
+ * Số 13: thợ nhập vật liệu từ file vào "Vật liệu của tôi".
+ * - Theo mẫu: estimator đọc + kiểm từng dòng; có lỗi thì báo dòng / cột, không nhập gì.
+ * - Qua AI: assistant ghép cột + hỏi người dùng; estimator dựng bảng từ file gốc và kiểm nguồn từng giá (luật 4).
+ * Bảng xem trước luôn do server giữ (không nhận dòng từ app) → bấm Nhập là nhập đúng cái đã kiểm (luật 5).
+ */
+export function materialImportsService(deps: Deps) {
+  const { store, python } = deps;
+  const catalog = catalogService(deps);
+
+  async function own(uid: string, id: string): Promise<MaterialImport> {
+    const m = await store.materialImports.get(id);
+    if (!m || m.contractorId !== uid) throw new AppError('NOT_FOUND', 'Không tìm thấy lần nhập');
+    return m;
+  }
+
+  async function view(m: MaterialImport) {
+    const { document: _d, aiState: _s, ...rest } = m;
+    const earlier = (await store.materialImports.listByContractor(m.contractorId)).find(
+      (x) => x.id !== m.id && x.status === 'committed' && x.fileSha256 === m.fileSha256,
+    );
+    return {
+      ...rest,
+      stats: { total: m.rows.length, ok: m.rows.filter((r) => r.ok).length },
+      warnings: earlier ? [`File này đã được nhập lúc ${earlier.committedAt} (${earlier.result?.created ?? 0} vật liệu)`] : [],
+    };
+  }
+
+  /** 1 lượt AI: assistant ghép cột / sửa → estimator dựng bảng + kiểm giá → lưu. */
+  async function aiTurn(m: MaterialImport, text?: string): Promise<MaterialImport> {
+    const now = new Date().toISOString();
+    const state: AiState = m.aiState ?? { mappings: [], patches: [], excluded: [] };
+    const reply = (await python.assistantMaterialImport({
+      region: 'ha-noi',
+      document: { filename: m.filename, ...m.document },
+      history: m.messages.map((x) => ({ role: x.role, text: x.text })),
+      ...(text ? { text } : { event: 'start' }),
+      ...state,
+      preview: m.rows.map((r) => ({ ref: r.ref, name: r.name, category_id: r.categoryId, unit_price_vnd: r.unitPriceVnd, issues: r.issues, notes: r.notes })),
+      preview_total: m.rows.length,
+      preview_ok: m.rows.filter((r) => r.ok).length,
+    })) as AssistantReply;
+    const userTexts = [...m.messages.filter((x) => x.role === 'user').map((x) => x.text), ...(text ? [text] : [])];
+    const applied = camelize<{ rows: ImportRow[] }>(
+      await python.materialImportApply({
+        document: m.document,
+        mappings: reply.mappings,
+        patches: reply.patches,
+        excluded: reply.excluded,
+        user_texts: userTexts,
+      }),
+    );
+    return store.materialImports.update(m.id, {
+      aiState: { mappings: reply.mappings, patches: reply.patches, excluded: reply.excluded },
+      rows: applied.rows,
+      ready: reply.ready,
+      promptVersion: reply.prompt_version,
+      model: reply.model,
+      messages: [
+        ...m.messages,
+        ...(text ? [{ role: 'user' as const, text, at: now }] : []),
+        {
+          role: 'assistant' as const,
+          text: reply.message,
+          at: new Date().toISOString(),
+          ...(reply.questions.length ? { questions: reply.questions } : {}),
+          ...(reply.dropped.length ? { dropped: reply.dropped } : {}),
+        },
+      ],
+      updatedAt: new Date().toISOString(),
+    });
+  }
+
+  return {
+    template: () => python.materialImportTemplate(),
+
+    async create(uid: string, mode: 'template' | 'ai', filename: string, data: Buffer) {
+      if (!data.length) throw new AppError('VALIDATION_ERROR', 'File rỗng');
+      const body = { filename, file_b64: data.toString('base64') };
+      const base = {
+        contractorId: uid, mode, filename, fileSha256: createHash('sha256').update(data).digest('hex'),
+        status: 'open' as const, messages: [], ready: false, rows: [], errors: [],
+      };
+      if (mode === 'template') {
+        const r = camelize<{ sheet?: string; rows: (Omit<ImportRow, 'ref' | 'aiFilled' | 'issues' | 'notes' | 'ok'> & { row: number })[]; errors: MaterialImport['errors'] }>(
+          await python.materialImportParse(body),
+        );
+        const rows: ImportRow[] = r.rows.map(({ row, ...x }) => ({
+          ...x, ref: `${r.sheet ?? 'Vật liệu'}!R${row}`, priceSource: 'document', aiFilled: [], issues: [], notes: [], ok: true,
+        }));
+        return view(await store.materialImports.create({ ...base, rows, errors: r.errors, ready: rows.length > 0 && r.errors.length === 0 }));
+      }
+      const document = camelize<MaterialImport['document']>(await python.materialImportExtract(body));
+      const m = await store.materialImports.create({ ...base, document });
+      return view(await aiTurn(m));
+    },
+
+    async get(uid: string, id: string) {
+      return view(await own(uid, id));
+    },
+
+    async message(uid: string, id: string, text: string) {
+      const m = await own(uid, id);
+      if (m.mode !== 'ai') throw new AppError('CONFLICT', 'Lần nhập theo mẫu không có trò chuyện với AI');
+      if (m.status !== 'open') throw new AppError('CONFLICT', 'Lần nhập này đã xong');
+      return view(await aiTurn(m, text));
+    },
+
+    /** Nhập các dòng đạt (trừ dòng bỏ chọn) vào "Vật liệu của tôi": trùng tên + nhóm + hãng + quy cách → cập nhật. */
+    async commit(uid: string, id: string, { skipRefs }: z.infer<typeof CommitBody>) {
+      const m = await own(uid, id);
+      if (m.status !== 'open') throw new AppError('CONFLICT', 'Lần nhập này đã xong');
+      if (m.mode === 'template' && m.errors.length) throw new AppError('CONFLICT', 'File còn lỗi định dạng, sửa file rồi tải lại');
+      const skip = new Set(skipRefs);
+      const rows = m.rows.filter((r) => r.ok && !skip.has(r.ref));
+      if (!rows.length) throw new AppError('CONFLICT', 'Không có dòng nào nhập được');
+      const cats = (await catalog.categories()).items;
+      const batchId = randomUUID();
+      const now = new Date().toISOString();
+      const key = (x: { name?: string; categoryId?: string; brand?: string; spec?: string }) =>
+        [fold(x.name), x.categoryId, fold(x.brand), fold(x.spec)].join('|');
+      const result = await store.transaction(async (s) => {
+        const mine = new Map((await s.contractorMaterials.listByContractor(uid)).map((x) => [key(x), x]));
+        let created = 0;
+        let updated = 0;
+        for (const r of rows) {
+          const c = cats.find((x) => x.id === r.categoryId);
+          if (!c || !r.name || !r.unitPriceVnd) continue; // estimator đã kiểm; phòng dữ liệu cũ
+          const data = {
+            categoryId: c.id, name: r.name, unit: c.unit, unitPriceVnd: r.unitPriceVnd,
+            ...(r.brand ? { brand: r.brand } : {}), ...(r.spec ? { spec: r.spec } : {}), ...(r.note ? { note: r.note } : {}),
+            ...(r.code ? { code: r.code } : {}), ...(r.color ? { color: r.color } : {}), ...(r.origin ? { origin: r.origin } : {}),
+            ...(r.supplier ? { supplier: r.supplier } : {}), ...(r.quotedAt ? { quotedAt: r.quotedAt } : {}),
+            priceSource: r.priceSource ?? 'document', ...(r.priceRef ? { priceRef: r.priceRef } : {}),
+            source: m.mode, importBatchId: batchId,
+          };
+          const old = mine.get(key(r));
+          if (old) {
+            await s.contractorMaterials.update(old.id, { ...data, updatedAt: now });
+            updated++;
+          } else {
+            const x = await s.contractorMaterials.create({ ...data, contractorId: uid });
+            mine.set(key(x), x);
+            created++;
+          }
+        }
+        await s.materialImports.update(m.id, { status: 'committed', batchId, committedAt: now, result: { created, updated }, updatedAt: now });
+        return { created, updated };
+      });
+      return { ...result, batchId, skipped: m.rows.length - rows.length };
+    },
+  };
+}

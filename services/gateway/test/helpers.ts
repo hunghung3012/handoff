@@ -79,6 +79,45 @@ export const fakePython: PythonServices = {
     });
     return { amounts_vnd: amounts_vnd.map((a, i) => a - taken[i]!), deducted_vnd: taken, remaining_vnd: left };
   },
+  // Số 13: file test là JSON mô tả kết quả mong muốn (không đọc Excel thật ở gateway).
+  materialImportTemplate: async () => ({ data: Buffer.from('PK-fake-xlsx'), contentType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }),
+  materialImportParse: async ({ file_b64 }) => {
+    const j = JSON.parse(Buffer.from(file_b64, 'base64').toString('utf8')) as { rows?: object[]; errors?: object[]; bad?: string };
+    if (j.bad) throw new AppError('VALIDATION_ERROR', j.bad);
+    return { kind: 'xlsx', sheet: 'Vật liệu', rows: j.rows ?? [], errors: j.errors ?? [] };
+  },
+  materialImportExtract: async ({ file_b64 }) => {
+    const j = JSON.parse(Buffer.from(file_b64, 'base64').toString('utf8')) as { sheets: object[] };
+    return { kind: 'xlsx', sheets: j.sheets, truncated: false };
+  },
+  // Như estimator /materials/import/apply (rút gọn): cột name + unit_price, nhóm chung, giá 'user' phải có trong tin nhắn.
+  materialImportApply: async (body) => {
+    type M = { sheet: string; first_row: number; last_row?: number; columns: Record<string, number>; category_id?: string };
+    const b = body as { document: { sheets: { name: string; rows: string[][] }[] }; mappings: M[]; patches: { ref: string; field: string; value?: string; price_source?: string }[]; excluded: string[]; user_texts: string[] };
+    const rows = [];
+    for (const m of b.mappings) {
+      const sh = b.document.sheets.find((x) => x.name === m.sheet)!;
+      for (let n = m.first_row; n <= (m.last_row ?? sh.rows.length); n++) {
+        const ref = `${sh.name}!R${n}`;
+        if (b.excluded.includes(ref)) continue;
+        const r = sh.rows[n - 1]!;
+        let price: number | null = Number(String(r[m.columns.unit_price!] ?? '').replace(/\D/g, '')) || null;
+        let source: string | null = price ? 'document' : null;
+        const notes: string[] = [];
+        for (const p of b.patches.filter((x) => x.ref === ref && x.field === 'unit_price_vnd')) {
+          if (p.price_source === 'user' && b.user_texts.some((t) => t.replace(/\D/g, '').includes(String(p.value)))) {
+            price = Number(p.value);
+            source = 'user';
+          } else notes.push('bỏ giá không có nguồn');
+        }
+        const issues = [...(m.category_id ? [] : ['Chưa xác định được nhóm vật liệu']), ...(price ? [] : ['Thiếu đơn giá'])];
+        rows.push({ ref, name: r[m.columns.name!], category_id: m.category_id ?? null, unit: 'm2', unit_price_vnd: price,
+          price_source: source, price_ref: null, ai_filled: m.category_id ? ['category_id'] : [], issues, notes, ok: issues.length === 0 });
+      }
+    }
+    return { rows, total: rows.length, ok: rows.filter((r) => r.ok).length };
+  },
+  assistantMaterialImport: async () => ({ message: '(giả) đã đọc file', questions: [], mappings: [], patches: [], excluded: [], ready: false, dropped: [], prompt_version: 'material-import/1.0.0', model: 'fake:fake-1', tool_calls: 0 }),
   // Như estimator /payments/reconcile.
   paymentsReconcile: async ({ requested_vnd, received_vnd }) => {
     const got = received_vnd.reduce((s, x) => s + x, 0);

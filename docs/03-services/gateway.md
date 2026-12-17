@@ -30,6 +30,7 @@ src/
     auth/                 # /v1/auth/config, /v1/me, /v1/auth/register (chọn vai trò lần đầu, Firebase)
     health/               # GET /health
     catalog/              # C1: /v1/catalog/categories|materials (estimator) + /v1/me/materials (vật liệu thợ tự nhập)
+    material-imports/     # C6: nhập vật liệu từ file theo mẫu / qua AI (phiên, bảng đã kiểm, nhập)
     clients/              # A3: khách hàng của thợ
     profiles/             # A2: hồ sơ thợ (/v1/me/profile, logo), thẻ thợ cho khách của dự án
     projects/             # B1: dự án (tạo kèm lời mời)
