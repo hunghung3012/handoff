@@ -2,8 +2,27 @@ import type { Deps } from '../../deps.js';
 import { camelize } from '../../shared/case.js';
 import { AppError } from '../../shared/errors.js';
 import { fold } from '../../shared/text.js';
-import type { ContractorMaterial, MaterialPriceSource } from '../../store/types.js';
-import type { ContractorMaterialBody, MaterialQuery } from './catalog.schema.js';
+import type { Store } from '../../store/store.js';
+import type { ContractorMaterial, MaterialPriceEntry, MaterialPriceSource } from '../../store/types.js';
+import type { ContractorMaterialBody, ContractorMaterialCreate, MaterialQuery } from './catalog.schema.js';
+
+/**
+ * C6 [1]: ghi 1 mốc giá cho vật liệu (gọi sau mỗi lần tạo / đổi giá). Dùng `store` của transaction khi đang trong
+ * transaction (nhập file). Chỉ gọi khi giá thật sự đổi.
+ */
+export async function recordPrice(store: Store, m: ContractorMaterial, via: MaterialPriceEntry['via']) {
+  await store.materialPriceHistory.create({
+    contractorId: m.contractorId,
+    materialId: m.id,
+    unitPriceVnd: m.unitPriceVnd,
+    priceSource: m.priceSource ?? 'manual',
+    via,
+    ...(m.priceRef ? { priceRef: m.priceRef } : {}),
+    ...(m.quotedAt ? { quotedAt: m.quotedAt } : {}),
+    ...(m.supplier ? { supplier: m.supplier } : {}),
+    ...(m.importBatchId ? { importBatchId: m.importBatchId } : {}),
+  });
+}
 
 /** Nhãn nguồn giá hiện trên thẻ vật liệu (biết giá nào cần soát lại). */
 export const PRICE_LABEL: Record<MaterialPriceSource, string> = {
@@ -117,10 +136,45 @@ export function catalogService({ store, python, files }: Deps) {
       return (await store.contractorMaterials.listByContractor(uid)).map((m) => view(m, cats));
     },
 
-    async create(uid: string, b: ContractorMaterialBody) {
+    async create(uid: string, body: ContractorMaterialCreate) {
+      const { fromCatalogId, ...b } = body;
       const c = await category(b.categoryId);
+      if (fromCatalogId) {
+        // C6 [2]: chép từ Sở XD → giá công bố lấy từ estimator theo khu vực giá của thợ, nguồn giá 'catalog'.
+        const region = (await store.contractors.get(uid))?.priceRegion ?? 'ha-noi';
+        const p = camelize<{ categoryId: string; unitPrice: number | string }>(await python.material(fromCatalogId, region));
+        if (p.categoryId !== c.id) throw new AppError('VALIDATION_ERROR', 'Sản phẩm Sở XD khác nhóm vật liệu đã chọn');
+        const price = Number(p.unitPrice);
+        if (!Number.isInteger(price) || price <= 0) throw new AppError('VALIDATION_ERROR', 'Giá công bố không phải số nguyên đồng');
+        const m = await store.contractorMaterials.create({
+          ...b, contractorId: uid, unit: c.unit, unitPriceVnd: price, priceSource: 'catalog', priceRef: fromCatalogId, source: 'manual',
+        });
+        await recordPrice(store, m, 'catalog');
+        return view(m, [c]);
+      }
       const m = await store.contractorMaterials.create({ ...b, contractorId: uid, unit: c.unit, priceSource: 'manual', source: 'manual' });
+      await recordPrice(store, m, 'manual');
       return view(m, [c]);
+    },
+
+    /** C6 [2]: chi tiết 1 vật liệu của thợ: lịch sử giá (mới trước) + các dự toán đang dùng. */
+    async mineDetail(uid: string, id: string) {
+      const m = await own(uid, id);
+      const cats = (await categories()).items;
+      const history = (await store.materialPriceHistory.listByMaterial(id))
+        .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+        .map(({ unitPriceVnd, priceSource, quotedAt, supplier, via, createdAt }) => ({
+          unitPriceVnd, priceSource, quotedAt: quotedAt ?? null, supplier: supplier ?? null, via, createdAt,
+        }));
+      const usedIn = [];
+      for (const p of await store.projects.listByContractor(uid)) {
+        for (const e of await store.estimates.listByProject(p.id)) {
+          const uses = e.items.some((it) => Object.values(it.materials ?? {}).some((x) => 'contractorMaterialId' in x && x.contractorMaterialId === id));
+          if (uses) usedIn.push({ projectId: p.id, projectName: p.name, estimateId: e.id, estimateName: e.name ?? null, createdAt: e.createdAt });
+        }
+      }
+      usedIn.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+      return { material: view(m, cats), priceHistory: history, usedIn };
     },
 
     async update(uid: string, id: string, b: Partial<ContractorMaterialBody>) {
@@ -131,6 +185,7 @@ export function catalogService({ store, python, files }: Deps) {
         ? { priceSource: 'manual' as const, priceRef: null as unknown as undefined }
         : {};
       const m = await store.contractorMaterials.update(id, { ...b, ...price, unit: c.unit, updatedAt: new Date().toISOString() });
+      if (m.unitPriceVnd !== cur.unitPriceVnd) await recordPrice(store, m, 'manual');
       return view(m, [c]);
     },
 

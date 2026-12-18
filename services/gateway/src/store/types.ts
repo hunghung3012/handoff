@@ -504,6 +504,22 @@ export interface ContractorMaterial {
 
 export type MaterialPriceSource = 'manual' | 'document' | 'user' | 'catalog';
 
+/** C6 [1]: 1 mốc giá của vật liệu thợ (ghi mỗi khi giá đổi: tay, nhập file, thêm từ Sở XD). */
+export interface MaterialPriceEntry {
+  id: string;
+  contractorId: string;
+  materialId: string;
+  unitPriceVnd: number;
+  priceSource: MaterialPriceSource;
+  priceRef?: string;
+  quotedAt?: string;
+  supplier?: string;
+  /** Giá vào bằng cách nào. */
+  via: 'manual' | 'template' | 'ai' | 'catalog';
+  importBatchId?: string;
+  createdAt: string;
+}
+
 /** Một dòng vật liệu chuẩn bị nhập (estimator đã chuẩn hoá + kiểm). */
 export interface ImportRow {
   ref: string;
