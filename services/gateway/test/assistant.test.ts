@@ -81,4 +81,37 @@ describe('C5: chat AI gợi ý vật liệu', () => {
     const id2 = (await post(app, `/v1/projects/${project.id}/assistant/conversations`, THO)).json().id;
     expect((await post(app, `/v1/assistant/conversations/${id2}/image`, THO)).statusCode).toBe(409);
   });
+
+  it('C5 [3]: giữ multi: true trong inquiry và bỏ qua khi không multi', async () => {
+    const app = await testApp({
+      python: {
+        assistantChat: async () => ({
+          stage: 'gather',
+          message: 'Anh/chị chọn giúp:',
+          questions: [
+            { id: 'style', text: 'Phong cách?', options: ['Hiện đại', 'Tối giản'], multi: true },
+            { id: 'budget', text: 'Phân khúc?', options: ['Tiết kiệm', 'Trung bình'], multi: false },
+            { id: 'tone', text: 'Tông màu?', options: ['Sáng', 'Tối'] },
+          ],
+          proposal: null,
+          observations: null,
+          dropped: [],
+          prompt_version: 'material-advisor/1.5.0',
+          model: 'fake:1',
+        }),
+      },
+    });
+    const { project } = await setupEstimate(app);
+    const id = (await post(app, `/v1/projects/${project.id}/assistant/conversations`, THO)).json().id;
+    const r = await post(app, `/v1/assistant/conversations/${id}/messages`, THO, { text: 'Xin chào' });
+    expect(r.statusCode).toBe(200);
+    const inquiry = r.json().messages.at(-1).contents.find((x: { type: string }) => x.type === 'inquiry');
+    expect(inquiry.questions).toEqual([
+      { id: 'style', text: 'Phong cách?', options: ['Hiện đại', 'Tối giản'], multi: true },
+      { id: 'budget', text: 'Phân khúc?', options: ['Tiết kiệm', 'Trung bình'] },
+      { id: 'tone', text: 'Tông màu?', options: ['Sáng', 'Tối'] },
+    ]);
+    expect('multi' in inquiry.questions[1]).toBe(false);
+    expect('multi' in inquiry.questions[2]).toBe(false);
+  });
 });
