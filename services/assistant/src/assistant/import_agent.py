@@ -137,14 +137,24 @@ class MaterialImporter:
         return msgs
 
     def chat(self, req: ImportChatRequest) -> ImportChatResponse:
+        """C6 [2]: vòng gọi công cụ tới khi có reply; nhắc 1 lần nếu AI quên mappings khi chưa có mappings nào."""
         system = self.prompts.system_prompt()
         tools = [*self.tools.specs, reply_tool(self.prompts.reply_schema)]
         messages = self._messages(req)
         calls = 0
+        nudged = False
+        has_table = any(len(s.rows) >= 2 for s in req.document.sheets)
         for step in range(self.max_steps):
             last = step == self.max_steps - 1
             c = self.llm.generate(system, messages, tools[-1:] if last else tools, require_tool=True)
             final = next((t for t in c.tool_calls if t.name == "reply"), None)
+            if final and not final.args.get("mappings") and not req.mappings and has_table and not last and not nudged:
+                nudged = True
+                messages.append(Message(role="assistant", tool_calls=c.tool_calls, raw=c.raw))
+                messages.append(Message(role="tool", tool_results=[ToolResult(final, {
+                    "error": "Thiếu mappings. Gọi lại reply, luôn kèm mappings cho mọi bảng có vật liệu "
+                             "(đoán tốt nhất), câu hỏi để trong questions."})]))
+                continue
             if final:
                 return self._finish(req, final.args, calls)
             if not c.tool_calls:
@@ -159,6 +169,7 @@ class MaterialImporter:
 
     # --------------------------------------------------------------------- kiểm + gộp trạng thái
     def _finish(self, req: ImportChatRequest, args: dict, calls: int) -> ImportChatResponse:
+        """C6 [2]: kiểm tra và gộp trạng thái; ép ready=False nếu không có mappings hợp lệ."""
         dropped: list[str] = []
         sheets = {s.name: s for s in req.document.sheets}
         cat_ids = {c.get("id") for c in self.catalog.categories()}
@@ -188,9 +199,14 @@ class MaterialImporter:
                                           options=[str(o) for o in (q.get("options") or [])][:5]))
             except (KeyError, AttributeError):
                 continue
+
+        ready = bool(args.get("ready"))
+        if not mappings:
+            ready = False
+            dropped.append("Chưa ghép được cột nào nên chưa thể nhập")
         return ImportChatResponse(
             message=str(args.get("message") or ""), questions=questions, mappings=mappings,
-            patches=list(patches.values()), excluded=excluded, ready=bool(args.get("ready")), dropped=dropped,
+            patches=list(patches.values()), excluded=excluded, ready=ready, dropped=dropped,
             prompt_version=self.prompts.version, model=f"{self.llm.name}:{self.llm.model}", tool_calls=calls,
         )
 
