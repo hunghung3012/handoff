@@ -11,6 +11,8 @@ import 'package:handoff_mobile/src/features/catalog/domain/material.dart';
 import 'package:handoff_mobile/src/features/catalog/domain/material_import.dart';
 import 'package:handoff_mobile/src/features/catalog/presentation/import/ai_import_screen.dart';
 import 'package:handoff_mobile/src/features/catalog/presentation/import/import_choice_sheet.dart';
+import 'package:handoff_mobile/src/features/catalog/presentation/import/import_preview_screen.dart';
+import 'package:handoff_mobile/src/features/catalog/presentation/import/import_source_screen.dart';
 import 'package:handoff_mobile/src/features/catalog/presentation/materials_manager_screen.dart';
 
 const _tile = MaterialCategory(id: 'gach-lat-nen', name: 'Gạch lát nền', unit: 'm2', resourceId: 'tile_floor');
@@ -18,16 +20,29 @@ const _tile = MaterialCategory(id: 'gach-lat-nen', name: 'Gạch lát nền', un
 ImportRow _row(String ref, {String? name, int? price, bool ok = true, List<String> ai = const [], List<String> issues = const []}) =>
     ImportRow(ref: ref, ok: ok, name: name, categoryId: 'gach-lat-nen', unit: 'm2', unitPriceVnd: price, priceSource: price == null ? null : 'document', aiFilled: ai, issues: issues);
 
-ImportSession _session({String mode = 'ai', List<ImportRow> rows = const [], List<ImportError> errors = const [], List<ImportMessage> messages = const [], bool ready = false}) =>
+ImportSession _session({String mode = 'ai', List<ImportRow> rows = const [], List<ImportError> errors = const [], List<ImportMessage> messages = const [], bool ready = false, bool hasSource = false}) =>
     ImportSession(
       id: 's1', mode: mode, filename: 'bao-gia.xlsx', committed: false, ready: ready, rows: rows, errors: errors, messages: messages,
-      total: rows.length, okCount: rows.where((r) => r.ok).length,
+      total: rows.length, okCount: rows.where((r) => r.ok).length, hasSource: hasSource,
     );
 
 class _FakeRepo implements CatalogRepository {
   final sent = <String>[];
   final commits = <List<String>>[];
   late ImportSession next;
+  ImportSource sourceData = const ImportSource(
+    kind: 'xlsx',
+    truncated: false,
+    sheets: [
+      ImportSheet(
+        name: 'BG',
+        rows: [
+          ['Tên hàng', 'Giá'],
+          ['Keo dán gạch', '12500'],
+        ],
+      ),
+    ],
+  );
 
   @override
   Future<Result<List<MaterialCategory>>> categories() async => const Ok([_tile]);
@@ -59,6 +74,8 @@ class _FakeRepo implements CatalogRepository {
   Future<Result<ImportSession>> startImport(String mode, Uint8List bytes, String filename, {void Function(double)? onProgress}) async => Ok(next);
   @override
   Future<Result<ImportSession>> importSession(String id) async => Ok(next);
+  @override
+  Future<Result<ImportSource>> importSource(String id) async => Ok(sourceData);
   @override
   Future<Result<ImportSession>> sendImportMessage(String id, String text) async {
     sent.add(text);
@@ -140,9 +157,12 @@ void main() {
       ImportMessage(fromUser: true, text: 'Bỏ dòng này', at: DateTime(2026, 12, 17, 9, 1)),
       ImportMessage(fromUser: false, text: 'Đã xong, mời xem bảng.', at: DateTime(2026, 12, 17, 9, 1)),
     ]);
+    // C6 [5]: chọn đáp án ngay dưới câu hỏi rồi bấm Gửi trả lời.
     await t.tap(find.text('Bỏ dòng này'));
+    await t.pump();
+    await t.tap(find.byKey(const Key('ai-send-answers')));
     await t.pumpAndSettle();
-    expect(repo.sent, ['Bỏ dòng này']);
+    expect(repo.sent, ['Giá gạch chống trơn? → Bỏ dòng này']);
     expect(find.text('Bảng đã sẵn sàng'), findsOneWidget);
 
     await t.tap(find.byKey(const Key('ai-open-table')));
@@ -158,5 +178,81 @@ void main() {
     await t.pumpAndSettle();
     expect(repo.commits, [<String>[]]);
     expect(done, isTrue);
+  });
+
+  testWidgets('C6 [4]: phiên AI chưa có bảng nhưng có hasSource → bấm Xem file gốc hiện bảng thô và nhãn R2', (t) async {
+    await t.binding.setSurfaceSize(const Size(1000, 1200));
+    final repo = _FakeRepo()
+      ..next = _session(
+        rows: const [],
+        hasSource: true,
+        messages: [
+          ImportMessage(fromUser: false, text: 'Cần xác nhận nhóm.', at: DateTime(2026, 12, 18, 9)),
+        ],
+      );
+    await t.pumpWidget(MaterialApp(home: AiImportScreen(repo: repo, categories: const [_tile], file: (Uint8List(1), 'bao-gia.xlsx'))));
+    await t.pumpAndSettle();
+
+    expect(find.text('Chưa dựng được bảng'), findsOneWidget);
+    await t.tap(find.byKey(const Key('ai-open-source')));
+    await t.pumpAndSettle();
+
+    expect(find.byType(ImportSourceScreen), findsOneWidget);
+    expect(find.text('R2'), findsOneWidget);
+    expect(find.text('Keo dán gạch'), findsOneWidget);
+  });
+
+  testWidgets('C6 [4]: màn xem trước có bảng + hasSource → bấm nút File gốc mở được ImportSourceScreen', (t) async {
+    await t.binding.setSurfaceSize(const Size(1200, 1200));
+    final repo = _FakeRepo();
+    final session = _session(mode: 'template', hasSource: true, ready: true, rows: [_row('Vật liệu!R2', name: 'Gạch A', price: 185000)]);
+    await t.pumpWidget(MaterialApp(home: ImportPreviewScreen(repo: repo, session: session, categories: const [_tile])));
+    await t.pumpAndSettle();
+
+    await t.tap(find.byKey(const Key('preview-open-source')));
+    await t.pumpAndSettle();
+
+    expect(find.byType(ImportSourceScreen), findsOneWidget);
+    expect(find.text('R2'), findsOneWidget);
+    expect(find.text('Keo dán gạch'), findsOneWidget);
+  });
+
+  testWidgets('C6 [5]: trả lời ngay dưới từng câu hỏi, "Khác…" gõ ở ô dưới, gửi 1 tin mỗi câu 1 dòng', (t) async {
+    await t.binding.setSurfaceSize(const Size(1200, 1400));
+    final old = ImportMessage(fromUser: false, text: 'Lượt cũ', at: DateTime(2026, 12, 17, 8),
+        questions: const [ImportQuestion('x', 'Câu cũ?', ['A cũ'])]);
+    final repo = _FakeRepo()
+      ..next = _session(hasSource: true, messages: [
+        old,
+        ImportMessage(fromUser: true, text: 'ok', at: DateTime(2026, 12, 17, 8, 1)),
+        ImportMessage(fromUser: false, text: 'File có keo và gạch.', at: DateTime(2026, 12, 17, 9), questions: const [
+          ImportQuestion('q1', 'Gạch 30x60 là gạch gì?', ['Gạch lát nền', 'Gạch ốp tường']),
+          ImportQuestion('q2', 'Giá keo theo bao hay theo kg?', ['Theo kg', 'Theo bao']),
+        ]),
+      ]);
+    await t.pumpWidget(MaterialApp(home: AiImportScreen(repo: repo, categories: const [_tile], file: (Uint8List(1), 'bao-gia.csv'))));
+    await t.pumpAndSettle();
+
+    // Tin AI cũ không có chip; tin mới nhất mỗi câu có chip riêng + Khác….
+    expect(find.text('A cũ'), findsNothing);
+    expect(find.byKey(const Key('ai-other-0')), findsOneWidget);
+    expect(find.byKey(const Key('ai-other-1')), findsOneWidget);
+    expect(t.widget<FilledButton>(find.byKey(const Key('ai-send-answers'))).onPressed, isNull);
+
+    await t.tap(find.byKey(const Key('ai-choice-0-0')));
+    await t.pump();
+    await t.tap(find.byKey(const Key('ai-other-1')));
+    await t.pump();
+    expect(find.byKey(const Key('ai-answering')), findsOneWidget);
+    await t.enterText(find.byKey(const Key('ai-input')), 'theo bao 25kg');
+    await t.tap(find.byKey(const Key('ai-send')));
+    await t.pump();
+    expect(repo.sent, isEmpty, reason: '✓ chỉ ghi trả lời cho câu 2, chưa gửi');
+    expect(find.text('theo bao 25kg'), findsOneWidget, reason: 'chip Khác… hiện câu đã gõ');
+    expect(find.text('Gửi trả lời (đã trả lời 2/2)'), findsOneWidget);
+
+    await t.tap(find.byKey(const Key('ai-send-answers')));
+    await t.pumpAndSettle();
+    expect(repo.sent, ['Gạch 30x60 là gạch gì? → Gạch lát nền\nGiá keo theo bao hay theo kg? → theo bao 25kg']);
   });
 }

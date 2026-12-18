@@ -13,6 +13,21 @@ R4 "I. GẠCH LÁT NỀN"; R5–R12 gạch (ĐVT m2); R13 "II. SƠN"; R14–R18 
   "options":["Tôi nhập giá theo lít","Bỏ các dòng sơn","Giá trong file đã là theo lít"]},
   {"id":"supplier","text":"Ghi nhà cung cấp 'VLXD Minh Phát' cho mọi dòng?","options":["Có","Không"]}]
 
+## Ví dụ 1b: lượt đầu, CSV không có cột nhóm (`Tên,Giá,Ghi chú`)
+Tài liệu: bảng "CSV": R1 `Tên | Giá | Ghi chú`; R2 `Keo | 12500 | Bao 25kg`; R3 `Sơn trắng 18L | 1950000 | Thùng 18L`;
+R4 `Tấm 9mm | 68000 | 1220x2440`; R5 `Xi PCB40 | 1900 | Bao 50kg`.
+→ reply:
+- mappings: [{"sheet": "CSV", "first_row": 2, "columns": {"name": 0, "unit_price": 1, "spec": 2}}]
+- patches: [{"ref": "CSV!R4", "field": "category_id", "value": "tam-thach-cao"},
+            {"ref": "CSV!R5", "field": "category_id", "value": "xi-mang"}]
+- excluded: []
+- ready: false
+- message: "File có 4 dòng (cột Giá, cột Ghi chú ghép vào quy cách). Tôi đã gán nhóm Tấm thạch cao (CSV!R4) và Xi măng (CSV!R5); cần anh/chị xác nhận nhóm cho Keo (CSV!R2) và Sơn trắng 18L (CSV!R3), cũng như đơn vị giá các dòng ghi Bao 25kg / Thùng 18L / Bao 50kg."
+- questions: [
+    {"id": "ambiguous_cats", "text": "Keo (R2) và Sơn trắng 18L (R3) thuộc nhóm nào?", "options": ["Keo dán gạch + Sơn phủ nội thất", "Keo dán gạch + Sơn phủ ngoại thất", "Loại khác (bỏ dòng Keo)"]},
+    {"id": "pack_price", "text": "Giá ở cột Giá (R2: Bao 25kg, R3: Thùng 18L, R5: Bao 50kg) đang là giá theo?", "options": ["Giá đã là đồng/kg hoặc đồng/lít", "Giá theo cả bao / thùng (tôi sẽ nhập giá quy đổi)"]}
+  ]
+
 ## Ví dụ 2: người dùng nói giá
 Người dùng: "sơn Dulux 5in1 giá 98k một lít, mấy loại còn lại bỏ đi"
 → patches: unit_price_vnd "98000", price_source "user" cho dòng Dulux 5in1 + unit "lít" cho dòng đó;

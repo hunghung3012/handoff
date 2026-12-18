@@ -8,9 +8,13 @@ Trang thử: app Flutter route **`/dev/materials`** (chưa gắn menu), gọi AP
   trống = không hiện), nhãn nguồn giá + cách nhập; thêm / sửa / xoá / đổi ảnh; nút **Import**:
   - **Tài liệu theo mẫu**: tải file mẫu `.xlsx` (tiêu đề cột cố định + sheet nhóm, cột Nhóm chọn từ danh sách).
     File Excel / CSV / PDF có chữ đúng tiêu đề. Sai → hộp lỗi theo dòng / cột, không nhập dòng nào.
-  - **Import qua AI**: file báo giá bất kỳ → khung chat: AI tóm tắt cách hiểu file, hỏi chỗ thiếu (nút trả lời nhanh),
-    người dùng trả lời / yêu cầu (điền giá, lấy giá Sở XD, đổi nhóm, bỏ dòng, ghi nhà cung cấp…). Dải trên cùng hiện
-    "x/y dòng nhập được", bấm xem bảng bất cứ lúc nào. AI báo sẵn sàng → "Xem bảng & nhập".
+  - **Import qua AI**: file báo giá bất kỳ → khung chat: AI tóm tắt cách hiểu file và **lượt nào cũng dựng bảng**
+    (đoán tốt nhất), hỏi chỗ thiếu. Lựa chọn nằm **ngay dưới từng câu hỏi** trong bong bóng (chọn 1, bấm lại = bỏ) +
+    chip "Khác…" để gõ câu trả lời riêng ở ô dưới; "Gửi trả lời (x/y)" gửi 1 tin, mỗi câu 1 dòng `câu hỏi → trả lời`.
+    Người dùng cũng gõ tự do được (điền giá, lấy giá Sở XD, đổi nhóm, bỏ dòng, ghi nhà cung cấp…). Dải trên cùng hiện
+    "x/y dòng nhập được", bấm xem bảng bất cứ lúc nào; chưa dựng được bảng thì có nút "Xem file gốc".
+    AI chỉ báo sẵn sàng khi có ít nhất 1 dòng nhập được → "Xem bảng & nhập".
+  - **File gốc** (cả 2 cách): các bảng đọc được từ file, mỗi sheet / bảng PDF 1 tab, số dòng R1, R2… đúng như AI thấy.
   - **Bảng xem trước** (chung 2 cách): ô AI điền tô vàng, dòng lỗi tô đỏ + lý do, bỏ chọn dòng, "Nhập N vật liệu".
 
 ## Giới hạn
@@ -19,9 +23,11 @@ Excel `.xlsx`, CSV, PDF có chữ; ≤ 10 MB, ≤ 300 dòng, ≤ 10 trang. `.xls
 
 ## API
 - Gateway: `GET /v1/me/materials/import-template.xlsx`, `POST /v1/me/materials/imports` (multipart `mode` + `file`),
-  `GET /v1/me/materials/imports/{id}`, `POST …/{id}/messages {text}`, `POST …/{id}/commit {skipRefs[]}`.
+  `GET /v1/me/materials/imports/{id}` (có `hasSource`), `GET …/{id}/source` (file gốc: `{kind, truncated, sheets[]}`),
+  `POST …/{id}/messages {text}`, `POST …/{id}/commit {skipRefs[]}`. `ready` chỉ true khi có dòng nhập được.
 - Estimator: `GET /materials/import/template`, `POST /materials/import/parse | extract | apply`.
-- Assistant: `POST /material-import/chat`, prompt `services/assistant/prompts/material_import/` (manifest có version).
+- Assistant: `POST /material-import/chat`, prompt `services/assistant/prompts/material_import/` (manifest có version,
+  hiện 1.3.1: lượt nào cũng có `mappings`; thiếu thì code nhắc 1 lần, vẫn thiếu thì không `ready`).
 
 ## Test
 - Estimator `tests/test_material_import.py`: mẫu (Excel, CSV, PDF), lỗi dòng / cột, trùng, giới hạn, ghép cột AI + kiểm nguồn giá.

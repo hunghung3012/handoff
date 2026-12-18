@@ -121,6 +121,37 @@ class ImportError {
       );
 }
 
+/// C6 [4]: 1 bảng / sheet thô đã đọc từ file gốc.
+class ImportSheet {
+  const ImportSheet({required this.name, required this.rows});
+
+  final String name;
+  final List<List<String>> rows;
+
+  factory ImportSheet.fromJson(Json j) => ImportSheet(
+        name: j['name'] as String? ?? 'Bảng',
+        rows: [
+          for (final r in (j['rows'] as List? ?? const []))
+            [for (final c in (r as List)) '$c'],
+        ],
+      );
+}
+
+/// C6 [4]: nội dung file gốc đã đọc (các bảng thô với số dòng R1, R2…).
+class ImportSource {
+  const ImportSource({required this.kind, required this.truncated, required this.sheets});
+
+  final String kind;
+  final bool truncated;
+  final List<ImportSheet> sheets;
+
+  factory ImportSource.fromJson(Json j) => ImportSource(
+        kind: j['kind'] as String? ?? 'xlsx',
+        truncated: j['truncated'] == true,
+        sheets: [for (final s in (j['sheets'] as List? ?? const [])) ImportSheet.fromJson(s as Json)],
+      );
+}
+
 /// 1 lần nhập vật liệu từ file (theo mẫu / qua AI).
 class ImportSession {
   const ImportSession({
@@ -134,6 +165,7 @@ class ImportSession {
     required this.messages,
     required this.total,
     required this.okCount,
+    this.hasSource = false,
     this.warnings = const [],
     this.promptVersion,
   });
@@ -150,6 +182,9 @@ class ImportSession {
   final List<ImportMessage> messages;
   final int total;
   final int okCount;
+
+  /// C6 [4]: phiên nhập có lưu bảng thô của file gốc để xem đối chiếu.
+  final bool hasSource;
   final List<String> warnings;
   final String? promptVersion;
 
@@ -166,6 +201,7 @@ class ImportSession {
         messages: [for (final m in (j['messages'] as List? ?? const [])) ImportMessage.fromJson(m as Json)],
         total: ((j['stats'] as Map?)?['total'] as num?)?.toInt() ?? 0,
         okCount: ((j['stats'] as Map?)?['ok'] as num?)?.toInt() ?? 0,
+        hasSource: j['hasSource'] == true,
         warnings: [for (final w in (j['warnings'] as List? ?? const [])) w as String],
         promptVersion: j['promptVersion'] as String?,
       );

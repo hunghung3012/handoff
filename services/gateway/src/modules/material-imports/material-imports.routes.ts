@@ -41,6 +41,9 @@ export async function materialImportsRoutes(app: FastifyInstance, deps: Deps) {
 
   app.get<P>('/v1/me/materials/imports/:id', async (req) => svc.get(requireUser(req, 'contractor').uid, req.params.id));
 
+  /** C6 [3]: xem các bảng thô đã đọc từ file gốc. */
+  app.get<P>('/v1/me/materials/imports/:id/source', async (req) => svc.source(requireUser(req, 'contractor').uid, req.params.id));
+
   app.post<P>('/v1/me/materials/imports/:id/messages', async (req) =>
     svc.message(requireUser(req, 'contractor').uid, req.params.id, MessageBody.parse(req.body).text),
   );

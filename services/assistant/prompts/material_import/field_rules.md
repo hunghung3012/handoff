@@ -8,15 +8,16 @@
 | `unit_price` / `unit_price_vnd` | Đơn giá (đồng / đơn vị của nhóm), chưa VAT nếu file không nói khác | có | Xem luật 1 về nguồn giá |
 | `code` | Mã sản phẩm của hãng / đại lý | không | |
 | `brand` | Hãng, thương hiệu | không | |
-| `spec` | Quy cách, kích thước (vd. 600x600 mm, thùng 5 lít) | không | |
+| `spec` | Quy cách, kích thước (vd. 600x600 mm, thùng 5 lít, bao 25kg). Cột ghi chú kiểu "Bao 25kg", "Thùng 18L" là quy cách đóng gói → ghép vào `spec`. | không | |
 | `color` | Màu | không | |
 | `origin` | Xuất xứ | không | |
 | `supplier` | Nhà cung cấp / đại lý | không | Thường ở đầu file (tên công ty báo giá), hỏi trước khi áp cho mọi dòng |
 | `quoted_at` | Ngày báo giá | không | Dạng dd/mm/yyyy |
-| `note` | Ghi chú | không | |
+| `note` | Ghi chú (không dùng cho quy cách đóng gói nếu đã ghép vào `spec`) | không | |
 
 ## Đơn vị và quy đổi
 - Gạch, tấm thạch cao: **m2**. Sơn, sơn lót: **lít**. Bột bả, xi măng, keo dán gạch: **kg**.
+- Chỉ nhắc đơn vị / quy cách có thật trong ô của file (trích nguyên chữ, ghi `<tên bảng>!R<n>`); không suy ra "bao / thùng" cho dòng không ghi.
 - File ghi theo thùng / bao / hộp / viên: **không tự chia**. Hỏi người dùng giá theo đơn vị của nhóm, hoặc để người
   dùng xác nhận "giá trong file đã là theo m2/lít/kg" → patch `unit` (giá trị = đơn vị của nhóm) cho các dòng đó.
 - Người dùng nói giá theo đơn vị của nhóm (vd. "sơn Dulux 98k một lít") → patch `unit_price_vnd` (`price_source` user)

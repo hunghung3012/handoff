@@ -23,9 +23,10 @@ def reply(**args):
 
 
 def test_prompt_library_is_versioned_and_separate():
-    assert LIB.version == "material-import/1.2.0"
+    assert LIB.version == "material-import/1.3.1"
     s = LIB.system_prompt()
     assert "Không bao giờ tự nghĩ ra số tiền" in s and "Checklist kiểm tra tài liệu" in s
+    assert "Luôn trả `mappings`" in s
     assert set(LIB.reply_schema["required"]) == {"message", "ready"}
 
 
@@ -47,7 +48,7 @@ def test_first_turn_maps_columns_and_drops_invalid_parts(catalog):
         ready=False,
     )])
     r = MaterialImporter(llm, LIB, catalog).chat(ImportChatRequest(document=DOC, event="start"))
-    assert r.prompt_version == "material-import/1.2.0" and r.questions[0].options == ["Tôi nhập giá", "Lấy giá Sở XD"]
+    assert r.prompt_version == "material-import/1.3.1" and r.questions[0].options == ["Tôi nhập giá", "Lấy giá Sở XD"]
     assert len(r.mappings) == 1 and r.mappings[0].columns == {"name": 1, "unit": 2, "unit_price": 3}
     assert [(p.ref, p.field) for p in r.patches] == [("BG!R2", "brand")]
     assert r.excluded == ["BG!R4"]
@@ -86,7 +87,45 @@ def test_later_turn_merges_state_user_price_and_catalog_lookup(catalog):
 
 
 def test_api_endpoint(monkeypatch, catalog):
-    monkeypatch.setattr(main, "_provider", FakeProvider([reply(message="Xin chào", ready=False)]))
+    monkeypatch.setattr(main, "_provider", FakeProvider([reply(message="Xin chào", ready=False), reply(message="Xin chào", ready=False)]))
     monkeypatch.setattr(main, "CatalogClient", lambda *a, **k: catalog)
     r = TestClient(main.app).post("/material-import/chat", json={"document": DOC, "event": "start"})
     assert r.status_code == 200 and r.json()["message"] == "Xin chào" and r.json()["mappings"] == []
+
+
+def test_nudges_once_when_mappings_missing_then_accepts_second_reply(catalog):
+    """C6 [2]: lượt đầu thiếu mappings → nhắc đúng 1 lần trong tin nhắn tool, lượt 2 có mappings."""
+    llm = FakeProvider([
+        reply(message="File này thuộc nhóm nào?", ready=False),
+        reply(
+            message="Đã ghép cột tạm.",
+            mappings=[{"sheet": "BG", "first_row": 2, "columns": {"name": 1, "unit_price": 3}}],
+            ready=False,
+        ),
+    ])
+    r = MaterialImporter(llm, LIB, catalog).chat(ImportChatRequest(document=DOC, event="start"))
+    assert len(llm.calls) == 2
+    assert len(r.mappings) == 1
+    assert "Thiếu mappings" in llm.calls[1][1][-1].tool_results[0].content["error"]
+
+
+def test_missing_mappings_twice_forces_ready_false_and_dropped(catalog):
+    """C6 [2]: nhắc 1 lần vẫn không có mappings → ready=False và dropped có lý do."""
+    llm = FakeProvider([
+        reply(message="Chưa hiểu.", ready=True),
+        reply(message="Vẫn hỏi tiếp.", ready=True),
+    ])
+    r = MaterialImporter(llm, LIB, catalog).chat(ImportChatRequest(document=DOC, event="start"))
+    assert len(llm.calls) == 2
+    assert r.mappings == []
+    assert r.ready is False
+    assert any("Chưa ghép được cột nào" in d for d in r.dropped)
+
+
+def test_does_not_nudge_when_previous_mappings_exist(catalog):
+    """C6 [2]: lượt sau đã có req.mappings, AI không gửi mappings → không nhắc và giữ mappings cũ."""
+    llm = FakeProvider([reply(message="Cần thêm thông tin.", ready=False)])
+    prev = [{"sheet": "BG", "first_row": 2, "columns": {"name": 1, "unit_price": 3}}]
+    r = MaterialImporter(llm, LIB, catalog).chat(ImportChatRequest(document=DOC, text="?", mappings=prev))
+    assert len(llm.calls) == 1
+    assert len(r.mappings) == 1 and r.mappings[0].sheet == "BG"

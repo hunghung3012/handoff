@@ -70,6 +70,8 @@ class _FakeRepo implements CatalogRepository {
   @override
   Future<Result<ImportSession>> importSession(String id) async => throw UnimplementedError();
   @override
+  Future<Result<ImportSource>> importSource(String id) async => throw UnimplementedError();
+  @override
   Future<Result<ImportSession>> sendImportMessage(String id, String text) async => throw UnimplementedError();
   @override
   Future<Result<ImportResult>> commitImport(String id, {List<String> skipRefs = const []}) async => throw UnimplementedError();

@@ -104,6 +104,10 @@ class CatalogRepository {
   Future<Result<ImportSession>> importSession(String id) =>
       _api.get('/v1/me/materials/imports/$id', (j) => ImportSession.fromJson(j as Json));
 
+  /// C6 [4]: lấy các bảng thô của file gốc để xem đối chiếu.
+  Future<Result<ImportSource>> importSource(String id) =>
+      _api.get('/v1/me/materials/imports/$id/source', (j) => ImportSource.fromJson(j as Json));
+
   Future<Result<ImportSession>> sendImportMessage(String id, String text) =>
       _api.post('/v1/me/materials/imports/$id/messages', {'text': text}, (j) => ImportSession.fromJson(j as Json));
 
