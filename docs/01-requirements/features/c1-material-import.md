@@ -30,3 +30,7 @@ Excel `.xlsx`, CSV, PDF có chữ; ≤ 10 MB, ≤ 300 dòng, ≤ 10 trang. `.xls
 - Flutter `test/materials_manager_test.dart`: 2 tab, hộp lỗi mẫu, chat AI → bảng → nhập.
 - Chạy thật 17/12/2026 (gemini-3.5-flash-lite, prompt 1.1.0): báo giá đại lý 5 dòng (gạch m2 + sơn theo thùng, 1 dòng
   thiếu giá) → lượt 1 hỏi đúng 3 vấn đề; người dùng báo giá sơn theo lít + lấy giá Sở XD → 5/5 dòng nhập được.
+
+## File mẫu thử
+Bộ 23 file mẫu (nhóm T đúng mẫu, nhóm E báo lỗi, nhóm A cho AI) nằm ở [data/samples/material-import/README.md](../../../data/samples/material-import/README.md).
+Sinh lại toàn bộ bằng lệnh: `cd services/estimator && uv run python scripts/make_import_samples.py`.
