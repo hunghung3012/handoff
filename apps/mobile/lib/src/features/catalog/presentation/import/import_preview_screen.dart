@@ -6,6 +6,7 @@ import '../../../../core/result/result.dart';
 import '../../data/catalog_repository.dart';
 import '../../domain/material.dart';
 import '../../domain/material_import.dart';
+import 'import_source_screen.dart';
 
 /// Bảng xem trước trước khi nhập (theo mẫu / qua AI). Dòng lỗi không chọn được; ô AI điền tô vàng để soát.
 /// Bấm Nhập → server nhập đúng các dòng nó đã kiểm (không nhận dữ liệu bảng từ app). Pop(true) khi đã nhập.
@@ -58,13 +59,29 @@ class _ImportPreviewScreenState extends State<ImportPreviewScreen> {
     final s = widget.session;
     final bad = s.total - s.okCount;
     return Scaffold(
-      appBar: AppBar(title: Text(s.isAi ? 'Bảng AI đã chuẩn bị' : 'Xem trước dữ liệu'), bottom: PreferredSize(
-        preferredSize: const Size.fromHeight(22),
-        child: Padding(
-          padding: const EdgeInsets.only(left: 16, bottom: 6),
-          child: Align(alignment: Alignment.centerLeft, child: Text(s.filename, style: TextStyle(color: scheme.outline, fontSize: 12.5))),
+      appBar: AppBar(
+        title: Text(s.isAi ? 'Bảng AI đã chuẩn bị' : 'Xem trước dữ liệu'),
+        actions: [
+          if (s.hasSource)
+            TextButton.icon(
+              key: const Key('preview-open-source'),
+              onPressed: () => Navigator.of(context).push(
+                MaterialPageRoute<void>(
+                  builder: (_) => ImportSourceScreen(repo: widget.repo, sessionId: s.id, filename: s.filename),
+                ),
+              ),
+              icon: const Icon(Icons.description_outlined, size: 18),
+              label: const Text('File gốc'),
+            ),
+        ],
+        bottom: PreferredSize(
+          preferredSize: const Size.fromHeight(22),
+          child: Padding(
+            padding: const EdgeInsets.only(left: 16, bottom: 6),
+            child: Align(alignment: Alignment.centerLeft, child: Text(s.filename, style: TextStyle(color: scheme.outline, fontSize: 12.5))),
+          ),
         ),
-      )),
+      ),
       body: Column(children: [
         Padding(
           padding: const EdgeInsets.fromLTRB(12, 10, 12, 4),

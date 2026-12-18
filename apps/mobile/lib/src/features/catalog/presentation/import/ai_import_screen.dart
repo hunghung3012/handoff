@@ -7,6 +7,7 @@ import '../../data/catalog_repository.dart';
 import '../../domain/material.dart';
 import '../../domain/material_import.dart';
 import 'import_preview_screen.dart';
+import 'import_source_screen.dart';
 
 /// Nhập vật liệu qua AI: tải file → AI đọc bảng, ghép cột, hỏi chỗ thiếu → người dùng trả lời / yêu cầu sửa
 /// (điền giá, đổi nhóm, bỏ dòng…) → AI báo sẵn sàng → "Xem bảng & nhập". Pop(true) khi đã nhập.
@@ -99,6 +100,17 @@ class _AiImportScreenState extends State<AiImportScreen> {
     if (done == true && mounted) Navigator.pop(context, true);
   }
 
+  /// C6 [4]: mở màn xem bảng thô của file gốc.
+  void _openSource() {
+    final s = _s;
+    if (s == null || !s.hasSource) return;
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => ImportSourceScreen(repo: widget.repo, sessionId: s.id, filename: s.filename),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
@@ -120,7 +132,7 @@ class _AiImportScreenState extends State<AiImportScreen> {
         ]),
       ),
       body: Column(children: [
-        if (s != null) _TableStrip(session: s, onOpen: _preview),
+        if (s != null) _TableStrip(session: s, onOpen: _preview, onOpenSource: _openSource),
         Expanded(
           child: ListView(controller: _scroll, padding: const EdgeInsets.fromLTRB(12, 12, 12, 12), children: [
             _SystemNote(text: 'Bạn tải lên "${widget.file.$2}". AI chỉ ghép cột và điền theo lời bạn; giá phải lấy từ file, '
@@ -151,11 +163,12 @@ class _AiImportScreenState extends State<AiImportScreen> {
   }
 }
 
-/// Dải trên cùng: tình trạng bảng (bao nhiêu dòng nhập được), bấm để xem bảng bất cứ lúc nào.
+/// Dải trên cùng: tình trạng bảng (bao nhiêu dòng nhập được), bấm xem bảng hoặc xem file gốc.
 class _TableStrip extends StatelessWidget {
-  const _TableStrip({required this.session, required this.onOpen});
+  const _TableStrip({required this.session, required this.onOpen, required this.onOpenSource});
   final ImportSession session;
   final VoidCallback onOpen;
+  final VoidCallback onOpenSource;
 
   @override
   Widget build(BuildContext context) {
@@ -165,7 +178,7 @@ class _TableStrip extends StatelessWidget {
     return Material(
       color: scheme.surfaceContainerLow,
       child: InkWell(
-        onTap: s.total == 0 ? null : onOpen,
+        onTap: s.total == 0 ? (s.hasSource ? onOpenSource : null) : onOpen,
         child: Padding(
           padding: const EdgeInsets.fromLTRB(16, 10, 8, 10),
           child: Row(children: [
@@ -187,7 +200,22 @@ class _TableStrip extends StatelessWidget {
               ]),
             ),
             const SizedBox(width: 8),
-            TextButton(onPressed: s.total == 0 ? null : onOpen, child: const Text('Xem bảng')),
+            if (s.total == 0)
+              TextButton(
+                key: const Key('ai-open-source'),
+                onPressed: s.hasSource ? onOpenSource : null,
+                child: const Text('Xem file gốc'),
+              )
+            else ...[
+              if (s.hasSource)
+                IconButton(
+                  key: const Key('ai-open-source'),
+                  tooltip: 'File gốc',
+                  onPressed: onOpenSource,
+                  icon: const Icon(Icons.description_outlined),
+                ),
+              TextButton(onPressed: onOpen, child: const Text('Xem bảng')),
+            ],
           ]),
         ),
       ),
