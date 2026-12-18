@@ -71,8 +71,14 @@ danh sách "Đã thử" của khu vực. Ảnh mẫu tải thẳng từ gateway 
 ## Tình trạng phòng (B6)
 `features/room_conditions/`: `RoomConditionsRepository` (`/v1/projects/{id}/room-conditions`,
 `/v1/projects/{id}/rooms/{roomId}/condition[/photos|/findings|/confirm]`, `/v1/room-condition-photos/{id}/retry|remove`).
-- `RoomConditionsSection`: mục đầu tab Dự toán, mỗi khu vực 1 dòng (ảnh nhỏ viền đỏ nếu có lỗi, % khi đang phân tích,
-  chip lỗi đang tick, đã / chưa xác nhận). Hỏi lại mỗi 2 giây khi còn khu vực đang chạy.
+- `RoomConditionTile` + `openRoomCondition`: khối "Tình trạng tường" trong thẻ phòng ở tab Khu vực (`RoomsTab`), mỗi
+  phòng hiện ảnh nhỏ viền đỏ nếu có lỗi, % khi đang phân tích, chip lỗi đang tick, đã / chưa xác nhận (khách chỉ
+  thấy khi phòng đã có ảnh). Hỏi lại mỗi 2 giây khi còn phòng đang chạy.
+- `RoomConditionsSummary` (`conditionsSummaryText`): thẻ tóm tắt 1–2 dòng ngay trên hàng nút "Chat AI" ở tab Dự
+  toán (`EstimatesTab`), hỏi lại mỗi 2 giây khi còn phòng đang chạy. Quy tắc chuỗi: chưa phòng nào có ảnh → "chưa
+  khảo sát"; có lỗi đang tick → tối đa 2 lỗi / phòng (`+N`) và tối đa 2 phòng (`+N phòng có lỗi`), không có lỗi tick
+  → "không thấy lỗi rõ"; ghép thêm số phòng đang phân tích và số phòng chưa xác nhận (tô cam). Nút "Chi tiết"
+  chuyển sang tab Khu vực.
 - `RoomConditionController` (dùng chung 2 màn): chọn ảnh → tải từng ảnh lên kind `survey` → gửi đánh giá → hỏi lại
   mỗi 1,5 giây tới khi hết `running` (lỗi của ảnh xong trước hiện trước); tick, xác nhận, thử lại, bỏ ảnh.
 - `RoomConditionScreen`: thanh %, dải ảnh (bấm: xem / phân tích lại / bỏ), danh sách lỗi có ô tick (mặc định tick),
@@ -80,7 +86,8 @@ danh sách "Đã thử" của khu vực. Ảnh mẫu tải thẳng từ gateway 
 - Màu cố định theo loại lỗi ở `domain/room_condition.dart` (`defectColors`), dùng chung chấm, khung, chip.
 - Ảnh tình trạng là kind `survey`: tab Khu vực chỉ lấy ảnh `measure` (`photos(kind: 'measure')`) cho dải ảnh của thẻ
   và làm ảnh nguồn Xem trước vật liệu, nên ảnh chụp cận chỗ hư không lẫn vào (test `test/rooms_tab_test.dart`).
-- Test: `test/room_condition_test.dart`.
+- Test: `test/room_condition_test.dart` (unit test `conditionsSummaryText`, thẻ tóm tắt tab Dự toán, khối tình trạng
+  tab Khu vực cho thợ / khách, trang tình trạng 1 phòng).
 
 ## Cửa hàng vật tư (C7)
 `features/shops/`: tab thứ 4 "Cửa hàng" của thợ, chỉ dựng khi mở lần đầu (xin quyền vị trí, tốn lượt Serper).

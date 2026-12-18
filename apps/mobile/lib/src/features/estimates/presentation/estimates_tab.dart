@@ -5,11 +5,10 @@ import 'package:pull_down_button/pull_down_button.dart';
 
 import '../../../common/common.dart';
 import '../../../core/di/injector.dart';
-import '../../../core/photos/project_photos_repository.dart';
 import '../../../core/result/result.dart';
 import '../../assistant/presentation/assistant_chat_screen.dart' show openAssistantChat;
 import '../../room_conditions/data/room_conditions_repository.dart';
-import '../../room_conditions/presentation/room_conditions_section.dart';
+import '../../room_conditions/presentation/room_conditions_summary.dart';
 import '../../rooms/data/rooms_repository.dart';
 import '../data/estimates_repository.dart';
 import 'compare_screen.dart';
@@ -26,6 +25,7 @@ class EstimatesTab extends StatefulWidget {
     required this.projectId,
     this.canEdit = true,
     this.onCreateQuote,
+    this.onOpenRooms,
     this.location,
     this.repo,
     this.conditions,
@@ -38,12 +38,15 @@ class EstimatesTab extends StatefulWidget {
   /// Chuyển thành báo giá nháp từ dự toán (E1), ở mức giá chọn.
   final Future<void> Function(Json estimate, String tier)? onCreateQuote;
 
+  /// B6 [3.3]: bấm "Chi tiết" trên thẻ tóm tắt tình trạng → chuyển sang tab Khu vực.
+  final VoidCallback? onOpenRooms;
+
   /// Địa chỉ công trình (hiện ở thẻ + màn hạng mục như app cũ).
   final String? location;
   final EstimatesRepository? repo;
 
-  /// B6: mục Tình trạng phòng. null → dựng từ getIt nếu đã đăng ký (test không đăng ký thì ẩn).
-  final RoomConditionsSection Function(BuildContext context)? conditions;
+  /// B6 [3.3]: thẻ tóm tắt Tình trạng tường. null → dựng từ getIt nếu đã đăng ký (test không đăng ký thì ẩn).
+  final Widget Function(BuildContext context)? conditions;
 
   @override
   State<EstimatesTab> createState() => EstimatesTabState();
@@ -155,26 +158,17 @@ class EstimatesTabState extends State<EstimatesTab> {
     );
   }
 
+  /// B6 [3.3]: dựng thẻ tóm tắt tình trạng tường ngay trên hàng nút Chat AI.
   Widget? _conditions(BuildContext context) {
     if (widget.conditions != null) return widget.conditions!(context);
     if (!getIt.isRegistered<RoomConditionsRepository>()) return null;
-    final rooms = getIt<RoomsRepository>(), photos = getIt<ProjectPhotosRepository>();
-    return RoomConditionsSection(
+    final rooms = getIt<RoomsRepository>();
+    return RoomConditionsSummary(
       projectId: widget.projectId,
-      canEdit: widget.canEdit,
       repo: getIt<RoomConditionsRepository>(),
+      onOpenRooms: widget.onOpenRooms,
       loadRooms: () async => switch (await rooms.list(widget.projectId)) {
         Ok(:final value) => Ok([for (final r in value) (r.id, r.name)]),
-        Err(:final error) => Err(error),
-      },
-      uploadPhoto: (roomId, bytes, filename) async => switch (await photos.upload(
-        widget.projectId,
-        kind: 'survey',
-        bytes: bytes,
-        filename: filename,
-        roomId: roomId,
-      )) {
-        Ok(:final value) => Ok(value.id),
         Err(:final error) => Err(error),
       },
     );

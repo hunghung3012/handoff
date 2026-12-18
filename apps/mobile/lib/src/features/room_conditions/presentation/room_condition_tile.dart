@@ -1,10 +1,7 @@
-import 'dart:async';
-
 import 'package:flutter/material.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 
 import '../../../common/common.dart';
-import '../../../core/network/api_exception.dart';
 import '../../../core/result/result.dart';
 import '../data/room_conditions_repository.dart';
 import '../domain/room_condition.dart';
@@ -12,144 +9,51 @@ import 'condition_widgets.dart';
 import 'room_condition_controller.dart';
 import 'room_condition_screen.dart';
 
-/// Khu vực của dự án (id, tên) để dựng thẻ, kể cả khu vực chưa có ảnh tình trạng.
-typedef LoadRooms = Future<Result<List<(String, String)>>> Function();
-
 /// Tải ảnh khảo sát cho 1 khu vực → id ảnh.
 typedef UploadForRoom = Future<Result<String>> Function(String roomId, List<int> bytes, String filename);
 
-/// B6: mục "Tình trạng phòng" ở tab Dự toán. Mỗi khu vực 1 dòng: chưa có ảnh → nút thêm; đang phân tích → thanh %;
-/// xong → ảnh nhỏ + chip lỗi đang tick + nhãn đã / chưa xác nhận. Chạm → trang tình trạng.
-class RoomConditionsSection extends StatefulWidget {
-  const RoomConditionsSection({
+/// B6 [3.1]: mở trang tình trạng 1 phòng, tự khởi tạo và huỷ controller sau khi đóng.
+Future<void> openRoomCondition(
+  BuildContext context, {
+  required RoomConditionsRepository repo,
+  required String projectId,
+  required String roomId,
+  required String roomName,
+  RoomCondition? current,
+  required UploadForRoom uploadPhoto,
+  required bool canEdit,
+}) async {
+  final ctl = RoomConditionController(
+    repo: repo,
+    projectId: projectId,
+    roomId: roomId,
+    uploadPhoto: (bytes, filename) => uploadPhoto(roomId, bytes, filename),
+    initial: current ?? RoomCondition(roomId: roomId, roomName: roomName),
+  );
+  await Navigator.of(context).push<void>(
+    MaterialPageRoute(
+      builder: (_) => RoomConditionScreen(controller: ctl, canEdit: canEdit),
+    ),
+  );
+  ctl.dispose();
+}
+
+/// B6 [3.1]: khối tóm tắt tình trạng tường của 1 phòng (ảnh nhỏ, %, chip lỗi, nhãn xác nhận; chạm để mở trang chi tiết).
+class RoomConditionTile extends StatelessWidget {
+  const RoomConditionTile({
     super.key,
-    required this.projectId,
-    required this.repo,
-    required this.loadRooms,
-    required this.uploadPhoto,
-    this.canEdit = true,
-    this.pollEvery = const Duration(seconds: 2),
+    required this.name,
+    this.cond,
+    required this.onTap,
+    required this.canEdit,
+    this.showName = true,
   });
-  final String projectId;
-  final RoomConditionsRepository repo;
-  final LoadRooms loadRooms;
-  final UploadForRoom uploadPhoto;
-  final bool canEdit;
-  final Duration pollEvery;
 
-  @override
-  State<RoomConditionsSection> createState() => _RoomConditionsSectionState();
-}
-
-class _RoomConditionsSectionState extends State<RoomConditionsSection> {
-  List<(String, String)>? _rooms;
-  Map<String, RoomCondition> _conds = {};
-  ApiException? _error;
-  Timer? _timer;
-
-  @override
-  void initState() {
-    super.initState();
-    _load();
-  }
-
-  @override
-  void dispose() {
-    _timer?.cancel();
-    super.dispose();
-  }
-
-  Future<void> _load() async {
-    final rooms = await widget.loadRooms();
-    final conds = await widget.repo.list(widget.projectId);
-    if (!mounted) return;
-    setState(() {
-      rooms.when(ok: (v) => _rooms = v, err: (e) => _error = e);
-      conds.when(ok: (v) => _conds = {for (final c in v) c.roomId: c}, err: (e) => _error = e);
-    });
-    _timer?.cancel();
-    if (_conds.values.any((c) => c.progress.running)) _timer = Timer(widget.pollEvery, _load);
-  }
-
-  Future<void> _open(String roomId, String name) async {
-    final ctl = RoomConditionController(
-      repo: widget.repo,
-      projectId: widget.projectId,
-      roomId: roomId,
-      uploadPhoto: (bytes, filename) => widget.uploadPhoto(roomId, bytes, filename),
-      initial: _conds[roomId] ?? RoomCondition(roomId: roomId, roomName: name),
-    );
-    await Navigator.of(context).push<void>(
-      MaterialPageRoute(
-        builder: (_) => RoomConditionScreen(controller: ctl, canEdit: widget.canEdit),
-      ),
-    );
-    ctl.dispose();
-    if (mounted) await _load();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final rooms = _rooms;
-    // Mục phụ của tab Dự toán: lỗi tải / chưa có khu vực thì ẩn, không chắn danh sách dự toán.
-    if (rooms == null || rooms.isEmpty || (_error != null && _conds.isEmpty)) return const SizedBox.shrink();
-    return Container(
-      key: const Key('room-conditions'),
-      width: double.infinity,
-      margin: EdgeInsets.only(bottom: 12.h),
-      padding: EdgeInsets.fromLTRB(16.w, 16.h, 16.w, 8.h),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(24.r),
-        border: Border.all(color: ColorName.grayE8.withValues(alpha: 0.8)),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Icon(Icons.wallpaper_rounded, color: ColorName.primary, size: 20.sp),
-              SizedBox(width: 8.w),
-              const Expanded(
-                child: AppText(
-                  'Tình trạng phòng',
-                  fontSize: 17,
-                  fontWeight: FontWeight.w800,
-                  textAlign: TextAlign.left,
-                ),
-              ),
-            ],
-          ),
-          SizedBox(height: 2.h),
-          const AppText(
-            'Chụp chỗ tường hư để model tìm lỗi. AI dự toán sẽ đọc mục này.',
-            fontSize: 12.5,
-            textColor: ColorName.gray77,
-            textAlign: TextAlign.left,
-          ),
-          SizedBox(height: 6.h),
-          for (final (i, (id, name)) in rooms.indexed) ...[
-            if (i > 0) const Divider(height: 1, color: ColorName.grayF0),
-            _RoomRow(
-              key: Key('condition-room-$id'),
-              name: name,
-              cond: _conds[id],
-              canEdit: widget.canEdit,
-              onTap: () => _open(id, name),
-            ),
-          ],
-        ],
-      ),
-    );
-  }
-}
-
-class _RoomRow extends StatelessWidget {
-  const _RoomRow({super.key, required this.name, required this.cond, required this.onTap, required this.canEdit});
   final String name;
   final RoomCondition? cond;
   final VoidCallback onTap;
   final bool canEdit;
+  final bool showName;
 
   @override
   Widget build(BuildContext context) {
@@ -159,19 +63,25 @@ class _RoomRow extends StatelessWidget {
       onTap: has || canEdit ? onTap : null,
       borderRadius: BorderRadius.circular(14.r),
       child: Padding(
-        padding: EdgeInsets.symmetric(vertical: 12.h),
+        padding: EdgeInsets.symmetric(vertical: showName ? 12.h : 6.h),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Row(
               children: [
                 Expanded(
-                  child: AppText(name, fontSize: 15, fontWeight: FontWeight.w700, textAlign: TextAlign.left),
+                  child: AppText(
+                    showName ? name : 'Tình trạng tường',
+                    fontSize: showName ? 15 : 13.5,
+                    fontWeight: FontWeight.w700,
+                    textColor: showName ? null : ColorName.gray55,
+                    textAlign: TextAlign.left,
+                  ),
                 ),
                 if (!has)
                   Flexible(
                     child: AppText(
-                      canEdit ? '+ Thêm ảnh tình trạng' : 'Chưa có',
+                      canEdit ? '+ Chụp tình trạng tường' : 'Chưa có',
                       fontSize: 13.5,
                       fontWeight: FontWeight.w600,
                       textColor: canEdit ? ColorName.primary : ColorName.gray99,
