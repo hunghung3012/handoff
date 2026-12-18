@@ -14,6 +14,7 @@ import 'package:handoff_mobile/src/features/catalog/presentation/import/import_c
 import 'package:handoff_mobile/src/features/catalog/presentation/import/import_preview_screen.dart';
 import 'package:handoff_mobile/src/features/catalog/presentation/import/import_source_screen.dart';
 import 'package:handoff_mobile/src/features/catalog/presentation/materials_tab.dart';
+import 'package:handoff_mobile/src/features/catalog/presentation/material_form_dialog.dart';
 
 const _tile = MaterialCategory(id: 'gach-lat-nen', name: 'Gạch lát nền', unit: 'm2', resourceId: 'tile_floor');
 
@@ -168,6 +169,49 @@ void main() {
     await t.pumpAndSettle();
     expect(repo.savedCatalogId, 'view-only');
     expect(find.text('Gạch của tôi'), findsOneWidget);
+  });
+
+  testWidgets('C6 [2]: huỷ thêm từ Sở XD không trả sai kiểu', (t) async {
+    await t.binding.setSurfaceSize(const Size(1000, 1400));
+    await t.pumpWidget(MaterialApp(home: MaterialsTab(repo: _FakeRepo())));
+    await t.pumpAndSettle();
+    await t.tap(find.text('Sở XD'));
+    await t.pumpAndSettle();
+    await t.tap(find.byKey(const Key('catalog-add-p1')));
+    await t.pumpAndSettle();
+    expect(find.byType(MaterialFormDialog), findsOneWidget);
+    await t.tap(find.text('Huỷ'));
+    await t.pumpAndSettle();
+    expect(t.takeException(), isNull);
+    expect(find.byType(MaterialFormDialog), findsNothing);
+    expect(find.text('Gạch công bố 60x60'), findsOneWidget);
+  });
+
+  testWidgets('C6 [2]: giá từ Sở XD chỉ đọc, thêm tay và sửa vẫn nhập được', (t) async {
+    await t.binding.setSurfaceSize(const Size(1000, 1400));
+    await t.pumpWidget(MaterialApp(home: MaterialsTab(repo: _FakeRepo())));
+    await t.pumpAndSettle();
+    await t.tap(find.text('Sở XD'));
+    await t.pumpAndSettle();
+    await t.tap(find.byKey(const Key('catalog-add-p1')));
+    await t.pumpAndSettle();
+    final price = find.byKey(const Key('mm-price'));
+    expect(t.widget<TextField>(price).readOnly, isTrue);
+    expect(t.widget<TextField>(price).enabled, isNot(false));
+    expect(find.text('Giá công bố Sở XD, lấy từ hệ thống. Muốn dùng giá khác: thêm xong bấm Sửa.'), findsOneWidget);
+    final repo = _FakeRepo();
+    const existing = MaterialItem(id: 'm', categoryId: 'gach-lat-nen', name: 'Gạch', unit: 'm2',
+        custom: true, selectable: true, verified: false, sourceLabel: 'Giá thợ nhập', unitPrice: 100000);
+    for (final item in <MaterialItem?>[null, existing]) {
+      await t.pumpWidget(MaterialApp(
+        key: ValueKey(item?.id ?? 'new'),
+        home: MaterialFormDialog(repo: repo, categories: const [_tile], item: item),
+      ));
+      await t.pumpAndSettle();
+      expect(t.widget<TextField>(price).readOnly, isFalse);
+      await t.enterText(price, '123000');
+      expect(t.widget<TextField>(price).controller!.text, '123000');
+    }
   });
 
   testWidgets('theo mẫu sai định dạng → hộp lỗi theo dòng / cột', (t) async {

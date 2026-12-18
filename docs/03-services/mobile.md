@@ -53,7 +53,8 @@ lib/
 ## Vật liệu (C1)
 `features/catalog/`: `CatalogRepository` (`/v1/catalog/*`, `/v1/me/materials`), `pickMaterial(context, resourceId:)`
 → `MaterialItem?` (màn "Chọn vật liệu"). `MaterialsTab` có Của tôi, Sở XD và Cửa hàng; `MaterialDetailScreen`
-hiển thị lịch sử giá và dự toán đang dùng. `MaterialFormDialog` dùng chung khi thêm hoặc sửa.
+hiển thị ảnh, bảng thuộc tính, lịch sử giá và dự toán đang dùng. `MaterialFormDialog` dùng chung khi thêm hoặc sửa,
+khóa ô giá khi thêm từ Sở XD.
 Dự toán gửi `MaterialItem.toRef()` (chỉ id). Màn chọn hỗ trợ thêm mới và mở cửa hàng.
 Chi tiết: [docs/01-requirements/features/c1-material-catalog.md](../01-requirements/features/c1-material-catalog.md).
 
