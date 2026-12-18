@@ -7,6 +7,9 @@ import 'package:handoff_mobile/src/core/result/result.dart';
 import 'package:handoff_mobile/src/core/session/session_cubit.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'fake_chat_realtime.dart';
+import 'package:handoff_mobile/src/features/direct_chat/data/chat_socket.dart';
+
 /// Khoá: 'GET /v1/...' hoặc chỉ đường dẫn (mọi method). Giá trị: hàm nhận body trả JSON.
 typedef Routes = Map<String, Object? Function(Object? body)>;
 
@@ -50,7 +53,9 @@ Future<FakeApi> bootWithFakeApi(Routes routes, {UserRole role = UserRole.contrac
   final api = FakeApi(getIt(), routes)..onWrite = getIt<SwrCache>().clear;
   getIt
     ..unregister<ApiClient>()
-    ..registerSingleton<ApiClient>(api);
+    ..registerSingleton<ApiClient>(api)
+    ..unregister<ChatRealtime>()
+    ..registerSingleton<ChatRealtime>(FakeChatRealtime());
   if (signIn) {
     await getIt<SessionCubit>().signIn(
       SessionUser(uid: role == UserRole.contractor ? 'tho1' : 'kh1', role: role, dev: true),
