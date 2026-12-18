@@ -152,7 +152,7 @@ class MaterialFormDialogState extends State<MaterialFormDialog> {
                 labelText: 'Giá (đ/${_c.unit}, chưa VAT)',
                 helperText: widget.catalogItem == null ? null
                     : 'Giá công bố Sở XD, lấy từ hệ thống. Muốn dùng giá khác: thêm xong bấm Sửa.',
-                helperMaxLines: 2,
+                helperMaxLines: 4,
               ),
             ),
             TextField(controller: _code, decoration: const InputDecoration(labelText: 'Mã sản phẩm')),
