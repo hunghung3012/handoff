@@ -46,6 +46,8 @@ export function materialImportsService(deps: Deps) {
     );
     return {
       ...rest,
+      /** C6 [3]: chỉ báo có file gốc để app hiện nút "File gốc", không gửi cả document mỗi lượt. */
+      hasSource: Boolean(m.document),
       stats: { total: m.rows.length, ok: m.rows.filter((r) => r.ok).length },
       warnings: earlier ? [`File này đã được nhập lúc ${earlier.committedAt} (${earlier.result?.created ?? 0} vật liệu)`] : [],
     };
@@ -78,7 +80,8 @@ export function materialImportsService(deps: Deps) {
     return store.materialImports.update(m.id, {
       aiState: { mappings: reply.mappings, patches: reply.patches, excluded: reply.excluded },
       rows: applied.rows,
-      ready: reply.ready,
+      /** C6 [3]: chặn ready=true khi chưa có dòng nào nhập được. */
+      ready: reply.ready && applied.rows.some((r) => r.ok),
       promptVersion: reply.prompt_version,
       model: reply.model,
       messages: [
@@ -113,7 +116,14 @@ export function materialImportsService(deps: Deps) {
         const rows: ImportRow[] = r.rows.map(({ row, ...x }) => ({
           ...x, ref: `${r.sheet ?? 'Vật liệu'}!R${row}`, priceSource: 'document', aiFilled: [], issues: [], notes: [], ok: true,
         }));
-        return view(await store.materialImports.create({ ...base, rows, errors: r.errors, ready: rows.length > 0 && r.errors.length === 0 }));
+        /** C6 [3]: lưu bảng thô cho mode template để xem File gốc; lỗi extract (422) thì bỏ qua. */
+        let document: MaterialImport['document'];
+        try {
+          document = camelize<MaterialImport['document']>(await python.materialImportExtract(body));
+        } catch (e) {
+          if (!(e instanceof AppError && e.code === 'VALIDATION_ERROR')) throw e;
+        }
+        return view(await store.materialImports.create({ ...base, ...(document ? { document } : {}), rows, errors: r.errors, ready: rows.length > 0 && r.errors.length === 0 }));
       }
       const document = camelize<MaterialImport['document']>(await python.materialImportExtract(body));
       const m = await store.materialImports.create({ ...base, document });
@@ -122,6 +132,17 @@ export function materialImportsService(deps: Deps) {
 
     async get(uid: string, id: string) {
       return view(await own(uid, id));
+    },
+
+    /** C6 [3]: trả các bảng thô của file gốc (chỉ thợ chủ). */
+    async source(uid: string, id: string) {
+      const m = await own(uid, id);
+      if (!m.document) throw new AppError('NOT_FOUND', 'Lần nhập này không lưu file gốc');
+      return {
+        kind: m.document.kind,
+        truncated: Boolean(m.document.truncated),
+        sheets: m.document.sheets ?? [],
+      };
     },
 
     async message(uid: string, id: string, text: string) {

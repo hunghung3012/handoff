@@ -104,4 +104,44 @@ describe('Số 12–13: vật liệu của tôi + nhập từ file', () => {
     expect(r.statusCode).toBe(200);
     expect(r.headers['content-disposition']).toContain('mau-nhap-vat-lieu.xlsx');
   });
+
+  it('C6 [3]: xem file gốc (/source) cho cả AI và theo mẫu, người khác 404, và chặn ready khi 0 dòng ok', async () => {
+    const doc = { sheets: [{ name: 'BG', rows: [['Tên hàng', 'Đơn giá'], ['Keo', '12500']] }] };
+    const app = await testApp({
+      python: {
+        assistantMaterialImport: async () => ({
+          message: 'Đã xong nhưng chưa ghép được.',
+          questions: [],
+          mappings: [],
+          patches: [],
+          excluded: [],
+          ready: true,
+          dropped: ['Chưa ghép được cột nào nên chưa thể nhập'],
+          prompt_version: 'material-import/1.3.0',
+          model: 'fake:fake-1',
+          tool_calls: 0,
+        }),
+      },
+    });
+    const aiRes = await upload(app, 'ai', doc);
+    expect(aiRes.statusCode).toBe(201);
+    const aiSession = aiRes.json();
+    expect(aiSession.hasSource).toBe(true);
+    expect(aiSession.ready).toBe(false);
+
+    const srcAi = await app.inject({ url: `/v1/me/materials/imports/${aiSession.id}/source`, headers: THO });
+    expect(srcAi.statusCode).toBe(200);
+    expect(srcAi.json()).toEqual({ kind: 'xlsx', truncated: false, sheets: doc.sheets });
+    expect((await app.inject({ url: `/v1/me/materials/imports/${aiSession.id}/source`, headers: { 'x-dev-user': 'tho2:contractor' } })).statusCode).toBe(404);
+
+    const tplRes = await upload(app, 'template', {
+      rows: [ROW],
+      sheets: [{ name: 'Vật liệu', rows: [['Tên vật liệu*', 'Nhóm*', 'Đơn giá (đồng)*'], ['Gạch vân gỗ 60x60', 'Gạch lát nền', '185000']] }],
+    });
+    expect(tplRes.statusCode).toBe(201);
+    expect(tplRes.json().hasSource).toBe(true);
+    const srcTpl = await app.inject({ url: `/v1/me/materials/imports/${tplRes.json().id}/source`, headers: THO });
+    expect(srcTpl.statusCode).toBe(200);
+    expect(srcTpl.json().sheets[0].rows[1][0]).toBe('Gạch vân gỗ 60x60');
+  });
 });
