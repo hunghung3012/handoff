@@ -38,7 +38,7 @@ Cột **Trạng thái code**: `todo` / `wip` / `done` / `stub`. Cập nhật khi
 | E4 | Khách xem dự án | KH | N + rules | P1 | OCE | done (API) |
 | E5 | Duyệt / từ chối / yêu cầu sửa | KH | N khoá snapshot (sha256) | P1 | App cũ, OCE | done |
 | E6 | Báo giá + hợp đồng PDF (lịch thanh toán, phát sinh) | HT | N gom dữ liệu, PY /documents (reportlab) | P1 | App cũ, OCE | done (tải trên web) |
-| E7 | Nhắn tin thợ ↔ khách (chữ, ảnh, ghi âm, file) | T, KH | N + Postgres + WebSocket (ADR-0015) | P2 | App cũ | todo (kế hoạch `docs/ai-handoff/plans/E7a…E7c`) |
+| E7 | Nhắn tin thợ ↔ khách (chữ, ảnh, ghi âm, file) | T, KH | N + Postgres + WebSocket (ADR-0015) | P2 | App cũ | wip (chữ + ảnh, realtime, đã xem) |
 | F1 | Cập nhật % tiến độ + ảnh, nhật ký | T | N + PY /progress/overall | P1 | OCE | done (ảnh tiến độ trên Cloudinary, gửi photoIds) |
 | F2 | Nhật ký thi công (giọng nói) | T | STT + LLM | P3 | OCE | todo |
 | F3 | Phát sinh: tạo → duyệt | T → KH | PY /quote/delta + /contract/value, N trạng thái | P1 | App cũ, OCE | done (giảm trừ vào đợt chưa trả, dư → thợ hoàn) |

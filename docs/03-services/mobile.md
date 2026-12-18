@@ -1,5 +1,12 @@
 # apps/mobile (Flutter)
 
+## Chat trực tiếp E7a
+
+`features/direct_chat` gồm repository HTTP, `ChatUnreadCubit` cho danh sách và số chưa đọc,
+`DirectChatCubit` cho từng cuộc. Kênh `ChatRealtime` bắt đầu sau đăng nhập và dừng khi rời phiên.
+Màn chat dùng các thành phần ở `common/widgets/chat/` cùng với chat AI. Khi mất kết nối,
+màn chat hỏi tin mới mỗi 5 giây, danh sách làm mới mỗi 30 giây.
+
 Chạy: `flutter run -d chrome` (test web) hoặc `flutter run` (máy thật).
 URL gateway: `--dart-define=API_BASE_URL=http://localhost:8080` (mặc định như vậy). Android emulator dùng `http://10.0.2.2:8080`.
 

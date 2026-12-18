@@ -5,7 +5,7 @@
 | Phần | Công nghệ | Trách nhiệm | Không được làm |
 |---|---|---|---|
 | `apps/mobile` | Flutter 3.41, Cubit, Dio, GetIt, go_router | UI, state màn hình, gọi gateway | Tính tiền, đổi trạng thái tự ý, giữ secret |
-| `services/gateway` | Node 20+, TypeScript, Fastify, Zod, firebase-admin | Auth, phân quyền, CRUD, máy trạng thái, lời mời, gọi service Python, FCM | Tính tiền, chạy model AI |
+| `services/gateway` | Node 20+, TypeScript, Fastify, Zod, firebase-admin | Auth, phân quyền, CRUD, máy trạng thái, lời mời, gọi service Python, FCM, WebSocket chat | Tính tiền, chạy model AI |
 | `services/estimator` | Python 3.11+, FastAPI, Pydantic, Decimal | BOQ, định mức, đơn giá, khoảng giá, markup, chênh lệch phát sinh | Lưu trạng thái nghiệp vụ |
 | `services/vision` | Python 3.11+, FastAPI, (MoGe-2, OpenCV) | Đo phòng, retexture | Lưu trạng thái nghiệp vụ |
 | `services/assistant` | Python 3.11+, FastAPI, LLM (Gemini, thay được) | Trợ lý gợi ý vật liệu C5 (ADR-0010) | Lưu trạng thái, ra số tiền, giữ key trong app |
@@ -22,6 +22,7 @@ Flutter ──(Bearer Firebase ID token)──► gateway ──(X-Internal-Key)
 ```
 
 - Job dài (đo phòng, retexture): gateway tạo job, gọi vision, vision trả kết quả; gateway ghi DB với trạng thái `processing → awaiting_confirmation`. App hỏi lại định kỳ (poll).
+- Chat E7a: app gửi tin qua HTTP tới gateway, nhận sự kiện qua `/v1/chats/ws`. Khi mất kết nối, màn chat hỏi tin mới mỗi 5 giây.
 - Lỗi service Python không làm sập gateway: trả `502 UPSTREAM_ERROR` có `requestId`.
 
 ## Chế độ chạy

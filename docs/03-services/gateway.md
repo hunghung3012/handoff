@@ -1,5 +1,11 @@
 # services/gateway (Node.js + TypeScript)
 
+## Chat E7a
+
+Module `chats` lưu cuộc chat, tin và ảnh qua Store. `ChatHub` chuyển sự kiện
+`message.new`, `conversation.read`, `typing` qua WebSocket. App gửi tin và cập nhật mốc đã đọc
+qua HTTP. Ảnh được tải lên trước, sau đó gửi cùng danh sách ID trong tin.
+
 Chạy: `pnpm dev` (port 8080). Test: `pnpm test`. Kiểu: `pnpm typecheck`.
 
 ## Cấu trúc

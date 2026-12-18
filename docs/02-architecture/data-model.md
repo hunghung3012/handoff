@@ -53,6 +53,11 @@ projects/{projectId}         contractorId, clientId, clientUid?, name, address, 
                              contractorNote?, resolveNote?, resolvePhotoId?, rejectReason?, reopenCount, resolvedAt?, closedAt?
   punchItems/{id}            seq, status, note, location?, photoId?, fixNote?, fixPhotoId? (photos kind=handover|progress), legacyPhoto?/legacyFixPhoto? (chuỗi cũ), fixedAt?, closedAt?, reopenCount, createdBy
 invites/{inviteId}           projectId, contractorId, clientId, phoneE164?, emailLower?, status, createdAt, respondedAt?
+chat_conversations/{id}     contractorId, clientId (UNIQUE), lastMessageSeq, lastMessageAt?,
+                             contractorLastReadSeq, clientLastReadSeq, createdAt
+chat_messages/{id}          conversationId, seq, senderUid, senderRole, clientMsgId, text?, createdAt
+chat_attachments/{id}       conversationId, messageId?, kind, publicId, version, format, resourceType,
+                             bytes, width?, height?, mime?, fileName?, durationMs?, uploadedBy, createdAt
 norms (data/norms/*.json)    nằm trong repo, estimator đọc
 prices (data/prices/*.json)  nằm trong repo, có region + period + source
 ```

@@ -15,6 +15,55 @@ components:
     devUser: { type: apiKey, in: header, name: X-Dev-User, description: "uid:role[:phone][:email], chỉ AUTH_MODE=dev" }
     firebase: { type: http, scheme: bearer, bearerFormat: Firebase ID token }
   schemas:
+    DirectChatSummary:
+      type: object
+      required: [id, clientId, contractorId, peer, projects, unread, myLastReadSeq, peerLastReadSeq]
+      properties:
+        id: { type: string }
+        clientId: { type: string }
+        contractorId: { type: string }
+        peer:
+          type: object
+          properties:
+            name: { type: string }
+            phone: { type: string }
+            hasAccount: { type: boolean }
+        projects:
+          type: array
+          items: { type: object, properties: { id: { type: string }, name: { type: string } } }
+        unread: { type: integer }
+        myLastReadSeq: { type: integer }
+        peerLastReadSeq: { type: integer }
+        lastMessage:
+          type: object
+          nullable: true
+          properties:
+            seq: { type: integer }
+            preview: { type: string }
+            senderUid: { type: string }
+            createdAt: { type: string, format: date-time }
+    DirectAttachment:
+      type: object
+      properties:
+        id: { type: string }
+        kind: { type: string }
+        thumbUrl: { type: string }
+        width: { type: integer }
+        height: { type: integer }
+        bytes: { type: integer }
+        format: { type: string }
+    DirectMessage:
+      type: object
+      properties:
+        id: { type: string }
+        conversationId: { type: string }
+        senderUid: { type: string }
+        senderRole: { type: string, enum: [contractor, client] }
+        clientMsgId: { type: string }
+        seq: { type: integer }
+        text: { type: string }
+        attachments: { type: array, items: { $ref: '#/components/schemas/DirectAttachment' } }
+        createdAt: { type: string, format: date-time }
     Error:
       type: object
       properties:
@@ -730,6 +779,63 @@ paths:
     post: { summary: "C5 (thợ): ảnh minh hoạ (tạm: ảnh giữ chỗ), lưu ảnh dự án kind preview", parameters: [{ name: id, in: path, required: true, schema: { type: string } }], responses: { "200": { description: Conversation } } }
   /v1/assistant/conversations/{id}/finalize:
     post: { summary: "C5 (thợ): chốt gửi khách (khách xem được, không chat tiếp)", parameters: [{ name: id, in: path, required: true, schema: { type: string } }], responses: { "200": { description: Conversation } } }
+  /v1/chats:
+    get: { summary: "E7: danh sách cuộc chat", responses: { "200": { description: "{ items: DirectChatSummary[] }" } } }
+  /v1/chats/unread-count:
+    get: { summary: "E7: tổng số tin chưa đọc", responses: { "200": { description: "{ total: integer }" } } }
+  /v1/chats/by-client/{clientId}:
+    parameters: [{ name: clientId, in: path, required: true, schema: { type: string } }]
+    post: { summary: "E7: mở cuộc theo khách", responses: { "200": { description: DirectChatSummary } } }
+  /v1/chats/by-project/{projectId}:
+    parameters: [{ name: projectId, in: path, required: true, schema: { type: string } }]
+    post: { summary: "E7: mở cuộc theo dự án", responses: { "200": { description: DirectChatSummary } } }
+  /v1/chats/{id}:
+    parameters: [{ name: id, in: path, required: true, schema: { type: string } }]
+    get: { summary: "E7: thông tin cuộc chat", responses: { "200": { description: DirectChatSummary } } }
+  /v1/chats/{id}/messages:
+    parameters: [{ name: id, in: path, required: true, schema: { type: string } }]
+    get:
+      summary: "E7: trang tin theo before hoặc after"
+      parameters: [{ name: before, in: query, schema: { type: integer } }, { name: after, in: query, schema: { type: integer } }, { name: limit, in: query, schema: { type: integer } }]
+      responses: { "200": { description: "{ items: DirectMessage[], hasMore: boolean }" } }
+    post:
+      summary: "E7: gửi tin chữ và ảnh"
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [clientMsgId]
+              properties:
+                clientMsgId: { type: string }
+                text: { type: string, maxLength: 4000 }
+                attachmentIds: { type: array, maxItems: 10, items: { type: string } }
+      responses: { "201": { description: DirectMessage }, "200": { description: Tin đã lưu } }
+  /v1/chats/{id}/read:
+    parameters: [{ name: id, in: path, required: true, schema: { type: string } }]
+    post:
+      summary: "E7: cập nhật mốc đã đọc"
+      requestBody: { content: { application/json: { schema: { type: object, required: [seq], properties: { seq: { type: integer } } } } } }
+      responses: { "200": { description: "{ lastReadSeq: integer }" } }
+  /v1/chats/{id}/attachments:
+    parameters: [{ name: id, in: path, required: true, schema: { type: string } }]
+    post:
+      summary: "E7: tải ảnh trước khi gửi tin"
+      requestBody:
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              properties:
+                file: { type: array, items: { type: string, format: binary } }
+      responses: { "201": { description: "{ items: DirectAttachment[] }" } }
+  /v1/chat-attachments/{id}/url:
+    parameters: [{ name: id, in: path, required: true, schema: { type: string } }]
+    get: { summary: "E7: URL ảnh gốc", responses: { "200": { description: "{ url: string }" } } }
+  /v1/chats/ws-ticket:
+    post: { summary: "E7: vé mở kết nối chat", responses: { "200": { description: "{ ticket, expiresInS }" } } }
+  /v1/chats/ws:
+    get: { summary: "E7: kết nối sự kiện chat", parameters: [{ name: ticket, in: query, required: true, schema: { type: string } }], responses: { "101": { description: WebSocket } } }
   /v1/admin/me:
     get: { summary: "Tài khoản hiện tại có quyền quản trị không (ADR-0009)", responses: { "200": { description: "{ admin: boolean }" } } }
   /v1/admin/price-tables:
