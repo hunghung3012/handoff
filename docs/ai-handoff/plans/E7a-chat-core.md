@@ -5,6 +5,13 @@
   (đọc trước, nhất là mục "Quyết định"). hung chốt 19/12/2026.
 - Kế hoạch sau: `E7b-chat-voice-files-reply.md` (ghi âm, file, trả lời), `E7c-chat-push.md` (FCM). **Không làm phần của
   2 kế hoạch đó ở đây.**
+- **Chia việc (hung chốt 19/12/2026):** cùng 1 nhánh `feature/E7a-chat-core`, làm theo 3 đợt:
+  - **Đợt 1, AI code:** bước [1], [2], [5]. Xong push nhánh, ghi báo cáo tạm (`reports/E7a-chat-core.md`, mục "Đợt 1")
+    rồi dừng.
+  - **Đợt 2, AI kiến trúc (Claude):** bước [3], [4] (quyền cuộc chat, API HTTP, vé + WebSocket). AI code **không** làm
+    2 bước này.
+  - **Đợt 3, AI code:** `git pull` nhánh, rồi làm bước [6], [7], [8] (Flutter chỉ gọi API đã có từ đợt 2), viết tiếp báo
+    cáo, chạy test cuối như mục 5.
 - Kế hoạch này **được phép thêm thư viện** (PROTOCOL mục 7 không áp cho các gói sau): gateway `@fastify/websocket`
   (bản mới nhất hợp Fastify 5); Flutter `web_socket_channel` (3.x). Không thêm gói nào khác.
 
