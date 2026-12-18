@@ -165,6 +165,7 @@ class MaterialFormDialog extends StatefulWidget {
     this.initialCategoryId,
     this.savedShops,
     this.catalogItem,
+    this.returnItem = false,
   });
   final CatalogRepository repo;
   final List<MaterialCategory> categories;
@@ -179,6 +180,8 @@ class MaterialFormDialog extends StatefulWidget {
   final SavedShopsRepository? savedShops;
   /// C6 [3]: thông tin công bố giá để điền sẵn khi thêm mới.
   final MaterialItem? catalogItem;
+  /// C6 [5]: trả vật liệu vừa lưu cho màn chọn.
+  final bool returnItem;
 
   @override
   State<MaterialFormDialog> createState() => MaterialFormDialogState();
@@ -263,7 +266,7 @@ class MaterialFormDialogState extends State<MaterialFormDialog> {
     );
     if (!mounted) return;
     setState(() => _busy = false);
-    r.when(ok: (m) => Navigator.pop(context, widget.catalogItem == null ? true : m), err: (e) => setState(() => _error = e.message));
+    r.when(ok: (m) => Navigator.pop(context, widget.catalogItem != null || widget.returnItem ? m : true), err: (e) => setState(() => _error = e.message));
   }
 
   @override
