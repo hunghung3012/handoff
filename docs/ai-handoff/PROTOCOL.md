@@ -25,7 +25,12 @@
 ## 4. Test, docs
 - Test kế hoạch ghi là bắt buộc. Thêm test cho nhánh xử lý lỗi mình viết.
 - Docs ghi trong kế hoạch sửa **cùng commit** với code của bước đó, hoặc bước `docs` riêng nếu kế hoạch tách.
-- Trước khi báo xong: `scripts/test-all.ps1` xanh (Flutter thêm `flutter analyze` sạch, gateway `pnpm typecheck`).
+- Trước khi báo xong, chạy test **theo phần đã sửa** (hung chốt 18/12/2026):
+  - chỉ sửa `apps/mobile` (giao diện): `flutter analyze` sạch + `flutter test` xanh là đủ, **không** cần `test-all`;
+  - chỉ sửa 1 service: test của service đó (`uv run pytest` / `pnpm test` + `pnpm typecheck`, gateway có đổi store /
+    migration thì thêm `pnpm test:pg`);
+  - sửa từ 2 phần trở lên, đổi API / hợp đồng / migration: `scripts/test-all.ps1` xanh.
+  Không chạy lại nhiều lần: sửa xong hết rồi chạy 1 lần cuối.
 
 ## 5. Khi xong
 - Push nhánh: `git push -u origin <nhánh>`. **Không merge vào `main`, không push `main`, không xoá nhánh.**
@@ -39,7 +44,7 @@ Nhánh: <nhánh> (đã push, chưa merge) · Base: <hash main lúc tạo nhánh>
 - [1] <hash> <message>
 - [2] <hash> <message>
 ## Test
-test-all: xanh (<số> test) · analyze / typecheck: sạch
+Test đã chạy: <lệnh> → xanh (<số> test) · analyze / typecheck: sạch
 ## Tiêu chí xong (chép từ kế hoạch, đánh dấu)
 - [x] …
 ## Lệch kế hoạch
