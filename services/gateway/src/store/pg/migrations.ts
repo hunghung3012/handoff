@@ -675,6 +675,54 @@ export const MIGRATIONS: { name: string; up: (s: string) => string }[] = [
       FROM ${s}.contractor_materials;
     `,
   },
+  {
+    // E7 [1]: cuộc chat, tin nhắn và tệp đính kèm.
+    name: '0026_chats',
+    up: (s) => `
+      CREATE TABLE ${s}.chat_conversations (
+        id uuid PRIMARY KEY,
+        contractor_id text NOT NULL,
+        client_id uuid NOT NULL UNIQUE REFERENCES ${s}.clients(id) ON DELETE CASCADE,
+        contractor_last_read_seq bigint NOT NULL DEFAULT 0,
+        client_last_read_seq bigint NOT NULL DEFAULT 0,
+        last_message_seq bigint NOT NULL DEFAULT 0,
+        last_message_at timestamptz,
+        created_at timestamptz NOT NULL DEFAULT now()
+      );
+      CREATE INDEX chat_conversations_contractor ON ${s}.chat_conversations (contractor_id, last_message_at DESC);
+      CREATE TABLE ${s}.chat_messages (
+        id uuid PRIMARY KEY,
+        seq bigserial UNIQUE,
+        conversation_id uuid NOT NULL REFERENCES ${s}.chat_conversations(id) ON DELETE CASCADE,
+        sender_uid text NOT NULL,
+        sender_role text NOT NULL CHECK (sender_role IN ('contractor','client')),
+        client_msg_id text NOT NULL CHECK (length(client_msg_id) BETWEEN 1 AND 64),
+        text text CHECK (length(text) <= 4000),
+        reply_to_id uuid REFERENCES ${s}.chat_messages(id),
+        created_at timestamptz NOT NULL DEFAULT now(),
+        UNIQUE (conversation_id, sender_uid, client_msg_id)
+      );
+      CREATE INDEX chat_messages_conv_seq ON ${s}.chat_messages (conversation_id, seq);
+      CREATE TABLE ${s}.chat_attachments (
+        id uuid PRIMARY KEY,
+        conversation_id uuid NOT NULL REFERENCES ${s}.chat_conversations(id) ON DELETE CASCADE,
+        message_id uuid REFERENCES ${s}.chat_messages(id),
+        uploaded_by text NOT NULL,
+        kind text NOT NULL CHECK (kind IN ('image','audio','file')),
+        public_id text NOT NULL,
+        resource_type text NOT NULL CHECK (resource_type IN ('image','video','raw')),
+        version bigint NOT NULL,
+        format text NOT NULL,
+        bytes int NOT NULL CHECK (bytes > 0),
+        width int, height int, duration_ms int,
+        file_name text CHECK (length(file_name) <= 200),
+        mime text,
+        sha256 text NOT NULL,
+        created_at timestamptz NOT NULL DEFAULT now()
+      );
+      CREATE INDEX chat_attachments_message ON ${s}.chat_attachments (message_id);
+    `,
+  },
 ];
 
 /** Tạo schema nếu chưa có rồi chạy các migration chưa chạy, mỗi cái trong 1 transaction. */
