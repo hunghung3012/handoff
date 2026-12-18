@@ -10,7 +10,7 @@ Thẻ dự án (danh sách) và đầu màn chi tiết dự án hiện **địa 
 2. Từ nay chỉ lưu toạ độ làm địa chỉ khi **thật sự không dò ra** địa chỉ (hung chốt 18/12: dò không ra thì để toạ độ cũng được).
 
 ## 2. Phạm vi
-Được sửa / thêm: `apps/mobile/lib/src/core/maps/location_picker_dialog.dart`,
+Được sửa / thêm: `apps/mobile/lib/src/core/maps/location_picker_dialog.dart`, các chỗ gọi `pickLocation` (chỉ tham số `startWithGps`),
 `apps/mobile/lib/src/features/projects/presentation/widgets/new_project_sheet.dart` (chỉ nếu cần cho bước [1]),
 `services/gateway/scripts/fix-coord-addresses.ts` (mới) + 1 dòng `"fix:addresses"` trong `services/gateway/package.json`,
 test Flutter `apps/mobile/test/maps_test.dart`, docs ở mục 6.
@@ -28,13 +28,26 @@ Không được sửa: API, schema DB, module geo của gateway, các màn khác
 
 ## 4. Các bước (mỗi bước 1 commit)
 
-### [1] Màn chọn vị trí: không bấm OK được khi đang dò địa chỉ
-- Thêm cờ `_looking` (true trong `_lookup`, false khi xong / lỗi). Khi `_looking`: nút OK tắt, chữ nút "Đang tìm địa chỉ…".
-- Dò xong có địa chỉ → OK trả địa chỉ chữ (như cũ). Dò xong **không ra / lỗi** → OK vẫn bật, trả toạ độ làm chữ như cũ
-  (`_pin.format()`), dòng trạng thái ghi "Không dò được địa chỉ, sẽ lưu toạ độ". Kéo ghim (`onDrag`) cũng coi như đang dò.
+### [1] Màn chọn vị trí: mở ra là về vị trí hiện tại, dò địa chỉ, quá lâu mới lưu toạ độ
+hung chốt 18/12: trước hết ghim phải trỏ về **vị trí hiện tại của mình**, rồi mới dò địa chỉ; dò một lúc không ra thì
+mới lưu toạ độ.
+- Mở màn **khi chưa có địa điểm cũ** (`initial == null`): tự lấy vị trí hiện tại như nút "Vị trí hiện tại"
+  (`_gps()`), tức `startWithGps` mặc định = true khi không có `initial`. Chưa có vị trí thì ghim chưa hiện, dòng trạng
+  thái "Đang lấy vị trí hiện tại…", nút OK tắt. Bị từ chối quyền / lỗi GPS → về `defaultCenter` như cũ, hiện lý do,
+  người dùng chạm bản đồ / tìm địa chỉ.
+- Có `initial` (sửa địa chỉ cũ): giữ ghim ở `initial` như hiện nay.
+- Thêm cờ `_looking` (true trong `_lookup` / `_gps`, false khi xong / lỗi / quá giờ). Khi `_looking`: nút OK tắt, chữ
+  nút "Đang tìm địa chỉ…". Kéo ghim (`onDrag`) cũng coi như đang dò.
+- `_lookup` có **hạn 8 giây** (`Future.timeout`): quá hạn hoặc lỗi / không thấy → OK bật, trả toạ độ làm chữ như cũ
+  (`_pin.format()`), dòng trạng thái "Không dò được địa chỉ, sẽ lưu toạ độ". Có địa chỉ → OK trả địa chỉ chữ.
+- Các chỗ gọi `pickLocation` hiện truyền `startWithGps: false` một cách tường minh (vd. `new_project_sheet.dart` nút
+  "Chọn trên bản đồ"): bỏ tham số đó để dùng mặc định mới; nút "Lấy vị trí hiện tại" giữ `startWithGps: true`.
 - Doc comment `/// B1 [1]: …` thay comment cũ trên `_result`.
-- Test (`maps_test.dart`): geo giả chậm (Completer) → OK tắt khi đang dò, xong thì bật và trả địa chỉ chữ; geo giả trả
-  lỗi → OK bật, trả toạ độ.
+- Test (`maps_test.dart`, dùng `LocationService` + geo giả):
+  - không `initial` → gọi vị trí hiện tại, ghim về đó, rồi dò địa chỉ; OK tắt khi đang dò, xong trả địa chỉ chữ;
+  - GPS lỗi → ghim ở `defaultCenter`, có lý do;
+  - geo giả treo > 8 giây (`tester.pump(Duration(seconds: 9))`) → OK bật, trả toạ độ;
+  - có `initial` → không gọi GPS.
 
 ### [2] Script sửa dữ liệu cũ
 - `services/gateway/scripts/fix-coord-addresses.ts`, chạy `pnpm fix:addresses` (thêm script vào package.json như các
@@ -53,7 +66,7 @@ Bước [1]; `flutter analyze`, `scripts/test-all.ps1` xanh. Chạy `pnpm fix:ad
 **Không** tự chạy `--apply`: để hung chạy sau khi xem dry run.
 
 ## 7. Tiêu chí xong
-- [ ] Không bấm OK được khi đang dò; chỉ trả toạ độ khi dò không ra.
+- [ ] Mở màn là về vị trí hiện tại; không bấm OK được khi đang dò; quá 8 giây / không ra mới trả toạ độ.
 - [ ] Script dry run liệt kê đúng các dự án đang hiện toạ độ + địa chỉ mới dò được.
 - [ ] test-all xanh.
 
