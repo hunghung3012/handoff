@@ -157,9 +157,12 @@ void main() {
       ImportMessage(fromUser: true, text: 'Bỏ dòng này', at: DateTime(2026, 12, 17, 9, 1)),
       ImportMessage(fromUser: false, text: 'Đã xong, mời xem bảng.', at: DateTime(2026, 12, 17, 9, 1)),
     ]);
+    // C6 [5]: chọn đáp án ngay dưới câu hỏi rồi bấm Gửi trả lời.
     await t.tap(find.text('Bỏ dòng này'));
+    await t.pump();
+    await t.tap(find.byKey(const Key('ai-send-answers')));
     await t.pumpAndSettle();
-    expect(repo.sent, ['Bỏ dòng này']);
+    expect(repo.sent, ['Giá gạch chống trơn? → Bỏ dòng này']);
     expect(find.text('Bảng đã sẵn sàng'), findsOneWidget);
 
     await t.tap(find.byKey(const Key('ai-open-table')));
@@ -212,5 +215,44 @@ void main() {
     expect(find.byType(ImportSourceScreen), findsOneWidget);
     expect(find.text('R2'), findsOneWidget);
     expect(find.text('Keo dán gạch'), findsOneWidget);
+  });
+
+  testWidgets('C6 [5]: trả lời ngay dưới từng câu hỏi, "Khác…" gõ ở ô dưới, gửi 1 tin mỗi câu 1 dòng', (t) async {
+    await t.binding.setSurfaceSize(const Size(1200, 1400));
+    final old = ImportMessage(fromUser: false, text: 'Lượt cũ', at: DateTime(2026, 12, 17, 8),
+        questions: const [ImportQuestion('x', 'Câu cũ?', ['A cũ'])]);
+    final repo = _FakeRepo()
+      ..next = _session(hasSource: true, messages: [
+        old,
+        ImportMessage(fromUser: true, text: 'ok', at: DateTime(2026, 12, 17, 8, 1)),
+        ImportMessage(fromUser: false, text: 'File có keo và gạch.', at: DateTime(2026, 12, 17, 9), questions: const [
+          ImportQuestion('q1', 'Gạch 30x60 là gạch gì?', ['Gạch lát nền', 'Gạch ốp tường']),
+          ImportQuestion('q2', 'Giá keo theo bao hay theo kg?', ['Theo kg', 'Theo bao']),
+        ]),
+      ]);
+    await t.pumpWidget(MaterialApp(home: AiImportScreen(repo: repo, categories: const [_tile], file: (Uint8List(1), 'bao-gia.csv'))));
+    await t.pumpAndSettle();
+
+    // Tin AI cũ không có chip; tin mới nhất mỗi câu có chip riêng + Khác….
+    expect(find.text('A cũ'), findsNothing);
+    expect(find.byKey(const Key('ai-other-0')), findsOneWidget);
+    expect(find.byKey(const Key('ai-other-1')), findsOneWidget);
+    expect(t.widget<FilledButton>(find.byKey(const Key('ai-send-answers'))).onPressed, isNull);
+
+    await t.tap(find.byKey(const Key('ai-choice-0-0')));
+    await t.pump();
+    await t.tap(find.byKey(const Key('ai-other-1')));
+    await t.pump();
+    expect(find.byKey(const Key('ai-answering')), findsOneWidget);
+    await t.enterText(find.byKey(const Key('ai-input')), 'theo bao 25kg');
+    await t.tap(find.byKey(const Key('ai-send')));
+    await t.pump();
+    expect(repo.sent, isEmpty, reason: '✓ chỉ ghi trả lời cho câu 2, chưa gửi');
+    expect(find.text('theo bao 25kg'), findsOneWidget, reason: 'chip Khác… hiện câu đã gõ');
+    expect(find.text('Gửi trả lời (đã trả lời 2/2)'), findsOneWidget);
+
+    await t.tap(find.byKey(const Key('ai-send-answers')));
+    await t.pumpAndSettle();
+    expect(repo.sent, ['Gạch 30x60 là gạch gì? → Gạch lát nền\nGiá keo theo bao hay theo kg? → theo bao 25kg']);
   });
 }
