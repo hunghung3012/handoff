@@ -28,8 +28,16 @@ Không được sửa: gateway, API, các màn khác, `common/`.
 ## 4. Các bước (mỗi bước 1 commit)
 
 ### [1] Màn chi tiết vật liệu
-- Đầu màn: ảnh `AspectRatio(16/10)` bo góc 16 (`Image.network(photoUrl, fit: cover)`); không có ảnh → ô
-  `surfaceContainerHighest` + icon `image_outlined` + nút "Thêm ảnh" (gọi `_photo` sẵn có).
+hung xem trên web màn rộng (~1900 px): ảnh kéo dài hết bề ngang, chữ dồn trái, trông trơn. Bố cục phải đẹp ở **cả điện
+thoại lẫn màn rộng**:
+- Nội dung nằm trong `Center(ConstrainedBox(maxWidth: 1080))`, nền `surfaceContainerLowest`/xám nhạt như các màn khác,
+  padding 16.
+- `LayoutBuilder`: rộng ≥ 840 → **2 cột** (trái 5 phần: thẻ ảnh + thẻ thông tin; phải 4 phần: thẻ lịch sử giá + thẻ dự
+  toán đang dùng); hẹp hơn → 1 cột theo thứ tự đó.
+- Thẻ ảnh: ảnh **vuông bo 16, cao tối đa 280** (`AspectRatio(1)` trong `ConstrainedBox(maxHeight: 280)`, `BoxFit.cover`),
+  bấm vào xem ảnh to (dialog `InteractiveViewer`); bên phải ảnh (màn rộng) hoặc dưới ảnh (điện thoại): tên đậm 20, nhóm
+  (xám), giá lớn màu primary, chip. Không có ảnh → ô `surfaceContainerHighest` + icon `image_outlined` + nút "Thêm ảnh"
+  (gọi `_photo` sẵn có).
 - Tên (đậm, 20) · nhóm (xám) · giá lớn màu primary `vnd(giá) / đơn vị` · `Wrap` chip nguồn giá + chip giá cũ (cùng màu với
   `_MyMaterialTile`).
 - Thẻ "Thông tin": các dòng `Row(nhãn 110 px xám | giá trị)` cho Nhóm, Mã SP, Hãng, Quy cách, Màu, Xuất xứ, Nhà cung cấp,
@@ -38,7 +46,8 @@ Không được sửa: gateway, API, các màn khác, `common/`.
 - Thẻ "Lịch sử giá" và thẻ "Đang dùng trong dự toán": `Card` riêng, tiêu đề `titleMedium`; giữ `_PriceTile` và ▲▼ %
   (▲ đỏ, ▼ xanh).
 - Doc comment `/// C6 [1]: …`.
-- Test (`material_detail_test.dart`): có `photoUrl` → có `Image`; không có → có nút "Thêm ảnh"; nhãn "Hãng" và giá trị hiện
+- Test (`material_detail_test.dart`): màn 1400 px → 2 cột (thẻ "Lịch sử giá" nằm bên phải thẻ "Thông tin": `getRect`
+  so `left`); màn 400 px → 1 cột; có `photoUrl` → có `Image`; không có → có nút "Thêm ảnh"; nhãn "Hãng" và giá trị hiện
   cùng dòng; thuộc tính trống không hiện nhãn; test cũ (lịch sử giá, usedIn) vẫn xanh.
 
 ### [2] Khoá ô giá khi thêm từ Sở XD
@@ -48,13 +57,14 @@ Không được sửa: gateway, API, các màn khác, `common/`.
   được.
 
 ## 5. Test bắt buộc
-Như từng bước; `flutter analyze` sạch; `scripts/test-all.ps1` xanh. Chụp màn chi tiết (có và không ảnh) + form thêm từ
-Sở XD, đính trong báo cáo.
+Như từng bước; `flutter analyze` sạch; `scripts/test-all.ps1` xanh. Chụp màn chi tiết ở **màn rộng và cỡ điện thoại**
+(có và không ảnh) + form thêm từ Sở XD, đính trong báo cáo.
 
 ## 6. Docs
 `docs/03-services/mobile.md` mục catalog: 1 câu "chi tiết vật liệu: ảnh, bảng thuộc tính, lịch sử giá; thêm từ Sở XD khoá ô giá".
 
 ## 7. Tiêu chí xong
+- [ ] Màn rộng 2 cột, nội dung không quá 1080 px; điện thoại 1 cột; ảnh không kéo giãn hết bề ngang.
 - [ ] Chi tiết vật liệu có ảnh / ô thêm ảnh, giá nổi bật + chip, bảng nhãn · giá trị, 2 thẻ lịch sử giá và dự toán.
 - [ ] Thêm từ Sở XD: ô giá khoá + chú thích; thêm tay / sửa vẫn sửa giá được.
 - [ ] test-all xanh, ảnh trong báo cáo; diff chỉ ở file mục 2.
