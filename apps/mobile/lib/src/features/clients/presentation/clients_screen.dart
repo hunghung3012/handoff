@@ -1,12 +1,16 @@
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:pull_down_button/pull_down_button.dart';
 import 'package:shimmer/shimmer.dart' as sh;
 
 import '../../../common/common.dart';
 import '../../../core/di/injector.dart';
 import '../../../core/maps/maps.dart';
+import '../../direct_chat/presentation/chat_unread_cubit.dart';
+import '../../direct_chat/presentation/direct_chat_screen.dart';
+import '../../direct_chat/domain/direct_chat.dart';
 import '../data/clients_repository.dart';
 import '../domain/client.dart';
 
@@ -124,11 +128,21 @@ class _ClientsScreenState extends State<ClientsScreen> {
                   ],
                 ),
               ),
-              builder: (_, items) => ListView(
-                padding: EdgeInsets.all(16.r),
-                children: [
-                  for (final c in items) ClientCard(client: c, onEdit: () => _edit(c), onDelete: () => _delete(c)),
-                ],
+              builder: (_, items) => BlocBuilder<ChatUnreadCubit, ChatUnreadState>(
+                bloc: getIt<ChatUnreadCubit>(),
+                builder: (context, state) => ListView(
+                  padding: EdgeInsets.all(16.r),
+                  children: [
+                    for (final c in items)
+                      ClientCard(
+                        client: c,
+                        chat: state.chats.values.where((x) => x.clientId == c.id).firstOrNull,
+                        onTap: () => openDirectChat(context, clientId: c.id),
+                        onEdit: () => _edit(c),
+                        onDelete: () => _delete(c),
+                      ),
+                  ],
+                ),
               ),
             ),
           ),
@@ -140,8 +154,10 @@ class _ClientsScreenState extends State<ClientsScreen> {
 
 /// Thẻ khách (app cũ: ClientCard).
 class ClientCard extends StatelessWidget {
-  const ClientCard({super.key, required this.client, this.onEdit, this.onDelete});
+  const ClientCard({super.key, required this.client, this.chat, this.onTap, this.onEdit, this.onDelete});
   final Client client;
+  final DirectChatSummary? chat;
+  final VoidCallback? onTap;
   final VoidCallback? onEdit;
   final VoidCallback? onDelete;
 
@@ -151,7 +167,7 @@ class ClientCard extends StatelessWidget {
     final address = c.address ?? c.selfAddress;
     return GestureDetector(
       key: Key('client-${c.id}'),
-      onTap: onEdit,
+      onTap: onTap,
       behavior: HitTestBehavior.opaque,
       child: Container(
         margin: EdgeInsets.only(bottom: 12.h),
@@ -246,9 +262,16 @@ class ClientCard extends StatelessWidget {
                       maxLines: 1,
                       padding: EdgeInsets.only(top: 2.h),
                     ),
+                  if (chat?.preview?.isNotEmpty == true)
+                    AppText(chat!.preview, fontSize: 13, textAlign: TextAlign.left,
+                      padding: EdgeInsets.only(top: 6.h), maxLines: 1, overflow: TextOverflow.ellipsis,
+                      fontWeight: chat!.unread > 0 ? FontWeight.w700 : FontWeight.w400,
+                      textColor: chat!.unread > 0 ? ColorName.black07 : ColorName.gray77),
                 ],
               ),
             ),
+            if ((chat?.unread ?? 0) > 0)
+              Badge.count(count: chat!.unread, maxCount: 9, backgroundColor: ColorName.primary),
             PullDownButton(
               itemBuilder: (_) => [
                 PullDownMenuItem(onTap: onEdit, title: 'Sửa', icon: CupertinoIcons.pencil),
