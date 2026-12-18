@@ -81,6 +81,34 @@ class _MaterialDetailScreenState extends State<MaterialDetailScreen> {
     if (r is Ok && mounted) await _load();
   }
 
+  /// Thẻ trắng bo 20, viền nhạt + bóng mờ như các màn khác (không dùng viền đen mặc định của Card).
+  Widget _card({required Widget child, EdgeInsets padding = const EdgeInsets.all(18)}) => Card(
+        margin: const EdgeInsets.only(bottom: 16),
+        elevation: 0,
+        color: Colors.white,
+        shadowColor: Colors.transparent,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(20),
+          side: BorderSide(color: ColorName.grayE8.withValues(alpha: 0.9)),
+        ),
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(20),
+            boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.03), blurRadius: 18, offset: const Offset(0, 6))],
+          ),
+          child: Padding(padding: padding, child: child),
+        ),
+      );
+
+  Widget _title(String text, IconData icon) => Padding(
+        padding: const EdgeInsets.only(bottom: 10),
+        child: Row(children: [
+          Icon(icon, size: 18, color: ColorName.primary),
+          const SizedBox(width: 8),
+          Flexible(child: Text(text, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: ColorName.black07))),
+        ]),
+      );
+
   static String _date(String s) {
     final d = DateTime.tryParse(s);
     return d == null ? s : '${d.day.toString().padLeft(2, '0')}/${d.month.toString().padLeft(2, '0')}/${d.year}';
@@ -161,21 +189,55 @@ class _MaterialDetailScreenState extends State<MaterialDetailScreen> {
       decoration: BoxDecoration(color: color, borderRadius: BorderRadius.circular(20)),
       child: Text(text, style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w500)),
     );
+    final quick = <(IconData, String?)>[
+      (Icons.sell_outlined, m.brand),
+      (Icons.straighten, m.spec),
+      (Icons.storefront_outlined, m.supplier),
+    ];
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(m.name, style: theme.textTheme.titleLarge?.copyWith(fontSize: 20, fontWeight: FontWeight.bold)),
         if (m.category case final category?)
-          Text(category, style: theme.textTheme.bodyMedium?.copyWith(color: scheme.outline)),
+          Container(
+            margin: const EdgeInsets.only(bottom: 6),
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
+            decoration: BoxDecoration(color: ColorName.primary.withValues(alpha: 0.08), borderRadius: BorderRadius.circular(99)),
+            child: Text(category, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: ColorName.primary)),
+          ),
+        Text(m.name, style: theme.textTheme.titleLarge?.copyWith(fontSize: 22, fontWeight: FontWeight.w800, height: 1.25)),
+        const SizedBox(height: 10),
         if (m.unitPrice case final price?)
-          Text('${vnd(price)} / ${m.unit}', style: theme.textTheme.titleLarge?.copyWith(
-            color: scheme.primary, fontWeight: FontWeight.bold,
-          )),
+          Text.rich(TextSpan(children: [
+            TextSpan(text: vnd(price), style: const TextStyle(fontSize: 28, fontWeight: FontWeight.w800, color: ColorName.primary)),
+            TextSpan(text: '  / ${m.unit} · chưa VAT', style: TextStyle(fontSize: 14, color: scheme.outline)),
+          ])),
         const SizedBox(height: 8),
         Wrap(spacing: 6, runSpacing: 4, children: [
           chip(priceSourceLabel[source] ?? m.sourceLabel,
               source == 'catalog' ? const Color(0xFFFFF1D6) : scheme.secondaryContainer),
           if (stale) chip('Giá cũ > 90 ngày', const Color(0xFFFFF1D6)),
+        ]),
+        const SizedBox(height: 12),
+        for (final (icon, text) in quick)
+          if (text != null && text.trim().isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 6),
+              child: Row(children: [
+                Icon(icon, size: 17, color: scheme.outline),
+                const SizedBox(width: 8),
+                Expanded(child: Text(text, style: const TextStyle(fontSize: 14))),
+              ]),
+            ),
+        const SizedBox(height: 8),
+        Wrap(spacing: 8, runSpacing: 8, children: [
+          FilledButton.icon(onPressed: _edit, icon: const Icon(Icons.edit_outlined, size: 18), label: const Text('Sửa')),
+          OutlinedButton.icon(onPressed: _photo, icon: const Icon(Icons.photo_camera_outlined, size: 18), label: const Text('Đổi ảnh')),
+          OutlinedButton.icon(
+            onPressed: _delete,
+            style: OutlinedButton.styleFrom(foregroundColor: scheme.error),
+            icon: const Icon(Icons.delete_outline, size: 18),
+            label: const Text('Xoá'),
+          ),
         ]),
       ],
     );
@@ -189,58 +251,65 @@ class _MaterialDetailScreenState extends State<MaterialDetailScreen> {
       ('Màu', m.color), ('Xuất xứ', m.origin), ('Nhà cung cấp', m.supplier),
       ('Ngày báo giá', m.quotedAt == null ? null : _date(m.quotedAt!)), ('Ghi chú', m.note),
     ];
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Text('Thông tin', style: theme.textTheme.titleMedium),
-          const SizedBox(height: 8),
-          for (final (label, value) in facts)
-            if (value != null && value.trim().isNotEmpty)
-              Padding(
-                padding: const EdgeInsets.symmetric(vertical: 4),
-                child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  SizedBox(width: 110, child: Text(label, style: TextStyle(color: theme.colorScheme.outline))),
-                  Expanded(child: Text(value)),
-                ]),
-              ),
-          Wrap(spacing: 8, children: [
-            TextButton.icon(onPressed: _edit, icon: const Icon(Icons.edit_outlined), label: const Text('Sửa')),
-            TextButton.icon(onPressed: _delete, icon: const Icon(Icons.delete_outline), label: const Text('Xoá')),
-            TextButton.icon(onPressed: _photo, icon: const Icon(Icons.photo_camera_outlined), label: const Text('Đổi ảnh')),
-          ]),
-        ]),
-      ),
+    final shown = [
+      for (final (label, value) in facts)
+        if (value != null && value.trim().isNotEmpty) (label, value),
+    ];
+    return _card(
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        _title('Thông tin', Icons.info_outline),
+        for (final (i, (label, value)) in shown.indexed)
+          Container(
+            padding: const EdgeInsets.symmetric(vertical: 10),
+            decoration: BoxDecoration(
+              border: i == 0 ? null : Border(top: BorderSide(color: ColorName.grayF0)),
+            ),
+            child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              SizedBox(width: 120, child: Text(label, style: TextStyle(color: theme.colorScheme.outline, fontSize: 14))),
+              Expanded(child: Text(value, style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w500))),
+            ]),
+          ),
+      ]),
     );
   }
 
   /// C6 [1]: thẻ lịch sử giá và thẻ dự toán đang dùng.
-  Widget _section(String title, List<Widget> children) => Card(
-    child: Padding(
-      padding: const EdgeInsets.all(16),
-      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Text(title, style: Theme.of(context).textTheme.titleMedium),
-        const SizedBox(height: 8),
-        ...children,
-      ]),
-    ),
+  Widget _section(String title, IconData icon, List<Widget> children) => _card(
+    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      _title(title, icon),
+      ...children,
+    ]),
   );
 
   /// C6 [1]: bố cục một hoặc hai cột trong giới hạn chiều rộng của trang.
   Widget _content(MaterialDetail detail) {
     final m = detail.material;
-    final history = _section('Lịch sử giá', [
+    final history = _section('Lịch sử giá', Icons.timeline, [
       for (var i = 0; i < detail.priceHistory.length; i++)
         _historyRow(detail.priceHistory[i], newest: i == 0,
             previous: i + 1 < detail.priceHistory.length ? detail.priceHistory[i + 1] : null),
     ]);
-    final usage = _section('Đang dùng trong dự toán', [
-      if (detail.usedIn.isEmpty) const Text('Chưa dùng'),
+    final usage = _section('Đang dùng trong dự toán', Icons.calculate_outlined, [
+      if (detail.usedIn.isEmpty)
+        Padding(
+          padding: const EdgeInsets.symmetric(vertical: 6),
+          child: Row(children: [
+            Icon(Icons.inbox_outlined, size: 18, color: ColorName.grayAA),
+            const SizedBox(width: 8),
+            const Text('Chưa dùng', style: TextStyle(color: ColorName.gray77)),
+          ]),
+        ),
       for (final u in detail.usedIn)
         ListTile(
           contentPadding: EdgeInsets.zero,
-          title: Text(u.projectName),
+          leading: CircleAvatar(
+            radius: 18,
+            backgroundColor: ColorName.primary.withValues(alpha: 0.08),
+            child: const Icon(Icons.home_work_outlined, size: 18, color: ColorName.primary),
+          ),
+          title: Text(u.projectName, style: const TextStyle(fontWeight: FontWeight.w600)),
           subtitle: Text(u.estimateName ?? 'Dự toán'),
+          trailing: const Icon(Icons.chevron_right),
           onTap: () => context.go('/projects/${Uri.encodeComponent(u.projectId)}'),
         ),
     ]);
@@ -251,17 +320,15 @@ class _MaterialDetailScreenState extends State<MaterialDetailScreen> {
           constraints: const BoxConstraints(maxWidth: 1080),
           child: LayoutBuilder(builder: (context, box) {
             final wide = box.maxWidth >= 840;
-            final overview = Card(
-              child: Padding(
-                padding: const EdgeInsets.all(16),
-                child: wide
+            final overview = _card(
+              padding: const EdgeInsets.all(20),
+              child: wide
                     ? Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                        _image(m), const SizedBox(width: 16), Expanded(child: _summary(m)),
+                        _image(m), const SizedBox(width: 24), Expanded(child: _summary(m)),
                       ])
                     : Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
                         _image(m), const SizedBox(height: 16), _summary(m),
                       ]),
-              ),
             );
             final left = Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
               overview, _information(m),
@@ -282,8 +349,12 @@ class _MaterialDetailScreenState extends State<MaterialDetailScreen> {
   Widget build(BuildContext context) {
     final detail = _detail;
     return Scaffold(
-      backgroundColor: Theme.of(context).colorScheme.surfaceContainerLowest,
-      appBar: AppBar(title: const Text('Chi tiết vật liệu')),
+      backgroundColor: ColorName.grayF3,
+      appBar: AppBar(
+        title: const Text('Chi tiết vật liệu', style: TextStyle(fontWeight: FontWeight.w700)),
+        backgroundColor: Colors.white,
+        surfaceTintColor: Colors.white,
+      ),
       body: _loading && detail == null ? const SkeletonList.tiles(count: 4)
         : _error != null ? ErrorState(message: _error!, onRetry: _load)
         : detail == null ? const SizedBox.shrink() : _content(detail),
@@ -295,15 +366,47 @@ class _MaterialDetailScreenState extends State<MaterialDetailScreen> {
     final delta = old == null ? 0 : entry.unitPriceVnd - old;
     final percent = old == null || old <= 0 ? null : (delta.abs() * 100 + old ~/ 2) ~/ old;
     const viaLabels = {'manual': 'Thêm tay', 'template': 'File mẫu', 'ai': 'Qua AI', 'catalog': 'Sở XD'};
-    return ListTile(
-      contentPadding: EdgeInsets.zero,
-      title: Text(vnd(entry.unitPriceVnd), style: TextStyle(fontWeight: newest ? FontWeight.bold : FontWeight.normal)),
-      subtitle: Text([_date(entry.quotedAt ?? entry.createdAt), priceSourceLabel[entry.priceSource] ?? entry.priceSource,
-        viaLabels[entry.via] ?? entry.via, ?entry.supplier].join(' · ')),
-      trailing: percent == null || delta == 0 ? null : Text(
-        '${delta > 0 ? '▲' : '▼'} $percent%',
-        style: TextStyle(color: delta > 0 ? Colors.red : Colors.green),
-      ),
+    final up = delta > 0;
+    final color = up ? const Color(0xFFDC2626) : const Color(0xFF16A34A);
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 8),
+      child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        // Chấm mốc thời gian: mốc mới nhất tô đặc.
+        Padding(
+          padding: const EdgeInsets.only(top: 5, right: 12),
+          child: Container(
+            width: 10,
+            height: 10,
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              color: newest ? ColorName.primary : Colors.white,
+              border: Border.all(color: newest ? ColorName.primary : ColorName.grayCC, width: 2),
+            ),
+          ),
+        ),
+        Expanded(
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text(vnd(entry.unitPriceVnd),
+                style: TextStyle(fontSize: newest ? 16 : 14.5, fontWeight: newest ? FontWeight.w800 : FontWeight.w500)),
+            const SizedBox(height: 2),
+            Text(
+              [_date(entry.quotedAt ?? entry.createdAt), priceSourceLabel[entry.priceSource] ?? entry.priceSource,
+                viaLabels[entry.via] ?? entry.via, ?entry.supplier].join(' · '),
+              style: const TextStyle(fontSize: 12.5, color: ColorName.gray77),
+            ),
+          ]),
+        ),
+        if (percent != null && delta != 0)
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+            decoration: BoxDecoration(color: color.withValues(alpha: 0.1), borderRadius: BorderRadius.circular(99)),
+            child: Row(mainAxisSize: MainAxisSize.min, children: [
+              Icon(up ? Icons.trending_up : Icons.trending_down, size: 15, color: color),
+              const SizedBox(width: 4),
+              Text('${up ? '+' : '−'}$percent%', style: TextStyle(color: color, fontWeight: FontWeight.w700, fontSize: 12.5)),
+            ]),
+          ),
+      ]),
     );
   }
 }

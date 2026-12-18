@@ -42,15 +42,15 @@ void main() {
     expect(find.text('Giá cũ > 90 ngày'), findsOneWidget);
     expect(find.text('Mã SP'), findsNothing);
     expect(find.text('Màu'), findsNothing);
-    expect(t.getCenter(find.text('Hãng')).dy, t.getCenter(find.text('Viglacera')).dy);
-    final info = t.getRect(find.widgetWithText(Card, 'Thông tin'));
-    final prices = t.getRect(find.widgetWithText(Card, 'Lịch sử giá'));
+    expect(t.getCenter(find.text('Hãng')).dy, t.getCenter(find.text('Viglacera').last).dy);
+    final info = t.getRect(find.ancestor(of: find.text('Thông tin'), matching: find.byType(Card)));
+    final prices = t.getRect(find.ancestor(of: find.text('Lịch sử giá'), matching: find.byType(Card)));
     expect(prices.left, greaterThan(info.right));
 
     await t.binding.setSurfaceSize(const Size(400, 850));
     await t.pumpAndSettle();
-    final narrowInfo = t.getRect(find.widgetWithText(Card, 'Thông tin'));
-    final narrowPrices = t.getRect(find.widgetWithText(Card, 'Lịch sử giá'));
+    final narrowInfo = t.getRect(find.ancestor(of: find.text('Thông tin'), matching: find.byType(Card)));
+    final narrowPrices = t.getRect(find.ancestor(of: find.text('Lịch sử giá'), matching: find.byType(Card)));
     expect(narrowPrices.left, narrowInfo.left);
     expect(narrowPrices.top, greaterThanOrEqualTo(narrowInfo.bottom));
   });
@@ -90,10 +90,10 @@ void main() {
     await t.pumpWidget(MaterialApp(home: MaterialDetailScreen(id: 'm',
       repo: _DetailRepo(const MaterialDetail(material: material, priceHistory: history, usedIn: [])))));
     await t.pumpAndSettle();
-    expect(find.text('▲ 20%'), findsOneWidget);
-    expect(find.text('▼ 20%'), findsOneWidget);
+    expect(find.text('+20%'), findsOneWidget);
+    expect(find.text('−20%'), findsOneWidget);
     expect(find.text('Chưa dùng'), findsOneWidget);
-    expect(t.getTopLeft(find.text('▲ 20%')).dy, lessThan(t.getTopLeft(find.text('▼ 20%')).dy));
+    expect(t.getTopLeft(find.text('+20%')).dy, lessThan(t.getTopLeft(find.text('−20%')).dy));
   });
 
   testWidgets('C6 [4]: một mốc và dự toán đang dùng', (t) async {
@@ -102,8 +102,8 @@ void main() {
         MaterialUsage(projectId: 'p', projectName: 'Nhà A', estimateId: 'e', estimateName: 'Dự toán A', createdAt: '2026-12-18'),
       ])))));
     await t.pumpAndSettle();
-    expect(find.textContaining('▲'), findsNothing);
-    expect(find.textContaining('▼'), findsNothing);
+    expect(find.byIcon(Icons.trending_up), findsNothing);
+    expect(find.byIcon(Icons.trending_down), findsNothing);
     expect(find.text('Nhà A'), findsOneWidget);
     expect(find.text('Dự toán A'), findsOneWidget);
   });
