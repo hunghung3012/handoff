@@ -14,6 +14,9 @@ Sau việc này:
    không có dòng nào nhập được thì `ready = false`.
 3. **Xem được file gốc** ngay sau khi tải lên (cả khi chưa dựng được bảng): màn "File gốc" hiện đúng các bảng đã đọc
    từ file (mỗi sheet / bảng PDF 1 tab, có số dòng R1, R2… như AI thấy). Có ở màn chat AI và màn xem trước (cả theo mẫu).
+4. **Trả lời ngay dưới từng câu hỏi** trong bong bóng chat (thay dải nút trả lời nhanh lộn xộn ở đáy màn): mỗi câu hỏi
+   có các lựa chọn của riêng nó + nút **"Khác…"** để gõ câu trả lời riêng ở ô nhập bên dưới; chọn xong các câu thì bấm
+   **"Gửi trả lời"** một lần.
 
 ## 2. Phạm vi
 Được sửa:
@@ -99,8 +102,26 @@ Trong `MaterialImporter.chat`, giống `agent.py` (biến `nudged`):
   dữ liệu và nhãn `R2`; (b) phiên có bảng → nút File gốc ở màn xem trước mở được.
 - `flutter analyze` sạch.
 
-### [5] Docs
-- `docs/01-requirements/features/c1-material-import.md`: thêm "File gốc" vào mục Màn hình + route `/source` vào mục API;
+### [5] Flutter: trả lời ngay dưới từng câu hỏi, nút "Khác…"
+Chỉ sửa `ai_import_screen.dart` (+ widget tách file mới trong `presentation/import/` nếu dài) và test.
+- **Bỏ** `_QuickReplies` (dải chip ở đáy màn, gộp lựa chọn của mọi câu hỏi).
+- Trong `_Bubble` của **tin AI mới nhất** (chưa có tin người dùng sau nó): dưới mỗi câu hỏi hiện các lựa chọn của chính
+  câu đó dạng `ChoiceChip` (chọn 1; bấm lại chip đang chọn = bỏ chọn) + chip cuối **"Khác…"** (icon bút).
+  - Bấm "Khác…": ô nhập ở đáy được focus, phía trên ô nhập hiện nhãn nhỏ `Trả lời: <câu hỏi>` có nút ×. Chữ gõ trong
+    ô lúc đó là câu trả lời của câu hỏi đó (chip "Khác…" hiện nội dung đã gõ, cắt ngắn, khi người dùng bấm Enter/nút
+    "Xong" cạnh nhãn); × = huỷ chế độ trả lời câu đó, ô nhập về gõ tự do như cũ.
+  - Câu đã có trả lời: dấu ✓ cạnh câu hỏi.
+- Dưới cùng bong bóng (khi có ≥ 1 câu đã trả lời): nút **"Gửi trả lời (đã trả lời x/y)"**. Gửi 1 tin duy nhất, mỗi câu
+  1 dòng: `<câu hỏi> → <trả lời>`; câu chưa trả lời thì không gửi dòng đó. Chỉ 1 câu hỏi thì vẫn gửi dạng
+  `<câu hỏi> → <trả lời>` (AI biết đang trả lời câu nào). Gửi xong xoá các lựa chọn tạm.
+- Tin AI cũ hơn: câu hỏi hiện như hiện nay (không chip, không bấm được).
+- Ô nhập tự do vẫn gửi được bình thường bất cứ lúc nào (không bắt buộc trả lời câu hỏi).
+- Trạng thái chọn chỉ giữ trong màn (không lưu server, không đổi API).
+- Test `test/materials_manager_test.dart`: tin AI 2 câu hỏi → chọn chip câu 1, bấm "Khác…" câu 2 gõ "theo bao 25kg",
+  bấm Gửi trả lời → repo nhận đúng 1 tin 2 dòng `Câu1 → lựa chọn` và `Câu2 → theo bao 25kg`; tin AI cũ không có chip.
+
+### [6] Docs
+- `docs/01-requirements/features/c1-material-import.md`: thêm "File gốc" và cách trả lời dưới từng câu hỏi vào mục Màn hình + route `/source` vào mục API;
   ghi prompt `material-import` 1.3.0.
 - `docs/03-services/assistant.md`: dòng prompt `material_import/` ghi version 1.3.0 + quy tắc "lượt nào cũng có mappings,
   nhắc 1 lần, không có mappings thì không ready".
@@ -111,16 +132,17 @@ Trong `MaterialImporter.chat`, giống `agent.py` (biến `nudged`):
   (b) FakeProvider lượt 1 trả `reply` không mappings, lượt 2 có mappings → response có mappings, LLM được gọi 2 lần,
   lời nhắc nằm trong tin nhắn tool; (c) FakeProvider 2 lần đều không mappings → `ready` false, `dropped` có
   "Chưa ghép được cột nào"; (d) lượt sau đã có `req.mappings` cũ, AI không gửi mappings → **không** nhắc (giữ mappings cũ).
-- gateway + Flutter như bước [3], [4]. Cuối cùng `scripts/test-all.ps1` xanh.
+- gateway + Flutter như bước [3], [4], [5]. Cuối cùng `scripts/test-all.ps1` xanh.
 
 ## 6. Docs
-Như bước [5].
+Như bước [6].
 
 ## 7. Tiêu chí xong
 - [ ] Prompt 1.3.0; lượt đầu thiếu mappings → nhắc đúng 1 lần (test chứng minh).
 - [ ] Không có mappings / không dòng nào nhập được → `ready` luôn false (assistant + gateway, test chứng minh).
 - [ ] `GET …/imports/:id/source` cho cả 2 cách nhập; người khác 404.
 - [ ] Chat AI: chưa có bảng vẫn bấm được "Xem file gốc"; màn xem trước có "File gốc".
+- [ ] Lựa chọn nằm ngay dưới từng câu hỏi, có "Khác…" gõ ở ô dưới, "Gửi trả lời" gửi 1 tin `câu → trả lời` mỗi dòng.
 - [ ] Báo cáo ghi kết quả chạy thật với Gemini cho **A04** và **A01** (nếu có key trong máy): lượt đầu có bảng chưa,
       AI hỏi gì, mấy dòng nhập được. Không có key thì ghi "chưa chạy thật".
 - [ ] `test-all.ps1` xanh, `flutter analyze` + `pnpm typecheck` sạch; diff chỉ có file ở mục 2.
