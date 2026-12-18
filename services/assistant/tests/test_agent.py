@@ -130,3 +130,26 @@ def test_confirmed_room_condition_reaches_llm_and_prompt_explains_it(catalog):
     system, msgs, _ = llm.calls[0]
     assert "Nứt nhỏ (nứt chân chim)" in msgs[-1].text and '"regions": 3' in msgs[-1].text
     assert "Tình trạng khu vực" in system and "không bịa mã công việc" in system
+
+
+def test_questions_limit_4_options_6_multi_and_prompt_150(catalog):
+    """C5 [2]: giữ tối đa 4 câu hỏi, 6 lựa chọn, cờ multi và nạp prompt 1.5.0."""
+    questions = [
+        {"id": "q1", "text": "Phong cách?", "multi": True, "options": ["A", "B", "C", "D", "E", "F", "G"]},
+        {"id": "q2", "text": "Phân khúc?", "options": ["Tiết kiệm", "Trung bình", "Cao cấp"]},
+        {"id": "q3", "text": "Tông màu?", "multi": False, "options": ["Sáng", "Tối", "Trung tính"]},
+        {"id": "q4", "text": "Độ bóng?", "options": ["Bóng", "Mờ", "Nhám"]},
+        {"id": "q5", "text": "Câu thứ 5 bị cắt", "options": ["1", "2", "3"]},
+    ]
+    a, llm = advisor(catalog, [reply(stage="gather", message="Chào anh", questions=questions)])
+    r = a.chat(ChatRequest(context=CTX, text="Xin chào"))
+    assert r.prompt_version == "material-advisor/1.5.0"
+    assert LIB.version == "material-advisor/1.5.0"
+    assert len(r.questions) == 4
+    assert [q.id for q in r.questions] == ["q1", "q2", "q3", "q4"]
+    assert r.questions[0].options == ["A", "B", "C", "D", "E", "F"]
+    assert r.questions[0].multi is True
+    assert r.questions[1].multi is False
+    assert r.questions[2].multi is False
+    system, _, _ = llm.calls[0]
+    assert "confirm_brief" in system and "chưa có số đo" in system
