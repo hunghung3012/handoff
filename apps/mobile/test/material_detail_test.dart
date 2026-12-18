@@ -1,3 +1,5 @@
+import 'dart:ui' as ui;
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:handoff_mobile/src/core/result/result.dart';
@@ -24,6 +26,65 @@ void main() {
     PriceEntry(unitPriceVnd: 100, priceSource: 'document', via: 'template', createdAt: '2026-12-17'),
     PriceEntry(unitPriceVnd: 125, priceSource: 'catalog', via: 'catalog', createdAt: '2026-12-16'),
   ];
+
+  testWidgets('C6 [1]: màn rộng hai cột, điện thoại một cột và chỉ hiện thuộc tính có giá trị', (t) async {
+    const item = MaterialItem(
+      id: 'm', categoryId: 'c', category: 'Gạch lát nền', name: 'Gạch', unit: 'm2',
+      custom: true, selectable: true, verified: false, sourceLabel: 'Giá thợ nhập',
+      unitPrice: 194000, brand: 'Viglacera', code: '', quotedAt: '2000-01-02',
+    );
+    await t.binding.setSurfaceSize(const Size(1400, 900));
+    await t.pumpWidget(MaterialApp(home: MaterialDetailScreen(
+      id: 'm', repo: _DetailRepo(const MaterialDetail(material: item, priceHistory: history, usedIn: [])),
+    )));
+    await t.pumpAndSettle();
+    expect(find.text('Thêm ảnh'), findsOneWidget);
+    expect(find.text('Giá cũ > 90 ngày'), findsOneWidget);
+    expect(find.text('Mã SP'), findsNothing);
+    expect(find.text('Màu'), findsNothing);
+    expect(t.getCenter(find.text('Hãng')).dy, t.getCenter(find.text('Viglacera')).dy);
+    final info = t.getRect(find.widgetWithText(Card, 'Thông tin'));
+    final prices = t.getRect(find.widgetWithText(Card, 'Lịch sử giá'));
+    expect(prices.left, greaterThan(info.right));
+
+    await t.binding.setSurfaceSize(const Size(400, 850));
+    await t.pumpAndSettle();
+    final narrowInfo = t.getRect(find.widgetWithText(Card, 'Thông tin'));
+    final narrowPrices = t.getRect(find.widgetWithText(Card, 'Lịch sử giá'));
+    expect(narrowPrices.left, narrowInfo.left);
+    expect(narrowPrices.top, greaterThanOrEqualTo(narrowInfo.bottom));
+  });
+
+  testWidgets('C6 [1]: có ảnh thì mở được ảnh lớn', (t) async {
+    const url = 'https://example.test/material.png';
+    await t.runAsync(() async {
+      final recorder = ui.PictureRecorder();
+      final canvas = Canvas(recorder);
+      canvas.drawColor(Colors.blue, BlendMode.src);
+      final picture = recorder.endRecording();
+      final info = ImageInfo(image: await picture.toImage(1, 1));
+      picture.dispose();
+      PaintingBinding.instance.imageCache.putIfAbsent(
+        const NetworkImage(url), () => OneFrameImageStreamCompleter(Future.value(info)),
+      );
+    });
+    const item = MaterialItem(
+      id: 'm', categoryId: 'c', name: 'Gạch', unit: 'm2', custom: true,
+      selectable: true, verified: false, sourceLabel: 'Giá thợ nhập', photoUrl: url,
+    );
+    await t.pumpWidget(MaterialApp(home: MaterialDetailScreen(
+      id: 'm', repo: _DetailRepo(const MaterialDetail(material: item, priceHistory: [], usedIn: [])),
+    )));
+    await t.pumpAndSettle();
+    expect(find.byType(Image), findsOneWidget);
+    expect(find.text('Thêm ảnh'), findsNothing);
+    await t.tap(find.byType(Image));
+    await t.pumpAndSettle();
+    expect(find.byType(InteractiveViewer), findsOneWidget);
+    await t.tap(find.widgetWithIcon(IconButton, Icons.close));
+    await t.pumpAndSettle();
+    expect(find.byType(InteractiveViewer), findsNothing);
+  });
 
   testWidgets('C6 [4]: lịch sử mới trước, phần trăm và chưa dùng', (t) async {
     await t.pumpWidget(MaterialApp(home: MaterialDetailScreen(id: 'm',
