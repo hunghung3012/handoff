@@ -11,7 +11,11 @@
   - **Đợt 2, AI kiến trúc (Claude):** bước [3], [4] (quyền cuộc chat, API HTTP, vé + WebSocket). AI code **không** làm
     2 bước này.
   - **Đợt 3, AI code:** `git pull` nhánh, rồi làm bước [6], [7], [8] (Flutter chỉ gọi API đã có từ đợt 2), viết tiếp báo
-    cáo, chạy test cuối như mục 5.
+    cáo, chạy test cuối như mục 5. **Phần kết nối WebSocket đã có sẵn (commit [6.0] của AI kiến trúc):**
+    `features/direct_chat/data/chat_socket.dart` (`ChatRealtime` + `ChatSocket`, đã đăng ký GetIt `ChatRealtime`), test giả
+    `test/helpers/fake_chat_realtime.dart`. AI code **không sửa** file này, chỉ dùng `getIt<ChatRealtime>()`: `start()` sau
+    đăng nhập, `stop()` khi đăng xuất, nghe `events` / `connection`, gọi `sendTyping`. Bỏ gạch đầu dòng `data/chat_socket.dart`
+    ở bước [6].
 - Kế hoạch này **được phép thêm thư viện** (PROTOCOL mục 7 không áp cho các gói sau): gateway `@fastify/websocket`
   (bản mới nhất hợp Fastify 5); Flutter `web_socket_channel` (3.x). Không thêm gói nào khác.
 

@@ -76,3 +76,10 @@ Không có câu hỏi cho Đợt 1. Các bước còn lại chờ đúng đợt 
 ### Lệch kế hoạch
 
 - [4] `conversation.read` phát cho cả 2 bên thay vì chỉ bên kia (lý do ở trên).
+
+### Bổ sung trước Đợt 3
+
+- [6.0] ChatSocket (AI kiến trúc làm vì AI code không nhận phần xin vé): `apps/mobile/lib/src/features/direct_chat/data/chat_socket.dart`
+  (`ChatRealtime` interface + `ChatSocket`: xin vé `POST /v1/chats/ws-ticket` body `{}`, mở `ws(s)://…/v1/chats/ws?ticket=`,
+  ping 25 s, nối lại lùi dần 1 → 30 s, mã 4401 → xin vé mới ngay), đăng ký GetIt `ChatRealtime`, gói `web_socket_channel` 3.0.3,
+  test `test/chat_socket_test.dart` (2), bản giả `test/helpers/fake_chat_realtime.dart`. `flutter analyze` sạch.
