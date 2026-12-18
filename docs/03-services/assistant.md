@@ -48,7 +48,7 @@ Mỗi câu trả lời ghi `prompt_version` + `model` (gateway lưu vào tin nh�
   tin đầu tóm tắt phòng + số đo + tình trạng, hỏi kỹ cả hướng xử lý hiện trạng (chỉ dùng công việc có trong `works`, việc ngoài catalog chỉ nhắc), chốt qua `confirm_brief` trước khi gợi ý.
 - `POST /material-import/chat` (C6, [ADR-0013](../04-decisions/0013-ai-material-import-mapping.md)) `{document, history[], text?, event?, mappings[], patches[], excluded[], preview[]}` →
   `{message, questions[], mappings[], patches[], excluded[], ready, dropped[], prompt_version, model}`. Bộ prompt riêng
-  `prompts/material_import/` (manifest version riêng, 1.3.0). AI không trả bảng, không tự ra giá. Lượt nào cũng phải có
+  `prompts/material_import/` (manifest version riêng, 1.3.1). AI không trả bảng, không tự ra giá. Lượt nào cũng phải có
   `mappings` (đoán tốt nhất, câu hỏi đi kèm): reply thiếu → nhắc lại 1 lần; vẫn không có mappings → `ready` = false.
 - `POST /images/generate` `{context, proposal[], material_names}` → `{image_b64, generator, placeholder, caption}`.
   Interface `ImageGenerator`; **tạm** `PlaceholderImageGenerator` (ảnh tổng hợp liệt kê vật liệu) để thử luồng gửi ảnh

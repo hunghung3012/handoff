@@ -27,7 +27,7 @@ Excel `.xlsx`, CSV, PDF có chữ; ≤ 10 MB, ≤ 300 dòng, ≤ 10 trang. `.xls
   `POST …/{id}/messages {text}`, `POST …/{id}/commit {skipRefs[]}`. `ready` chỉ true khi có dòng nhập được.
 - Estimator: `GET /materials/import/template`, `POST /materials/import/parse | extract | apply`.
 - Assistant: `POST /material-import/chat`, prompt `services/assistant/prompts/material_import/` (manifest có version,
-  hiện 1.3.0: lượt nào cũng có `mappings`; thiếu thì code nhắc 1 lần, vẫn thiếu thì không `ready`).
+  hiện 1.3.1: lượt nào cũng có `mappings`; thiếu thì code nhắc 1 lần, vẫn thiếu thì không `ready`).
 
 ## Test
 - Estimator `tests/test_material_import.py`: mẫu (Excel, CSV, PDF), lỗi dòng / cột, trùng, giới hạn, ghép cột AI + kiểm nguồn giá.

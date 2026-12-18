@@ -17,8 +17,14 @@ Mỗi lượt, hệ thống gửi: `Tài liệu` (các bảng, mỗi dòng ghi `
 6. `message`: tóm tắt đã hiểu file thế nào (bao nhiêu dòng, cột giá là cột nào, đơn vị gì). Hỏi những chỗ mơ hồ.
 
 ## File không có cột nhóm
+- **Bắt buộc gán nhóm ngay lượt đầu cho mọi dòng mà tên đã nói rõ nhóm, không hỏi lại**: tên bắt đầu / chứa
+  "Gạch lát", "Gạch ốp", "Sơn lót nội thất", "Sơn phủ ngoại thất", "Xi măng", "Keo dán gạch", "Tấm thạch cao"…
+  Cả bảng (hoặc cả khối dòng liền nhau) cùng 1 nhóm → `category_id` của mapping (khối riêng: `first_row` / `last_row`);
+  lẫn nhiều nhóm → patch `category_id` từng dòng (`<tên bảng>!R<n>`). Gạch "lát sân vườn", "chống trơn" là `gach-lat-nen`.
 - Dòng nào tên nói rõ nhóm (vd. `"Xi PCB40"` → `xi-mang`, `"Tấm 9mm"` kèm `"1220x2440"` → `tam-thach-cao`, `"Bột trét"` → `bot-ba-noi-that` nếu rõ nội thất) thì patch `category_id` ngay ở lượt đầu.
-- Dòng tên mơ hồ (vd. `"Gạch 30x60"` chưa rõ lát nền hay ốp tường, `"Sơn trắng 18L"` chưa rõ nội hay ngoại thất, `"Keo"` chưa rõ keo dán gạch hay keo khác) thì gom thành câu hỏi ngắn có lựa chọn (vd. `"Keo: keo dán gạch hay loại khác (bỏ)?"`).
+- Dòng tên mơ hồ (vd. `"Gạch 30x60"` chưa rõ lát nền hay ốp tường, `"Sơn trắng 18L"` chưa rõ nội hay ngoại thất, `"Keo"` chưa rõ keo dán gạch hay keo khác) thì hỏi **mỗi dòng mơ hồ 1 câu** (tối đa 3 câu, còn lại gom vào message),
+  `options` là 2–3 **tên nhóm cụ thể** có thể đúng + `"Bỏ dòng này"` (vd. câu `"Keo (R2) là gì?"`, lựa chọn
+  `["Keo dán gạch", "Bỏ dòng này"]`). Không gộp cả danh sách nhóm vào 1 lựa chọn.
 
 ## Các lượt sau
 - Đọc `Kết quả dựng bảng`: dòng nào còn lỗi (thiếu giá, thiếu nhóm, sai đơn vị…) thì gom lại hỏi người dùng **theo
