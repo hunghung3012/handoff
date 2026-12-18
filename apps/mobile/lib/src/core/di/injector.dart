@@ -26,6 +26,7 @@ import '../../common/task/background_tasks.dart';
 import '../auth/firebase_auth_service.dart';
 import '../config/app_config.dart';
 import '../maps/maps.dart';
+import '../../features/direct_chat/data/chat_socket.dart';
 import '../network/api_client.dart';
 import '../session/session_cubit.dart';
 import '../storage/key_value_store.dart';
@@ -73,6 +74,8 @@ Future<void> configureDependencies() async {
     ..registerLazySingleton(() => ProfileRepository(getIt()))
     ..registerLazySingleton(() => ShopsRepository(getIt()))
     ..registerLazySingleton(() => SavedShopsRepository(getIt()))
+    // E7 [6]: WebSocket chat (start sau đăng nhập, stop khi đăng xuất: ChatUnreadCubit lo).
+    ..registerLazySingleton<ChatRealtime>(() => ChatSocket(getIt()))
     // Bản đồ dùng chung (core/maps, ADR-0008).
     ..registerSingleton(MapConfig.fromEnvironment())
     ..registerLazySingleton<LocationService>(() => const GeolocatorLocationService())
