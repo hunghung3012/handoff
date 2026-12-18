@@ -13,7 +13,7 @@ import '../domain/material_import.dart';
 import 'import/import_choice_sheet.dart';
 import 'material_picker_screen.dart';
 import 'material_detail_screen.dart';
-import 'my_materials_screen.dart';
+import 'material_form_dialog.dart';
 
 /// C6 [3]: các mục vật tư trong ứng dụng chính.
 class MaterialsTab extends StatefulWidget {

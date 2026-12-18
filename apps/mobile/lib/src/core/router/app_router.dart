@@ -4,7 +4,6 @@ import 'package:flutter/foundation.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../features/auth/presentation/login_screen.dart';
-import '../../features/catalog/presentation/materials_manager_screen.dart';
 import '../../features/home/presentation/home_screen.dart';
 import '../../features/projects/presentation/project_detail_screen.dart';
 import '../session/session_cubit.dart';
@@ -20,11 +19,11 @@ GoRouter buildRouter(SessionCubit session) => GoRouter(
       },
       routes: [
         GoRoute(path: '/login', builder: (_, _) => const LoginScreen()),
-        GoRoute(path: '/', builder: (_, _) => const HomeScreen()),
-        // Số 12–13: trang thử quản lý vật liệu + import (chưa gắn menu; sau này chỉ cần thêm lối vào).
+        GoRoute(path: '/', builder: (_, s) => HomeScreen(initialTab: s.uri.queryParameters['tab'] == 'materials' ? 3 : 0)),
+        // C6 [6]: chuyển lối vào cũ sang tab Vật tư.
         GoRoute(
           path: '/dev/materials',
-          builder: (_, s) => MaterialsManagerScreen(initialTab: s.uri.queryParameters['tab'] == 'mine' ? 1 : 0),
+          redirect: (_, _) => '/?tab=materials',
         ),
         GoRoute(
           path: '/projects/:id',

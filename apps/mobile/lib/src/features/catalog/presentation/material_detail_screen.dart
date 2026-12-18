@@ -8,7 +8,7 @@ import '../../../core/result/result.dart';
 import '../data/catalog_repository.dart';
 import '../domain/material.dart';
 import '../domain/material_import.dart';
-import 'my_materials_screen.dart';
+import 'material_form_dialog.dart';
 
 /// C6 [4]: chi tiết, lịch sử giá và dự toán sử dụng vật liệu.
 class MaterialDetailScreen extends StatefulWidget {

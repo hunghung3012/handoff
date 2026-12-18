@@ -9,24 +9,35 @@ import '../../quotes/presentation/quotes_screen.dart';
 import '../../catalog/presentation/materials_tab.dart';
 
 /// Màn chính (chép từ home_page của app cũ): IndexedStack + BottomNavigationBar cố định.
-/// Thợ: Dự án · Báo giá · Khách hàng · Cửa hàng (C7) (app cũ: Projects · Invoices · Proposals · Clients; Hoá đơn làm sau).
+/// Thợ: Dự án · Báo giá · Khách hàng · Vật tư.
 /// Khách: Lời mời · Dự án · Báo giá. Hồ sơ / đăng xuất ở nút ⚙ trên header.
 class HomeScreen extends StatefulWidget {
-  const HomeScreen({super.key});
+  const HomeScreen({super.key, this.initialTab = 0});
+  final int initialTab;
   @override
   State<HomeScreen> createState() => _HomeScreenState();
 }
 
 class _HomeScreenState extends State<HomeScreen> {
-  int _tab = 0;
+  late int _tab = widget.initialTab;
 
   /// Tab đã mở ít nhất 1 lần (tab nặng chỉ dựng khi cần, rồi giữ trạng thái trong IndexedStack).
-  final _opened = <int>{0};
+  late final _opened = <int>{0, widget.initialTab};
+
+  @override
+  void didUpdateWidget(covariant HomeScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.initialTab != widget.initialTab) {
+      _tab = widget.initialTab;
+      _opened.add(_tab);
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
     final user = context.watch<SessionCubit>().state.user!;
     final isContractor = user.role == UserRole.contractor;
+    final tab = !isContractor && _tab == 3 ? 0 : _tab;
     final tabs = isContractor
         ? <(IconData, String, Widget)>[
             (Icons.work, 'Dự án', const ProjectsScreen(canCreate: true)),
@@ -41,9 +52,9 @@ class _HomeScreenState extends State<HomeScreen> {
             (Icons.description, 'Báo giá', const QuotesScreen(isContractor: false)),
           ];
     return Scaffold(
-      body: IndexedStack(index: _tab, children: [for (final t in tabs) t.$3]),
+      body: IndexedStack(index: tab, children: [for (final t in tabs) t.$3]),
       bottomNavigationBar: BottomNavigationBar(
-        currentIndex: _tab,
+        currentIndex: tab,
         onTap: (i) => setState(() {
           _tab = i;
           _opened.add(i);

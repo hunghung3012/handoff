@@ -3,7 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:handoff_mobile/src/core/di/injector.dart';
 import 'package:handoff_mobile/src/core/maps/maps.dart';
 import 'package:handoff_mobile/src/features/catalog/domain/material.dart';
-import 'package:handoff_mobile/src/features/catalog/presentation/my_materials_screen.dart';
+import 'package:handoff_mobile/src/features/catalog/presentation/material_form_dialog.dart';
 import 'package:handoff_mobile/src/features/shops/data/shops_repository.dart';
 import 'package:handoff_mobile/src/features/shops/domain/shop.dart';
 import 'package:handoff_mobile/src/features/shops/presentation/shops_screen.dart';

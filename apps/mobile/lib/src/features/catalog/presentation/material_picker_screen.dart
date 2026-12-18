@@ -8,7 +8,7 @@ import '../../../core/result/result.dart';
 import '../data/catalog_repository.dart';
 import '../domain/material.dart';
 import '../../shops/presentation/shops_screen.dart';
-import 'my_materials_screen.dart';
+import 'material_form_dialog.dart';
 
 /// Mở màn "Chọn vật liệu". [resourceId]: chỉ hiện nhóm thay được tài nguyên đó (mở từ hạng mục dự toán).
 /// Trả vật liệu đã chọn (null nếu quay lại). [selectMode]=false: chỉ xem danh mục (vd. từ hồ sơ thợ).

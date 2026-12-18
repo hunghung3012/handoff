@@ -504,6 +504,28 @@ paths:
       responses: { "200": { description: Milestone } }
   /v1/milestones/{id}/confirm:
     post: { summary: "G2: thợ xác nhận đã nhận (client_paid → confirmed)", parameters: [{ name: id, in: path, required: true, schema: { type: string } }], responses: { "200": { description: Milestone } } }
+  /v1/me/materials:
+    post:
+      summary: "C6: thêm vật liệu của thợ. Nếu có fromCatalogId, lấy giá công bố từ máy chủ"
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [categoryId, name, unitPriceVnd]
+              properties:
+                categoryId: { type: string }
+                name: { type: string }
+                unitPriceVnd: { type: integer, minimum: 1 }
+                fromCatalogId: { type: string }
+      responses: { "201": { description: Vật liệu đã tạo }, "400": { description: Dữ liệu không hợp lệ }, "404": { description: Không có sản phẩm } }
+  /v1/me/materials/{id}:
+    parameters: [{ name: id, in: path, required: true, schema: { type: string } }]
+    get:
+      summary: "C6: chi tiết vật liệu, lịch sử giá mới trước và dự toán đang dùng"
+      responses:
+        "200": { description: "{ material, priceHistory[{unitPriceVnd, priceSource, quotedAt, supplier, via, createdAt}], usedIn[{projectId, projectName, estimateId, estimateName, createdAt}] }" }
+        "404": { description: Không tìm thấy vật liệu }
   /v1/me/materials/import-template.xlsx:
     get: { summary: "C6: file Excel mẫu nhập vật liệu", responses: { "200": { description: xlsx } } }
   /v1/me/materials/imports:
