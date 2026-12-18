@@ -83,3 +83,48 @@ Không có câu hỏi cho Đợt 1. Các bước còn lại chờ đúng đợt 
   (`ChatRealtime` interface + `ChatSocket`: xin vé `POST /v1/chats/ws-ticket` body `{}`, mở `ws(s)://…/v1/chats/ws?ticket=`,
   ping 25 s, nối lại lùi dần 1 → 30 s, mã 4401 → xin vé mới ngay), đăng ký GetIt `ChatRealtime`, gói `web_socket_channel` 3.0.3,
   test `test/chat_socket_test.dart` (2), bản giả `test/helpers/fake_chat_realtime.dart`. `flutter analyze` sạch.
+
+## Đợt 3
+
+### Commit theo bước
+
+- [6] `26e6fc5` feat(E7): [6] dữ liệu và màn chat trực tiếp
+- [7] `1d1ffab` feat(E7): [7] gắn chat vào khách hàng và tổng quan
+- [8] `9c10d6e` docs(E7): [8] tài liệu chat và hợp đồng API
+
+### Đã làm
+
+- Repository gọi HTTP, model, cubit tin nhắn và số chưa đọc. Màn chat hỗ trợ chữ, ảnh, gửi lại, tải lịch sử, đang gõ và đã xem.
+- Dùng `ChatRealtime` có sẵn. Không sửa `chat_socket.dart` hay mã nguồn Gateway.
+- Thẻ khách mở chat, menu vẫn có Sửa / Xoá. Thêm nút chat ở Tổng quan, tab Tin nhắn cho khách và badge chưa đọc.
+- Cập nhật tài liệu nghiệp vụ, kiến trúc, dịch vụ, thành phần dùng chung, nguồn tham khảo và OpenAPI.
+
+### Test
+
+- `scripts/test-all.ps1` đã chạy một lần. Lần đầu thất bại do thiếu `uv` và bộ giả kết nối của test trang chủ chưa được dùng.
+- Đã sửa test trang chủ dùng kênh giả. `flutter analyze --no-pub` sạch, `flutter test --no-pub` đạt 134.
+- Bổ sung kiểm tra xem trước và chấm chưa đọc trên thẻ khách sau lượt Flutter đầy đủ. Chạy lại analyze và `clients_ui_test.dart` đạt 2 test.
+- Gateway typecheck sạch, `pnpm test` đạt 158 và bỏ qua 1 test PostgreSQL. `pnpm test:pg` trong script đạt 159.
+- Ba bộ Python chạy bằng pytest trong môi trường có sẵn, đạt lần lượt 109, 36, 20. Assistant chọn bỏ qua 1 test.
+- Đọc lại OpenAPI bằng bộ phân tích YAML thành công, có 122 đường dẫn.
+
+### Tiêu chí xong
+
+- [ ] Migration 0026 chạy hai lần trên DB trống và DB có dữ liệu. Bộ test PostgreSQL đã qua, chưa chạy riêng hai lần trên DB có dữ liệu.
+- [x] Thẻ khách mở chat, menu Sửa / Xoá, xem trước và badge có kiểm thử.
+- [x] Hai vai trò có nút chat tại Tổng quan.
+- [x] Khách có tab Tin nhắn, danh sách dự án chung và số chưa đọc.
+- [ ] Gửi chữ / ảnh và xem ảnh lớn trên hai trình duyệt thật chưa thử tay.
+- [ ] Ngắt rồi bật Gateway và kiểm tra hai phiên thật chưa thử tay.
+- [x] Test chat AI không sửa và đã qua. Thành phần chat dùng chung được giữ nguyên.
+- [ ] Script tổng chưa xanh nguyên vẹn do thiếu `uv` trên máy. Các bộ kiểm thử tương ứng đã chạy riêng thành công sau khi sửa test trang chủ.
+- [x] Tài liệu và OpenAPI đã cập nhật.
+
+### Lệch kế hoạch
+
+- [6] Dùng `ChatRealtime` đã có theo bổ sung [6.0], giữ nguyên tệp kết nối.
+- Kiểm thử Python dùng pytest trong môi trường có sẵn vì máy thiếu `uv`.
+
+### Câu hỏi còn mở
+
+- Không có câu hỏi về phạm vi. Kiểm tra thủ công hai phiên và migration trên DB có dữ liệu vẫn chưa thực hiện.
