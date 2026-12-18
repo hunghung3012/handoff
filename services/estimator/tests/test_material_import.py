@@ -188,3 +188,27 @@ def test_api_apply():
     })
     assert r.status_code == 200
     assert r.json()["ok"] == 1 and r.json()["rows"][0]["unit"] == "m2"
+
+
+def test_price_with_currency_suffix():
+    """Báo giá đại lý hay ghi "185.000đ" / "VNĐ" / "₫": vẫn đọc ra số nguyên đồng (lỗi thấy khi chạy thật file A01)."""
+    from estimator.material_import import _price
+
+    assert [_price(x) for x in ["185.000đ", "185.000 VNĐ", "₫185,000", "2.150.000 đồng", "185000 vnd", "185k", "đ"]] == [
+        185000, 185000, 185000, 2150000, 185000, None, None]
+
+
+def test_apply_infers_category_from_name_when_ai_left_it_blank():
+    """Tên chứa nguyên tên nhóm → gán nhóm đó, tô vàng + ghi chú; tên mơ hồ vẫn báo thiếu nhóm."""
+    from estimator.material_import import ApplyRequest, apply_mapping
+
+    cats = CATS + [CategoryRef(id="son-lot-noi-that", name="Sơn lót nội thất", unit="lít")]
+    doc = {"kind": "xlsx", "sheets": [{"name": "BG", "rows": [["Tên", "Giá"], ["Gạch lát nền Prime 80x80", "275.000đ"],
+                                                              ["Sơn lót nội thất Jotun", "52.000"], ["Gạch 30x60", "165.000"]]}]}
+    req = ApplyRequest.model_validate({"document": doc, "mappings": [{"sheet": "BG", "first_row": 2,
+                                                                       "columns": {"name": 0, "unit_price": 1}}]})
+    rows = apply_mapping(req, cats, {}).rows
+    assert [r.category_id for r in rows] == ["gach-lat-nen", "son-lot-noi-that", None]
+    assert rows[0].ok and rows[0].unit_price_vnd == 275000 and "category_id" in rows[0].ai_filled
+    assert "lấy theo tên vật liệu" in rows[0].notes[0]
+    assert rows[2].issues == ["Chưa xác định được nhóm vật liệu"]

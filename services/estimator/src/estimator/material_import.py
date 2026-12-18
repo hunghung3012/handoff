@@ -234,7 +234,12 @@ def _date(s: str) -> str | None:
     return None
 
 
+# Báo giá hay ghi kèm đơn vị tiền: "185.000đ", "185.000 VNĐ", "₫185,000", "185.000 đồng".
+_CURRENCY = re.compile(r"(?i)\s*(vn[dđ]|đồng|dong|đ|₫)\s*\.?")
+
+
 def _price(s: str) -> int | None:
+    s = _CURRENCY.sub("", s).strip()
     p = parse_price(s)
     if p is None:
         # Ô số Excel đọc ra "185000" hoặc "185000.0"
@@ -535,6 +540,15 @@ def _build_row(ref: str, vals: dict[str, str], m: Mapping, patches: list[Patch],
                 v = _date(v)
             setattr(r, p.field, v[:BY_KEY[p.field].max_len] if v and p.field in BY_KEY else v)
             _mark(r, p.field)
+    if cat is None and r.name:
+        # Tên đã chứa nguyên tên nhóm ("Gạch lát nền Prime…", "Sơn phủ nội thất Dulux…") mà AI chưa gán: lấy theo tên,
+        # tô vàng để người dùng soát (model nhẹ hay bỏ sót, thấy khi chạy thật file mẫu A01).
+        name = fold(r.name)
+        hits = [c for k, c in by_name.items() if k and k in name]
+        if hits:
+            cat = max(hits, key=lambda c: len(fold(c.name)))
+            _mark(r, "category_id")
+            r.notes.append(f"Nhóm '{cat.name}' lấy theo tên vật liệu")
     if cat:
         r.category_id, r.unit = cat.id, cat.unit
         if file_unit and norm_unit(file_unit) != norm_unit(cat.unit) and not unit_ok:
