@@ -102,6 +102,7 @@ const DEFS = {
   contractors: { table: 'contractors', json: ['logo', 'officeLocation', 'specialties'] },
   users: { table: 'users' },
   contractorMaterials: { table: 'contractor_materials', json: ['photo'], numbers: ['unitPriceVnd'] },
+  materialPriceHistory: { table: 'material_price_history', numbers: ['unitPriceVnd'] },
   savedShops: { table: 'saved_shops', json: ['openingHours'], numbers: ['rating'] },
   materialImports: { table: 'material_imports', json: ['document', 'messages', 'aiState', 'rows', 'errors', 'result'] },
   transferRequests: { table: 'transfer_requests', json: ['bank', 'overpayment'] },
@@ -252,6 +253,10 @@ function storeOn(db: Db, schema: string, root: Kysely<any>): Store {
       async remove(id: string) {
         if (isUuid(id)) await q().deleteFrom('contractor_materials').where('id', '=', id).execute();
       },
+    },
+    materialPriceHistory: {
+      create: t<any>(DEFS.materialPriceHistory).create,
+      listByMaterial: (mid: string) => (isUuid(mid) ? t<any>(DEFS.materialPriceHistory).where('materialId', mid) : Promise.resolve([])),
     },
     savedShops: {
       ...t<any>(DEFS.savedShops),

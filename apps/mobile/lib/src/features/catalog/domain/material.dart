@@ -83,6 +83,8 @@ class MaterialItem extends Equatable {
     this.origin,
     this.supplier,
     this.quotedAt,
+    this.updatedAt,
+    this.createdAt,
     this.priceSource,
     this.importedVia,
   });
@@ -117,6 +119,8 @@ class MaterialItem extends Equatable {
 
   /// Ngày báo giá YYYY-MM-DD.
   final String? quotedAt;
+  final String? updatedAt;
+  final String? createdAt;
 
   /// Nguồn giá: manual | document | user | catalog (vật liệu thợ).
   final String? priceSource;
@@ -148,6 +152,8 @@ class MaterialItem extends Equatable {
         origin: j['origin'] as String?,
         supplier: j['supplier'] as String?,
         quotedAt: j['quotedAt'] as String?,
+        updatedAt: j['updatedAt'] as String?,
+        createdAt: j['createdAt'] as String?,
         priceSource: j['priceSource'] as String?,
         importedVia: j['importedVia'] as String?,
       );
@@ -159,6 +165,71 @@ class MaterialItem extends Equatable {
 
   @override
   List<Object?> get props => [id, custom];
+}
+
+/// C6 [3]: giá cũ khi ngày báo giá hoặc ngày cập nhật đã quá 90 ngày.
+const kStalePriceDays = 90;
+
+/// C6 [4]: một mốc giá của vật liệu.
+class PriceEntry {
+  const PriceEntry({required this.unitPriceVnd, required this.priceSource, required this.via, required this.createdAt, this.quotedAt, this.supplier});
+  final int unitPriceVnd;
+  final String priceSource;
+  final String via;
+  final String createdAt;
+  final String? quotedAt;
+  final String? supplier;
+
+  factory PriceEntry.fromJson(Json j) => PriceEntry(
+    unitPriceVnd: j['unitPriceVnd'] as int,
+    priceSource: j['priceSource'] as String,
+    via: j['via'] as String,
+    createdAt: j['createdAt'] as String,
+    quotedAt: j['quotedAt'] as String?,
+    supplier: j['supplier'] as String?,
+  );
+}
+
+/// C6 [4]: dự toán đang dùng vật liệu.
+class MaterialUsage {
+  const MaterialUsage({required this.projectId, required this.projectName, required this.estimateId, required this.createdAt, this.estimateName});
+  final String projectId;
+  final String projectName;
+  final String estimateId;
+  final String? estimateName;
+  final String createdAt;
+
+  factory MaterialUsage.fromJson(Json j) => MaterialUsage(
+    projectId: j['projectId'] as String,
+    projectName: j['projectName'] as String,
+    estimateId: j['estimateId'] as String,
+    estimateName: j['estimateName'] as String?,
+    createdAt: j['createdAt'] as String,
+  );
+}
+
+/// C6 [4]: chi tiết vật liệu cùng lịch sử giá và dự toán.
+class MaterialDetail {
+  const MaterialDetail({required this.material, required this.priceHistory, required this.usedIn});
+  final MaterialItem material;
+  final List<PriceEntry> priceHistory;
+  final List<MaterialUsage> usedIn;
+
+  factory MaterialDetail.fromJson(Json j) => MaterialDetail(
+    material: MaterialItem.fromJson(j['material'] as Json),
+    priceHistory: [for (final p in j['priceHistory'] as List) PriceEntry.fromJson(p as Json)],
+    usedIn: [for (final u in j['usedIn'] as List) MaterialUsage.fromJson(u as Json)],
+  );
+}
+
+/// C6 [3]: kiểm tra tuổi giá theo ngày tham chiếu.
+bool isStalePrice(MaterialItem item, {DateTime? now}) {
+  final date = DateTime.tryParse(item.quotedAt ?? item.updatedAt ?? item.createdAt ?? '');
+  if (date == null) return false;
+  final today = now ?? DateTime.now();
+  final day = DateTime.utc(today.year, today.month, today.day);
+  final quotedDay = DateTime.utc(date.year, date.month, date.day);
+  return day.difference(quotedDay).inDays > kStalePriceDays;
 }
 
 /// Một trang kết quả tìm kiếm: sản phẩm công bố (phân trang) + vật liệu của thợ khớp bộ lọc.

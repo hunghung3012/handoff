@@ -6,45 +6,73 @@ import 'package:image_picker/image_picker.dart';
 import '../../../common/common.dart';
 import '../../../core/di/injector.dart';
 import '../../../core/result/result.dart';
+import '../../shops/presentation/shops_screen.dart';
 import '../data/catalog_repository.dart';
 import '../domain/material.dart';
 import '../domain/material_import.dart';
 import 'import/import_choice_sheet.dart';
 import 'material_picker_screen.dart';
-import 'my_materials_screen.dart';
+import 'material_detail_screen.dart';
+import 'material_form_dialog.dart';
 
-/// Số 12–13 (trang thử, route /dev/materials): quản lý vật liệu.
-/// Tab "Sở Xây dựng": công bố giá, chỉ xem. Tab "Của tôi": vật liệu của thợ, thêm / sửa / xoá / ảnh + nút Import.
-/// Gọi API thật của app; sau này tích hợp chỉ cần gắn màn này vào menu.
-class MaterialsManagerScreen extends StatelessWidget {
-  const MaterialsManagerScreen({super.key, this.repo, this.initialTab = 0});
+/// C6 [3]: các mục vật tư trong ứng dụng chính.
+class MaterialsTab extends StatefulWidget {
+  const MaterialsTab({super.key, this.repo, this.now, this.shopsBuilder, this.initialTab = 0});
   final CatalogRepository? repo;
+  final DateTime? now;
+  final WidgetBuilder? shopsBuilder;
   final int initialTab;
 
   @override
+  State<MaterialsTab> createState() => _MaterialsTabState();
+}
+
+class _MaterialsTabState extends State<MaterialsTab> {
+  late int _tab = widget.initialTab;
+  int _revision = 0;
+  bool _shopsOpened = false;
+
+  @override
   Widget build(BuildContext context) {
-    final r = repo ?? getIt<CatalogRepository>();
-    return DefaultTabController(
-      length: 2,
-      initialIndex: initialTab,
-      child: Scaffold(
-        appBar: AppBar(
-          title: const Text('Quản lý vật liệu'),
-          bottom: const TabBar(tabs: [
-            Tab(icon: Icon(Icons.account_balance_outlined), text: 'Sở Xây dựng'),
-            Tab(icon: Icon(Icons.inventory_2_outlined), text: 'Của tôi'),
-          ]),
+    final r = widget.repo ?? getIt<CatalogRepository>();
+    void select(int index) => setState(() {
+      _tab = index;
+      if (index == 2) _shopsOpened = true;
+    });
+    return Scaffold(
+      appBar: AppBar(title: const Text('Vật tư')),
+      body: Column(children: [
+        Padding(
+          padding: const EdgeInsets.all(8),
+          child: SegmentedButton<int>(
+            segments: const [
+              ButtonSegment(value: 0, label: Text('Của tôi')),
+              ButtonSegment(value: 1, label: Text('Sở XD')),
+              ButtonSegment(value: 2, label: Text('Cửa hàng')),
+            ],
+            selected: {_tab},
+            onSelectionChanged: (v) => select(v.first),
+          ),
         ),
-        body: TabBarView(children: [_PublishedTab(repo: r), _MineTab(repo: r)]),
-      ),
+        Expanded(child: IndexedStack(index: _tab, children: [
+          _MineTab(repo: r, revision: _revision, now: widget.now, onShops: () => select(2)),
+          _PublishedTab(repo: r, onAdded: () => setState(() {
+            _revision++;
+            _tab = 0;
+          })),
+          if (_shopsOpened) widget.shopsBuilder?.call(context) ?? const ShopsScreen()
+          else const SizedBox.shrink(),
+        ])),
+      ]),
     );
   }
 }
 
 // ----------------------------------------------------------------------------- tab Sở Xây dựng
 class _PublishedTab extends StatefulWidget {
-  const _PublishedTab({required this.repo});
+  const _PublishedTab({required this.repo, required this.onAdded});
   final CatalogRepository repo;
+  final VoidCallback onAdded;
 
   @override
   State<_PublishedTab> createState() => _PublishedTabState();
@@ -60,6 +88,16 @@ class _PublishedTabState extends State<_PublishedTab> with AutomaticKeepAliveCli
   int _page = 1;
   bool _loading = false;
   String? _error;
+
+  Future<void> _add(MaterialItem item) async {
+    final saved = await showDialog<MaterialItem>(
+      context: context,
+      builder: (_) => MaterialFormDialog(
+        repo: widget.repo, categories: _cats, catalogItem: item,
+      ),
+    );
+    if (saved != null && mounted) widget.onAdded();
+  }
 
   @override
   bool get wantKeepAlive => true;
@@ -178,7 +216,8 @@ class _PublishedTabState extends State<_PublishedTab> with AutomaticKeepAliveCli
                 itemBuilder: (_, i) {
                   if (i < _items.length) {
                     final m = _items[i];
-                    return MaterialCard(
+                    return Column(children: [
+                      MaterialCard(
                       item: m,
                       selectMode: false,
                       onTap: () => showModalBottomSheet<void>(
@@ -186,7 +225,25 @@ class _PublishedTabState extends State<_PublishedTab> with AutomaticKeepAliveCli
                         isScrollControlled: true,
                         builder: (_) => MaterialDetailSheet(item: m, repo: widget.repo, selectMode: false),
                       ),
-                    );
+                      ),
+                      if (m.unitPrice == null)
+                        const Tooltip(
+                          message: 'Chưa quy đổi được giá về đơn vị nhóm, không thêm được',
+                          child: Padding(
+                            padding: EdgeInsets.symmetric(horizontal: 12),
+                            child: Text('Chưa quy đổi được giá về đơn vị nhóm, không thêm được'),
+                          ),
+                        ),
+                      Align(
+                        alignment: Alignment.centerRight,
+                        child: TextButton.icon(
+                          key: Key('catalog-add-${m.id}'),
+                          onPressed: m.unitPrice == null || _cats.isEmpty ? null : () => _add(m),
+                          icon: const Icon(Icons.add),
+                          label: const Text('Thêm vào Của tôi'),
+                        ),
+                      ),
+                    ]);
                   }
                   if (_loading) return const Padding(padding: EdgeInsets.all(24), child: Center(child: CircularProgressIndicator()));
                   if (_items.isEmpty) return const EmptyState(icon: Icons.search_off, message: 'Không có sản phẩm nào khớp.');
@@ -203,8 +260,11 @@ class _PublishedTabState extends State<_PublishedTab> with AutomaticKeepAliveCli
 
 // ----------------------------------------------------------------------------- tab Của tôi
 class _MineTab extends StatefulWidget {
-  const _MineTab({required this.repo});
+  const _MineTab({required this.repo, required this.revision, required this.onShops, this.now});
   final CatalogRepository repo;
+  final int revision;
+  final VoidCallback onShops;
+  final DateTime? now;
 
   @override
   State<_MineTab> createState() => _MineTabState();
@@ -217,6 +277,14 @@ class _MineTabState extends State<_MineTab> with AutomaticKeepAliveClientMixin {
   bool _loading = true;
   String? _error;
   final _q = TextEditingController();
+  String? _category;
+  bool _staleOnly = false;
+
+  @override
+  void didUpdateWidget(covariant _MineTab oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.revision != widget.revision) _load();
+  }
 
   @override
   bool get wantKeepAlive => true;
@@ -258,6 +326,13 @@ class _MineTabState extends State<_MineTab> with AutomaticKeepAliveClientMixin {
     if (saved == true) await _load();
   }
 
+  Future<void> _open(MaterialItem m) async {
+    await Navigator.of(context).push<bool>(MaterialPageRoute(
+      builder: (_) => MaterialDetailScreen(id: m.id, repo: widget.repo),
+    ));
+    if (mounted) await _load();
+  }
+
   Future<void> _delete(MaterialItem m) async {
     final ok = await showDialog<bool>(
       context: context,
@@ -288,31 +363,52 @@ class _MineTabState extends State<_MineTab> with AutomaticKeepAliveClientMixin {
     if (changed == true) await _load();
   }
 
+  Future<void> _addMenu() async {
+    final choice = await showModalBottomSheet<int>(
+      context: context,
+      showDragHandle: true,
+      builder: (ctx) => SafeArea(child: Column(mainAxisSize: MainAxisSize.min, children: [
+        for (final (index, label, icon) in const [
+          (0, 'Thêm tay', Icons.edit_outlined),
+          (1, 'Nhập file theo mẫu', Icons.table_view_outlined),
+          (2, 'Nhập báo giá qua AI', Icons.auto_awesome),
+          (3, 'Thêm từ cửa hàng', Icons.storefront_outlined),
+        ])
+          ListTile(key: Key('material-add-$index'), leading: Icon(icon), title: Text(label), onTap: () => Navigator.pop(ctx, index)),
+      ])),
+    );
+    if (!mounted || choice == null) return;
+    switch (choice) {
+      case 0:
+        await _edit();
+      case 1:
+      case 2:
+        final changed = await startMaterialImport(context, repo: widget.repo, categories: _cats, ai: choice == 2);
+        if (changed) await _load();
+      case 3:
+        widget.onShops();
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     super.build(context);
     final words = _q.text.trim().toLowerCase().split(RegExp(r'\s+')).where((w) => w.isNotEmpty);
     final shown = [
       for (final m in _items)
-        if (words.every((w) => [m.name, m.brand, m.spec, m.code, m.supplier, m.category].whereType<String>().join(' ').toLowerCase().contains(w))) m,
+        if ((_category == null || m.categoryId == _category) &&
+            (!_staleOnly || isStalePrice(m, now: widget.now)) &&
+            words.every((w) => [m.name, m.brand, m.spec, m.code, m.supplier, m.category].whereType<String>().join(' ').toLowerCase().contains(w))) m,
     ];
+    final staleCount = _items.where((m) => isStalePrice(m, now: widget.now)).length;
     return Scaffold(
-      floatingActionButton: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.end, children: [
-        FloatingActionButton.extended(
-          heroTag: 'fab-import',
-          key: const Key('mine-import'),
-          onPressed: _cats.isEmpty ? null : _import,
-          icon: const Icon(Icons.upload_file),
-          label: const Text('Import'),
-        ),
-        const SizedBox(height: 10),
-        FloatingActionButton.extended(
-          heroTag: 'fab-add',
-          onPressed: _cats.isEmpty ? null : _edit,
-          icon: const Icon(Icons.add),
-          label: const Text('Thêm vật liệu'),
-        ),
-      ]),
+      floatingActionButton: FloatingActionButton.extended(
+        heroTag: 'materials-add',
+        key: const Key('mine-add'),
+        onPressed: _cats.isEmpty ? null : _addMenu,
+        icon: const Icon(Icons.add),
+        label: const Text('Thêm'),
+      ),
       body: _loading && _items.isEmpty
           ? const SkeletonList.tiles(count: 5)
           : _error != null
@@ -334,6 +430,24 @@ class _MineTabState extends State<_MineTab> with AutomaticKeepAliveClientMixin {
                         ),
                       ),
                     ),
+                    SizedBox(height: 44, child: ListView(
+                      scrollDirection: Axis.horizontal,
+                      padding: const EdgeInsets.symmetric(horizontal: 12),
+                      children: [
+                        ChoiceChip(label: const Text('Tất cả'), selected: _category == null, onSelected: (_) => setState(() => _category = null)),
+                        for (final c in _cats.where((c) => _items.any((m) => m.categoryId == c.id)))
+                          Padding(padding: const EdgeInsets.only(left: 6), child: ChoiceChip(
+                            label: Text('${c.name} (${_items.where((m) => m.categoryId == c.id).length})'),
+                            selected: _category == c.id,
+                            onSelected: (_) => setState(() => _category = c.id),
+                          )),
+                        Padding(padding: const EdgeInsets.only(left: 6), child: FilterChip(
+                          label: Text('⚠ Giá cũ ($staleCount)'),
+                          selected: _staleOnly,
+                          onSelected: (v) => setState(() => _staleOnly = v),
+                        )),
+                      ],
+                    )),
                     if (_items.isEmpty)
                       EmptyState(
                         icon: Icons.inventory_2_outlined,
@@ -342,7 +456,7 @@ class _MineTabState extends State<_MineTab> with AutomaticKeepAliveClientMixin {
                         onAction: _cats.isEmpty ? null : _import,
                       ),
                     for (final m in shown)
-                      _MyMaterialTile(item: m, onEdit: () => _edit(m), onPhoto: () => _photo(m), onDelete: () => _delete(m)),
+                      _MyMaterialTile(item: m, stale: isStalePrice(m, now: widget.now), onOpen: () => _open(m), onEdit: () => _edit(m), onPhoto: () => _photo(m), onDelete: () => _delete(m)),
                   ]),
                 ),
     );
@@ -350,8 +464,10 @@ class _MineTabState extends State<_MineTab> with AutomaticKeepAliveClientMixin {
 }
 
 class _MyMaterialTile extends StatelessWidget {
-  const _MyMaterialTile({required this.item, required this.onEdit, required this.onPhoto, required this.onDelete});
+  const _MyMaterialTile({required this.item, required this.onOpen, required this.onEdit, required this.onPhoto, required this.onDelete, this.stale = false});
   final MaterialItem item;
+  final VoidCallback onOpen;
+  final bool stale;
   final VoidCallback onEdit;
   final VoidCallback onPhoto;
   final VoidCallback onDelete;
@@ -367,14 +483,15 @@ class _MyMaterialTile extends StatelessWidget {
       if (m.color != null) (Icons.palette_outlined, m.color!),
       if (m.origin != null) (Icons.public, m.origin!),
       if (m.supplier != null) (Icons.storefront_outlined, m.supplier!),
-      if (m.quotedAt != null) (Icons.event_outlined, 'Báo giá ${_vnDate(m.quotedAt!)}'),
+      if ((m.quotedAt ?? m.updatedAt ?? m.createdAt) case final date?)
+        (Icons.event_outlined, _vnDate(date)),
     ];
     final ps = m.priceSource ?? 'manual';
     return Card(
       margin: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
       clipBehavior: Clip.antiAlias,
       child: InkWell(
-        onTap: onEdit,
+        onTap: onOpen,
         child: Padding(
           padding: const EdgeInsets.all(12),
           child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -412,7 +529,8 @@ class _MyMaterialTile extends StatelessWidget {
               ]),
             ),
             Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
-              Text(vnd(m.unitPrice), style: TextStyle(fontWeight: FontWeight.w700, fontSize: 15, color: scheme.primary)),
+                  Text(vnd(m.unitPrice), style: TextStyle(fontWeight: FontWeight.w700, fontSize: 15, color: stale ? Colors.amber.shade800 : scheme.primary)),
+              if (stale) Text('giá cũ > 90 ngày', style: TextStyle(color: Colors.amber.shade800, fontSize: 11)),
               Text('/${m.unit}', style: TextStyle(fontSize: 12, color: scheme.outline)),
               PopupMenuButton<String>(
                 key: Key('mine-menu-${m.id}'),

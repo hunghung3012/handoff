@@ -5,7 +5,7 @@ import { camelize } from '../../shared/case.js';
 import { AppError } from '../../shared/errors.js';
 import { fold } from '../../shared/text.js';
 import type { ImportRow, MaterialImport } from '../../store/types.js';
-import { catalogService } from '../catalog/catalog.service.js';
+import { catalogService, recordPrice } from '../catalog/catalog.service.js';
 
 export const MessageBody = z.object({ text: z.string().trim().min(1).max(2000) });
 export const CommitBody = z.object({
@@ -182,10 +182,13 @@ export function materialImportsService(deps: Deps) {
           };
           const old = mine.get(key(r));
           if (old) {
-            await s.contractorMaterials.update(old.id, { ...data, updatedAt: now });
+            const x = await s.contractorMaterials.update(old.id, { ...data, updatedAt: now });
+            // C6 [1]: lịch sử giá chỉ ghi khi giá đổi.
+            if (x.unitPriceVnd !== old.unitPriceVnd) await recordPrice(s, x, m.mode);
             updated++;
           } else {
             const x = await s.contractorMaterials.create({ ...data, contractorId: uid });
+            await recordPrice(s, x, m.mode);
             mine.set(key(x), x);
             created++;
           }

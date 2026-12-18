@@ -650,6 +650,31 @@ export const MIGRATIONS: { name: string; up: (s: string) => string }[] = [
     name: '0024_saved_shop_hours',
     up: (s) => `ALTER TABLE ${s}.saved_shops ADD COLUMN opening_hours jsonb;`,
   },
+  {
+    // C6 [1]: lịch sử giá vật liệu thợ. Mốc đầu cho vật liệu đang có = giá hiện tại.
+    name: '0025_material_price_history',
+    up: (s) => `
+      CREATE TABLE ${s}.material_price_history (
+        id uuid PRIMARY KEY,
+        contractor_id text NOT NULL,
+        material_id uuid NOT NULL REFERENCES ${s}.contractor_materials(id) ON DELETE CASCADE,
+        unit_price_vnd bigint NOT NULL CHECK (unit_price_vnd > 0),
+        price_source text NOT NULL CHECK (price_source IN ('manual','document','user','catalog')),
+        price_ref text,
+        quoted_at date,
+        supplier text,
+        via text NOT NULL CHECK (via IN ('manual','template','ai','catalog')),
+        import_batch_id uuid,
+        created_at timestamptz NOT NULL DEFAULT now()
+      );
+      CREATE INDEX material_price_history_material ON ${s}.material_price_history (material_id, created_at);
+      INSERT INTO ${s}.material_price_history
+        (id, contractor_id, material_id, unit_price_vnd, price_source, price_ref, quoted_at, supplier, via, import_batch_id, created_at)
+      SELECT gen_random_uuid(), contractor_id, id, unit_price_vnd, price_source, price_ref, quoted_at, supplier,
+             CASE WHEN price_source = 'catalog' THEN 'catalog' ELSE source END, import_batch_id, coalesce(updated_at, created_at)
+      FROM ${s}.contractor_materials;
+    `,
+  },
 ];
 
 /** Tạo schema nếu chưa có rồi chạy các migration chưa chạy, mỗi cái trong 1 transaction. */

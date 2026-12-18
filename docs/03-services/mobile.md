@@ -52,7 +52,9 @@ lib/
 
 ## Vật liệu (C1)
 `features/catalog/`: `CatalogRepository` (`/v1/catalog/*`, `/v1/me/materials`), `pickMaterial(context, resourceId:)`
-→ `MaterialItem?` (màn "Chọn vật liệu"), `MyMaterialsScreen`. Dự toán gửi `MaterialItem.toRef()` (chỉ id).
+→ `MaterialItem?` (màn "Chọn vật liệu"). `MaterialsTab` có Của tôi, Sở XD và Cửa hàng; `MaterialDetailScreen`
+hiển thị lịch sử giá và dự toán đang dùng. `MaterialFormDialog` dùng chung khi thêm hoặc sửa.
+Dự toán gửi `MaterialItem.toRef()` (chỉ id). Màn chọn hỗ trợ thêm mới và mở cửa hàng.
 Chi tiết: [docs/01-requirements/features/c1-material-catalog.md](../01-requirements/features/c1-material-catalog.md).
 
 ## Ảnh tiến độ, ảnh nghiệm thu (F1, H1)
@@ -97,7 +99,7 @@ danh sách "Đã thử" của khu vực. Ảnh mẫu tải thẳng từ gateway 
   là gửi ngay. Test: `test/assistant_test.dart`.
 
 ## Cửa hàng vật tư (C7)
-`features/shops/`: tab thứ 4 "Cửa hàng" của thợ, chỉ dựng khi mở lần đầu (xin quyền vị trí, tốn lượt Serper).
+`features/shops/`: mục "Cửa hàng" trong tab Vật tư, chỉ dựng khi mở lần đầu (xin quyền vị trí, tốn lượt Serper).
 `ShopsRepository` (`/v1/shops/keywords`, `GET /v1/shops/search`). `ShopsScreen`: tâm = GPS, lỗi GPS → dự án đầu tiên có
 toạ độ (không thì tâm mặc định) + ghi chú; nút "Đổi": GPS / từng dự án có toạ độ / chọn trên bản đồ. Tick sẵn từ khoá
 `default` (3 từ), tick thêm / bỏ tick / gõ thêm (≤ 5). Đầu danh sách ghi bán kính, số tiệm bị ẩn khi vượt giới hạn. Thẻ: km, sao + lượt (Google), loại, địa chỉ, giờ hôm nay, nút Gọi (tắt khi không

@@ -33,6 +33,10 @@ class CatalogRepository {
   /// Chi tiết (văn bản nguồn, khoảng giá nhóm) — để hiển thị, giữ dạng Json.
   Future<Result<Json>> detail(String id) => _api.get('/v1/catalog/materials/${Uri.encodeComponent(id)}', (j) => j as Json);
 
+  /// C6 [4]: chi tiết vật liệu của thợ.
+  Future<Result<MaterialDetail>> materialDetail(String id) =>
+      _api.get('/v1/me/materials/${Uri.encodeComponent(id)}', (j) => MaterialDetail.fromJson(j as Json));
+
   Future<Result<List<MaterialItem>>> mine() => _api.get(
         '/v1/me/materials',
         (j) => [for (final x in (j as Json)['items'] as List) MaterialItem.fromJson(x as Json)],
@@ -51,6 +55,7 @@ class CatalogRepository {
     String? origin,
     String? supplier,
     String? quotedAt,
+    String? fromCatalogId,
   }) {
     final body = {
       'categoryId': categoryId,
@@ -64,6 +69,7 @@ class CatalogRepository {
       if (origin != null && origin.isNotEmpty) 'origin': origin,
       if (supplier != null && supplier.isNotEmpty) 'supplier': supplier,
       if (quotedAt != null && quotedAt.isNotEmpty) 'quotedAt': quotedAt,
+      'fromCatalogId': ?fromCatalogId,
     };
     parse(dynamic j) => MaterialItem.fromJson(j as Json);
     return id == null ? _api.post('/v1/me/materials', body, parse) : _api.patch('/v1/me/materials/$id', body, parse);

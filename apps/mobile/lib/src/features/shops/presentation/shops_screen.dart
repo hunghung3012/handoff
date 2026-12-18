@@ -9,7 +9,7 @@ import '../../../core/di/injector.dart';
 import '../../../core/maps/maps.dart';
 import '../../../core/result/result.dart';
 import '../../catalog/data/catalog_repository.dart';
-import '../../catalog/presentation/my_materials_screen.dart';
+import '../../catalog/presentation/material_form_dialog.dart';
 import '../../projects/data/projects_repository.dart';
 import '../../projects/domain/project.dart';
 import '../data/saved_shops_repository.dart';

@@ -13,6 +13,7 @@ import type {
   Invite,
   Measurement,
   MaterialImport,
+  MaterialPriceEntry,
   Photo,
   Milestone,
   ProgressUpdate,
@@ -113,6 +114,7 @@ export function createMemoryStore(file?: string): Store {
   const projects = table<Project>(db, 'projects', save);
   const invites = table<Invite>(db, 'invites', save);
   const materials = table<ContractorMaterial>(db, 'contractorMaterials', save);
+  const priceHistory = table<MaterialPriceEntry>(db, 'materialPriceHistory', save);
   const keyed = <T extends { id: string; createdAt: string; updatedAt: string }>(name: string) => keyedTable<T>(db, name, save);
   const scoped = <T extends Row & { projectId: string }>(name: string) => {
     const t = table<T>(db, name, save);
@@ -153,8 +155,14 @@ export function createMemoryStore(file?: string): Store {
       listByContractor: async (cid) => materials.all().filter((m) => m.contractorId === cid),
       async remove(id) {
         db.contractorMaterials?.delete(id);
+        // Như ON DELETE CASCADE của Postgres.
+        for (const e of priceHistory.all()) if (e.materialId === id) db.materialPriceHistory?.delete(e.id);
         save();
       },
+    },
+    materialPriceHistory: {
+      create: priceHistory.create,
+      listByMaterial: async (mid) => priceHistory.all().filter((e) => e.materialId === mid),
     },
     measurements: scoped<Measurement>('measurements'),
     estimates: scoped<Estimate>('estimates'),

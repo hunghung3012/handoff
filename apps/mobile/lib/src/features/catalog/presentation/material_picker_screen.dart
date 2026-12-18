@@ -7,6 +7,8 @@ import '../../../core/di/injector.dart';
 import '../../../core/result/result.dart';
 import '../data/catalog_repository.dart';
 import '../domain/material.dart';
+import '../../shops/presentation/shops_screen.dart';
+import 'material_form_dialog.dart';
 
 /// Mở màn "Chọn vật liệu". [resourceId]: chỉ hiện nhóm thay được tài nguyên đó (mở từ hạng mục dự toán).
 /// Trả vật liệu đã chọn (null nếu quay lại). [selectMode]=false: chỉ xem danh mục (vd. từ hồ sơ thợ).
@@ -150,6 +152,19 @@ class _MaterialPickerScreenState extends State<MaterialPickerScreen> {
     if (picked != null && mounted) Navigator.pop(context, picked);
   }
 
+  Future<void> _addMaterial() async {
+    final saved = await showDialog<MaterialItem>(
+      context: context,
+      builder: (_) => MaterialFormDialog(repo: _repo, categories: _cats, initialCategoryId: _cat?.id, returnItem: true),
+    );
+    if (saved != null && mounted) Navigator.pop(context, saved);
+  }
+
+  Future<void> _shops() async {
+    await Navigator.of(context).push<void>(MaterialPageRoute(builder: (_) => const ShopsScreen()));
+    if (mounted) await _search();
+  }
+
   PriceRange? _groupOf(MaterialItem m) => _cats.where((c) => c.id == m.categoryId).firstOrNull?.groupPrice;
 
   @override
@@ -240,6 +255,15 @@ class _MaterialPickerScreenState extends State<MaterialPickerScreen> {
                   child: Text(_loading ? 'Đang tải…' : 'Tải thêm (${_total - _items.length})'),
                 ),
               ),
+            if (widget.selectMode) ...[
+              const Divider(),
+              Padding(padding: const EdgeInsets.symmetric(horizontal: 12), child: Wrap(spacing: 8, children: [
+                OutlinedButton.icon(key: const Key('picker-add-material'), onPressed: _cats.isEmpty ? null : _addMaterial,
+                  icon: const Icon(Icons.add), label: const Text('Thêm vật liệu mới')),
+                OutlinedButton.icon(key: const Key('picker-shops'), onPressed: _shops,
+                  icon: const Icon(Icons.storefront_outlined), label: const Text('Tìm cửa hàng gần')),
+              ])),
+            ],
           ]),
         ),
       ]),
@@ -305,6 +329,8 @@ class MaterialCard extends StatelessWidget {
         subtitle: Wrap(spacing: 6, runSpacing: 2, crossAxisAlignment: WrapCrossAlignment.center, children: [
           if (item.subtitle.isNotEmpty) Text(item.subtitle),
           _Tag(item.custom ? 'Giá thợ nhập' : 'Sở XD HN Q3/2026', color: item.custom ? scheme.tertiaryContainer : scheme.secondaryContainer),
+          if (item.custom && isStalePrice(item))
+            _Tag('Giá cũ > 90 ngày', color: Colors.amber.shade100, icon: Icons.warning_amber_rounded),
           if (!item.verified && !item.custom)
             Tooltip(
               message: item.issues.join('\n'),

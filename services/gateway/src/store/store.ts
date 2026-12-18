@@ -8,6 +8,7 @@ import type {
   Invite,
   Measurement,
   MaterialImport,
+  MaterialPriceEntry,
   Photo,
   Milestone,
   ProgressUpdate,
@@ -103,6 +104,11 @@ export interface Store {
     listByContractor(contractorId: string): Promise<ContractorMaterial[]>;
     update(id: string, patch: Partial<ContractorMaterial>): Promise<ContractorMaterial>;
     remove(id: string): Promise<void>;
+  };
+  /** C6 [1]: lịch sử giá vật liệu thợ (xoá vật liệu → xoá lịch sử). */
+  materialPriceHistory: {
+    create(e: Omit<MaterialPriceEntry, 'id' | 'createdAt'>): Promise<MaterialPriceEntry>;
+    listByMaterial(materialId: string): Promise<MaterialPriceEntry[]>;
   };
   /** C7: đại lý đã lưu của thợ (duy nhất theo contractorId + placeKey). */
   savedShops: {

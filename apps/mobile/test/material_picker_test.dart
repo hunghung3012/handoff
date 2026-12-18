@@ -5,6 +5,7 @@ import 'package:dio/dio.dart' show CancelToken;
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:handoff_mobile/src/common/common.dart';
+import 'package:handoff_mobile/src/core/di/injector.dart';
 import 'package:handoff_mobile/src/core/result/result.dart';
 import 'package:handoff_mobile/src/features/catalog/data/catalog_repository.dart';
 import 'package:handoff_mobile/src/features/catalog/domain/material.dart';
@@ -28,6 +29,9 @@ MaterialItem _m(String id, String name, {int? price = 158000, bool verified = tr
 
 /// Repository giả: ghi lại bộ lọc đã gửi, trả 3 sản phẩm / trang (tổng 4) + 1 vật liệu của thợ.
 class _FakeRepo implements CatalogRepository {
+  String? savedCategory;
+  @override
+  Future<Result<MaterialDetail>> materialDetail(String id) async => throw UnimplementedError();
   final queries = <(MaterialFilter, int)>[];
   final all = [
     _m('a', 'Gạch lát ceramic 60*60 cm', brand: 'NPG Hưng Yên', size: '600x600 mm'),
@@ -60,8 +64,11 @@ class _FakeRepo implements CatalogRepository {
   @override
   Future<Result<void>> deleteMine(String id) async => const Ok(null);
   @override
-  Future<Result<MaterialItem>> saveMine({String? id, required String categoryId, required String name, String? brand, String? spec, required int unitPriceVnd, String? note, String? code, String? color, String? origin, String? supplier, String? quotedAt}) async =>
-      throw UnimplementedError();
+  Future<Result<MaterialItem>> saveMine({String? id, required String categoryId, required String name, String? brand, String? spec, required int unitPriceVnd, String? note, String? code, String? color, String? origin, String? supplier, String? quotedAt, String? fromCatalogId}) async {
+    savedCategory = categoryId;
+    return Ok(MaterialItem(id: 'created', categoryId: categoryId, name: name, unit: 'm2', unitPrice: unitPriceVnd,
+      custom: true, selectable: true, verified: false, sourceLabel: 'Giá thợ nhập'));
+  }
   @override
   Future<Result<Uint8List>> importTemplate() async => throw UnimplementedError();
   @override
@@ -100,6 +107,23 @@ Future<(_FakeRepo, MaterialItem? Function())> _open(WidgetTester t) async {
 }
 
 void main() {
+  setUpAll(() {
+    if (!getIt.isRegistered<BackgroundTasks>()) getIt.registerSingleton(BackgroundTasks());
+  });
+
+  testWidgets('C6 [5]: thêm vật liệu mới trả ngay về màn gọi', (t) async {
+    final (repo, picked) = await _open(t);
+    await t.ensureVisible(find.byKey(const Key('picker-add-material')));
+    await t.tap(find.byKey(const Key('picker-add-material')));
+    await t.pumpAndSettle();
+    await t.enterText(find.byKey(const Key('mm-name')), 'Gạch mới');
+    await t.enterText(find.byKey(const Key('mm-price')), '180000');
+    await t.tap(find.text('Lưu'));
+    await t.pumpAndSettle();
+    expect(repo.savedCategory, _tile.id);
+    expect(picked()?.id, 'created');
+  });
+
   testWidgets('hiện vật liệu của thợ + sản phẩm công bố, nhãn nguồn, cờ chưa kiểm chứng, giá nhóm; tải thêm', (t) async {
     final (repo, _) = await _open(t);
     expect(repo.queries.first.$1.resourceId, 'tile_floor');

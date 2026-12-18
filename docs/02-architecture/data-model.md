@@ -16,6 +16,8 @@ contractors/{uid}            displayName, phoneE164?, emailLower?, companyName?,
                              createdAt, updatedAt
 contractor_materials/{id}    contractorId, categoryId (nhóm C1), name, brand?, spec?, unit (theo nhóm), unitPriceVnd (chưa VAT),
                              note? (nguồn giá), photo?{publicId,version,format}, createdAt, updatedAt?
+material_price_history/{id}  contractorId, materialId, unitPriceVnd, priceSource, priceRef?, quotedAt?, supplier?,
+                             via(manual|template|ai|catalog), importBatchId?, createdAt
 clients/{clientId}           contractorId, name, phoneE164?, emailLower?, linkedUid?, createdAt
 projects/{projectId}         contractorId, clientId, clientUid?, name, address, location?:Place,
                              region, status, rooms[],

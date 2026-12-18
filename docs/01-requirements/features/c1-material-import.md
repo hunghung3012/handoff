@@ -1,11 +1,13 @@
 # Quản lý vật liệu + nhập từ file (số 12–13)
 
-Trang thử: app Flutter route **`/dev/materials`** (chưa gắn menu), gọi API thật. Thiết kế: [ADR-0013](../../04-decisions/0013-ai-material-import-mapping.md).
+Tab **Vật tư** của thợ gọi API gateway. Lối vào `/dev/materials` chuyển về tab này. Thiết kế nhập file: [ADR-0013](../../04-decisions/0013-ai-material-import-mapping.md).
 
 ## Màn hình
-- Tab **Sở Xây dựng**: công bố giá Sở XD Hà Nội, tìm + lọc nhóm, chỉ xem (bấm xem chi tiết nguồn).
-- Tab **Của tôi**: vật liệu của thợ (ảnh, mã SP, hãng, quy cách, màu, xuất xứ, nhà cung cấp, ngày báo giá, ghi chú;
-  trống = không hiện), nhãn nguồn giá + cách nhập; thêm / sửa / xoá / đổi ảnh; nút **Import**:
+- **Của tôi** mặc định: tìm, lọc nhóm, lọc giá quá 90 ngày. Chạm vật liệu để xem chi tiết, lịch sử giá và dự toán đang dùng.
+  Nút **Thêm** mở các cách thêm tay, nhập file theo mẫu, nhập qua AI và chuyển sang Cửa hàng.
+- **Sở XD**: tìm và lọc công bố giá; thêm vào Của tôi bằng giá máy chủ. Sản phẩm chưa quy đổi được giá có nút thêm bị vô hiệu hóa kèm lý do.
+- **Cửa hàng**: tìm và lưu đại lý trong mục Cửa hàng của tab Vật tư.
+- Các cách nhập file
   - **Tài liệu theo mẫu**: tải file mẫu `.xlsx` (tiêu đề cột cố định + sheet nhóm, cột Nhóm chọn từ danh sách).
     File Excel / CSV / PDF có chữ đúng tiêu đề. Sai → hộp lỗi theo dòng / cột, không nhập dòng nào.
   - **Import qua AI**: file báo giá bất kỳ → khung chat: AI tóm tắt cách hiểu file và **lượt nào cũng dựng bảng**

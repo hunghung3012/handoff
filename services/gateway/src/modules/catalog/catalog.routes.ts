@@ -2,7 +2,7 @@ import type { FastifyInstance } from 'fastify';
 import type { Deps } from '../../deps.js';
 import { requireUser } from '../../shared/auth.js';
 import { AppError } from '../../shared/errors.js';
-import { ContractorMaterialBody, ContractorMaterialPatch, MaterialQuery } from './catalog.schema.js';
+import { ContractorMaterialCreate, ContractorMaterialPatch, MaterialQuery } from './catalog.schema.js';
 import { catalogService } from './catalog.service.js';
 
 type P = { Params: { id: string } };
@@ -30,8 +30,11 @@ export async function catalogRoutes(app: FastifyInstance, deps: Deps) {
   app.post('/v1/me/materials', async (req, reply) => {
     const u = requireUser(req, 'contractor');
     reply.status(201);
-    return svc.create(u.uid, ContractorMaterialBody.parse(req.body));
+    return svc.create(u.uid, ContractorMaterialCreate.parse(req.body));
   });
+
+  /** C6 [2]: chi tiết vật liệu của thợ + lịch sử giá + dự toán đang dùng. */
+  app.get<P>('/v1/me/materials/:id', async (req) => svc.mineDetail(requireUser(req, 'contractor').uid, req.params.id));
 
   app.patch<P>('/v1/me/materials/:id', async (req) =>
     svc.update(requireUser(req, 'contractor').uid, req.params.id, ContractorMaterialPatch.parse(req.body)),

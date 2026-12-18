@@ -29,7 +29,7 @@ src/
     geo/                  # /v1/geo/reverse, /v1/geo/search qua GeoProvider, giới hạn tần suất / người dùng
     auth/                 # /v1/auth/config, /v1/me, /v1/auth/register (chọn vai trò lần đầu, Firebase)
     health/               # GET /health
-    catalog/              # C1: /v1/catalog/categories|materials (estimator) + /v1/me/materials (vật liệu thợ tự nhập)
+    catalog/              # C1, C6: catalog, vật liệu của thợ, chi tiết và lịch sử giá
     material-imports/     # C6: nhập vật liệu từ file theo mẫu / qua AI (phiên, bảng đã kiểm, nhập)
     clients/              # A3: khách hàng của thợ
     profiles/             # A2: hồ sơ thợ (/v1/me/profile, logo), thẻ thợ cho khách của dự án
@@ -51,6 +51,13 @@ test/                     # vitest, gọi app.inject()
 ```
 
 ## Lưu dữ liệu
+
+### Vật liệu của thợ (C6)
+
+`GET /v1/me/materials/:id` trả vật liệu, lịch sử giá mới trước và danh sách dự toán đang dùng.
+`POST /v1/me/materials` nhận `fromCatalogId` để thêm từ Sở XD. Gateway lấy giá công bố theo khu vực
+mặc định của thợ và ghi nguồn `catalog`. Tạo mới hoặc đổi giá ghi một mốc vào `material_price_history`.
+Nhập file ghi lịch sử trong cùng giao dịch. Xoá vật liệu sẽ xoá các mốc giá liên quan.
 `STORAGE_MODE=file` (mặc định trong `.env.example`): dữ liệu ghi ra `services/gateway/.data/db.json` (đã gitignore) sau mỗi lần sửa, tắt server không mất. Xoá file để làm lại từ đầu. Test dùng `memory`.
 
 ## Đăng nhập
