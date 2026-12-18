@@ -16,6 +16,8 @@ import 'package:handoff_mobile/src/features/catalog/presentation/import/import_s
 import 'package:handoff_mobile/src/features/catalog/presentation/materials_tab.dart';
 import 'package:handoff_mobile/src/features/catalog/presentation/material_form_dialog.dart';
 
+import 'helpers/ui.dart';
+
 const _tile = MaterialCategory(id: 'gach-lat-nen', name: 'Gạch lát nền', unit: 'm2', resourceId: 'tile_floor');
 
 ImportRow _row(String ref, {String? name, int? price, bool ok = true, List<String> ai = const [], List<String> issues = const []}) =>
@@ -99,6 +101,15 @@ class _FakeRepo implements CatalogRepository {
 }
 
 void main() {
+  testWidgets('UI [1]: khoảng cách giữa tên sản phẩm và hãng', (t) async {
+    await t.binding.setSurfaceSize(const Size(400, 800));
+    await t.pumpWidget(uiApp(MaterialFormDialog(repo: _FakeRepo(), categories: const [_tile])));
+    await t.pumpAndSettle();
+    final name = find.byWidgetPredicate((w) => w is InputDecorator && w.decoration.labelText == 'Tên sản phẩm');
+    final brand = find.byWidgetPredicate((w) => w is InputDecorator && w.decoration.labelText == 'Hãng / nhà sản xuất');
+    expect(t.getRect(brand).top - t.getRect(name).bottom, greaterThanOrEqualTo(10));
+  });
+
   setUpAll(() {
     if (!getIt.isRegistered<BackgroundTasks>()) getIt.registerSingleton(BackgroundTasks());
   });

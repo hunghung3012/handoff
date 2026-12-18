@@ -355,7 +355,7 @@ class _QuoteDetailScreenState extends State<QuoteDetailScreen> {
         Row(
           children: [
             _date('Bắt đầu', _start, () => _pickDate(true), const Key('quote-start')),
-            SizedBox(width: 10.w),
+            const SizedBox(width: UIConst.fieldGap),
             _date('Kết thúc', _end, () => _pickDate(false), const Key('quote-end')),
           ],
         ),
@@ -417,7 +417,7 @@ class _QuoteDetailScreenState extends State<QuoteDetailScreen> {
                 children: [_section('Bảo hành (tháng)'), _field(_warranty, '12', number: true)],
               ),
             ),
-            SizedBox(width: 10.w),
+            const SizedBox(width: UIConst.fieldGap),
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,

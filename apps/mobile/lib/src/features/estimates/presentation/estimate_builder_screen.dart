@@ -130,6 +130,7 @@ class _EstimateBuilderScreenState extends State<EstimateBuilderScreen> {
           title: const Text('Ghi đè đơn giá vật liệu'),
           content: Column(
             mainAxisSize: MainAxisSize.min,
+            spacing: UIConst.fieldGap,
             children: [
               DropdownButtonFormField<Json>(
                 initialValue: mat,
@@ -318,7 +319,7 @@ class _EstimateBuilderScreenState extends State<EstimateBuilderScreen> {
             Row(
               children: [
                 for (final (i, l) in const ['Chi phí chung %', 'Lợi nhuận %', 'VAT %'].indexed) ...[
-                  if (i > 0) const SizedBox(width: 8),
+                  if (i > 0) const SizedBox(width: UIConst.fieldGap),
                   Expanded(
                     child: TextField(
                       controller: _markup[i],
@@ -328,6 +329,7 @@ class _EstimateBuilderScreenState extends State<EstimateBuilderScreen> {
                 ],
               ],
             ),
+            const SizedBox(height: UIConst.fieldGap),
             TextField(
               controller: _name,
               decoration: const InputDecoration(labelText: 'Tên phương án (tuỳ chọn, vd. Cơ bản, Cao cấp)'),

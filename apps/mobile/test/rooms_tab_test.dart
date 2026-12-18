@@ -8,6 +8,23 @@ import 'helpers/fake_api.dart';
 import 'helpers/ui.dart';
 
 void main() {
+  testWidgets('UI [1]: khoảng cách giữa loại và tên khu vực', (t) async {
+    await t.binding.setSurfaceSize(const Size(400, 800));
+    await bootWithFakeApi({
+      'GET /v1/projects/p1/rooms': (_) => {'items': []},
+      'GET /v1/projects/p1/photos?kind=measure': (_) => {'items': []},
+      'GET /v1/projects/p1/room-conditions': (_) => {'items': []},
+    }, signIn: false);
+    await t.pumpWidget(uiApp(const RoomsTab(projectId: 'p1', canEdit: true)));
+    await t.pumpAndSettle();
+    await t.tap(find.text('Thêm khu vực').first);
+    await t.pumpAndSettle();
+    final kind = find.byWidgetPredicate((w) => w is InputDecorator && w.decoration.labelText == 'Loại khu vực');
+    final name = find.byWidgetPredicate((w) => w is InputDecorator && w.decoration.labelText == 'Tên khu vực');
+    expect(t.getRect(name).top - t.getRect(kind).bottom, greaterThanOrEqualTo(10));
+    await getIt<SessionCubit>().close();
+  });
+
   testWidgets('UI [2]: tình trạng tường và hàng nút thẳng lề thẻ', (t) async {
     await t.binding.setSurfaceSize(const Size(1000, 760));
     await bootWithFakeApi({

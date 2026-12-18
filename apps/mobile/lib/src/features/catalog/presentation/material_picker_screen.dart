@@ -130,7 +130,7 @@ class _MaterialPickerScreenState extends State<MaterialPickerScreen> {
       context: context,
       builder: (ctx) => AlertDialog(
         title: Text('Khoảng giá (đ/${_cat?.unit ?? 'đơn vị'})'),
-        content: Column(mainAxisSize: MainAxisSize.min, children: [
+        content: Column(mainAxisSize: MainAxisSize.min, spacing: UIConst.fieldGap, children: [
           TextField(key: const Key('price-min'), controller: lo, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'Từ')),
           TextField(key: const Key('price-max'), controller: hi, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'Đến')),
         ]),
