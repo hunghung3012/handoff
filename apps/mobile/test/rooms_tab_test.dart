@@ -8,6 +8,34 @@ import 'helpers/fake_api.dart';
 import 'helpers/ui.dart';
 
 void main() {
+  testWidgets('UI [2]: tình trạng tường và hàng nút thẳng lề thẻ', (t) async {
+    await t.binding.setSurfaceSize(const Size(1000, 760));
+    await bootWithFakeApi({
+      'GET /v1/projects/p1/rooms': (_) => {
+        'items': [
+          {
+            'id': 'r1', 'name': 'Phòng khách', 'kind': 'living',
+            'measurement': {
+              'id': 'm1', 'status': 'confirmed', 'source': 'manual',
+              'lengthM': '5', 'widthM': '4', 'heightM': '3',
+            },
+          },
+        ],
+      },
+      'GET /v1/projects/p1/photos?kind=measure': (_) => {'items': []},
+      'GET /v1/projects/p1/room-conditions': (_) => {'items': []},
+    }, signIn: false);
+    await t.pumpWidget(uiApp(const RoomsTab(projectId: 'p1', canEdit: true)));
+    await t.pumpAndSettle();
+    final icon = t.getRect(find.byIcon(Icons.photo_camera_outlined));
+    final confirmed = t.getRect(find.text('Đã xác nhận: 5 × 4 × 3 m'));
+    final card = t.getRect(find.byType(Card));
+    final capture = t.getRect(find.text('+ Chụp tình trạng tường'));
+    expect((icon.left - confirmed.left).abs(), lessThanOrEqualTo(6));
+    expect((capture.right - (card.right - 24)).abs(), lessThanOrEqualTo(4));
+    await getIt<SessionCubit>().close();
+  });
+
   testWidgets('thẻ khu vực chỉ hiện ảnh đo (measure), không lẫn ảnh tình trạng tường / xem trước', (t) async {
     await t.binding.setSurfaceSize(const Size(500, 900));
     final api = await bootWithFakeApi({
