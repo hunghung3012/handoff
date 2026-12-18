@@ -51,6 +51,7 @@ class CatalogRepository {
     String? origin,
     String? supplier,
     String? quotedAt,
+    String? fromCatalogId,
   }) {
     final body = {
       'categoryId': categoryId,
@@ -64,6 +65,7 @@ class CatalogRepository {
       if (origin != null && origin.isNotEmpty) 'origin': origin,
       if (supplier != null && supplier.isNotEmpty) 'supplier': supplier,
       if (quotedAt != null && quotedAt.isNotEmpty) 'quotedAt': quotedAt,
+      'fromCatalogId': ?fromCatalogId,
     };
     parse(dynamic j) => MaterialItem.fromJson(j as Json);
     return id == null ? _api.post('/v1/me/materials', body, parse) : _api.patch('/v1/me/materials/$id', body, parse);

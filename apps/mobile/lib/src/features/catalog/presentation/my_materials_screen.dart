@@ -164,6 +164,7 @@ class MaterialFormDialog extends StatefulWidget {
     this.initialNote,
     this.initialCategoryId,
     this.savedShops,
+    this.catalogItem,
   });
   final CatalogRepository repo;
   final List<MaterialCategory> categories;
@@ -176,6 +177,8 @@ class MaterialFormDialog extends StatefulWidget {
 
   /// Nguồn "Đại lý đã lưu"; mặc định lấy trong DI (không có thì ẩn nút chọn).
   final SavedShopsRepository? savedShops;
+  /// C6 [3]: thông tin công bố giá để điền sẵn khi thêm mới.
+  final MaterialItem? catalogItem;
 
   @override
   State<MaterialFormDialog> createState() => MaterialFormDialogState();
@@ -183,14 +186,15 @@ class MaterialFormDialog extends StatefulWidget {
 
 class MaterialFormDialogState extends State<MaterialFormDialog> {
   late String _cat = widget.item?.categoryId ??
+      widget.catalogItem?.categoryId ??
       (widget.categories.any((c) => c.id == widget.initialCategoryId) ? widget.initialCategoryId! : null) ??
       widget.categories.firstWhere((c) => c.resourceId != null, orElse: () => widget.categories.first).id;
   late final SavedShopsRepository? _savedShops =
       widget.savedShops ?? (getIt.isRegistered<SavedShopsRepository>() ? getIt<SavedShopsRepository>() : null);
-  late final _name = TextEditingController(text: widget.item?.name);
-  late final _brand = TextEditingController(text: widget.item?.brand);
-  late final _spec = TextEditingController(text: widget.item?.spec);
-  late final _price = TextEditingController(text: widget.item?.unitPrice?.toString());
+  late final _name = TextEditingController(text: (widget.item ?? widget.catalogItem)?.name);
+  late final _brand = TextEditingController(text: (widget.item ?? widget.catalogItem)?.brand);
+  late final _spec = TextEditingController(text: (widget.item ?? widget.catalogItem)?.spec);
+  late final _price = TextEditingController(text: (widget.item ?? widget.catalogItem)?.unitPrice?.toString());
   late final _note = TextEditingController(text: widget.item?.note ?? widget.initialNote);
   late final _code = TextEditingController(text: widget.item?.code);
   late final _color = TextEditingController(text: widget.item?.color);
@@ -253,12 +257,13 @@ class MaterialFormDialogState extends State<MaterialFormDialog> {
         origin: _origin.text.trim(),
         supplier: _supplier.text.trim(),
         quotedAt: quoted,
+        fromCatalogId: widget.catalogItem?.id,
       ),
       success: (m) => 'Đã lưu "${m.name}"',
     );
     if (!mounted) return;
     setState(() => _busy = false);
-    r.when(ok: (_) => Navigator.pop(context, true), err: (e) => setState(() => _error = e.message));
+    r.when(ok: (m) => Navigator.pop(context, widget.catalogItem == null ? true : m), err: (e) => setState(() => _error = e.message));
   }
 
   @override

@@ -60,7 +60,7 @@ class _FakeRepo implements CatalogRepository {
   @override
   Future<Result<void>> deleteMine(String id) async => const Ok(null);
   @override
-  Future<Result<MaterialItem>> saveMine({String? id, required String categoryId, required String name, String? brand, String? spec, required int unitPriceVnd, String? note, String? code, String? color, String? origin, String? supplier, String? quotedAt}) async =>
+  Future<Result<MaterialItem>> saveMine({String? id, required String categoryId, required String name, String? brand, String? spec, required int unitPriceVnd, String? note, String? code, String? color, String? origin, String? supplier, String? quotedAt, String? fromCatalogId}) async =>
       throw UnimplementedError();
   @override
   Future<Result<Uint8List>> importTemplate() async => throw UnimplementedError();

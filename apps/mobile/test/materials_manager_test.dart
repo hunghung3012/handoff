@@ -13,7 +13,7 @@ import 'package:handoff_mobile/src/features/catalog/presentation/import/ai_impor
 import 'package:handoff_mobile/src/features/catalog/presentation/import/import_choice_sheet.dart';
 import 'package:handoff_mobile/src/features/catalog/presentation/import/import_preview_screen.dart';
 import 'package:handoff_mobile/src/features/catalog/presentation/import/import_source_screen.dart';
-import 'package:handoff_mobile/src/features/catalog/presentation/materials_manager_screen.dart';
+import 'package:handoff_mobile/src/features/catalog/presentation/materials_tab.dart';
 
 const _tile = MaterialCategory(id: 'gach-lat-nen', name: 'Gạch lát nền', unit: 'm2', resourceId: 'tile_floor');
 
@@ -29,6 +29,9 @@ ImportSession _session({String mode = 'ai', List<ImportRow> rows = const [], Lis
 class _FakeRepo implements CatalogRepository {
   final sent = <String>[];
   final commits = <List<String>>[];
+  String? savedCatalogId;
+  List<MaterialItem>? published;
+  List<MaterialItem>? mineItems;
   late ImportSession next;
   ImportSource sourceData = const ImportSource(
     kind: 'xlsx',
@@ -47,8 +50,8 @@ class _FakeRepo implements CatalogRepository {
   @override
   Future<Result<List<MaterialCategory>>> categories() async => const Ok([_tile]);
   @override
-  Future<Result<MaterialSearchResult>> search(MaterialFilter f, {int page = 1, int pageSize = 20}) async => const Ok(MaterialSearchResult(
-        items: [MaterialItem(id: 'p1', categoryId: 'gach-lat-nen', name: 'Gạch công bố 60x60', unit: 'm2', unitPrice: 200000, custom: false, selectable: true, verified: true, sourceLabel: 'Công bố giá')],
+  Future<Result<MaterialSearchResult>> search(MaterialFilter f, {int page = 1, int pageSize = 20}) async => Ok(MaterialSearchResult(
+        items: published ?? const [MaterialItem(id: 'p1', categoryId: 'gach-lat-nen', name: 'Gạch công bố 60x60', unit: 'm2', unitPrice: 200000, custom: false, selectable: true, verified: true, sourceLabel: 'Công bố giá')],
         mine: [],
         total: 1,
         page: 1,
@@ -56,15 +59,18 @@ class _FakeRepo implements CatalogRepository {
   @override
   Future<Result<Json>> detail(String id) async => const Ok({});
   @override
-  Future<Result<List<MaterialItem>>> mine() async => const Ok([
+  Future<Result<List<MaterialItem>>> mine() async => Ok(mineItems ?? const [
         MaterialItem(id: 'm1', categoryId: 'gach-lat-nen', category: 'Gạch lát nền', name: 'Gạch của tôi', unit: 'm2', unitPrice: 185000, custom: true,
             selectable: true, verified: false, sourceLabel: 'Giá từ file báo giá', code: 'VG01', supplier: 'Đại lý A', priceSource: 'document', importedVia: 'ai'),
       ]);
   @override
   Future<Result<void>> deleteMine(String id) async => const Ok(null);
   @override
-  Future<Result<MaterialItem>> saveMine({String? id, required String categoryId, required String name, String? brand, String? spec, required int unitPriceVnd, String? note, String? code, String? color, String? origin, String? supplier, String? quotedAt}) async =>
-      throw UnimplementedError();
+  Future<Result<MaterialItem>> saveMine({String? id, required String categoryId, required String name, String? brand, String? spec, required int unitPriceVnd, String? note, String? code, String? color, String? origin, String? supplier, String? quotedAt, String? fromCatalogId}) async {
+    savedCatalogId = fromCatalogId;
+    return Ok(MaterialItem(id: 'new', categoryId: categoryId, name: name, unit: 'm2', unitPrice: unitPriceVnd,
+        custom: true, selectable: true, verified: false, sourceLabel: 'Giá thợ nhập'));
+  }
   @override
   Future<Result<MaterialItem>> uploadPhoto(String id, Uint8List bytes, String filename, {void Function(double)? onProgress, CancelToken? cancelToken}) async =>
       throw UnimplementedError();
@@ -94,23 +100,72 @@ void main() {
     if (!getIt.isRegistered<BackgroundTasks>()) getIt.registerSingleton(BackgroundTasks());
   });
 
-  testWidgets('2 tab: Sở Xây dựng (chỉ xem) và Của tôi (thuộc tính, nhãn nguồn giá, nút Import)', (t) async {
+  testWidgets('C6 [3]: ba mục vật tư và bốn cách thêm', (t) async {
     await t.binding.setSurfaceSize(const Size(1000, 1400));
-    await t.pumpWidget(MaterialApp(home: MaterialsManagerScreen(repo: _FakeRepo())));
+    var shopsBuilt = false;
+    await t.pumpWidget(MaterialApp(home: MaterialsTab(repo: _FakeRepo(), shopsBuilder: (_) {
+      shopsBuilt = true;
+      return const Text('Cửa hàng đã mở');
+    })));
     await t.pumpAndSettle();
-    expect(find.text('Sở Xây dựng'), findsOneWidget);
-    expect(find.text('Gạch công bố 60x60'), findsOneWidget);
-    await t.tap(find.text('Của tôi'));
-    await t.pumpAndSettle();
+    expect(find.text('Sở XD'), findsOneWidget);
+    expect(find.text('Cửa hàng'), findsOneWidget);
+    expect(shopsBuilt, isFalse);
     expect(find.text('Gạch của tôi'), findsOneWidget);
     expect(find.text('VG01'), findsOneWidget);
     expect(find.text('Giá từ file'), findsOneWidget);
     expect(find.text('Nhập qua AI'), findsOneWidget);
-    await t.tap(find.byKey(const Key('mine-import')));
+    await t.tap(find.byKey(const Key('mine-add')));
     await t.pumpAndSettle();
-    expect(find.text('Tài liệu theo mẫu'), findsOneWidget);
-    expect(find.text('Import qua AI'), findsOneWidget);
-    expect(find.text('Tải file mẫu'), findsOneWidget);
+    for (final label in ['Thêm tay', 'Nhập file theo mẫu', 'Nhập báo giá qua AI', 'Thêm từ cửa hàng']) {
+      expect(find.text(label), findsOneWidget);
+    }
+    await t.tap(find.text('Thêm từ cửa hàng'));
+    await t.pumpAndSettle();
+    expect(shopsBuilt, isTrue);
+    await t.tap(find.text('Sở XD'));
+    await t.pumpAndSettle();
+    expect(find.text('Gạch công bố 60x60'), findsOneWidget);
+  });
+
+  testWidgets('C6 [3]: lọc giá cũ theo ngày báo giá', (t) async {
+    final now = DateTime(2026, 12, 18);
+    final old = MaterialItem(id: 'old', categoryId: _tile.id, name: 'Giá cũ', unit: 'm2', custom: true,
+        selectable: true, verified: false, sourceLabel: 'Giá thợ nhập', quotedAt: '2026-09-18', updatedAt: '2026-12-18');
+    final recent = MaterialItem(id: 'new', categoryId: _tile.id, name: 'Giá mới', unit: 'm2', custom: true,
+        selectable: true, verified: false, sourceLabel: 'Giá thợ nhập', updatedAt: '2026-12-01');
+    expect(isStalePrice(old, now: now), isTrue);
+    expect(isStalePrice(recent, now: now), isFalse);
+    final repo = _FakeRepo()..mineItems = [old, recent];
+    await t.pumpWidget(MaterialApp(home: MaterialsTab(repo: repo, now: now)));
+    await t.pumpAndSettle();
+    await t.tap(find.text('⚠ Giá cũ (1)'));
+    await t.pumpAndSettle();
+    expect(find.text('Giá cũ'), findsOneWidget);
+    expect(find.text('Giá mới'), findsNothing);
+  });
+
+  testWidgets('C6 [3]: chỉ khóa thêm khi chưa có giá quy đổi', (t) async {
+    await t.binding.setSurfaceSize(const Size(1000, 1400));
+    final repo = _FakeRepo()..published = const [
+      MaterialItem(id: 'no-price', categoryId: 'gach-lat-nen', name: 'Chưa có giá', unit: 'm2',
+          custom: false, selectable: false, verified: false, sourceLabel: 'Công bố giá'),
+      MaterialItem(id: 'view-only', categoryId: 'gach-lat-nen', name: 'Chỉ xem', unit: 'm2', unitPrice: 200000,
+          custom: false, selectable: false, verified: false, sourceLabel: 'Công bố giá'),
+    ];
+    await t.pumpWidget(MaterialApp(home: MaterialsTab(repo: repo)));
+    await t.pumpAndSettle();
+    await t.tap(find.text('Sở XD'));
+    await t.pumpAndSettle();
+    final disabled = t.widget<TextButton>(find.byKey(const Key('catalog-add-no-price')));
+    expect(disabled.onPressed, isNull);
+    expect(find.text('Chưa quy đổi được giá về đơn vị nhóm, không thêm được'), findsOneWidget);
+    await t.tap(find.byKey(const Key('catalog-add-view-only')));
+    await t.pumpAndSettle();
+    await t.tap(find.text('Lưu'));
+    await t.pumpAndSettle();
+    expect(repo.savedCatalogId, 'view-only');
+    expect(find.text('Gạch của tôi'), findsOneWidget);
   });
 
   testWidgets('theo mẫu sai định dạng → hộp lỗi theo dòng / cột', (t) async {

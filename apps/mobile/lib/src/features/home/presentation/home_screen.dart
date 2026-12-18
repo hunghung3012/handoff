@@ -6,7 +6,7 @@ import '../../clients/presentation/clients_screen.dart';
 import '../../invites/presentation/invites_screen.dart';
 import '../../projects/presentation/projects_screen.dart';
 import '../../quotes/presentation/quotes_screen.dart';
-import '../../shops/presentation/shops_screen.dart';
+import '../../catalog/presentation/materials_tab.dart';
 
 /// Màn chính (chép từ home_page của app cũ): IndexedStack + BottomNavigationBar cố định.
 /// Thợ: Dự án · Báo giá · Khách hàng · Cửa hàng (C7) (app cũ: Projects · Invoices · Proposals · Clients; Hoá đơn làm sau).
@@ -32,8 +32,8 @@ class _HomeScreenState extends State<HomeScreen> {
             (Icons.work, 'Dự án', const ProjectsScreen(canCreate: true)),
             (Icons.description, 'Báo giá', QuotesScreen(isContractor: true, onNew: () => setState(() => _tab = 0))),
             (Icons.people, 'Khách hàng', const ClientsScreen()),
-            // C7: chỉ dựng khi mở tab lần đầu (xin quyền vị trí + tốn lượt tìm Serper).
-            (Icons.storefront, 'Cửa hàng', _opened.contains(3) ? const ShopsScreen() : const SizedBox.shrink()),
+            // C6 [3]: chỉ dựng tab Vật tư khi mở lần đầu.
+            (Icons.inventory_2_outlined, 'Vật tư', _opened.contains(3) ? const MaterialsTab() : const SizedBox.shrink()),
           ]
         : <(IconData, String, Widget)>[
             (Icons.mail, 'Lời mời', const InvitesScreen()),

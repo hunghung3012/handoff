@@ -17,6 +17,14 @@ import 'import_preview_screen.dart';
 /// Chọn file Excel / CSV / PDF (có chữ). Test truyền hàm giả.
 typedef PickImportFile = Future<(Uint8List, String)?> Function();
 
+/// C6 [3]: mở trực tiếp một cách nhập từ menu Thêm.
+Future<bool> startMaterialImport(BuildContext context, {
+  required CatalogRepository repo,
+  required List<MaterialCategory> categories,
+  required bool ai,
+  PickImportFile pick = pickImportFile,
+}) => _ImportChoice(repo: repo, categories: categories, pick: pick)._start(context, ai: ai);
+
 Future<(Uint8List, String)?> pickImportFile() async {
   final files = await FilePicker.pickFiles(type: FileType.custom, allowedExtensions: const ['xlsx', 'csv', 'pdf']);
   if (files.isEmpty) return null;
@@ -43,29 +51,34 @@ class _ImportChoice extends StatelessWidget {
   final List<MaterialCategory> categories;
   final PickImportFile pick;
 
-  Future<void> _template(BuildContext context) async {
+  Future<bool> _start(BuildContext context, {required bool ai}) async {
     final f = await pick();
-    if (f == null || !context.mounted) return;
+    if (f == null || !context.mounted) return false;
+    if (ai) {
+      return await Navigator.of(context).push<bool>(MaterialPageRoute(
+        builder: (_) => AiImportScreen(repo: repo, categories: categories, file: f),
+      )) ?? false;
+    }
     final r = await getIt<BackgroundTasks>().run('Đọc file ${f.$2}', (p) => repo.startImport('template', f.$1, f.$2, onProgress: p));
-    if (!context.mounted || r is! Ok<ImportSession>) return;
+    if (!context.mounted || r is! Ok<ImportSession>) return false;
     final s = r.value;
     if (s.errors.isNotEmpty) {
       await showDialog<void>(context: context, builder: (_) => TemplateErrorsDialog(session: s));
-      return;
+      return false;
     }
-    final done = await Navigator.of(context).push<bool>(MaterialPageRoute(
+    return await Navigator.of(context).push<bool>(MaterialPageRoute(
       builder: (_) => ImportPreviewScreen(repo: repo, session: s, categories: categories),
-    ));
-    if (done == true && context.mounted) Navigator.pop(context, true);
+    )) ?? false;
+  }
+
+  Future<void> _template(BuildContext context) async {
+    final done = await _start(context, ai: false);
+    if (done && context.mounted) Navigator.pop(context, true);
   }
 
   Future<void> _ai(BuildContext context) async {
-    final f = await pick();
-    if (f == null || !context.mounted) return;
-    final done = await Navigator.of(context).push<bool>(MaterialPageRoute(
-      builder: (_) => AiImportScreen(repo: repo, categories: categories, file: f),
-    ));
-    if (done == true && context.mounted) Navigator.pop(context, true);
+    final done = await _start(context, ai: true);
+    if (done && context.mounted) Navigator.pop(context, true);
   }
 
   Future<void> _downloadTemplate(BuildContext context) async {
