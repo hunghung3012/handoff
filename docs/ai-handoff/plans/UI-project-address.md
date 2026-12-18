@@ -20,8 +20,6 @@ Không được sửa: gateway, API, schema DB, các màn khác.
 | `core/maps/location_picker_dialog.dart` dòng ~141 | `Place get _result => _place ?? Place(point: _pin, addressText: _pin.format(), ...)`: chưa dò được địa chỉ (đang dò / lỗi / chưa chạm) mà bấm OK thì **trả toạ độ dạng chữ làm địa chỉ** → form dự án điền vào ô "Địa chỉ công trình" → lưu vào `project.address`. Đây là nguồn các dự án hiện toạ độ. |
 | `features/projects/presentation/widgets/new_project_sheet.dart` `_pickPlace` | `_address.text = p.addressText`. Ô địa chỉ bắt buộc khi tạo. |
 | `features/projects/presentation/widgets/project_card.dart` dòng ~100, `project_detail_screen.dart` dòng ~378, `overview_tab.dart` dòng ~163 | Hiện `project.address` (không sửa, dữ liệu đúng là hiện đúng). |
-| `services/gateway/src/geo/*` | `createGeoProvider(config)` → `.reverse({lat, lng})` trả `{ addressText, ... } \| null` (Mapbox, đã chạy tốt). |
-| `services/gateway/scripts/seed-demo.ts` | Mẫu script dùng store + config (`loadConfig`, `createPgStore` / memory). |
 | Dữ liệu | `projects.address` (chữ) + `projects.location` jsonb `{lat, lng, addressText, ...}`. |
 
 ## 4. Các bước (mỗi bước 1 commit)
