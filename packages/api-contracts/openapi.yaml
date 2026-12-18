@@ -509,9 +509,11 @@ paths:
   /v1/me/materials/imports:
     post:
       summary: "C6: tải file (multipart mode=template|ai, file ≤ 10 MB). Theo mẫu: bảng đã kiểm hoặc lỗi dòng/cột. Qua AI: chạy lượt đầu"
-      responses: { "201": { description: "MaterialImport { id, mode, filename, status open|committed, ready, rows[{ref, name, categoryId, unit, unitPriceVnd, priceSource document|user|catalog, code, brand, spec, color, origin, supplier, quotedAt, note, aiFilled[], issues[], notes[], ok}], errors[{sheet,row,column,message}], messages[{role,text,at,questions?,dropped?}], stats{total,ok}, warnings[], promptVersion }" }, "400": { description: File sai loại / hỏng } }
+      responses: { "201": { description: "MaterialImport { id, mode, filename, status open|committed, ready, rows[{ref, name, categoryId, unit, unitPriceVnd, priceSource document|user|catalog, code, brand, spec, color, origin, supplier, quotedAt, note, aiFilled[], issues[], notes[], ok}], errors[{sheet,row,column,message}], messages[{role,text,at,questions?,dropped?}], stats{total,ok}, warnings[], promptVersion, hasSource }" }, "400": { description: File sai loại / hỏng } }
   /v1/me/materials/imports/{id}:
     get: { summary: "C6: xem phiên nhập", parameters: [{ name: id, in: path, required: true, schema: { type: string } }], responses: { "200": { description: MaterialImport } } }
+  /v1/me/materials/imports/{id}/source:
+    get: { summary: "C6: file gốc đã đọc (mỗi sheet / bảng PDF, dòng như AI thấy R1, R2…). Không lưu file gốc → 404", parameters: [{ name: id, in: path, required: true, schema: { type: string } }], responses: { "200": { description: "{ kind xlsx|csv|pdf, truncated, sheets[{ name, rows: string[][] }] }" }, "404": { description: Không có / không phải của mình } } }
   /v1/me/materials/imports/{id}/messages:
     post:
       summary: "C6: 1 lượt chat với AI (chỉ mode ai, phiên còn mở)"
