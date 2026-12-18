@@ -50,13 +50,20 @@ export async function chatsRoutes(app: FastifyInstance, deps: Deps) {
   });
 
   app.post<P>('/v1/chats/:id/messages', async (req, reply) => {
-    const { message, created } = await svc.send(who(req), req.params.id, SendMessageBody.parse(req.body));
+    const { message, created, conv, client } = await svc.send(who(req), req.params.id, SendMessageBody.parse(req.body));
+    // E7 [4]: cả 2 bên (người gửi mở nhiều máy cũng thấy). Gửi lại trùng thì không phát lại.
+    if (created) deps.chatHub.publish(svc.participants(conv, client), { type: 'message.new', conversationId: conv.id, message });
     reply.status(created ? 201 : 200);
     return message;
   });
 
   app.post<P>('/v1/chats/:id/read', async (req) => {
-    const { lastReadSeq } = await svc.read(who(req), req.params.id, ReadBody.parse(req.body).seq);
+    const user = who(req);
+    const { lastReadSeq, changed, conv, client } = await svc.read(user, req.params.id, ReadBody.parse(req.body).seq);
+    // E7 [4]: bên kia hiện "Đã xem"; máy khác của chính mình xoá chấm chưa đọc.
+    if (changed) {
+      deps.chatHub.publish(svc.participants(conv, client), { type: 'conversation.read', conversationId: conv.id, uid: user.uid, lastReadSeq });
+    }
     return { lastReadSeq };
   });
 

@@ -19,6 +19,9 @@ import { estimatesRoutes } from './modules/estimates/estimates.routes.js';
 import { geoRoutes } from './modules/geo/geo.routes.js';
 import { authRoutes } from './modules/auth/auth.routes.js';
 import { chatsRoutes } from './modules/chats/chats.routes.js';
+import { chatsWsRoutes } from './modules/chats/chats.ws.js';
+import { createMemoryChatHub } from './realtime/chat-hub.js';
+import websocket from '@fastify/websocket';
 import { healthRoutes } from './modules/health/health.routes.js';
 import { invitesRoutes } from './modules/invites/invites.routes.js';
 import { materialImportsRoutes } from './modules/material-imports/material-imports.routes.js';
@@ -67,6 +70,7 @@ export async function buildApp(overrides: Partial<Deps> = {}, logger: boolean | 
         maxSessionMs: config.SESSION_MAX_HOURS * 3_600_000,
         revocationTtlMs: config.AUTH_REVOCATION_CHECK_S * 1000,
       }),
+    chatHub: overrides.chatHub ?? createMemoryChatHub(),
   };
 
   const app = Fastify({ logger });
@@ -80,6 +84,8 @@ export async function buildApp(overrides: Partial<Deps> = {}, logger: boolean | 
   app.setErrorHandler(errorHandler);
   // Ảnh (ảnh dự án, logo): HEIC/JPG điện thoại thường 1–8 MB, tối đa 10 ảnh/lần.
   await app.register(multipart, { limits: { fileSize: 25 * 1024 * 1024, files: 10 } });
+  // E7 [4]: WebSocket chat (app chỉ gửi typing / ping, tin nhắn lớn đi HTTP).
+  await app.register(websocket, { options: { maxPayload: 4096 } });
   const store = deps.store as Store & { close?: () => Promise<void> };
   if (!overrides.store && store.close) app.addHook('onClose', () => store.close!());
   registerAuth(app, config, deps.store, deps.verifier);
@@ -122,5 +128,6 @@ export async function buildApp(overrides: Partial<Deps> = {}, logger: boolean | 
   await app.register(shopsRoutes, deps);
   // E7: nhắn tin thợ ↔ khách (ADR-0015).
   await app.register(chatsRoutes, deps);
+  await app.register(chatsWsRoutes, deps);
   return app;
 }
