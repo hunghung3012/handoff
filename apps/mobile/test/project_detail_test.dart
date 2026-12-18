@@ -50,6 +50,16 @@ Future<FakeApi> _pump(WidgetTester t, {UserRole role = UserRole.contractor, Map<
 }
 
 void main() {
+  testWidgets('UI [1]: chữ Khu vực nằm giữa tab', (t) async {
+    await _pump(t);
+    final label = find.text('Khu vực');
+    final tab = find.ancestor(of: label, matching: find.byType(Tab));
+    final labelRect = t.getRect(label);
+    final tabRect = t.getRect(tab);
+    expect((labelRect.left - tabRect.left - (tabRect.right - labelRect.right)).abs(), lessThanOrEqualTo(1));
+    await getIt<SessionCubit>().close();
+  });
+
   testWidgets('thợ: đầu trang kiểu app cũ, tab Tổng quan có khách; menu + → Báo giá mới lập từ dự toán mới nhất', (
     t,
   ) async {

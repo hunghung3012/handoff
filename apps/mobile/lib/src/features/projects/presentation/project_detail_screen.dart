@@ -387,11 +387,15 @@ class _ProjectDetailScreenState extends State<ProjectDetailScreen> {
                     color: Colors.white,
                     border: Border(bottom: BorderSide(color: ColorName.grayE8.withValues(alpha: 0.8))),
                   ),
+                  /// UI [1]: căn chữ và gạch chân giữa vùng bấm của tab.
                   child: TabBar(
                     isScrollable: true,
                     tabAlignment: TabAlignment.start,
-                    padding: EdgeInsets.symmetric(horizontal: UIConst.horizontalPadding.w),
-                    labelPadding: EdgeInsets.only(right: 28.w),
+                    padding: EdgeInsets.symmetric(horizontal: (UIConst.horizontalPadding - 14).w),
+                    labelPadding: EdgeInsets.symmetric(horizontal: 14.w),
+                    indicatorSize: TabBarIndicatorSize.label,
+                    splashBorderRadius: BorderRadius.circular(8.r),
+                    overlayColor: WidgetStatePropertyAll(ColorName.primary.withValues(alpha: 0.06)),
                     indicatorColor: ColorName.primary,
                     indicatorWeight: 3,
                     dividerColor: Colors.transparent,
