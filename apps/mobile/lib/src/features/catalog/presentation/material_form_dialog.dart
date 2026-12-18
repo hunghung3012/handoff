@@ -145,7 +145,15 @@ class MaterialFormDialogState extends State<MaterialFormDialog> {
               key: const Key('mm-price'),
               controller: _price,
               keyboardType: TextInputType.number,
-              decoration: InputDecoration(labelText: 'Giá (đ/${_c.unit}, chưa VAT)'),
+              /// C6 [2]: giá từ Sở XD do hệ thống cung cấp khi thêm mới.
+              readOnly: widget.catalogItem != null,
+              style: widget.catalogItem == null ? null : TextStyle(color: Theme.of(context).colorScheme.outline),
+              decoration: InputDecoration(
+                labelText: 'Giá (đ/${_c.unit}, chưa VAT)',
+                helperText: widget.catalogItem == null ? null
+                    : 'Giá công bố Sở XD, lấy từ hệ thống. Muốn dùng giá khác: thêm xong bấm Sửa.',
+                helperMaxLines: 2,
+              ),
             ),
             TextField(controller: _code, decoration: const InputDecoration(labelText: 'Mã sản phẩm')),
             TextField(controller: _color, decoration: const InputDecoration(labelText: 'Màu')),
@@ -171,7 +179,7 @@ class MaterialFormDialogState extends State<MaterialFormDialog> {
           ]),
         ),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Huỷ')),
+          TextButton(onPressed: () => Navigator.pop(context), child: const Text('Huỷ')),
           FilledButton(onPressed: _busy ? null : _save, child: const Text('Lưu')),
         ],
       );
