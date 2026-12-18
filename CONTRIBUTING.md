@@ -1,6 +1,7 @@
 # Đóng góp code (quy trình nhánh)
 
-`main` luôn chạy được: mọi thứ trên `main` đã qua `scripts/test-all.ps1`. Luật code: [AGENTS.md](AGENTS.md).
+`main` luôn chạy được: mọi thứ trên `main` đã qua test của phần mình sửa (chỉ giao diện: `flutter analyze` + `flutter test`;
+nhiều phần / API / migration: `scripts/test-all.ps1`). Luật code: [AGENTS.md](AGENTS.md).
 
 ## Mỗi chức năng / sửa lỗi
 ```powershell
