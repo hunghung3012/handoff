@@ -28,6 +28,8 @@ MaterialItem _m(String id, String name, {int? price = 158000, bool verified = tr
 
 /// Repository giả: ghi lại bộ lọc đã gửi, trả 3 sản phẩm / trang (tổng 4) + 1 vật liệu của thợ.
 class _FakeRepo implements CatalogRepository {
+  @override
+  Future<Result<MaterialDetail>> materialDetail(String id) async => throw UnimplementedError();
   final queries = <(MaterialFilter, int)>[];
   final all = [
     _m('a', 'Gạch lát ceramic 60*60 cm', brand: 'NPG Hưng Yên', size: '600x600 mm'),

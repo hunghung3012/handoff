@@ -12,6 +12,7 @@ import '../domain/material.dart';
 import '../domain/material_import.dart';
 import 'import/import_choice_sheet.dart';
 import 'material_picker_screen.dart';
+import 'material_detail_screen.dart';
 import 'my_materials_screen.dart';
 
 /// C6 [3]: các mục vật tư trong ứng dụng chính.
@@ -325,6 +326,13 @@ class _MineTabState extends State<_MineTab> with AutomaticKeepAliveClientMixin {
     if (saved == true) await _load();
   }
 
+  Future<void> _open(MaterialItem m) async {
+    await Navigator.of(context).push<bool>(MaterialPageRoute(
+      builder: (_) => MaterialDetailScreen(id: m.id, repo: widget.repo),
+    ));
+    if (mounted) await _load();
+  }
+
   Future<void> _delete(MaterialItem m) async {
     final ok = await showDialog<bool>(
       context: context,
@@ -448,7 +456,7 @@ class _MineTabState extends State<_MineTab> with AutomaticKeepAliveClientMixin {
                         onAction: _cats.isEmpty ? null : _import,
                       ),
                     for (final m in shown)
-                      _MyMaterialTile(item: m, stale: isStalePrice(m, now: widget.now), onEdit: () => _edit(m), onPhoto: () => _photo(m), onDelete: () => _delete(m)),
+                      _MyMaterialTile(item: m, stale: isStalePrice(m, now: widget.now), onOpen: () => _open(m), onEdit: () => _edit(m), onPhoto: () => _photo(m), onDelete: () => _delete(m)),
                   ]),
                 ),
     );
@@ -456,8 +464,9 @@ class _MineTabState extends State<_MineTab> with AutomaticKeepAliveClientMixin {
 }
 
 class _MyMaterialTile extends StatelessWidget {
-  const _MyMaterialTile({required this.item, required this.onEdit, required this.onPhoto, required this.onDelete, this.stale = false});
+  const _MyMaterialTile({required this.item, required this.onOpen, required this.onEdit, required this.onPhoto, required this.onDelete, this.stale = false});
   final MaterialItem item;
+  final VoidCallback onOpen;
   final bool stale;
   final VoidCallback onEdit;
   final VoidCallback onPhoto;
@@ -482,7 +491,7 @@ class _MyMaterialTile extends StatelessWidget {
       margin: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
       clipBehavior: Clip.antiAlias,
       child: InkWell(
-        onTap: onEdit,
+        onTap: onOpen,
         child: Padding(
           padding: const EdgeInsets.all(12),
           child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [

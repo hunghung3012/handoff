@@ -59,6 +59,8 @@ class _FakeRepo implements CatalogRepository {
   @override
   Future<Result<Json>> detail(String id) async => const Ok({});
   @override
+  Future<Result<MaterialDetail>> materialDetail(String id) async => throw UnimplementedError();
+  @override
   Future<Result<List<MaterialItem>>> mine() async => Ok(mineItems ?? const [
         MaterialItem(id: 'm1', categoryId: 'gach-lat-nen', category: 'Gạch lát nền', name: 'Gạch của tôi', unit: 'm2', unitPrice: 185000, custom: true,
             selectable: true, verified: false, sourceLabel: 'Giá từ file báo giá', code: 'VG01', supplier: 'Đại lý A', priceSource: 'document', importedVia: 'ai'),
