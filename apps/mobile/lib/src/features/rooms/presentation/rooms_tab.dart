@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
+import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:image_picker/image_picker.dart';
 
 import '../../../common/common.dart';
@@ -324,16 +325,34 @@ class _RoomsTabState extends State<RoomsTab> {
               onTap: () => _openCondition(r),
             ),
           ],
-          Wrap(spacing: 8, children: [
+          /// UI [2]: căn hàng thao tác với lề trái nội dung thẻ.
+          Wrap(spacing: 12.w, children: [
             if (widget.canEdit) ...[
               TextButton.icon(
+                  style: TextButton.styleFrom(
+                    padding: EdgeInsets.zero,
+                    minimumSize: Size(0, 36.h),
+                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                  ),
                   onPressed: () => _photos(r), icon: const Icon(Icons.photo_camera_outlined), label: const Text('Đo bằng ảnh')),
-              TextButton.icon(onPressed: () => _manual(r), icon: const Icon(Icons.straighten), label: const Text('Nhập tay')),
+              TextButton.icon(
+                style: TextButton.styleFrom(
+                  padding: EdgeInsets.zero,
+                  minimumSize: Size(0, 36.h),
+                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                ),
+                onPressed: () => _manual(r), icon: const Icon(Icons.straighten), label: const Text('Nhập tay'),
+              ),
             ],
             // C3: thợ và khách đều thử vật liệu được (chỉ để xem).
             if (_roomPhotos.any((p) => p.roomId == r.id))
               TextButton.icon(
                 key: Key('preview-${r.id}'),
+                style: TextButton.styleFrom(
+                  padding: EdgeInsets.zero,
+                  minimumSize: Size(0, 36.h),
+                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                ),
                 onPressed: () => _preview(r),
                 icon: const Icon(Icons.auto_fix_high),
                 label: const Text('Xem trước vật liệu'),

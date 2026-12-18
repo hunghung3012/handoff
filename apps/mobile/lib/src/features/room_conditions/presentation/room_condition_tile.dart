@@ -67,6 +67,7 @@ class RoomConditionTile extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
+            /// UI [2]: giữ trạng thái và lời mời chụp sát lề phải của thẻ.
             Row(
               children: [
                 Expanded(
@@ -80,11 +81,15 @@ class RoomConditionTile extends StatelessWidget {
                 ),
                 if (!has)
                   Flexible(
-                    child: AppText(
-                      canEdit ? '+ Chụp tình trạng tường' : 'Chưa có',
-                      fontSize: 13.5,
-                      fontWeight: FontWeight.w600,
-                      textColor: canEdit ? ColorName.primary : ColorName.gray99,
+                    child: Align(
+                      alignment: Alignment.centerRight,
+                      child: AppText(
+                        canEdit ? '+ Chụp tình trạng tường' : 'Chưa có',
+                        fontSize: 13.5,
+                        fontWeight: FontWeight.w600,
+                        textColor: canEdit ? ColorName.primary : ColorName.gray99,
+                        textAlign: TextAlign.right,
+                      ),
                     ),
                   )
                 else if (c.progress.running)
