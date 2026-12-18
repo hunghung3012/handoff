@@ -7,7 +7,7 @@
 Thẻ dự án (danh sách) và đầu màn chi tiết dự án hiện **địa chỉ chữ** kiểu
 "Lưu Quang Vũ, Hoà Quý, 50500, Ngũ Hành Sơn, Đà Nẵng, Việt Nam", không còn "21.028500, 105.854200".
 1. Dự án đã lưu toạ độ làm địa chỉ: sửa dữ liệu 1 lần bằng script (dò lại địa chỉ từ toạ độ đã lưu).
-2. Từ nay không lưu toạ độ vào ô địa chỉ nữa.
+2. Từ nay chỉ lưu toạ độ làm địa chỉ khi **thật sự không dò ra** địa chỉ (hung chốt 18/12: dò không ra thì để toạ độ cũng được).
 
 ## 2. Phạm vi
 Được sửa / thêm: `apps/mobile/lib/src/core/maps/location_picker_dialog.dart`,
@@ -28,13 +28,13 @@ Không được sửa: API, schema DB, module geo của gateway, các màn khác
 
 ## 4. Các bước (mỗi bước 1 commit)
 
-### [1] Màn chọn vị trí không trả toạ độ làm địa chỉ
-- `_result`: chưa có `_place` (chưa dò ra) → **không cho OK**: nút OK tắt, chữ nút "Đang tìm địa chỉ…" khi đang dò;
-  dò lỗi / không thấy → hiện ô `TextField` "Nhập địa chỉ" ngay dưới dòng trạng thái, gõ ≥ 5 ký tự thì OK bật và trả
-  `Place(point: _pin, addressText: <chữ đã gõ>, source: _source)`. Toạ độ vẫn trả trong `point` như cũ.
-- Bỏ comment "OK luôn trả được địa điểm: … dùng toạ độ làm chữ", thay bằng doc comment `/// B1 [1]: …`.
-- Test (`maps_test.dart`): geo giả trả lỗi → OK tắt; gõ địa chỉ → OK trả đúng chữ gõ; geo giả trả địa chỉ → OK trả
-  địa chỉ đó; không trường hợp nào trả chữ dạng `số, số`.
+### [1] Màn chọn vị trí: không bấm OK được khi đang dò địa chỉ
+- Thêm cờ `_looking` (true trong `_lookup`, false khi xong / lỗi). Khi `_looking`: nút OK tắt, chữ nút "Đang tìm địa chỉ…".
+- Dò xong có địa chỉ → OK trả địa chỉ chữ (như cũ). Dò xong **không ra / lỗi** → OK vẫn bật, trả toạ độ làm chữ như cũ
+  (`_pin.format()`), dòng trạng thái ghi "Không dò được địa chỉ, sẽ lưu toạ độ". Kéo ghim (`onDrag`) cũng coi như đang dò.
+- Doc comment `/// B1 [1]: …` thay comment cũ trên `_result`.
+- Test (`maps_test.dart`): geo giả chậm (Completer) → OK tắt khi đang dò, xong thì bật và trả địa chỉ chữ; geo giả trả
+  lỗi → OK bật, trả toạ độ.
 
 ### [2] Script sửa dữ liệu cũ
 - `services/gateway/scripts/fix-coord-addresses.ts`, chạy `pnpm fix:addresses` (thêm script vào package.json như các
@@ -53,7 +53,7 @@ Bước [1]; `flutter analyze`, `scripts/test-all.ps1` xanh. Chạy `pnpm fix:ad
 **Không** tự chạy `--apply`: để hung chạy sau khi xem dry run.
 
 ## 7. Tiêu chí xong
-- [ ] Màn chọn vị trí không bao giờ trả toạ độ làm địa chỉ.
+- [ ] Không bấm OK được khi đang dò; chỉ trả toạ độ khi dò không ra.
 - [ ] Script dry run liệt kê đúng các dự án đang hiện toạ độ + địa chỉ mới dò được.
 - [ ] test-all xanh.
 
