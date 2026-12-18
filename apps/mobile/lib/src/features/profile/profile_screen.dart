@@ -185,8 +185,10 @@ class _ProfileScreenState extends State<ProfileScreen> {
   Widget _form(BuildContext context) => ListView(padding: const EdgeInsets.all(16), children: [
         Text('Thông tin này in lên báo giá, hợp đồng và biên bản.', style: Theme.of(context).textTheme.bodySmall),
         const SizedBox(height: 8),
-        for (final e in _f.entries)
+        for (final (i, e) in _f.entries.indexed) ...[
+          if (i > 0) const SizedBox(height: UIConst.fieldGap),
           TextField(controller: e.value, decoration: InputDecoration(labelText: _labels[e.key])),
+        ],
         Align(
           alignment: Alignment.centerLeft,
           child: TextButton.icon(

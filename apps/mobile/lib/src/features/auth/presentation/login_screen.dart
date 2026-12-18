@@ -2,6 +2,7 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
+import '../../../common/constants/ui_const.dart';
 import '../../../core/auth/firebase_auth_service.dart';
 import '../../../core/config/app_config.dart';
 import '../../../core/di/injector.dart';
@@ -171,6 +172,7 @@ class _FirebaseLoginState extends State<_FirebaseLogin> {
             child: const Text('Gửi mã OTP'),
           )
         else ...[
+          const SizedBox(height: UIConst.fieldGap),
           TextField(controller: _code, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'Mã OTP')),
           FilledButton(
             onPressed: _busy

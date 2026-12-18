@@ -1,4 +1,5 @@
 class UIConst {
+  static const double fieldGap = 12;
   static const double defaultHeightButton = 56;
   static const double defaultOptionHeightButton = 56;
   static const double defaultCornerRadiusButton = 32;

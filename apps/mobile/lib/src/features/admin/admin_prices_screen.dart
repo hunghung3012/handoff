@@ -143,8 +143,10 @@ class _AdminPricesScreenState extends State<AdminPricesScreen> {
           Text('Đọc bảng giá trong PDF, tính khoảng giá theo quy tắc ở data/catalog/catalog.json. '
               'Bấm "Xem trước" để kiểm tra, chưa ghi gì; đúng rồi mới "Nạp".',
               style: Theme.of(context).textTheme.bodySmall),
-          for (final e in _f.entries)
+          for (final (i, e) in _f.entries.indexed) ...[
+            if (i > 0) const SizedBox(height: UIConst.fieldGap),
             TextField(key: Key('admin-${e.key}'), controller: e.value, decoration: InputDecoration(labelText: _labels[e.key])),
+          ],
           const SizedBox(height: 12),
           Wrap(spacing: 8, runSpacing: 4, crossAxisAlignment: WrapCrossAlignment.center, children: [
             for (final (i, (b, n)) in _pdfs.indexed)

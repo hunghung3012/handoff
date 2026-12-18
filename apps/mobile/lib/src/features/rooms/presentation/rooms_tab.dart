@@ -389,9 +389,8 @@ class _DimsFields extends StatelessWidget {
   const _DimsFields({required this.controllers});
   final List<TextEditingController> controllers;
   @override
-  Widget build(BuildContext context) => Row(children: [
+  Widget build(BuildContext context) => Row(spacing: UIConst.fieldGap, children: [
         for (final (i, label) in const ['Dài', 'Rộng', 'Cao'].indexed) ...[
-          if (i > 0) const SizedBox(width: 8),
           Expanded(
             child: TextField(
               controller: controllers[i],
@@ -542,7 +541,7 @@ class _ConfirmDialogState extends State<_ConfirmDialog> {
       context: context,
       builder: (ctx) => AlertDialog(
         title: const Text('Thêm cửa'),
-        content: Column(mainAxisSize: MainAxisSize.min, children: [
+        content: Column(mainAxisSize: MainAxisSize.min, spacing: UIConst.fieldGap, children: [
           TextField(controller: c[0], decoration: const InputDecoration(labelText: 'Tên (cửa đi, cửa sổ…)')),
           TextField(controller: c[1], decoration: const InputDecoration(labelText: 'Rộng (m)')),
           TextField(controller: c[2], decoration: const InputDecoration(labelText: 'Cao (m)')),
@@ -614,7 +613,7 @@ class _AreaDialogState extends State<_AreaDialog> {
   @override
   Widget build(BuildContext context) => AlertDialog(
         title: Text(widget.room == null ? L.addArea : 'Sửa ${L.areaLower}'),
-        content: Column(mainAxisSize: MainAxisSize.min, children: [
+        content: Column(mainAxisSize: MainAxisSize.min, spacing: UIConst.fieldGap, children: [
           DropdownButtonFormField<String>(
             initialValue: _kind,
             decoration: const InputDecoration(labelText: L.areaKind),

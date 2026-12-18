@@ -488,6 +488,7 @@ class _AddLineDialogState extends State<_AddLineDialog> {
     title: const Text('Thêm vật liệu'),
     content: Column(
       mainAxisSize: MainAxisSize.min,
+      spacing: UIConst.fieldGap,
       children: [
         DropdownButtonFormField<Room>(
           initialValue: _room,
