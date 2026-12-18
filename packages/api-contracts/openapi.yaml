@@ -692,7 +692,7 @@ paths:
     get: { summary: "C5: 1 hội thoại", parameters: [{ name: id, in: path, required: true, schema: { type: string } }], responses: { "200": { description: Conversation } } }
   /v1/assistant/conversations/{id}/messages:
     post:
-      summary: "C5 (thợ): 1 lượt chat (AI vài giây đến vài chục giây). Tin trợ lý gồm contents: text | inquiry | materials | image_offer | image | observation"
+      summary: "C5 (thợ): 1 lượt chat (AI vài giây đến vài chục giây). Tin trợ lý gồm contents: text | inquiry (questions[{id,text,options,multi?}]) | materials | image_offer | image | observation"
       parameters: [{ name: id, in: path, required: true, schema: { type: string } }]
       requestBody: { content: { application/json: { schema: { type: object, properties: { text: { type: string }, photoId: { type: string, description: "ảnh kind survey|measure|progress" }, event: { type: string, enum: [proposal_confirmed, image_declined] } } } } } }
       responses: { "200": { description: Conversation }, "409": { description: Hội thoại đã chốt }, "502": { description: "AI lỗi / hết quota (UPSTREAM_ERROR, có lý do)" } }

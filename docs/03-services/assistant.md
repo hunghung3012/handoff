@@ -18,14 +18,14 @@ giữ catalog + tiền; assistant **không lưu gì**, nhận bối cảnh mỗi
 ## Prompt (dữ liệu, không nằm trong code): `prompts/`
 | File | Nội dung |
 |---|---|
-| `manifest.json` | tên + **version** (semver; đổi prompt thì tăng), thứ tự ghép system prompt, chế độ, schema |
-| `system.md` | vai trò, 7 luật (chỉ sản phẩm có trong catalog, không ra số tiền, đúng khu vực / công việc, hỏi khi thiếu, trả bằng `reply`) |
-| `workflow.md` | giai đoạn `gather → propose/review → offer_image → done`, đúng phạm vi, nói thẳng khi catalog không có |
+| `manifest.json` | tên + **version** (semver; đổi prompt thì tăng; hiện `1.5.0`), thứ tự ghép system prompt, chế độ, schema |
+| `system.md` | vai trò, 7 luật (chỉ sản phẩm có trong catalog, không ra số tiền, đúng khu vực / công việc, hỏi kỹ tối đa 4 câu / 3–6 lựa chọn, có `multi: true`, trả bằng `reply`) |
+| `workflow.md` | giai đoạn `gather` (tin đầu tóm tắt phòng + số đo + tình trạng → hỏi kỹ 2–3 lượt đủ danh sách cần biết / xử lý hiện trạng → tóm tắt yêu cầu + `confirm_brief`) → `propose` → `review` → `offer_image` → `done` |
 | `catalog_rules.md` | cách dùng `catalog_shortlist`, `selectable`, `verified`, phân khúc theo `group_price` |
 | `glossary.md` | kiến thức vật liệu VN (ceramic / porcelain, men bóng / mờ, kích thước, sơn, bả, thạch cao) |
-| `examples.md` | 4 ví dụ hội thoại (hỏi, gợi ý, sửa, xác nhận) |
+| `examples.md` | ví dụ hội thoại (tin đầu tóm tắt phòng + hỏi kỹ `multi`, trả lời một phần hỏi tiếp, `confirm_brief` trước khi gợi ý, sửa danh sách, xác nhận) |
 | `modes/*.md` | chế độ: theo yêu cầu, người dùng nêu vật liệu, gửi ảnh, chỉnh danh sách |
-| `reply.schema.json` | tham số công cụ `reply`: stage, message, questions[{id,text,options}], items[], observations |
+| `reply.schema.json` | tham số công cụ `reply`: stage, message, questions[{id,text,options,multi}] (tối đa 4 câu, 3–6 lựa chọn), items[], observations |
 Mỗi câu trả lời ghi `prompt_version` + `model` (gateway lưu vào tin nhắn) để truy lại.
 
 ## Một lượt (`agent.py`)
@@ -40,11 +40,12 @@ Mỗi câu trả lời ghi `prompt_version` + `model` (gateway lưu vào tin nh�
 ## API
 - `GET /health` → `{provider, model, prompts, configured}`
 - `POST /chat` `{context, history[], text?, image?{url|b64}, event?, stage, proposal[]}` →
-  `{stage, message, questions[], proposal|null, observations, dropped[], prompt_version, model, tool_calls}`.
+  `{stage, message, questions[{id, text, options, multi}], proposal|null, observations, dropped[], prompt_version, model, tool_calls}`.
+  `agent.py` `_finish()` giữ tối đa 4 câu hỏi, mỗi câu tối đa 6 lựa chọn (`Question.multi` mặc định `false`).
   `422` ảnh hỏng; `503` LLM / catalog lỗi (có lý do, vd. hết quota).
   `context.rooms[].condition` (B6, có khi thợ đã xác nhận tình trạng khu vực): `{confirmed_at, photos, defects[{label,
-  name, photos, regions, max_confidence}]}`, chỉ lỗi thợ giữ tick. Prompt 1.4.0 (`workflow.md`, mục Tình trạng khu vực):
-  nhắc hiện trạng, gợi ý xử lý chỉ bằng công việc có trong `works`, việc ngoài catalog thì chỉ nhắc.
+  name, photos, regions, max_confidence}]}`, chỉ lỗi thợ giữ tick. Prompt 1.5.0 (`workflow.md`, mục `gather` + Tình trạng khu vực):
+  tin đầu tóm tắt phòng + số đo + tình trạng, hỏi kỹ cả hướng xử lý hiện trạng (chỉ dùng công việc có trong `works`, việc ngoài catalog chỉ nhắc), chốt qua `confirm_brief` trước khi gợi ý.
 - `POST /material-import/chat` (C6, [ADR-0013](../04-decisions/0013-ai-material-import-mapping.md)) `{document, history[], text?, event?, mappings[], patches[], excluded[], preview[]}` →
   `{message, questions[], mappings[], patches[], excluded[], ready, dropped[], prompt_version, model}`. Bộ prompt riêng
   `prompts/material_import/` (manifest version riêng). AI không trả bảng, không tự ra giá.
