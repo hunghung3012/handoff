@@ -233,44 +233,32 @@ class _MessageBubble extends StatelessWidget {
         textAlign: TextAlign.left,
         maxLines: null,
       ),
-      InquiryContent(:final questions) => Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          for (final q in questions) ...[
-            Padding(
-              padding: EdgeInsets.only(bottom: 6.h),
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Container(
-                    margin: EdgeInsets.only(top: 6.h),
-                    width: 6.w,
-                    height: 6.w,
-                    decoration: const BoxDecoration(color: ColorName.primary, shape: BoxShape.circle),
+      InquiryContent(:final questions) => active
+          ? InquiryAnswerForm(questions: questions, onAnswer: onAnswer)
+          : Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                for (final q in questions)
+                  Padding(
+                    padding: EdgeInsets.only(bottom: 6.h),
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Container(
+                          margin: EdgeInsets.only(top: 6.h),
+                          width: 6.w,
+                          height: 6.w,
+                          decoration: const BoxDecoration(color: ColorName.primary, shape: BoxShape.circle),
+                        ),
+                        SizedBox(width: 8.w),
+                        Expanded(
+                          child: AppText(q.text, textColor: ColorName.black07, textAlign: TextAlign.left, maxLines: null),
+                        ),
+                      ],
+                    ),
                   ),
-                  SizedBox(width: 8.w),
-                  Expanded(
-                    child: AppText(q.text, textColor: ColorName.black07, textAlign: TextAlign.left, maxLines: null),
-                  ),
-                ],
-              ),
+              ],
             ),
-            // Trả lời nhanh: chỉ hiện ở câu hỏi mới nhất (gõ tự do vẫn được như app cũ).
-            if (active && q.options.isNotEmpty)
-              Padding(
-                padding: EdgeInsets.only(left: 14.w, bottom: 8.h),
-                child: Wrap(
-                  spacing: 6.w,
-                  runSpacing: 6.h,
-                  children: [
-                    for (final o in q.options)
-                      _AnswerChip(key: Key('answer-${q.id}-$o'), label: o, onTap: () => onAnswer(o)),
-                  ],
-                ),
-              ),
-          ],
-        ],
-      ),
       MaterialsContent(:final items, :final dropped) => _ResultCard(
         items: items,
         dropped: dropped,
@@ -283,8 +271,8 @@ class _MessageBubble extends StatelessWidget {
             ? Wrap(
                 spacing: 6.w,
                 children: [
-                  _AnswerChip(key: const Key('image-yes'), label: options.first, onTap: () => onImage(true)),
-                  _AnswerChip(key: const Key('image-no'), label: options.last, onTap: () => onImage(false)),
+                  AnswerChip(key: const Key('image-yes'), label: options.first, onTap: () => onImage(true)),
+                  AnswerChip(key: const Key('image-no'), label: options.last, onTap: () => onImage(false)),
                 ],
               )
             : const SizedBox.shrink(),
@@ -315,28 +303,6 @@ class _MessageBubble extends StatelessWidget {
       ),
     };
   }
-}
-
-/// Nút trả lời nhanh (viền xanh nhạt, giống chip lọc của app cũ).
-class _AnswerChip extends StatelessWidget {
-  const _AnswerChip({super.key, required this.label, required this.onTap});
-  final String label;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) => GestureDetector(
-    onTap: onTap,
-    behavior: HitTestBehavior.opaque,
-    child: Container(
-      padding: EdgeInsets.symmetric(horizontal: 12.w, vertical: 6.h),
-      decoration: BoxDecoration(
-        color: ColorName.primary.withValues(alpha: 0.06),
-        borderRadius: BorderRadius.circular(20.r),
-        border: Border.all(color: ColorName.primary.withValues(alpha: 0.5)),
-      ),
-      child: AppText(label, fontSize: 13, fontWeight: FontWeight.w500, textColor: ColorName.primary),
-    ),
-  );
 }
 
 /// Thẻ kết quả (app cũ: _EstimatorCard): tên + nhãn phiên bản, số to, 📍 vị trí + số khu vực, nút xem.

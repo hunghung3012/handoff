@@ -71,7 +71,7 @@ class _FakeRepo implements AssistantRepository {
           },
         ]),
       );
-    } else if (stage == 'gather' && text == 'Trung bình') {
+    } else if (stage == 'gather' && (text?.contains('Trung bình') ?? false)) {
       stage = 'review';
       proposal = [_line()];
       messages.add(
@@ -188,6 +188,8 @@ void main() {
     expect(find.text('Phân khúc khách muốn?'), findsOneWidget);
 
     await t.tap(find.byKey(const Key('answer-budget-Trung bình')));
+    await t.pump();
+    await t.tap(find.byKey(const Key('answer-submit')));
     await t.pumpAndSettle();
     // Câu hỏi cũ không còn nút trả lời nhanh; thẻ kết quả mới nhất là "Bản hiện tại".
     expect(find.byKey(const Key('answer-budget-Tiết kiệm')), findsNothing);
@@ -337,4 +339,139 @@ void main() {
       expect(saved!.lines.single.toJson(), containsPair('materialId', 'gach-lat-nen:new'));
     },
   );
+
+  testWidgets('C5 [4]: chọn nhiều chip, chọn lại câu thường, nút tắt khi trống, gửi gộp', (t) async {
+    final repo = _FakeRepo()
+      ..history = [
+        {
+          'id': 'c_multi',
+          'status': 'active',
+          'stage': 'gather',
+          'createdAt': '2026-12-18T08:00:00Z',
+          'proposal': <Json>[],
+          'messages': [
+            {'id': 'u1', 'role': 'user', 'text': 'Xin chào'},
+            {
+              'id': 'b1',
+              'role': 'assistant',
+              'contents': [
+                {'type': 'text', 'text': 'Anh/chị chọn giúp:'},
+                {
+                  'type': 'inquiry',
+                  'questions': [
+                    {
+                      'id': 'style',
+                      'text': 'Phong cách?',
+                      'multi': true,
+                      'options': ['Hiện đại', 'Tối giản', 'Vân gỗ'],
+                    },
+                    {
+                      'id': 'budget',
+                      'text': 'Phân khúc?',
+                      'options': ['Tiết kiệm', 'Trung bình', 'Cao cấp'],
+                    },
+                  ],
+                },
+              ],
+            },
+          ],
+        },
+      ];
+    await _openChat(t, repo, (_) {});
+
+    expect(t.widget<AppButton>(find.byKey(const Key('answer-submit'))).isButtonDisabled, isTrue);
+
+    await t.tap(find.byKey(const Key('answer-style-Hiện đại')));
+    await t.tap(find.byKey(const Key('answer-style-Vân gỗ')));
+    await t.tap(find.byKey(const Key('answer-budget-Tiết kiệm')));
+    await t.tap(find.byKey(const Key('answer-budget-Cao cấp')));
+    await t.pump();
+    expect(t.widget<AppButton>(find.byKey(const Key('answer-submit'))).isButtonDisabled, isFalse);
+
+    await t.tap(find.byKey(const Key('answer-submit')));
+    await t.pumpAndSettle();
+    expect(repo.sent.last.$1, 'Phong cách? Hiện đại, Vân gỗ\nPhân khúc? Cao cấp');
+  });
+
+  testWidgets('C5 [4]: Khác… gõ thêm và câu chưa chọn ghi (chưa trả lời)', (t) async {
+    final repo = _FakeRepo()
+      ..history = [
+        {
+          'id': 'c_other',
+          'status': 'active',
+          'stage': 'gather',
+          'createdAt': '2026-12-18T08:00:00Z',
+          'proposal': <Json>[],
+          'messages': [
+            {
+              'id': 'b1',
+              'role': 'assistant',
+              'contents': [
+                {
+                  'type': 'inquiry',
+                  'questions': [
+                    {
+                      'id': 'style',
+                      'text': 'Phong cách?',
+                      'multi': true,
+                      'options': ['Hiện đại', 'Tối giản'],
+                    },
+                    {
+                      'id': 'budget',
+                      'text': 'Phân khúc?',
+                      'options': ['Tiết kiệm', 'Trung bình'],
+                    },
+                  ],
+                },
+              ],
+            },
+          ],
+        },
+      ];
+    await _openChat(t, repo, (_) {});
+
+    await t.tap(find.byKey(const Key('answer-style-other')));
+    await t.pump();
+    await t.enterText(find.byKey(const Key('answer-style-other-input')), 'vân đá xám');
+    await t.pump();
+    await t.tap(find.byKey(const Key('answer-submit')));
+    await t.pumpAndSettle();
+    expect(repo.sent.last.$1, 'Phong cách? vân đá xám\nPhân khúc? (chưa trả lời)');
+  });
+
+  testWidgets('C5 [4]: câu confirm_brief bấm là gửi ngay', (t) async {
+    final repo = _FakeRepo()
+      ..history = [
+        {
+          'id': 'c_brief',
+          'status': 'active',
+          'stage': 'gather',
+          'createdAt': '2026-12-18T08:00:00Z',
+          'proposal': <Json>[],
+          'messages': [
+            {
+              'id': 'b1',
+              'role': 'assistant',
+              'contents': [
+                {
+                  'type': 'inquiry',
+                  'questions': [
+                    {
+                      'id': 'confirm_brief',
+                      'text': 'Yêu cầu như trên đúng chưa?',
+                      'options': ['Đúng, gợi ý đi', 'Sửa lại'],
+                    },
+                  ],
+                },
+              ],
+            },
+          ],
+        },
+      ];
+    await _openChat(t, repo, (_) {});
+    expect(find.byKey(const Key('answer-submit')), findsNothing);
+    await t.tap(find.byKey(const Key('answer-confirm_brief-Đúng, gợi ý đi')));
+    await t.pumpAndSettle();
+    expect(repo.sent.last.$1, 'Đúng, gợi ý đi');
+  });
 }

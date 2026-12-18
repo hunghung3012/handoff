@@ -12,6 +12,7 @@ import '../../../core/result/result.dart';
 import '../data/assistant_repository.dart';
 import '../domain/assistant.dart';
 import 'proposal_editor_screen.dart';
+import 'widgets/inquiry_answer_form.dart';
 
 part 'widgets/chat_widgets.dart';
 part 'widgets/history_sheet.dart';
