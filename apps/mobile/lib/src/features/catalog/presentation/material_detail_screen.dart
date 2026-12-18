@@ -228,17 +228,8 @@ class _MaterialDetailScreenState extends State<MaterialDetailScreen> {
                 Expanded(child: Text(text, style: const TextStyle(fontSize: 14))),
               ]),
             ),
-        const SizedBox(height: 8),
-        Wrap(spacing: 8, runSpacing: 8, children: [
-          FilledButton.icon(onPressed: _edit, icon: const Icon(Icons.edit_outlined, size: 18), label: const Text('Sửa')),
-          OutlinedButton.icon(onPressed: _photo, icon: const Icon(Icons.photo_camera_outlined, size: 18), label: const Text('Đổi ảnh')),
-          OutlinedButton.icon(
-            onPressed: _delete,
-            style: OutlinedButton.styleFrom(foregroundColor: scheme.error),
-            icon: const Icon(Icons.delete_outline, size: 18),
-            label: const Text('Xoá'),
-          ),
-        ]),
+        const SizedBox(height: 4),
+        TextButton.icon(onPressed: _photo, icon: const Icon(Icons.photo_camera_outlined, size: 18), label: const Text('Đổi ảnh')),
       ],
     );
   }
@@ -354,6 +345,25 @@ class _MaterialDetailScreenState extends State<MaterialDetailScreen> {
         title: const Text('Chi tiết vật liệu', style: TextStyle(fontWeight: FontWeight.w700)),
         backgroundColor: Colors.white,
         surfaceTintColor: Colors.white,
+        // Như bản phác hung duyệt: Sửa / Xoá ở thanh trên cùng.
+        actions: detail == null
+            ? null
+            : [
+                OutlinedButton.icon(
+                  key: const Key('md-edit'),
+                  onPressed: _edit,
+                  icon: const Icon(Icons.edit_outlined, size: 18),
+                  label: const Text('Sửa'),
+                ),
+                const SizedBox(width: 8),
+                IconButton(
+                  key: const Key('md-delete'),
+                  tooltip: 'Xoá',
+                  onPressed: _delete,
+                  icon: Icon(Icons.delete_outline, color: Theme.of(context).colorScheme.error),
+                ),
+                const SizedBox(width: 8),
+              ],
       ),
       body: _loading && detail == null ? const SkeletonList.tiles(count: 4)
         : _error != null ? ErrorState(message: _error!, onRetry: _load)
