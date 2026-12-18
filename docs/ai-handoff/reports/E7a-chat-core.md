@@ -45,3 +45,34 @@ Không.
 ### Câu hỏi còn mở
 
 Không có câu hỏi cho Đợt 1. Các bước còn lại chờ đúng đợt được giao.
+## Đợt 2 (AI kiến trúc)
+
+### Commit theo bước
+
+- [3] `933db7c` feat(E7): [3] quyền cuộc chat + API nhắn tin HTTP
+- [4] `9c82ce9` feat(E7): [4] ChatHub, vé 1 lần và WebSocket chat
+
+### Đã làm
+
+- `conversationForUser` (`src/shared/access.ts`), module `src/modules/chats/` (`chats.schema.ts`, `chats.service.ts`,
+  `chats.routes.ts`, `chats.ws.ts`), `src/realtime/{chat-hub.ts,ws-tickets.ts}`, `Deps.chatHub`, gói `@fastify/websocket` 11.
+- Đúng các route ở mục [3]–[4] của kế hoạch. Điểm Flutter (đợt 3) cần biết:
+  - `POST /v1/chats/ws-ticket` gửi body `{}` (Dio gửi `content-type: application/json` mà body rỗng thì Fastify trả 400).
+  - WebSocket: `GET /v1/chats/ws?ticket=…`; vé sai / đã dùng / quá 30 s → server đóng mã **4401** → xin vé mới rồi nối lại.
+    Server ping 30 s một lần (khung ping WebSocket, trình duyệt tự trả lời); app gửi `{"type":"ping"}` thì nhận `{"type":"pong"}`.
+  - `conversation.read` gửi cho **cả 2 bên** (máy khác của chính mình cũng xoá chấm chưa đọc); app so `uid` để biết là
+    bên kia đọc (cập nhật "Đã xem") hay mình đọc (cập nhật chưa đọc).
+  - `message.new` cũng tới chính người gửi (dùng `clientMsgId` để thay tin "đang gửi", không hiện 2 lần).
+  - Khách xem: `peer.name` = tên đơn vị hoặc tên thợ trong hồ sơ, không có hồ sơ thì "Thợ".
+  - Ảnh: `POST /v1/chats/:id/attachments` (multipart, trường `file`, ≤ 10 ảnh, ≤ 10 MB) → `items[].id` → gửi trong
+    `attachmentIds`. Ảnh chưa gửi chỉ người tải lên mở được URL gốc.
+
+### Test
+
+- `test/chats.test.ts` (7), `test/chats-ws.test.ts` (3, dùng `app.injectWS`). `pnpm typecheck` sạch,
+  `pnpm test` 158 xanh (1 bỏ qua: chỉ chạy với pg), `pnpm test:pg` 159 xanh.
+- Thử tay: gateway nghe cổng thật, `WebSocket` của Node mở bằng vé → gửi ping nhận pong.
+
+### Lệch kế hoạch
+
+- [4] `conversation.read` phát cho cả 2 bên thay vì chỉ bên kia (lý do ở trên).
