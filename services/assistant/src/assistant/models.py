@@ -90,9 +90,12 @@ class ChatRequest(BaseModel):
 
 
 class Question(BaseModel):
+    """C5 [2]: câu hỏi nhanh gửi thợ; multi=True cho phép chọn nhiều lựa chọn."""
+
     id: str
     text: str
     options: list[str] = []
+    multi: bool = False
 
 
 class ChatResponse(BaseModel):

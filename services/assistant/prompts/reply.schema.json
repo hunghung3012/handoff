@@ -6,13 +6,14 @@
     "message": {"type": "string", "description": "Lời nhắn tiếng Việt hiển thị cho thợ"},
     "questions": {
       "type": "array",
-      "description": "Câu hỏi cần thợ trả lời (tối đa 3), mỗi câu 2-5 lựa chọn nhanh",
+      "description": "Câu hỏi cần thợ trả lời (tối đa 4), mỗi câu 3–6 lựa chọn nhanh",
       "items": {
         "type": "object",
         "properties": {
           "id": {"type": "string"},
           "text": {"type": "string"},
-          "options": {"type": "array", "items": {"type": "string"}}
+          "options": {"type": "array", "items": {"type": "string"}, "description": "3–6 lựa chọn ngắn"},
+          "multi": {"type": "boolean", "description": "true: cho chọn nhiều lựa chọn"}
         },
         "required": ["id", "text", "options"]
       }

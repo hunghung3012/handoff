@@ -89,6 +89,13 @@ danh sách "Đã thử" của khu vực. Ảnh mẫu tải thẳng từ gateway 
 - Test: `test/room_condition_test.dart` (unit test `conditionsSummaryText`, thẻ tóm tắt tab Dự toán, khối tình trạng
   tab Khu vực cho thợ / khách, trang tình trạng 1 phòng).
 
+## Trợ lý AI vật liệu (C5)
+`features/assistant/`: `AssistantChatScreen`, `ProposalEditorScreen`, `ProposalsTab` (khách xem bản đã chốt).
+- `InquiryAnswerForm` (`presentation/widgets/inquiry_answer_form.dart`): thay chip gửi ngay ở tin `inquiry` mới nhất
+  bằng chọn / bỏ chọn (`Question.multi = true` cho chọn nhiều, `false` chọn 1), chip `"Khác…"` mở ô nhập 1 dòng, và nút
+  `"Gửi trả lời"` gửi gộp các câu (câu chưa chọn ghi `"(chưa trả lời)"`). Riêng câu `confirm_brief` và `image` vẫn bấm
+  là gửi ngay. Test: `test/assistant_test.dart`.
+
 ## Cửa hàng vật tư (C7)
 `features/shops/`: tab thứ 4 "Cửa hàng" của thợ, chỉ dựng khi mở lần đầu (xin quyền vị trí, tốn lượt Serper).
 `ShopsRepository` (`/v1/shops/keywords`, `GET /v1/shops/search`). `ShopsScreen`: tâm = GPS, lỗi GPS → dự án đầu tiên có

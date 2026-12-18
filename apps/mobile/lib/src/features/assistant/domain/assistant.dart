@@ -61,11 +61,13 @@ class ProposalLine {
       };
 }
 
+/// C5 [4]: câu hỏi gợi ý nhanh; [multi] cho phép chọn nhiều đáp án trước khi gửi gộp.
 class Question {
-  const Question(this.id, this.text, this.options);
+  const Question(this.id, this.text, this.options, {this.multi = false});
   final String id;
   final String text;
   final List<String> options;
+  final bool multi;
 }
 
 /// Nội dung tin nhắn của trợ lý (giống chat_content của app cũ: text / inquiry / …).
@@ -77,7 +79,12 @@ sealed class Content {
         'observation' => ObservationContent(j['text'] as String),
         'inquiry' => InquiryContent([
             for (final q in (j['questions'] as List).cast<Json>())
-              Question(q['id'] as String, q['text'] as String, [for (final o in q['options'] as List) o as String]),
+              Question(
+                q['id'] as String,
+                q['text'] as String,
+                [for (final o in q['options'] as List) o as String],
+                multi: q['multi'] == true,
+              ),
           ]),
         'materials' => MaterialsContent(
             [for (final i in (j['items'] as List).cast<Json>()) ProposalLine.fromJson(i)],

@@ -145,12 +145,17 @@ class MaterialAdvisor:
 
     # --------------------------------------------------------------------- kiểm kết quả
     def _finish(self, req: ChatRequest, args: dict, calls: int) -> ChatResponse:
+        """C5 [2]: chuẩn hoá tối đa 4 câu hỏi, mỗi câu ≤ 6 lựa chọn và giữ cờ multi."""
         stage = args.get("stage") if args.get("stage") in ("gather", "review", "offer_image", "done") else req.stage
         questions = []
-        for q in (args.get("questions") or [])[:3]:
+        for q in (args.get("questions") or [])[:4]:
             try:
-                questions.append(Question(id=str(q.get("id") or len(questions)), text=str(q["text"]),
-                                          options=[str(o) for o in (q.get("options") or [])][:5]))
+                questions.append(Question(
+                    id=str(q.get("id") or len(questions)),
+                    text=str(q["text"]),
+                    options=[str(o) for o in (q.get("options") or [])][:6],
+                    multi=bool(q.get("multi")),
+                ))
             except (KeyError, AttributeError):
                 continue
         proposal, dropped = None, []

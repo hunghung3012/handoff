@@ -27,7 +27,8 @@ type Snake = Record<string, unknown>;
 type AssistantReply = {
   stage: AssistantStage;
   message: string;
-  questions: { id: string; text: string; options: string[] }[];
+  /** C5 [3]: nhận thêm cờ multi từ assistant (chỉ lưu vào inquiry khi true). */
+  questions: { id: string; text: string; options: string[]; multi?: boolean }[];
   proposal: Snake[] | null;
   observations: string | null;
   dropped: string[];
@@ -225,7 +226,9 @@ export function assistantService(deps: Deps) {
       if (r.observations) contents.push({ type: 'observation', text: r.observations });
       if (r.message) contents.push({ type: 'text', text: r.message });
       if (r.proposal) contents.push({ type: 'materials', items: proposal, dropped: r.dropped });
-      const questions = r.questions.filter((q) => q.id !== 'image');
+      const questions = r.questions
+        .filter((q) => q.id !== 'image')
+        .map(({ id, text, options, multi }) => ({ id, text, options, ...(multi ? { multi: true } : {}) }));
       if (questions.length) contents.push({ type: 'inquiry', questions });
       if (r.stage === 'offer_image') contents.push({ type: 'image_offer', options: IMAGE_OPTIONS });
 
