@@ -1,0 +1,138 @@
+import 'dart:async';
+
+import 'package:flutter/foundation.dart';
+
+import '../../../common/common.dart';
+import '../../direct_chat/data/chat_socket.dart';
+
+/// C5 [6]: trạng thái 1 lượt trợ lý đang chạy, dựng từ sự kiện WebSocket `assistant.progress` / `assistant.done`
+/// (ADR-0017). Chỉ để hiển thị trong lúc chờ: kết quả thật luôn là response HTTP.
+///
+/// Lọc theo [idKey] (`conversationId` cho chat, `importId` cho nhập vật liệu) + id đang chờ. Lượt đầu tiên thấy sau
+/// [begin] là lượt của mình (`turnId`); bỏ sự kiện của lượt khác và `seq` cũ / trùng.
+class AssistantTurnController extends ChangeNotifier {
+  AssistantTurnController(this.realtime, {this.idKey = 'conversationId', DateTime Function()? now})
+    : _now = now ?? DateTime.now;
+
+  final ChatRealtime realtime;
+  final String idKey;
+  final DateTime Function() _now;
+  StreamSubscription<Map<String, dynamic>>? _sub;
+
+  String? _id;
+  String? _turnId;
+  int _seq = 0;
+  List<AiStep> _steps = const [];
+  String _thinking = '';
+  DateTime? _thinkStart;
+  int? _thinkSeconds;
+  String _text = '';
+  Set<String> _pending = const {};
+  bool _done = false;
+
+  /// Đang chờ lượt nào (null = không chờ).
+  bool get active => _id != null;
+
+  /// Đã nhận ít nhất 1 sự kiện của lượt đang chờ (chưa có thì màn hình giữ 3 chấm cũ).
+  bool get hasEvents => _turnId != null;
+  List<AiStep> get steps => _steps;
+  String get thinking => _thinking;
+
+  /// Số giây đã nghĩ khi phần suy nghĩ xong; null = còn đang nghĩ.
+  int? get thinkingSeconds => _thinkSeconds;
+  String get text => _text;
+  Set<String> get pending => _pending;
+
+  /// Server báo hết lượt (`assistant.done`); response HTTP có thể về sau đó.
+  bool get done => _done;
+
+  /// Nghe sự kiện realtime (socket dùng chung trong DI, không mở socket thứ 2); chưa nối thì nối.
+  void attach() {
+    _sub ??= realtime.events.listen(_onEvent);
+    if (!realtime.isConnected) unawaited(realtime.start());
+  }
+
+  /// Bắt đầu chờ 1 lượt của hội thoại / phiên nhập [id].
+  void begin(String id) {
+    _reset();
+    _id = id;
+    notifyListeners();
+  }
+
+  /// Hết lượt (response HTTP đã về hoặc lỗi): xoá trạng thái tạm.
+  void end() {
+    _reset();
+    notifyListeners();
+  }
+
+  void _reset() {
+    _id = null;
+    _turnId = null;
+    _seq = 0;
+    _steps = const [];
+    _thinking = '';
+    _thinkStart = null;
+    _thinkSeconds = null;
+    _text = '';
+    _pending = const {};
+    _done = false;
+  }
+
+  void _onEvent(Map<String, dynamic> e) {
+    final type = e['type'];
+    if (_id == null || type is! String || !type.startsWith('assistant.') || e[idKey] != _id) return;
+    final turn = e['turnId'];
+    if (turn is! String) return;
+    _turnId ??= turn;
+    if (turn != _turnId) return;
+    if (type == 'assistant.done') {
+      _done = true;
+      _closeThinking();
+      return notifyListeners();
+    }
+    final seq = e['seq'];
+    final ev = e['event'];
+    if (type != 'assistant.progress' || seq is! int || seq <= _seq || ev is! Map) return;
+    _seq = seq;
+    _apply(Map<String, dynamic>.from(ev));
+    notifyListeners();
+  }
+
+  void _apply(Map<String, dynamic> ev) {
+    switch (ev['type']) {
+      case 'thinking':
+        _thinkStart ??= _now();
+        _thinkSeconds = null;
+        _thinking += '${ev['delta'] ?? ''}';
+      case 'text':
+        _closeThinking();
+        _text += '${ev['delta'] ?? ''}';
+      case 'pending':
+        _closeThinking();
+        if (ev['block'] case final String b) _pending = {..._pending, b};
+      case 'status':
+        final key = '${ev['key']}';
+        final step = AiStep(
+          key: key,
+          text: '${ev['text'] ?? ''}',
+          done: ev['state'] == 'done',
+          detail: ev['detail'] as String?,
+        );
+        final i = _steps.indexWhere((s) => s.key == key);
+        _steps = i < 0 ? [..._steps, step] : [..._steps.take(i), step, ..._steps.skip(i + 1)];
+    }
+  }
+
+  /// Phần suy nghĩ coi như xong khi model bắt đầu trả lời (chữ / khối) hoặc hết lượt.
+  void _closeThinking() {
+    if (_thinkStart != null && _thinkSeconds == null) {
+      _thinkSeconds = _now().difference(_thinkStart!).inSeconds.clamp(1, 1 << 20);
+    }
+  }
+
+  @override
+  void dispose() {
+    unawaited(_sub?.cancel());
+    super.dispose();
+  }
+}
