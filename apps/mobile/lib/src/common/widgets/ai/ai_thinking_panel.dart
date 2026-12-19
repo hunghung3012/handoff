@@ -46,7 +46,14 @@ class _AiThinkingPanelState extends State<AiThinkingPanel> {
     if (widget.text.isEmpty) return const SizedBox.shrink();
     final scheme = Theme.of(context).colorScheme;
     final title = _running ? 'Đang suy nghĩ…' : 'Đã suy nghĩ ${widget.seconds} giây';
-    final label = AppText(title, fontSize: 13, fontWeight: FontWeight.w500, textColor: scheme.onSurfaceVariant);
+    final label = AppText(
+      title,
+      fontSize: 13,
+      fontWeight: FontWeight.w500,
+      textColor: scheme.onSurfaceVariant,
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+    );
     final body = TextStyle(
       fontSize: 12.sp,
       height: 1.4,
@@ -72,16 +79,19 @@ class _AiThinkingPanelState extends State<AiThinkingPanel> {
               children: [
                 Icon(Icons.auto_awesome, size: 14.sp, color: scheme.primary),
                 SizedBox(width: 6.w),
-                if (_running)
-                  sh.Shimmer.fromColors(
-                    baseColor: scheme.onSurfaceVariant,
-                    highlightColor: scheme.surfaceContainerLow,
-                    period: const Duration(milliseconds: 1600),
-                    child: label,
-                  )
-                else
-                  label,
-                const Spacer(),
+                Expanded(
+                  child: Align(
+                    alignment: Alignment.centerLeft,
+                    child: _running
+                        ? sh.Shimmer.fromColors(
+                            baseColor: scheme.onSurfaceVariant,
+                            highlightColor: scheme.surfaceContainerLow,
+                            period: const Duration(milliseconds: 1600),
+                            child: label,
+                          )
+                        : label,
+                  ),
+                ),
                 Icon(_open ? Icons.expand_less : Icons.expand_more, size: 18.sp, color: scheme.outline),
               ],
             ),

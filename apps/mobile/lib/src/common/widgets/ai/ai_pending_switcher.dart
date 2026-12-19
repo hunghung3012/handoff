@@ -16,7 +16,8 @@ class AiPendingSwitcher extends StatelessWidget {
       duration: duration,
       switchInCurve: Curves.easeOut,
       switchOutCurve: Curves.easeIn,
-      layoutBuilder: (current, previous) => Stack(alignment: Alignment.topLeft, children: [...previous, ?current]),
+      layoutBuilder: (current, previous) =>
+          Stack(alignment: Alignment.topLeft, fit: StackFit.passthrough, children: [...previous, ?current]),
       transitionBuilder: (child, anim) => FadeTransition(opacity: anim, child: child),
       child: child,
     ),
