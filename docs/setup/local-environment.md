@@ -66,6 +66,11 @@ File nguồn (không lên git): `data/raw/prices/ha-noi-2026q3/*.pdf`, parquet C
   `MAP_PREVIEW=true` trong `.secrets/local.env`. Mạng máy dev tải ảnh nền Mapbox rất chậm (2,5–9 s mỗi ô, đo 16/12/2026).
 - Chưa có token: OSM (chỉ dev). Mạng máy dev chính chặn DNS `openstreetmap.org` → không có ảnh nền / địa chỉ.
 
+## Trợ lý AI (C5, ADR-0016)
+`.secrets/local.env` cần `LLM_GATEWAY_API_KEY` và `LLM_GATEWAY_BASE_URL` (key + base URL cổng LLM kiểu OpenAI);
+`scripts/dev.ps1` nạp thành biến môi trường cho assistant. Model chọn bằng `LLM_MODEL` trong `services/assistant/.env`.
+Dự phòng Gemini: `GEMINI_API_KEY` cùng file, `LLM_PROVIDER=gemini`.
+
 ## Tìm cửa hàng (C7, ADR-0014)
 `SERPER_API_KEY=...` (lấy ở serper.dev → API Key) trong `.secrets/local.env` (dev.ps1 nạp thành biến môi trường cho
 gateway) hoặc `services/gateway/.env`. Thiếu key: tab Cửa hàng báo "thiếu SERPER_API_KEY". Từ khoá mặc định:

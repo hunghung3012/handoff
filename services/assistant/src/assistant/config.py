@@ -11,9 +11,9 @@ class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
 
     internal_key: str = ""
-    llm_provider: Literal["gemini", "gateway", "fake"] = "gemini"
-    # Ghim phiên bản (hung chốt 2026-12-16): kết quả ổn định khi demo / bảo vệ.
-    llm_model: str = "gemini-3.5-flash"
+    llm_provider: Literal["gemini", "gateway", "fake"] = "gateway"
+    # Ghim phiên bản (hung chốt 2026-12-16): kết quả ổn định khi demo / bảo vệ. C5 [5]: mặc định qua cổng (ADR-0016).
+    llm_model: str = "deepseek-v4.1-flash"
     llm_timeout_s: float = 120.0
     # Chỉ Gemini: mức suy nghĩ (Gemini 3: minimal | low | medium | high). Trống = mặc định của model.
     llm_thinking: str | None = "low"

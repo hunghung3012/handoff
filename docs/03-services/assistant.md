@@ -1,6 +1,6 @@
 # services/assistant (Python): trợ lý AI gợi ý vật liệu (C5)
 
-Chạy: `uv run uvicorn assistant.main:app --port 8003` (`scripts/dev.ps1` tự bật, nạp `GEMINI_API_KEY` từ
+Chạy: `uv run uvicorn assistant.main:app --port 8003` (`scripts/dev.ps1` tự bật, nạp key của nhà cung cấp từ
 `.secrets/local.env`). Test: `uv run pytest` (não giả, không gọi mạng); `uv run pytest -m live -s` gọi LLM thật.
 
 ## Vì sao tách service
@@ -12,8 +12,26 @@ giữ catalog + tiền; assistant **không lưu gì**, nhận bối cảnh mỗi
   Kiểu tin nhắn / công cụ trung lập (`Message`, `ToolSpec`, `ToolCall`, `ImagePart`).
 - `llm/gemini.py`: Gemini REST `generateContent` + function calling (`toolConfig.mode = ANY`), gửi lại nguyên văn
   `content` của model (Gemini 3 cần `thoughtSignature`), thử lại 429/500/503 (2 s, 4 s).
+- `llm/openai_compat.py` (mặc định, [ADR-0016](../04-decisions/0016-llm-gateway-openai-compatible.md)): `OpenAICompatProvider`,
+  REST `POST {base}/chat/completions` cho mọi cổng kiểu OpenAI (cổng vibi.top = cấu hình `gateway`). Luôn
+  `tool_choice=auto` (cổng làm hỏng `required` / chỉ định tên); `require_tool` giữ bằng 1 lần nhắc "gọi đúng 1 công cụ",
+  vẫn chữ thì trả chữ (agent coi là lời nhắn). Gửi lại nguyên văn message của model (giữ `reasoning_content` khi bật
+  suy nghĩ). Thử lại 429/500/502/503/504/524 (2 s, 4 s); không ghi key vào lỗi / log.
+- `llm/schema.py`: `clean_schema` bỏ khoá `$…` khỏi JSON Schema (dùng chung).
 - `llm/fake.py`: não giả cho test. Thêm nhà cung cấp: 1 lớp con + 1 nhánh `llm/factory.py`, chọn bằng `LLM_PROVIDER`.
-- `LLM_MODEL` (mặc định `gemini-3.5-flash`, ghim phiên bản theo hung chốt 2026-12-16), `LLM_THINKING=low`.
+
+| Biến | Ý nghĩa |
+|---|---|
+| `LLM_PROVIDER` | `gateway` (mặc định) \| `gemini` (dự phòng) \| `fake` (test) |
+| `LLM_MODEL` | `deepseek-v4.1-flash` (mặc định) \| `claude-haiku-5-5` \| `gpt-6-luna`; Gemini: `gemini-3.5-flash-lite`. Ghim phiên bản |
+| `LLM_GATEWAY_API_KEY`, `LLM_GATEWAY_BASE_URL` | key + base URL của cổng, chỉ ở `.secrets/local.env` |
+| `LLM_GATEWAY_MODELS` | các model key cho phép; `LLM_MODEL` không có trong đây → lỗi ngay khi tạo provider |
+| `LLM_REASONING_EFFORT` | `none` (mặc định, nhanh) \| `low` \| `high` \| `max` |
+| `LLM_THINKING` | chỉ Gemini (`low`) |
+
+Đổi model: sửa 1 dòng `LLM_MODEL` trong `services/assistant/.env`. Quay lại Gemini: `LLM_PROVIDER=gemini` +
+`LLM_MODEL=gemini-3.5-flash-lite`. `/health` trả `provider`, `model`, `configured` (gateway: có key **và** base URL;
+gemini: có key; fake: luôn đúng).
 
 ## Prompt (dữ liệu, không nằm trong code): `prompts/`
 | File | Nội dung |
