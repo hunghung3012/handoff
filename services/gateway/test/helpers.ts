@@ -229,6 +229,17 @@ export const fakePython: PythonServices = {
     return { ...base, stage: 'gather', message: 'Cần thêm thông tin', proposal: null,
       questions: [{ id: 'budget', text: 'Phân khúc?', options: ['Tiết kiệm', 'Trung bình'] }] };
   },
+  // C5 [4]: giả luồng sự kiện: vài bước + chữ rồi trả đúng kết quả assistantChat (kể cả bản test ghi đè).
+  async assistantChatStream(body, onEvent) {
+    onEvent({ type: 'status', key: 'read', text: 'Đang đọc yêu cầu', state: 'running' });
+    onEvent({ type: 'thinking', delta: 'Cần ' });
+    onEvent({ type: 'thinking', delta: 'tra gạch.' });
+    onEvent({ type: 'status', key: 'read', text: 'Đang đọc yêu cầu', state: 'done' });
+    onEvent({ type: 'text', delta: 'Đang ' });
+    onEvent({ type: 'text', delta: 'trả lời' });
+    onEvent({ type: 'pending', block: 'materials', text: 'Đang lập danh sách vật liệu…' });
+    return this.assistantChat(body);
+  },
   assistantImage: async () => ({ image_b64: Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 7]).toString('base64'), mime: 'image/png', generator: 'placeholder', placeholder: true, caption: 'Ảnh minh hoạ tạm' }),
   geometryAreas: async (body) => {
     // Như estimator /geometry/areas nhưng làm tròn bằng toFixed: chỉ để test luồng gateway.

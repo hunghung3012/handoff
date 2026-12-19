@@ -3,6 +3,7 @@ import type { z } from 'zod';
 import type { Deps } from '../../deps.js';
 import { ownedProject, projectForUser } from '../../shared/access.js';
 import type { AuthUser } from '../../shared/auth.js';
+import { assistantProgressRelay } from '../../realtime/chat-hub.js';
 import { AppError } from '../../shared/errors.js';
 import type {
   AssistantContent,
@@ -41,7 +42,7 @@ type AssistantReply = {
  * (não thay được). Vật liệu luôn tra lại từ catalog; AI không ra số tiền (AGENTS.md luật 4), thợ duyệt (luật 5).
  */
 export function assistantService(deps: Deps) {
-  const { store, python, files } = deps;
+  const { store, python, files, chatHub } = deps;
   const catalog = catalogService(deps);
   const photos = photosService(deps);
 
@@ -196,7 +197,11 @@ export function assistantService(deps: Deps) {
       return view(user, p, c);
     },
 
-    /** 1 lượt: lưu tin của thợ → AI trả lời (hỏi / gợi ý / hỏi tạo ảnh) → lưu. */
+    /**
+     * 1 lượt: lưu tin của thợ → AI trả lời (hỏi / gợi ý / hỏi tạo ảnh) → lưu.
+     * C5 [4]: trong lúc chờ, tiến trình (bước, suy nghĩ, chữ, khối sắp có) đẩy xuống socket của thợ
+     * (`assistant.progress`, hết lượt `assistant.done`, cả khi lỗi); response + dữ liệu lưu y như trước.
+     */
     async send(user: AuthUser, id: string, body: z.infer<typeof MessageBody>) {
       const { c, p } = await owned(user, id);
       if (c.status !== 'active') throw new AppError('CONFLICT', 'Hội thoại đã chốt, mở hội thoại mới để gợi ý lại');
@@ -211,7 +216,8 @@ export function assistantService(deps: Deps) {
         .map((m) => ({ role: m.role, text: m.text ?? (m.contents ?? []).filter((x) => x.type === 'text').map((x) => (x as { text: string }).text).join('\n') }))
         .filter((m) => m.text);
 
-      const r = (await python.assistantChat({
+      const relay = assistantProgressRelay(chatHub, [p.contractorId], c.id, randomUUID());
+      const r = (await python.assistantChatStream({
         context: await context(p),
         history,
         text: body.text ?? null,
@@ -219,6 +225,9 @@ export function assistantService(deps: Deps) {
         event: body.event ?? null,
         stage: c.stage,
         proposal: c.proposal.map((i) => toSnake(i, names)),
+      }, relay.onEvent).catch((e: unknown) => {
+        relay.done();
+        throw e;
       })) as AssistantReply;
 
       const proposal = r.proposal ? r.proposal.map(fromSnake) : c.proposal;
@@ -238,6 +247,7 @@ export function assistantService(deps: Deps) {
         stage: r.stage,
         updatedAt: new Date().toISOString(),
       });
+      relay.done();
       return view(user, p, done);
     },
 
