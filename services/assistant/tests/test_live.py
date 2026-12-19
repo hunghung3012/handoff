@@ -1,13 +1,12 @@
 """Gọi LLM thật + catalog thật (estimator đang chạy). uv run pytest -m live -s"""
 
-import os
-
 import pytest
 
 from assistant.config import get_settings
+from assistant.llm.factory import is_configured
 
-pytestmark = [pytest.mark.live, pytest.mark.skipif(not (os.environ.get("GEMINI_API_KEY") or get_settings().gemini_api_key),
-                                                     reason="cần GEMINI_API_KEY")]
+pytestmark = [pytest.mark.live, pytest.mark.skipif(
+    not is_configured(get_settings()) or get_settings().llm_provider == "fake", reason="cần cấu hình LLM thật")]
 
 
 def test_live_suggests_real_catalog_products():

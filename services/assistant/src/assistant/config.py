@@ -11,14 +11,21 @@ class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
 
     internal_key: str = ""
-    llm_provider: Literal["gemini", "fake"] = "gemini"
+    llm_provider: Literal["gemini", "gateway", "fake"] = "gemini"
     # Ghim phiên bản (hung chốt 2026-12-16): kết quả ổn định khi demo / bảo vệ.
     llm_model: str = "gemini-3.5-flash"
-    llm_timeout_s: float = 90.0
-    # Mức suy nghĩ của model (Gemini 3: minimal | low | medium | high). Trống = mặc định của model.
+    llm_timeout_s: float = 120.0
+    # Chỉ Gemini: mức suy nghĩ (Gemini 3: minimal | low | medium | high). Trống = mặc định của model.
     llm_thinking: str | None = "low"
     gemini_api_key: str = ""
     gemini_base_url: str = "https://generativelanguage.googleapis.com/v1beta"
+    # C5 [3]: cổng kiểu OpenAI (vibi.top). Key + base URL đặt trong .secrets/local.env.
+    llm_gateway_api_key: str = ""
+    llm_gateway_base_url: str = ""
+    # Các model key cho phép (khớp màn "Model Limits"). Sai tên → báo lỗi lúc khởi động, không đợi lượt chat.
+    llm_gateway_models: list[str] = ["claude-haiku-5-5", "deepseek-v4.1-flash", "gpt-6-luna"]
+    # none = tắt suy nghĩ (nhanh, khuyên dùng). low|high|max = bật (chậm hơn, phải gửi lại reasoning_content).
+    llm_reasoning_effort: Literal["none", "low", "high", "max"] = "none"
     estimator_url: str = "http://localhost:8001"
     prompts_dir: str = str(SERVICE_ROOT / "prompts")
     # Bộ prompt nhập vật liệu qua AI (C1, số 13), manifest + version riêng.
