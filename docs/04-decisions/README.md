@@ -19,3 +19,4 @@ Mỗi quyết định lớn một file `NNNN-ten-ngan.md` theo [mẫu](../templa
 | [0013](0013-ai-material-import-mapping.md) | Nhập vật liệu qua AI: AI trả cách ghép cột, estimator dựng bảng và kiểm nguồn giá | Đã chốt (bản thử) |
 | [0014](0014-shop-search-serper.md) | Tìm cửa hàng vật tư gần nhất qua Serper (Google Maps), gateway tự tính khoảng cách | Đã chốt |
 | [0015](0015-direct-chat-postgres-websocket.md) | Nhắn tin thợ ↔ khách: Postgres + WebSocket của gateway, theo cặp thợ–khách | Đã chốt |
+| [0016](0016-llm-gateway-openai-compatible.md) | Não trợ lý AI mặc định qua cổng OpenAI-compatible (vibi.top, DeepSeek), bổ sung ADR-0010 | Đã chốt |

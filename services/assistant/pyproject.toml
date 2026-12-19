@@ -25,7 +25,7 @@ packages = ["src/assistant"]
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 pythonpath = ["src"]
-markers = ["live: gọi LLM thật (cần GEMINI_API_KEY), chạy bằng: uv run pytest -m live -s"]
+markers = ["live: gọi LLM thật (LLM_PROVIDER + key), chạy bằng: uv run pytest -m live -s"]
 addopts = "-m 'not live'"
 
 [tool.ruff]

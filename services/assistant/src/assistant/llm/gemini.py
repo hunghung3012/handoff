@@ -8,17 +8,9 @@ from typing import Any
 import httpx
 
 from .base import Completion, LLMError, LLMProvider, Message, ToolCall, ToolSpec
+from .schema import clean_schema
 
 RETRY_STATUS = {429, 500, 503}
-
-
-def _schema(s: Any) -> Any:
-    """JSON Schema → dạng OpenAPI con Gemini nhận (bỏ $comment, giữ type/enum/items/properties/required)."""
-    if isinstance(s, dict):
-        return {k: _schema(v) for k, v in s.items() if not k.startswith("$")}
-    if isinstance(s, list):
-        return [_schema(x) for x in s]
-    return s
 
 
 class GeminiProvider(LLMProvider):
@@ -63,7 +55,7 @@ class GeminiProvider(LLMProvider):
             body["generationConfig"]["thinkingConfig"] = {"thinkingLevel": self._thinking}
         if tools:
             body["tools"] = [{"functionDeclarations": [
-                {"name": t.name, "description": t.description, "parameters": _schema(t.parameters)} for t in tools
+                {"name": t.name, "description": t.description, "parameters": clean_schema(t.parameters)} for t in tools
             ]}]
             body["toolConfig"] = {"functionCallingConfig": {"mode": "ANY" if require_tool else "AUTO"}}
         data = self._post(body)
