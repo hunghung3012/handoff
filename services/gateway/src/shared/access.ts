@@ -1,5 +1,5 @@
 import type { Store } from '../store/store.js';
-import type { Project } from '../store/types.js';
+import type { ChatConversation, Client, Project } from '../store/types.js';
 import type { AuthUser } from './auth.js';
 import { AppError } from './errors.js';
 
@@ -23,4 +23,24 @@ export async function clientProject(store: Store, user: AuthUser, id: string): P
   const p = await store.projects.get(id);
   if (!p || !p.clientUid || p.clientUid !== user.uid) throw new AppError('NOT_FOUND', 'Không tìm thấy dự án');
   return p;
+}
+
+/**
+ * E7 [3]: cuộc chat của người gọi. Thợ chủ cuộc (contractorId) hoặc khách có `linkedUid` = uid của dòng khách đó
+ * (đã nhận lời mời, ADR-0015). Không quyền = 404 như dự án.
+ */
+export async function conversationForUser(
+  store: Store,
+  user: AuthUser,
+  id: string,
+): Promise<{ conv: ChatConversation; client: Client; role: 'contractor' | 'client' }> {
+  const conv = await store.chatConversations.get(id);
+  const client = conv ? await store.clients.get(conv.clientId) : undefined;
+  if (conv && client) {
+    if (user.role === 'contractor' && conv.contractorId === user.uid) return { conv, client, role: 'contractor' };
+    if (user.role === 'client' && client.linkedUid !== undefined && client.linkedUid === user.uid) {
+      return { conv, client, role: 'client' };
+    }
+  }
+  throw new AppError('NOT_FOUND', 'Không tìm thấy cuộc trò chuyện');
 }

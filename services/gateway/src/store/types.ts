@@ -1,6 +1,52 @@
 /** Mô hình dữ liệu: docs/02-architecture/data-model.md */
 import type { Place } from '../geo/place.js';
 
+/** E7 [1]: một cuộc chat cho một khách trong danh bạ của thợ. */
+export interface ChatConversation {
+  id: string;
+  contractorId: string;
+  clientId: string;
+  contractorLastReadSeq: number;
+  clientLastReadSeq: number;
+  lastMessageSeq: number;
+  lastMessageAt?: string;
+  createdAt: string;
+}
+
+/** E7 [1]: tin đã lưu không sửa hoặc xoá. */
+export interface ChatMessage {
+  id: string;
+  seq: number;
+  conversationId: string;
+  senderUid: string;
+  senderRole: 'contractor' | 'client';
+  clientMsgId: string;
+  text?: string;
+  replyToId?: string;
+  createdAt: string;
+}
+
+/** E7 [1]: metadata tệp chat, tách khỏi ảnh dự án. */
+export interface ChatAttachment {
+  id: string;
+  conversationId: string;
+  messageId?: string;
+  uploadedBy: string;
+  kind: 'image' | 'audio' | 'file';
+  publicId: string;
+  resourceType: 'image' | 'video' | 'raw';
+  version: number;
+  format: string;
+  bytes: number;
+  width?: number;
+  height?: number;
+  durationMs?: number;
+  fileName?: string;
+  mime?: string;
+  sha256: string;
+  createdAt: string;
+}
+
 export interface Client {
   id: string;
   contractorId: string;

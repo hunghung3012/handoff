@@ -6,6 +6,9 @@ import type { Store } from './store.js';
 import type {
   AppUser,
   ChangeOrder,
+  ChatAttachment,
+  ChatConversation,
+  ChatMessage,
   Client,
   ContractorMaterial,
   ContractorProfile,
@@ -115,6 +118,10 @@ export function createMemoryStore(file?: string): Store {
   const invites = table<Invite>(db, 'invites', save);
   const materials = table<ContractorMaterial>(db, 'contractorMaterials', save);
   const priceHistory = table<MaterialPriceEntry>(db, 'materialPriceHistory', save);
+  const conversations = table<ChatConversation>(db, 'chatConversations', save);
+  const messages = table<ChatMessage>(db, 'chatMessages', save);
+  const attachments = table<ChatAttachment>(db, 'chatAttachments', save);
+  let messageSeq = messages.all().reduce((max, m) => Math.max(max, m.seq), 0);
   const keyed = <T extends { id: string; createdAt: string; updatedAt: string }>(name: string) => keyedTable<T>(db, name, save);
   const scoped = <T extends Row & { projectId: string }>(name: string) => {
     const t = table<T>(db, name, save);
@@ -124,6 +131,7 @@ export function createMemoryStore(file?: string): Store {
     clients: {
       ...clients,
       listByContractor: async (cid) => clients.all().filter((c) => c.contractorId === cid),
+      listByLinkedUid: async (uid) => clients.all().filter((c) => c.linkedUid === uid),
       findByIdentity: async (cid, phone, email) =>
         clients
           .all()
@@ -135,6 +143,45 @@ export function createMemoryStore(file?: string): Store {
       async remove(id) {
         db.clients?.delete(id);
         save();
+      },
+    },
+    chatConversations: {
+      get: conversations.get,
+      async getByClientId(id) { return conversations.all().find((c) => c.clientId === id); },
+      async create(c) {
+        if (conversations.all().some((x) => x.clientId === c.clientId)) throw new AppError('CONFLICT', 'Cuộc chat đã tồn tại');
+        return conversations.create(c);
+      },
+      update: conversations.update,
+      async listByContractor(id) { return conversations.all().filter((c) => c.contractorId === id); },
+      async listByClientIds(ids) { return conversations.all().filter((c) => ids.includes(c.clientId)); },
+    },
+    chatMessages: {
+      async create(m) {
+        if (messages.all().some((x) => x.conversationId === m.conversationId && x.senderUid === m.senderUid && x.clientMsgId === m.clientMsgId)) {
+          throw new AppError('CONFLICT', 'Tin nhắn đã tồn tại');
+        }
+        // table cấp id và thời gian, bộ đếm tăng trên toàn bộ store như bigserial.
+        return messages.create({ ...m, seq: ++messageSeq } as ChatMessage);
+      },
+      get: messages.get,
+      async findByClientMsgId(cid, uid, id) {
+        return messages.all().find((m) => m.conversationId === cid && m.senderUid === uid && m.clientMsgId === id);
+      },
+      async page(cid, { before, after, limit }) {
+        const rows = messages.all().filter((m) => m.conversationId === cid &&
+          (before === undefined || m.seq < before) && (after === undefined || m.seq > after)).sort((a, b) => a.seq - b.seq);
+        return after === undefined ? rows.slice(Math.max(0, rows.length - limit)) : rows.slice(0, limit);
+      },
+      async countUnread(cid, uid, seq) { return messages.all().filter((m) => m.conversationId === cid && m.senderUid !== uid && m.seq > seq).length; },
+      async last(cid) { return messages.all().filter((m) => m.conversationId === cid).sort((a, b) => b.seq - a.seq)[0]; },
+    },
+    chatAttachments: {
+      create: attachments.create,
+      get: attachments.get,
+      async listByMessageIds(ids) { return attachments.all().filter((a) => a.messageId !== undefined && ids.includes(a.messageId)); },
+      async setMessage(ids, messageId) {
+        for (const id of ids) if (await attachments.get(id)) await attachments.update(id, { messageId });
       },
     },
     projects: {

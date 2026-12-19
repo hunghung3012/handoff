@@ -3,7 +3,7 @@ import { CamelCasePlugin, Kysely, PostgresDialect, sql, type Transaction } from 
 import pg from 'pg';
 import { AppError } from '../../shared/errors.js';
 import type { Store } from '../store.js';
-import type { Project, Room } from '../types.js';
+import type { ChatAttachment, ChatConversation, ChatMessage, Project, Room } from '../types.js';
 import { migrate } from './migrations.js';
 
 // bigint (tiền, số nguyên đồng) → number (an toàn tới 9 triệu tỉ đồng).
@@ -21,7 +21,7 @@ interface TableDef {
   numbers?: string[];
 }
 
-type Row = Record<string, unknown> & { id: string };
+type Row = { id: string };
 type Db = Kysely<any> | Transaction<any>;
 
 function toDb(def: TableDef, data: Record<string, unknown>) {
@@ -83,6 +83,9 @@ const isUuid = (s: string) => /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-
 
 const DEFS = {
   clients: { table: 'clients' },
+  chatConversations: { table: 'chat_conversations' },
+  chatMessages: { table: 'chat_messages' },
+  chatAttachments: { table: 'chat_attachments' },
   projects: { table: 'projects', json: ['contract', 'progress', 'location'] },
   invites: { table: 'invites' },
   measurements: { table: 'measurements', json: ['aiResult', 'notes', 'openings', 'areas', 'photoIds'] },
@@ -158,6 +161,7 @@ function storeOn(db: Db, schema: string, root: Kysely<any>): Store {
     clients: {
       ...clients,
       listByContractor: (cid) => clients.where('contractorId', cid),
+      listByLinkedUid: (uid) => clients.where('linkedUid', uid),
       async findByIdentity(cid, phone, email) {
         if (!phone && !email) return undefined;
         const row = await q()
@@ -170,6 +174,64 @@ function storeOn(db: Db, schema: string, root: Kysely<any>): Store {
       },
       async remove(id: string) {
         if (isUuid(id)) await q().deleteFrom('clients').where('id', '=', id).execute();
+      },
+    },
+    chatConversations: {
+      ...t<ChatConversation>(DEFS.chatConversations),
+      async getByClientId(id) {
+        if (!isUuid(id)) return undefined;
+        return fromDb<ChatConversation>(DEFS.chatConversations, await q().selectFrom('chat_conversations').selectAll().where('clientId', '=', id).executeTakeFirst());
+      },
+      listByContractor: (id) => t<ChatConversation>(DEFS.chatConversations).where('contractorId', id),
+      async listByClientIds(ids) {
+        const valid = ids.filter(isUuid);
+        if (!valid.length) return [];
+        const rows = await q().selectFrom('chat_conversations').selectAll().where('clientId', 'in', valid).execute();
+        return rows.map((r) => fromDb<ChatConversation>(DEFS.chatConversations, r)!);
+      },
+    },
+    chatMessages: {
+      create: t<ChatMessage>(DEFS.chatMessages).create,
+      get: t<ChatMessage>(DEFS.chatMessages).get,
+      async findByClientMsgId(cid, uid, id) {
+        if (!isUuid(cid)) return undefined;
+        const row = await q().selectFrom('chat_messages').selectAll().where('conversationId', '=', cid)
+          .where('senderUid', '=', uid).where('clientMsgId', '=', id).executeTakeFirst();
+        return fromDb<ChatMessage>(DEFS.chatMessages, row);
+      },
+      async page(cid, { before, after, limit }) {
+        if (!isUuid(cid)) return [];
+        let query = q().selectFrom('chat_messages').selectAll().where('conversationId', '=', cid);
+        if (before !== undefined) query = query.where('seq', '<', before);
+        if (after !== undefined) query = query.where('seq', '>', after);
+        const rows = await query.orderBy('seq', after === undefined ? 'desc' : 'asc').limit(limit).execute();
+        if (after === undefined) rows.reverse();
+        return rows.map((r) => fromDb<ChatMessage>(DEFS.chatMessages, r)!);
+      },
+      async countUnread(cid, uid, seq) {
+        if (!isUuid(cid)) return 0;
+        const row = await q().selectFrom('chat_messages').select((eb: any) => eb.fn.countAll().as('count'))
+          .where('conversationId', '=', cid).where('senderUid', '!=', uid).where('seq', '>', seq).executeTakeFirstOrThrow() as { count: string | number };
+        return Number(row.count);
+      },
+      async last(cid) {
+        if (!isUuid(cid)) return undefined;
+        const row = await q().selectFrom('chat_messages').selectAll().where('conversationId', '=', cid).orderBy('seq', 'desc').executeTakeFirst();
+        return fromDb<ChatMessage>(DEFS.chatMessages, row);
+      },
+    },
+    chatAttachments: {
+      create: t<ChatAttachment>(DEFS.chatAttachments).create,
+      get: t<ChatAttachment>(DEFS.chatAttachments).get,
+      async listByMessageIds(ids) {
+        const valid = ids.filter(isUuid);
+        if (!valid.length) return [];
+        const rows = await q().selectFrom('chat_attachments').selectAll().where('messageId', 'in', valid).orderBy('createdAt').execute();
+        return rows.map((r) => fromDb<ChatAttachment>(DEFS.chatAttachments, r)!);
+      },
+      async setMessage(ids, messageId) {
+        const valid = ids.filter(isUuid);
+        if (valid.length) await q().updateTable('chat_attachments').set({ messageId }).where('id', 'in', valid).execute();
       },
     },
     projects: {

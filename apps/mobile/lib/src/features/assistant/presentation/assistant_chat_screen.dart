@@ -3,7 +3,6 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:image_picker/image_picker.dart';
-import 'package:shimmer/shimmer.dart' as sh;
 
 import '../../../common/common.dart';
 import '../../../core/di/injector.dart';
@@ -308,7 +307,7 @@ class _AssistantChatScreenState extends State<AssistantChatScreen> {
                       padding: EdgeInsets.symmetric(horizontal: 16.w, vertical: 12.h),
                       itemCount: messages.length + (_typing ? 1 : 0),
                       itemBuilder: (_, i) => i == messages.length
-                          ? const _TypingIndicator()
+                          ? const ChatShimmerTyping()
                           : _MessageBubble(
                               message: messages[i],
                               latest: i == messages.length - 1,
@@ -325,10 +324,11 @@ class _AssistantChatScreenState extends State<AssistantChatScreen> {
             if (c?.finalized ?? false)
               _FinalizedBar(onNew: _newConversation)
             else
-              _InputBar(
+              ChatInputBar(
                 controller: _input,
                 busy: _typing,
                 location: widget.location,
+                hintText: 'Mô tả nhu cầu, tên vật liệu…',
                 onSend: () => _send(text: _input.text),
                 onAttach: _attach,
               ),

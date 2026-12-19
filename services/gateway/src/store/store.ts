@@ -1,6 +1,9 @@
 import type {
   AppUser,
   ChangeOrder,
+  ChatAttachment,
+  ChatConversation,
+  ChatMessage,
   Client,
   ContractorMaterial,
   ContractorProfile,
@@ -44,10 +47,34 @@ export interface Store {
     create(c: Omit<Client, 'id' | 'createdAt'>): Promise<Client>;
     get(id: string): Promise<Client | undefined>;
     listByContractor(contractorId: string): Promise<Client[]>;
+    listByLinkedUid(uid: string): Promise<Client[]>;
     findByIdentity(contractorId: string, phone?: string, email?: string): Promise<Client | undefined>;
     update(id: string, patch: Partial<Client>): Promise<Client>;
     /** Chỉ xoá khách chưa gắn dự án nào (service kiểm). */
     remove(id: string): Promise<void>;
+  };
+  /** E7 [1]: lưu cuộc chat, tin bất biến và metadata tệp. */
+  chatConversations: {
+    get(id: string): Promise<ChatConversation | undefined>;
+    getByClientId(clientId: string): Promise<ChatConversation | undefined>;
+    create(c: Omit<ChatConversation, 'id' | 'createdAt'>): Promise<ChatConversation>;
+    update(id: string, patch: Partial<ChatConversation>): Promise<ChatConversation>;
+    listByContractor(contractorId: string): Promise<ChatConversation[]>;
+    listByClientIds(clientIds: string[]): Promise<ChatConversation[]>;
+  };
+  chatMessages: {
+    create(m: Omit<ChatMessage, 'id' | 'seq' | 'createdAt'>): Promise<ChatMessage>;
+    get(id: string): Promise<ChatMessage | undefined>;
+    findByClientMsgId(conversationId: string, senderUid: string, clientMsgId: string): Promise<ChatMessage | undefined>;
+    page(conversationId: string, q: { before?: number; after?: number; limit: number }): Promise<ChatMessage[]>;
+    countUnread(conversationId: string, readerUid: string, afterSeq: number): Promise<number>;
+    last(conversationId: string): Promise<ChatMessage | undefined>;
+  };
+  chatAttachments: {
+    create(a: Omit<ChatAttachment, 'id' | 'createdAt'>): Promise<ChatAttachment>;
+    get(id: string): Promise<ChatAttachment | undefined>;
+    listByMessageIds(ids: string[]): Promise<ChatAttachment[]>;
+    setMessage(ids: string[], messageId: string): Promise<void>;
   };
   projects: {
     create(p: Omit<Project, 'id' | 'createdAt'>): Promise<Project>;

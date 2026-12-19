@@ -12,6 +12,7 @@ Ký hiệu dùng trong toàn bộ docs:
 | **BD3** | Kaggle `praveenkottari/bd3-dataset-for-building-defect-detection` | (tải trên Kaggle khi train) | 7 lớp ảnh khuyết tật tường (B6), chỉ dùng ảnh gốc, bỏ bản augmented. Xem [wall-condition-model.md](../03-services/wall-condition-model.md) |
 | **MBDD2025** | Bộ ảnh khuyết tật công trình MBDD2025 (Kaggle, nhãn bounding box VOC) | (tải trên Kaggle khi train) | Cắt box `leakage` làm lớp `Dampness` (B6) |
 | **Mới** | Đề xuất trong quá trình thiết kế | | Lời mời khớp SĐT/email đã xác thực, AI kiểm tra báo giá, truyền sai số đo sang tiền, đánh giá thợ |
+| **Chat** | Chatwoot, Mattermost, flutter_chat_ui | Xem ADR-0015 | Cuộc theo cặp, tải ảnh trước khi gửi, gom tin và trạng thái gửi. Không lấy kênh nhóm hay thay giao diện chat AI |
 
 ## Ví dụ định mức (CWICR, đối chiếu văn bản gốc trước khi dùng)
 AK.51240 lát nền, cho 1 m²: gạch 1,01 m²; vữa lót 0,025 m³; xi măng 0,8 kg; xi măng trắng 0,16 kg; VL khác 0,5%; nhân công 0,17 công; máy cắt 0,03 ca.

@@ -29,7 +29,8 @@ const ROLES: readonly Role[] = ['contractor', 'client', 'admin'];
 /** Đường dẫn không cần đăng nhập. */
 // Webhook SePay tự xác thực bằng API Key / HMAC (header Authorization không phải token Firebase);
 // trang test G4, B6 chỉ là HTML (API chúng gọi vẫn cần đăng nhập).
-const PUBLIC = new Set(['/health', '/v1/auth/config', '/v1/webhooks/sepay', '/dev/bank-transfers', '/dev/wall-condition']);
+// E7 [4]: /v1/chats/ws tự xác thực bằng vé 1 lần (xin vé ở /v1/chats/ws-ticket, cần đăng nhập).
+const PUBLIC = new Set(['/health', '/v1/auth/config', '/v1/webhooks/sepay', '/dev/bank-transfers', '/dev/wall-condition', '/v1/chats/ws']);
 
 /** Dev: X-Dev-User: uid:role[:phone][:email]. Coi như đã xác thực. */
 function parseDevUser(header: string): AuthUser {

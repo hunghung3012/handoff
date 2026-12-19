@@ -7,6 +7,7 @@ import '../../../core/maps/maps.dart';
 import '../../clients/data/clients_repository.dart';
 import '../../clients/domain/client.dart';
 import '../../clients/presentation/clients_screen.dart' show ClientSheet;
+import '../../direct_chat/presentation/direct_chat_screen.dart';
 import '../../profile/profile_screen.dart';
 import '../domain/project.dart';
 
@@ -71,6 +72,7 @@ class _OverviewTabState extends State<OverviewTab> {
         if (widget.isContractor)
           SectionCard(
             title: 'Thông tin khách',
+            trailing: _ChatIconButton(projectId: id),
             actionLabel: _client == null ? null : 'Sửa',
             onActionTap: _editClient,
             child: Column(
@@ -106,6 +108,7 @@ class _OverviewTabState extends State<OverviewTab> {
         else
           SectionCard(
             title: 'Thợ phụ trách',
+            trailing: _ChatIconButton(projectId: id),
             actionLabel: 'Xem',
             onActionTap: () => showContractorCard(context, id),
             child: const DetailRow(icon: Icons.engineering_outlined, label: 'Thông tin liên hệ, chuyên môn, đánh giá'),
@@ -168,6 +171,19 @@ class _OverviewTabState extends State<OverviewTab> {
       ],
     );
   }
+}
+
+class _ChatIconButton extends StatelessWidget {
+  const _ChatIconButton({required this.projectId});
+  final String projectId;
+
+  @override
+  Widget build(BuildContext context) => AppCircleButton(
+    key: const Key('overview-chat'),
+    backgroundColor: ColorName.primary.withValues(alpha: 0.1),
+    icon: const Icon(Icons.chat_bubble_outline_rounded, color: ColorName.primary),
+    onTap: () => openDirectChat(context, projectId: projectId),
+  );
 }
 
 class _DocRow extends StatelessWidget {

@@ -14,6 +14,7 @@ phiên, bản đồ); `common/` là thứ màn hình dùng lại. Import gọn: 
 | `extension/` | `context.toast('…')` | báo ngắn tại chỗ |
 | `theme/` | `AppUiScope` (ScreenUtil khung 393×852 + `AppTheme` + bộ chữ Roboto), `AppTheme`, `DefaultTextTheme` | đã bọc ở `app.dart`; test dựng màn lẻ dùng `uiApp()` trong `test/helpers/ui.dart` |
 | `widgets/` | **Giao diện app cũ** (chép nguyên từ contruction-estimator): `AppText`, `AppButton` (thường / viền, loading), `AppCircleButton`, `AppTextField`, `AppCupertinoAlertDialog` | mọi màn làm theo app cũ. Kích thước dùng `.w/.h/.sp/.r` của flutter_screenutil như app cũ |
+| `widgets/chat/` | Bong bóng, ô nhập, avatar, vạch ngày, trạng thái gửi, đang gõ, lưới và trình xem ảnh | chat AI và chat thợ ↔ khách (E7) |
 | `gen/` | `ColorName` (bảng màu app cũ: primary #3B82F6, black07, gray55/77/99, grayE8/F0/F3, whiteEE…), `FontFamily.roboto`, `Assets.icons.icInvoice.svg(color:)` (10 icon SVG ở `assets/icons/`) | không viết mã màu tay trong màn hình |
 | `constants/`, `extension/` | `UIConst` (padding 16/12, bo góc nút 32), `double.formattedPrice` (19,440,000), `DateTime.localized`, `String.getTextByCasing`, `isNull/isNotNullOrBlank` | như app cũ |
 | `utils/` | `downloadPdf(context, path, filename)`, `vnd(số)` / tiền tệ, `download/save_file*` | tải file, định dạng tiền |

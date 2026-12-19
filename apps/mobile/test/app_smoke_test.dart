@@ -4,13 +4,19 @@ import 'package:go_router/go_router.dart';
 import 'package:handoff_mobile/src/app.dart';
 import 'package:handoff_mobile/src/core/di/injector.dart';
 import 'package:handoff_mobile/src/core/session/session_cubit.dart';
+import 'package:handoff_mobile/src/features/direct_chat/data/chat_socket.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+
+import 'helpers/fake_chat_realtime.dart';
 
 /// Khởi động app thật (DI thật, AUTH_MODE=dev, không có gateway: request lỗi → màn lỗi / rỗng, không được crash).
 Future<void> _boot(WidgetTester t, {SessionUser? user}) async {
   await getIt.reset();
   SharedPreferences.setMockInitialValues({});
   await configureDependencies();
+  getIt
+    ..unregister<ChatRealtime>()
+    ..registerSingleton<ChatRealtime>(FakeChatRealtime());
   if (user != null) await getIt<SessionCubit>().signIn(user);
   await t.binding.setSurfaceSize(const Size(1000, 800));
   await t.pumpWidget(const HandoffApp());

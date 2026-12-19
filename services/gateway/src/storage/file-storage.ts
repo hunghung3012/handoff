@@ -2,7 +2,10 @@ import { createHash, randomUUID } from 'node:crypto';
 import { v2 as cloudinary, type UploadApiResponse } from 'cloudinary';
 import { AppError } from '../shared/errors.js';
 
-/** Kết quả lưu 1 file ảnh. */
+/** E7 [2]: loại tài nguyên Cloudinary cho ảnh, âm thanh và tệp. */
+export type ResourceType = 'image' | 'video' | 'raw';
+
+/** Kết quả lưu một tệp. */
 export interface StoredFile {
   publicId: string;
   version: number;
@@ -10,6 +13,7 @@ export interface StoredFile {
   height?: number;
   bytes: number;
   format: string;
+  resourceType: ResourceType;
 }
 
 export interface SignedUrl {
@@ -24,9 +28,9 @@ export interface SignedUrl {
  */
 export interface FileStorage {
   readonly kind: 'cloudinary' | 'fake';
-  upload(data: Buffer, opts: { folder: string; publicId: string }): Promise<StoredFile>;
+  upload(data: Buffer, opts: { folder: string; publicId: string; resourceType?: ResourceType }): Promise<StoredFile>;
   /** URL ảnh gốc, có hạn (mặc định 1 giờ): cho app xem và cho vision tải về đo. */
-  originalUrl(f: { publicId: string; format: string }, expiresInSec?: number): SignedUrl;
+  originalUrl(f: { publicId: string; format: string; resourceType?: ResourceType }, expiresInSec?: number): SignedUrl;
   /** Ảnh thu nhỏ (c_fill, 400 px, JPEG): URL ký. */
   thumbnailUrl(f: { publicId: string; version: number }): SignedUrl;
   delete(publicId: string): Promise<void>;
@@ -41,10 +45,10 @@ export function createCloudinaryStorage(cfg: { cloudName: string; apiKey: string
   cloudinary.config({ cloud_name: cfg.cloudName, api_key: cfg.apiKey, api_secret: cfg.apiSecret, secure: true });
   return {
     kind: 'cloudinary',
-    upload(data, { folder, publicId }) {
+    upload(data, { folder, publicId, resourceType = 'image' }) {
       return new Promise((resolve, reject) => {
         const stream = cloudinary.uploader.upload_stream(
-          { folder, public_id: publicId, type: 'authenticated', resource_type: 'image', overwrite: false },
+          { folder, public_id: publicId, type: 'authenticated', resource_type: resourceType, overwrite: false },
           (err, res?: UploadApiResponse) => {
             if (err || !res) {
               reject(new AppError('UPSTREAM_ERROR', `Cloudinary từ chối ảnh: ${err?.message ?? 'không rõ'}`));
@@ -57,17 +61,18 @@ export function createCloudinaryStorage(cfg: { cloudName: string; apiKey: string
               height: res.height,
               bytes: res.bytes,
               format: res.format,
+              resourceType,
             });
           },
         );
         stream.end(data);
       });
     },
-    originalUrl({ publicId, format }, expiresInSec = ONE_HOUR) {
+    originalUrl({ publicId, format, resourceType = 'image' }, expiresInSec = ONE_HOUR) {
       const expiresAt = Math.floor(Date.now() / 1000) + expiresInSec;
       const url = cloudinary.utils.private_download_url(publicId, format, {
         type: 'authenticated',
-        resource_type: 'image',
+        resource_type: resourceType,
         expires_at: expiresAt,
       });
       return { url, expiresAt: new Date(expiresAt * 1000).toISOString() };
@@ -90,15 +95,18 @@ export function createCloudinaryStorage(cfg: { cloudName: string; apiKey: string
 }
 
 /** Test/CI hoặc máy chưa cấu hình Cloudinary: giữ ảnh trong RAM, URL dạng fake://. */
-export function createFakeStorage(): FileStorage & { files: Map<string, Buffer> } {
+export function createFakeStorage(): FileStorage & { files: Map<string, Buffer>; resourceTypes: Map<string, ResourceType> } {
   const files = new Map<string, Buffer>();
+  const resourceTypes = new Map<string, ResourceType>();
   return {
     kind: 'fake',
     files,
-    async upload(data, { folder, publicId }) {
+    resourceTypes,
+    async upload(data, { folder, publicId, resourceType = 'image' }) {
       const id = `${folder}/${publicId}`;
       files.set(id, data);
-      return { publicId: id, version: 1, bytes: data.length, format: sniffFormat(data) };
+      resourceTypes.set(id, resourceType);
+      return { publicId: id, version: 1, bytes: data.length, format: sniffFormat(data), resourceType };
     },
     originalUrl({ publicId }, expiresInSec = ONE_HOUR) {
       return { url: `fake://${publicId}?sig=${randomUUID()}`, expiresAt: new Date(Date.now() + expiresInSec * 1000).toISOString() };
@@ -108,6 +116,7 @@ export function createFakeStorage(): FileStorage & { files: Map<string, Buffer> 
     },
     async delete(publicId) {
       files.delete(publicId);
+      resourceTypes.delete(publicId);
     },
   };
 }

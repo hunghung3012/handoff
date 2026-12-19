@@ -72,6 +72,7 @@ void main() {
     expect(find.text('Nguyễn Văn Anh'), findsOneWidget);
     expect(find.text('0912 345 678'), findsOneWidget);
     expect(find.text('Chờ khách nhận lời mời'), findsOneWidget);
+    expect(find.byKey(const Key('overview-chat')), findsOneWidget);
 
     await t.tap(find.byKey(const Key('detail-add')));
     await t.pumpAndSettle();
@@ -90,6 +91,7 @@ void main() {
     expect(find.byKey(const Key('detail-add')), findsNothing);
     expect(find.text('Đề xuất'), findsOneWidget);
     expect(find.text('Thợ phụ trách'), findsOneWidget);
+    expect(find.byKey(const Key('overview-chat')), findsOneWidget);
     await getIt<SessionCubit>().close();
   });
 }

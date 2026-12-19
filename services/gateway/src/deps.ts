@@ -1,5 +1,6 @@
 import type { PythonServices } from './clients/python.js';
 import type { Config } from './config.js';
+import type { ChatHub } from './realtime/chat-hub.js';
 import type { GeoProvider } from './geo/index.js';
 import type { ShopSearchProvider } from './shops/index.js';
 import type { FileStorage } from './storage/file-storage.js';
@@ -16,4 +17,6 @@ export interface Deps {
   /** C7 tìm cửa hàng; null khi chưa có SERPER_API_KEY. */
   shops: ShopSearchProvider | null;
   verifier: TokenVerifier;
+  /** E7 [4]: phát sự kiện chat realtime (bản RAM, ADR-0015). */
+  chatHub: ChatHub;
 }
