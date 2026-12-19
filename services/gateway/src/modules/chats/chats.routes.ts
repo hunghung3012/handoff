@@ -33,18 +33,17 @@ export async function chatsRoutes(app: FastifyInstance, deps: Deps) {
     const user = who(req);
     if (!req.isMultipart()) throw new AppError('VALIDATION_ERROR', 'Cần multipart/form-data');
     const fields: Record<string, string> = {};
-    const parts: { data: Buffer; mime?: string }[] = [];
+    const parts: { data: Buffer; mime?: string; fileName?: string }[] = [];
     for await (const part of req.parts()) {
       if (part.type === 'file') {
         const data = await part.toBuffer();
-        if (part.file.truncated || data.length > CHAT_LIMITS.imageMaxBytes) throw new AppError('PAYLOAD_TOO_LARGE', 'Ảnh quá 10 MB');
-        parts.push({ data, ...(part.mimetype ? { mime: part.mimetype } : {}) });
+        if (part.file.truncated || data.length > CHAT_LIMITS.fileMaxBytes) throw new AppError('PAYLOAD_TOO_LARGE', 'Tệp quá 10 MB');
+        parts.push({ data, ...(part.mimetype ? { mime: part.mimetype } : {}), ...(part.filename ? { fileName: part.filename } : {}) });
       } else {
         fields[part.fieldname] = String(part.value);
       }
     }
-    UploadFields.parse(fields);
-    const items = await svc.upload(user, req.params.id, parts);
+    const items = await svc.upload(user, req.params.id, parts, UploadFields.parse(fields));
     reply.status(201);
     return { items };
   });

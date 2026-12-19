@@ -14,6 +14,8 @@ export interface StoredFile {
   bytes: number;
   format: string;
   resourceType: ResourceType;
+  /** E7b [1]: thời lượng (giây) Cloudinary đo được cho âm thanh / video. */
+  durationS?: number;
 }
 
 export interface SignedUrl {
@@ -30,10 +32,12 @@ export interface FileStorage {
   readonly kind: 'cloudinary' | 'fake';
   upload(data: Buffer, opts: { folder: string; publicId: string; resourceType?: ResourceType }): Promise<StoredFile>;
   /** URL ảnh gốc, có hạn (mặc định 1 giờ): cho app xem và cho vision tải về đo. */
-  originalUrl(f: { publicId: string; format: string; resourceType?: ResourceType }, expiresInSec?: number): SignedUrl;
+  /** `attachment`: tải về giữ tên file (tệp chat). Tệp `raw` có đuôi sẵn trong publicId, `format` để trống. */
+  originalUrl(f: { publicId: string; format: string; resourceType?: ResourceType; attachment?: boolean }, expiresInSec?: number): SignedUrl;
   /** Ảnh thu nhỏ (c_fill, 400 px, JPEG): URL ký. */
   thumbnailUrl(f: { publicId: string; version: number }): SignedUrl;
-  delete(publicId: string): Promise<void>;
+  /** E7b [1]: `resourceType` phải đúng loại lúc tải lên (Cloudinary mặc định chỉ xoá ảnh). */
+  delete(publicId: string, resourceType?: ResourceType): Promise<void>;
 }
 
 export const sha256Hex = (b: Buffer) => createHash('sha256').update(b).digest('hex');
@@ -60,20 +64,23 @@ export function createCloudinaryStorage(cfg: { cloudName: string; apiKey: string
               width: res.width,
               height: res.height,
               bytes: res.bytes,
-              format: res.format,
+              // Tệp raw không có format: đuôi nằm trong public_id.
+              format: res.format ?? '',
               resourceType,
+              ...(typeof res.duration === 'number' ? { durationS: res.duration } : {}),
             });
           },
         );
         stream.end(data);
       });
     },
-    originalUrl({ publicId, format, resourceType = 'image' }, expiresInSec = ONE_HOUR) {
+    originalUrl({ publicId, format, resourceType = 'image', attachment }, expiresInSec = ONE_HOUR) {
       const expiresAt = Math.floor(Date.now() / 1000) + expiresInSec;
       const url = cloudinary.utils.private_download_url(publicId, format, {
         type: 'authenticated',
         resource_type: resourceType,
         expires_at: expiresAt,
+        ...(attachment ? { attachment: true } : {}),
       });
       return { url, expiresAt: new Date(expiresAt * 1000).toISOString() };
     },
@@ -88,8 +95,8 @@ export function createCloudinaryStorage(cfg: { cloudName: string; apiKey: string
       });
       return { url, expiresAt: null };
     },
-    async delete(publicId) {
-      await cloudinary.uploader.destroy(publicId, { type: 'authenticated', resource_type: 'image', invalidate: true });
+    async delete(publicId, resourceType = 'image') {
+      await cloudinary.uploader.destroy(publicId, { type: 'authenticated', resource_type: resourceType, invalidate: true });
     },
   };
 }
@@ -106,7 +113,8 @@ export function createFakeStorage(): FileStorage & { files: Map<string, Buffer>;
       const id = `${folder}/${publicId}`;
       files.set(id, data);
       resourceTypes.set(id, resourceType);
-      return { publicId: id, version: 1, bytes: data.length, format: sniffFormat(data), resourceType };
+      // Như Cloudinary: tệp raw không có format; âm thanh để trống (service dùng đuôi đã kiểm).
+      return { publicId: id, version: 1, bytes: data.length, format: resourceType === 'image' ? sniffFormat(data) : '', resourceType };
     },
     originalUrl({ publicId }, expiresInSec = ONE_HOUR) {
       return { url: `fake://${publicId}?sig=${randomUUID()}`, expiresAt: new Date(Date.now() + expiresInSec * 1000).toISOString() };

@@ -4,7 +4,8 @@ import type { AuthUser } from '../../shared/auth.js';
 import { AppError } from '../../shared/errors.js';
 import { sha256Hex } from '../../storage/file-storage.js';
 import type { ChatAttachment, ChatConversation, ChatMessage, Client } from '../../store/types.js';
-import { CHAT_LIMITS, type SendMessageBody } from './chats.schema.js';
+import { checkChatFile, cleanFileName } from './chat-files.js';
+import { CHAT_LIMITS, type SendMessageBody, type UploadFields } from './chats.schema.js';
 
 type Role = 'contractor' | 'client';
 
@@ -63,7 +64,26 @@ export function chatsService({ store, files }: Deps) {
 
   async function messageDtos(ms: ChatMessage[]) {
     const atts = await store.chatAttachments.listByMessageIds(ms.map((m) => m.id));
+    // E7b [1]: tin được trả lời (có thể nằm ngoài trang đang tải).
+    const replyIds = [...new Set(ms.map((m) => m.replyToId).filter((x): x is string => !!x))];
+    const replied = new Map<string, { id: string; senderUid: string; preview: string; attachmentKind?: string; thumbUrl?: string }>();
+    if (replyIds.length) {
+      const orig = (await Promise.all(replyIds.map((rid) => store.chatMessages.get(rid)))).filter((x): x is ChatMessage => !!x);
+      const origAtts = await store.chatAttachments.listByMessageIds(orig.map((o) => o.id));
+      for (const o of orig) {
+        const a = origAtts.filter((x) => x.messageId === o.id);
+        const first = a[0];
+        replied.set(o.id, {
+          id: o.id,
+          senderUid: o.senderUid,
+          preview: preview(o, a),
+          ...(first ? { attachmentKind: first.kind } : {}),
+          ...(first?.kind === 'image' ? { thumbUrl: files.thumbnailUrl(first).url } : {}),
+        });
+      }
+    }
     return ms.map((m) => ({
+      ...(m.replyToId && replied.has(m.replyToId) ? { replyTo: replied.get(m.replyToId)! } : {}),
       id: m.id,
       seq: m.seq,
       conversationId: m.conversationId,
@@ -82,10 +102,69 @@ export function chatsService({ store, files }: Deps) {
 
   function preview(m: ChatMessage, atts: ChatAttachment[]) {
     if (m.text) return m.text.length > PREVIEW_MAX ? `${m.text.slice(0, PREVIEW_MAX)}…` : m.text;
+    // E7b [1]: ghi âm / tệp.
+    if (atts.some((a) => a.kind === 'audio')) return '[Ghi âm]';
+    const docs = atts.filter((a) => a.kind === 'file');
+    if (docs.length === 1) return `[Tệp] ${docs[0]!.fileName ?? ''}`.trim();
+    if (docs.length > 1) return `[${docs.length} tệp]`;
     const images = atts.filter((a) => a.kind === 'image').length;
     if (images > 1) return `[${images} ảnh]`;
     if (images === 1) return '[Ảnh]';
     return '';
+  }
+
+  /** E7b [1]: ghi âm / tài liệu (ảnh đi đường riêng ở `upload`). */
+  async function uploadOther(
+    user: AuthUser,
+    conv: ChatConversation,
+    parts: { data: Buffer; mime?: string; fileName?: string }[],
+    opts: UploadFields,
+  ) {
+    const kind = opts.kind as 'audio' | 'file';
+    const max = kind === 'audio' ? 1 : CHAT_LIMITS.filesPerUpload;
+    if (parts.length > max) throw new AppError('VALIDATION_ERROR', kind === 'audio' ? 'Mỗi lần 1 ghi âm' : `Tối đa ${max} tệp mỗi lần`);
+    const checked = parts.map((p) => {
+      if (p.data.length > CHAT_LIMITS.fileMaxBytes) throw new AppError('PAYLOAD_TOO_LARGE', 'Tệp quá 10 MB');
+      const fileName = cleanFileName(p.fileName);
+      return { ...p, fileName, ext: checkChatFile(kind, fileName, p.data) };
+    });
+    const out: ChatAttachment[] = [];
+    for (const p of checked) {
+      const sha256 = sha256Hex(p.data);
+      const resourceType = kind === 'audio' ? 'video' : 'raw';
+      const f = await files.upload(p.data, {
+        folder: `handoff/chats/${conv.id}/${kind}`,
+        // Cloudinary raw cần đuôi trong public_id để tải về đúng loại.
+        publicId: kind === 'file' ? `${sha256}.${p.ext}` : sha256,
+        resourceType,
+      });
+      let durationMs: number | undefined;
+      if (kind === 'audio') {
+        durationMs = f.durationS !== undefined ? Math.round(f.durationS * 1000) : opts.durationMs;
+        if (durationMs !== undefined && durationMs > CHAT_LIMITS.audioMaxMs) {
+          await files.delete(f.publicId, resourceType);
+          throw new AppError('VALIDATION_ERROR', 'Ghi âm tối đa 3 phút');
+        }
+      }
+      out.push(
+        await store.chatAttachments.create({
+          conversationId: conv.id,
+          uploadedBy: user.uid,
+          kind,
+          publicId: f.publicId,
+          resourceType: f.resourceType,
+          version: f.version,
+          // Không tin format kho lưu trả cho raw (trống): dùng đuôi đã kiểm.
+          format: kind === 'file' ? p.ext : f.format || p.ext,
+          bytes: f.bytes,
+          ...(durationMs !== undefined ? { durationMs } : {}),
+          ...(p.fileName ? { fileName: p.fileName } : {}),
+          ...(p.mime ? { mime: p.mime } : {}),
+          sha256,
+        }),
+      );
+    }
+    return out.map(attachmentDto);
   }
 
   /** Thông tin 1 cuộc theo góc nhìn người gọi. */
@@ -185,10 +264,19 @@ export function chatsService({ store, files }: Deps) {
       return { items: await messageDtos(page), hasMore };
     },
 
-    /** Tải ảnh lên trước khi gửi (kiểu Mattermost): trả id, chưa gắn tin. */
-    async upload(user: AuthUser, id: string, parts: { data: Buffer; mime?: string }[]) {
+    /**
+     * Tải tệp lên trước khi gửi (kiểu Mattermost): trả id, chưa gắn tin. E7b [1]: ngoài ảnh nhận ghi âm (1 tệp,
+     * ≤ 3 phút, Cloudinary `video`) và tài liệu (≤ 5 tệp, Cloudinary `raw`), kiểm đuôi + byte đầu.
+     */
+    async upload(
+      user: AuthUser,
+      id: string,
+      parts: { data: Buffer; mime?: string; fileName?: string }[],
+      opts: UploadFields = { kind: 'image' },
+    ) {
       const { conv } = await conversationForUser(store, user, id);
-      if (!parts.length) throw new AppError('VALIDATION_ERROR', 'Chưa có ảnh (trường file)');
+      if (!parts.length) throw new AppError('VALIDATION_ERROR', 'Chưa có tệp (trường file)');
+      if (opts.kind !== 'image') return uploadOther(user, conv, parts, opts);
       if (parts.length > CHAT_LIMITS.attachmentsPerMessage) {
         throw new AppError('VALIDATION_ERROR', `Tối đa ${CHAT_LIMITS.attachmentsPerMessage} ảnh mỗi lần`);
       }
@@ -229,11 +317,21 @@ export function chatsService({ store, files }: Deps) {
       const existing = await store.chatMessages.findByClientMsgId(conv.id, user.uid, body.clientMsgId);
       if (existing) return { message: await messageDto(existing), created: false, conv, client };
       if (!body.text && !body.attachmentIds.length) throw new AppError('VALIDATION_ERROR', 'Tin nhắn trống');
+      const atts: ChatAttachment[] = [];
       for (const aid of body.attachmentIds) {
         const a = await store.chatAttachments.get(aid);
         if (!a || a.conversationId !== conv.id || a.uploadedBy !== user.uid || a.messageId) {
           throw new AppError('VALIDATION_ERROR', `Tệp ${aid} không gửi được`);
         }
+        atts.push(a);
+      }
+      // E7b [1]: ghi âm đi một mình (không chữ, không tệp khác); trả lời chỉ trong cùng cuộc.
+      if (atts.some((a) => a.kind === 'audio') && (atts.length > 1 || body.text)) {
+        throw new AppError('VALIDATION_ERROR', 'Ghi âm phải gửi riêng, không kèm chữ hay tệp khác');
+      }
+      if (body.replyToId) {
+        const orig = await store.chatMessages.get(body.replyToId);
+        if (!orig || orig.conversationId !== conv.id) throw new AppError('VALIDATION_ERROR', 'Tin được trả lời không thuộc cuộc này');
       }
       let m: ChatMessage;
       try {
@@ -244,6 +342,7 @@ export function chatsService({ store, files }: Deps) {
             senderRole: role,
             clientMsgId: body.clientMsgId,
             ...(body.text ? { text: body.text } : {}),
+            ...(body.replyToId ? { replyToId: body.replyToId } : {}),
           });
           if (body.attachmentIds.length) await s.chatAttachments.setMessage(body.attachmentIds, msg.id);
           const cur = (await s.chatConversations.get(conv.id)) ?? conv;
@@ -280,7 +379,13 @@ export function chatsService({ store, files }: Deps) {
       await conversationForUser(store, user, a.conversationId);
       // Tệp chưa gửi: chỉ người tải lên xem.
       if (!a.messageId && a.uploadedBy !== user.uid) throw new AppError('NOT_FOUND', 'Không tìm thấy tệp');
-      return files.originalUrl({ publicId: a.publicId, format: a.format, resourceType: a.resourceType });
+      // E7b [1]: tệp raw có đuôi trong publicId → format trống; tải về giữ tên.
+      return files.originalUrl({
+        publicId: a.publicId,
+        format: a.resourceType === 'raw' ? '' : a.format,
+        resourceType: a.resourceType,
+        ...(a.kind === 'file' ? { attachment: true } : {}),
+      });
     },
   };
 }

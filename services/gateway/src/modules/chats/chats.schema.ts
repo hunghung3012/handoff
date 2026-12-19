@@ -5,6 +5,10 @@ export const CHAT_LIMITS = {
   textMax: 4000,
   attachmentsPerMessage: 10,
   imageMaxBytes: 10 * 1024 * 1024,
+  /** E7b [1]: Cloudinary Free giới hạn tệp raw 10 MB. */
+  fileMaxBytes: 10 * 1024 * 1024,
+  filesPerUpload: 5,
+  audioMaxMs: 185_000,
   pageDefault: 30,
   pageMax: 50,
 } as const;
@@ -32,12 +36,16 @@ export const SendMessageBody = z.object({
     .max(CHAT_LIMITS.attachmentsPerMessage)
     .refine((ids) => new Set(ids).size === ids.length, { message: 'Tệp bị trùng' })
     .default([]),
+  /** E7b [1]: trả lời trích dẫn một tin cùng cuộc. */
+  replyToId: z.string().uuid().optional(),
 });
 export type SendMessageBody = z.infer<typeof SendMessageBody>;
 
 export const ReadBody = z.object({ seq: Seq });
 
 export const UploadFields = z.object({
-  /** E7a chỉ nhận ảnh; ghi âm / tệp ở E7b. */
-  kind: z.enum(['image']).default('image'),
+  kind: z.enum(['image', 'audio', 'file']).default('image'),
+  /** E7b [1]: thời lượng ghi âm app đo, dùng khi kho lưu không trả thời lượng. */
+  durationMs: z.coerce.number().int().min(0).max(3_600_000).optional(),
 });
+export type UploadFields = z.infer<typeof UploadFields>;
