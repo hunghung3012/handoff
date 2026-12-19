@@ -1,7 +1,7 @@
 import logging
 
 from fastapi import Depends, FastAPI, Header, HTTPException, Request
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, StreamingResponse
 
 from .agent import AgentError, MaterialAdvisor
 from .catalog import CatalogClient, CatalogError
@@ -12,6 +12,7 @@ from .llm.base import LLMError
 from .llm.factory import create_provider, is_configured
 from .models import ChatRequest, ChatResponse, ImageRequest, ImageResponse
 from .prompts import get_library
+from .stream import ndjson_lines
 
 app = FastAPI(title="Handoff assistant", version="0.1.0")
 log = logging.getLogger("assistant")
@@ -59,6 +60,18 @@ def chat(req: ChatRequest) -> ChatResponse:
     except (LLMError, CatalogError) as e:
         log.error("%s", e)
         raise HTTPException(status_code=503, detail=f"Trợ lý AI tạm thời không trả lời được: {e}") from e
+
+
+def _ndjson(lines) -> StreamingResponse:
+    """C5 [3]: luồng NDJSON không bị proxy gom (X-Accel-Buffering: no)."""
+    return StreamingResponse(lines, media_type="application/x-ndjson",
+                             headers={"X-Accel-Buffering": "no", "Cache-Control": "no-cache"})
+
+
+@app.post("/chat/stream", dependencies=[Depends(require_internal_key)])
+def chat_stream(req: ChatRequest) -> StreamingResponse:
+    """C5 [3]: như /chat nhưng trả dần sự kiện tiến trình (NDJSON); dòng cuối là final (ChatResponse) hoặc error."""
+    return _ndjson(ndjson_lines(lambda emit: advisor(req.context.region).chat(req, emit)))
 
 
 @app.post("/images/generate", response_model=ImageResponse, dependencies=[Depends(require_internal_key)])

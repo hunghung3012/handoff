@@ -9,18 +9,31 @@ from __future__ import annotations
 import base64
 import json
 import logging
+from typing import Any
 
 import httpx
 
 from .catalog import CatalogClient
-from .llm.base import ImagePart, LLMError, LLMProvider, Message, ToolResult
+from .llm.base import Completion, ImagePart, LLMError, LLMProvider, Message, ToolCall, ToolResult, ToolSpec
 from .models import ChatRequest, ChatResponse, ProposalItem, Question
 from .prompts import PromptLibrary
+from .stream import Emit, TurnEmitter
 from .tools import ToolBox, reply_tool
 
 log = logging.getLogger("assistant")
 MAX_IMAGE_BYTES = 10 * 1024 * 1024
 SURFACE_VI = {"floor": "sàn", "wall": "tường", "ceiling": "trần"}
+
+
+def _tool_detail(out: dict[str, Any]) -> str | None:
+    """C5 [3]: chữ phụ của bước công cụ ("12 mẫu")."""
+    if "error" in out:
+        return "không tra được"
+    if "total" in out:
+        return f"{out['total']} mẫu"
+    if isinstance(out.get("items"), list):
+        return f"{len(out['items'])} nhóm"
+    return None
 
 
 class AgentError(ValueError):
@@ -111,16 +124,24 @@ class MaterialAdvisor:
         return msgs
 
     # --------------------------------------------------------------------- vòng gọi công cụ
-    def chat(self, req: ChatRequest) -> ChatResponse:
+    def chat(self, req: ChatRequest, emit: Emit | None = None) -> ChatResponse:
+        """C5 [3]: emit=None → như cũ; có emit → phát sự kiện tiến trình (bước, suy nghĩ, chữ, khối sắp có)."""
+        em = TurnEmitter(emit) if emit else None
+        if em:
+            em.status("read", "Đang đọc yêu cầu")
+            if req.image:
+                em.status("image", "Đang xem ảnh")
         system = self.prompts.system_prompt(_mode(req))
         tools = [*self.tools.specs, reply_tool(self.prompts.reply_schema)]
         messages = self._messages(req)
+        if em:
+            em.done("image")
         calls = 0
         nudged = False
         for step in range(self.max_steps):
             # Vòng cuối: chỉ còn công cụ `reply` → buộc AI trả lời bằng dữ liệu đã tra (không lặp tra mãi).
             last = step == self.max_steps - 1
-            c = self.llm.generate(system, messages, tools[-1:] if last else tools, require_tool=True)
+            c = self._generate(em, system, messages, tools[-1:] if last else tools)
             final = next((t for t in c.tool_calls if t.name == "reply"), None)
             if final and final.args.get("stage") == "review" and not final.args.get("items") and not req.proposal                     and not last and not nudged:
                 # Model yếu hay "nói đã gợi ý" mà quên gửi danh sách: nhắc 1 lần, kèm lý do.
@@ -139,9 +160,43 @@ class MaterialAdvisor:
             results = []
             for t in c.tool_calls:
                 calls += 1
-                results.append(ToolResult(t, self.tools.run(t.name, t.args)))
+                key, label = f"tool{calls}:{t.name}", self._tool_label(t)
+                if em:
+                    em.status(key, label)
+                out = self.tools.run(t.name, t.args)
+                if em:
+                    em.status(key, label, "done", _tool_detail(out))
+                results.append(ToolResult(t, out))
             messages.append(Message(role="tool", tool_results=results))
+            if em and any(t.name == "search_materials" for t in c.tool_calls):
+                # DeepSeek không cho thấy tham số reply dở dang → báo trước khung danh sách (app tự bỏ nếu không có).
+                em.pending("materials")
         raise LLMError(f"Trợ lý gọi công cụ quá {self.max_steps} vòng mà chưa trả lời")
+
+    def _generate(self, em: TurnEmitter | None, system: str, messages: list[Message],
+                  tools: list[ToolSpec]) -> Completion:
+        """C5 [3]: 1 lần gọi model; có emitter thì dùng generate_stream (provider không stream vẫn chạy)."""
+        if em is None:
+            return self.llm.generate(system, messages, tools, require_tool=True)
+        em.new_round()
+        c = self.llm.generate_stream(system, messages, tools, require_tool=True, on_event=em.on_llm)
+        em.flush()
+        em.done("read")
+        return c
+
+    def _tool_label(self, t: ToolCall) -> str:
+        """C5 [3]: nhãn bước theo tên nhóm vật liệu trong catalog (không ghi cứng)."""
+        if t.name == "search_materials":
+            rid, cat = t.args.get("resource_id"), t.args.get("category")
+            for c in self.catalog.categories():
+                if (rid and c.get("resource_id") == rid) or (cat and cat in (c.get("id"), c.get("name"))):
+                    return f"Đang tra {c.get('name')}"
+            return f"Đang tra {cat}" if isinstance(cat, str) and cat else "Đang tra catalog"
+        if t.name == "list_material_categories":
+            return "Đang xem các nhóm vật liệu"
+        if t.name == "get_material":
+            return "Đang xem chi tiết sản phẩm"
+        return "Đang tra catalog"
 
     # --------------------------------------------------------------------- kiểm kết quả
     def _finish(self, req: ChatRequest, args: dict, calls: int) -> ChatResponse:

@@ -1,0 +1,157 @@
+"""C5 [3]: sự kiện tiến trình của 1 lượt trợ lý gửi gateway (NDJSON, 1 dòng JSON / sự kiện).
+
+Tên gần với giao thức UI stream của Vercel AI SDK (`text-delta`, `reasoning-delta`, phần dữ liệu riêng):
+```
+{"type":"status","key":"…","text":"Đang tra Gạch lát nền","state":"running"|"done","detail":"12 mẫu"}
+{"type":"thinking","delta":"…"}
+{"type":"text","delta":"…"}
+{"type":"pending","block":"materials"|"inquiry"|"import_table","text":"Đang lập danh sách vật liệu…"}
+{"type":"final","response":{…ChatResponse / ImportChatResponse…}}
+{"type":"error","message":"…","status":503}
+```
+`final` / `error` luôn là dòng cuối.
+"""
+
+from __future__ import annotations
+
+import json
+import logging
+import queue
+import threading
+import time
+from collections.abc import Callable, Iterator
+
+from pydantic import BaseModel
+
+from .catalog import CatalogError
+from .llm.base import LLMError, StreamEvent
+from .llm.partial_json import ReplyWatcher
+
+log = logging.getLogger("assistant")
+
+Emit = Callable[[dict], None]
+
+PENDING_TEXT = {
+    "materials": "Đang lập danh sách vật liệu…",
+    "inquiry": "Đang soạn câu hỏi…",
+    "import_table": "Đang dựng bảng vật liệu…",
+}
+THINKING_EVERY_S = 0.15
+
+
+class TurnEmitter:
+    """C5 [3]: biến sự kiện của provider + bước công cụ của agent thành sự kiện gửi gateway.
+
+    - `thinking`: gom tối đa 1 lần / 150 ms;
+    - tham số công cụ `reply` → `ReplyWatcher` → `text` (chỉ phần mới, không lặp qua các vòng) + `pending`;
+    - `pending` mỗi khối phát 1 lần / lượt.
+    """
+
+    def __init__(self, emit: Emit, *, blocks: dict[str, str] | None = None, review_block: str | None = "materials",
+                 clock: Callable[[], float] = time.monotonic):
+        self._emit, self._blocks, self._review_block, self._clock = emit, blocks, review_block, clock
+        self._thinking, self._last_flush = "", 0.0
+        self._watcher: ReplyWatcher | None = None
+        self._reply_sent = ""      # chữ lời nhắn reply đã phát (qua mọi vòng)
+        self._free_text = False    # đã phát chữ thường của model (không qua reply)
+        self._pending: set[str] = set()
+        self._open: dict[str, tuple[str, str | None]] = {}  # status đang chạy: key → (text, detail)
+
+    # ------------------------------------------------------------------ bước
+    def status(self, key: str, text: str, state: str = "running", detail: str | None = None) -> None:
+        self.flush()
+        ev = {"type": "status", "key": key, "text": text, "state": state}
+        if detail:
+            ev["detail"] = detail
+        if state == "running":
+            self._open[key] = (text, detail)
+        else:
+            self._open.pop(key, None)
+        self._emit(ev)
+
+    def done(self, key: str, detail: str | None = None) -> None:
+        """Đóng 1 bước đang chạy (không có thì bỏ qua)."""
+        if key in self._open:
+            text, old = self._open[key]
+            self.status(key, text, "done", detail or old)
+
+    def pending(self, block: str) -> None:
+        if block in self._pending:
+            return
+        self._pending.add(block)
+        self.flush()
+        self._emit({"type": "pending", "block": block, "text": PENDING_TEXT.get(block, "Đang soạn…")})
+
+    # ------------------------------------------------------------------ 1 lần gọi model
+    def new_round(self) -> None:
+        """Trước mỗi lần gọi model: tham số reply của vòng mới đọc lại từ đầu."""
+        self._watcher = None
+
+    def on_llm(self, ev: StreamEvent) -> None:
+        if ev.kind == "thinking":
+            self._thinking += ev.delta
+            if self._clock() - self._last_flush >= THINKING_EVERY_S:
+                self.flush()
+        elif ev.kind == "text":
+            self.flush()
+            self._free_text = True
+            self._emit({"type": "text", "delta": ev.delta})
+        elif ev.kind == "tool_args" and ev.tool_name == "reply":
+            if self._watcher is None:
+                self._watcher = ReplyWatcher(self._blocks, review_block=self._review_block)
+            r = self._watcher.feed(ev.delta)
+            for b in r.pending:
+                self.pending(b)
+            if r.text:
+                self._reply_text(self._watcher.text)
+
+    def _reply_text(self, full: str) -> None:
+        """Chỉ phát phần lời nhắn dài hơn phần đã phát (vòng nhắc lại cùng lời nhắn không phát lặp)."""
+        if len(full) <= len(self._reply_sent) or not full.startswith(self._reply_sent):
+            return
+        self.flush()
+        delta = full[len(self._reply_sent):]
+        if not self._reply_sent and self._free_text:
+            delta = "\n\n" + delta
+        self._reply_sent = full
+        self._emit({"type": "text", "delta": delta})
+
+    def flush(self) -> None:
+        self._last_flush = self._clock()
+        if self._thinking:
+            text, self._thinking = self._thinking, ""
+            self._emit({"type": "thinking", "delta": text})
+
+
+
+def error_event(e: Exception) -> dict:
+    """Cùng mã + nội dung `detail` như endpoint JSON (/chat, /material-import/chat)."""
+    from .agent import AgentError  # tránh import vòng
+
+    if isinstance(e, AgentError):
+        return {"type": "error", "status": 422, "message": str(e)}
+    if isinstance(e, LLMError | CatalogError):
+        return {"type": "error", "status": 503, "message": f"Trợ lý AI tạm thời không trả lời được: {e}"}
+    return {"type": "error", "status": 500, "message": f"Lỗi trợ lý không mong muốn ({type(e).__name__})"}
+
+
+def ndjson_lines(work: Callable[[Emit], BaseModel]) -> Iterator[bytes]:
+    """C5 [3]: chạy `work(emit)` ở thread riêng, trả từng dòng NDJSON ngay khi có (dòng cuối: final / error)."""
+    q: queue.Queue[dict | None] = queue.Queue()
+
+    def run() -> None:
+        try:
+            resp = work(q.put)
+            q.put({"type": "final", "response": resp.model_dump(mode="json")})
+        except Exception as e:
+            if isinstance(e, LLMError | CatalogError):
+                log.error("%s", e)
+            elif not isinstance(e, ValueError):
+                log.exception("Lỗi không mong muốn (stream)")
+            q.put(error_event(e))
+        finally:
+            q.put(None)
+
+    threading.Thread(target=run, name="assistant-stream", daemon=True).start()
+    while (ev := q.get()) is not None:
+        yield (json.dumps(ev, ensure_ascii=False) + "\n").encode()
