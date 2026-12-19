@@ -5,6 +5,9 @@
 - **E7a đã merge vào `main` (19/12/2026).** Không sửa `features/direct_chat/data/chat_socket.dart` (realtime đã xong). Tạo nhánh từ `main` mới nhất. Kế hoạch này viết
   theo cấu trúc mà [`E7a-chat-core.md`](E7a-chat-core.md) yêu cầu; code E7a thực tế khác (tên file, tên class, route)
   → dừng, hỏi.
+- **Bước [1] (gateway) AI kiến trúc đã làm xong trên nhánh này (commit e679558).** AI code: `git pull` nhánh
+  `feature/E7b-chat-voice-files-reply` rồi làm [2], [3], [4]; **không sửa `services/gateway`**. Cách gọi API: mục "Bước [1]"
+  trong `docs/ai-handoff/reports/E7b-chat-voice-files-reply.md`.
 - Được phép thêm thư viện: Flutter `record` (ghi âm, có web), `just_audio` (phát, có web), `path_provider` (thư mục tạm
   khi ghi âm trên điện thoại). Gói khác → hỏi.
 
