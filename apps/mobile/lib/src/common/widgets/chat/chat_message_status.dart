@@ -5,6 +5,12 @@ import '../../gen/colors.gen.dart';
 
 enum ChatSendState { sending, sent, failed }
 
+/// E7: giờ dưới tin nhắn, 24 giờ (HH:mm), giống nhau cho tin của mình và của bên kia.
+String chatClock(DateTime time) {
+  final t = time.toLocal();
+  return '${t.hour.toString().padLeft(2, '0')}:${t.minute.toString().padLeft(2, '0')}';
+}
+
 /// E7 [5]: giờ và trạng thái gửi dưới tin nhắn.
 class ChatMessageStatus extends StatelessWidget {
   const ChatMessageStatus({super.key, required this.state, required this.time});
@@ -13,8 +19,7 @@ class ChatMessageStatus extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final t = time.toLocal();
-    final label = '${t.hour.toString().padLeft(2, '0')}:${t.minute.toString().padLeft(2, '0')}';
+    final label = chatClock(time);
     final color = state == ChatSendState.failed ? Colors.red : ColorName.gray99;
     final icon = switch (state) {
       ChatSendState.sending => Icons.schedule,

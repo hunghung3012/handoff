@@ -163,10 +163,12 @@ class DirectChatCubit extends Cubit<DirectChatState> {
             )
             .toList()
           ..add(m);
-    list.sort(
-      (a, b) =>
-          (a.seq ?? 0x7fffffffffffffff).compareTo(b.seq ?? 0x7fffffffffffffff),
-    );
+    // Tin chưa có seq (đang gửi / lỗi) xếp cuối. Không dùng hằng 64-bit: Flutter web (JS) không biểu diễn được.
+    list.sort((a, b) {
+      final (x, y) = (a.seq, b.seq);
+      if (x == null || y == null) return x == null ? (y == null ? 0 : 1) : -1;
+      return x.compareTo(y);
+    });
     _set(messages: list, typing: m.senderUid == uid ? state.typing : false);
     if (m.senderUid != uid) _markRead();
   }

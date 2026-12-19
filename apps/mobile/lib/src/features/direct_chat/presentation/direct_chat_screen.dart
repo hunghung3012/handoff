@@ -209,8 +209,10 @@ class _DirectChatScreenState extends State<DirectChatScreen> {
                   maxLines: 1,
                 ),
                 AppText(
-                  widget.chat.phone ??
-                      widget.chat.projects.map((p) => p.$2).join(' · '),
+                  // Thợ xem: SĐT khách; khách xem: tên các dự án chung với thợ.
+                  widget.uid == widget.chat.contractorId || widget.chat.projects.isEmpty
+                      ? displayPhone(widget.chat.phone)
+                      : widget.chat.projects.map((p) => p.$2).join(' · '),
                   fontSize: 12,
                   textColor: ColorName.gray77,
                   textAlign: TextAlign.left,
@@ -444,13 +446,7 @@ class _DirectChatScreenState extends State<DirectChatScreen> {
                                           )
                                         else
                                           Text(
-                                            MaterialLocalizations.of(
-                                              context,
-                                            ).formatTimeOfDay(
-                                              TimeOfDay.fromDateTime(
-                                                m.createdAt.toLocal(),
-                                              ),
-                                            ),
+                                            chatClock(m.createdAt),
                                             style: const TextStyle(
                                               fontSize: 11,
                                               color: ColorName.gray99,
