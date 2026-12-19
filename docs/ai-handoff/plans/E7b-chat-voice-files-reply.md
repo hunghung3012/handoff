@@ -2,7 +2,7 @@
 
 - Mã nghiệp vụ: E7 · Nhánh: `feature/E7b-chat-voice-files-reply` · Người review: AI kiến trúc (thread dự án)
 - Làm theo [`../PROTOCOL.md`](../PROTOCOL.md). Quyết định gốc: [ADR-0015](../../04-decisions/0015-direct-chat-postgres-websocket.md).
-- **Chỉ bắt đầu khi `feature/E7a-chat-core` đã merge vào `main`.** Tạo nhánh từ `main` mới nhất. Kế hoạch này viết
+- **E7a đã merge vào `main` (19/12/2026).** Không sửa `features/direct_chat/data/chat_socket.dart` (realtime đã xong). Tạo nhánh từ `main` mới nhất. Kế hoạch này viết
   theo cấu trúc mà [`E7a-chat-core.md`](E7a-chat-core.md) yêu cầu; code E7a thực tế khác (tên file, tên class, route)
   → dừng, hỏi.
 - Được phép thêm thư viện: Flutter `record` (ghi âm, có web), `just_audio` (phát, có web), `path_provider` (thư mục tạm
@@ -29,7 +29,7 @@
 5. Danh sách (thợ: thẻ khách; khách: tab Tin nhắn) xem trước: "[Ghi âm]", "[Tệp] tên".
 
 ## 2. Phạm vi
-Được sửa: `services/gateway/src/modules/chats/**`, `services/gateway/test/chats*.test.ts`,
+Được sửa: `services/gateway/src/modules/chats/**`, `services/gateway/src/storage/file-storage.ts` (chỉ thêm `resourceType` cho `delete`), `services/gateway/test/chats*.test.ts`,
 `apps/mobile/lib/src/common/widgets/chat/**` (thêm `chat_voice_bubble.dart`, `chat_file_tile.dart`, `chat_reply_quote.dart`,
 `chat_record_button.dart`; sửa `ChatInputBar` chỉ qua tham số `trailingExtra` / thanh trích phía trên), 
 `apps/mobile/lib/src/features/direct_chat/**`, `apps/mobile/pubspec.yaml` + lock, `android/app/src/main/AndroidManifest.xml`
@@ -54,7 +54,7 @@ màn khác.
   (audio), tên file lấy từ `part.filename` (cắt 200 ký tự, bỏ ký tự điều khiển).
   - `audio`: 1 file / lần, đuôi m4a | mp4 | aac | webm | ogg | mp3 | wav, ≤ 10 MB, upload `resourceType: 'video'`,
     thư mục `handoff/chats/<convId>/audio/`. `duration_ms` lấy theo `duration` Cloudinary trả (giây → ms); không có thì
-    dùng `durationMs` app gửi; > 185 000 → xoá file vừa tải (`files.delete`) và 400 "Ghi âm tối đa 3 phút".
+    dùng `durationMs` app gửi; > 185 000 → xoá file vừa tải (`files.delete`, **phải** truyền `resourceType: 'video'`: thêm tham số tuỳ chọn `resourceType` cho `FileStorage.delete`, Cloudinary `destroy` mặc định chỉ xoá ảnh) và 400 "Ghi âm tối đa 3 phút".
   - `file`: ≤ 5 file / lần, đuôi trong danh sách mục 1, ≤ 10 MB, `resourceType: 'raw'`, `publicId` = `<sha256>.<đuôi>`
     (Cloudinary raw cần đuôi trong public id), thư mục `…/file/`.
   - Kiểm đuôi **và** vài byte đầu cho pdf (`%PDF`), zip/docx/xlsx/pptx (`PK`); sai → 400.
