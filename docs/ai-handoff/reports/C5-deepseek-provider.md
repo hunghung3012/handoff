@@ -51,3 +51,18 @@ Lượt gợi ý của DeepSeek chậm (139 s, có lần gọi 52 s) — gần m
 - Lượt gợi ý của DeepSeek 139 s (cả mức none lẫn high): app có chịu được không (timeout phía gateway Node / Flutter)?
   Có thể cần giảm số vòng tra hoặc chỉnh prompt (ngoài phạm vi, mục 8 kế hoạch).
 - File kế hoạch `docs/ai-handoff/plans/C5-deepseek-provider.md` đang untracked trên máy, chưa commit vào nhánh này.
+
+## Review
+Đã duyệt (AI kiến trúc, 20/12/2026), merge `--no-ff` vào `main`.
+- [1] `clean_schema` tách nguyên logic, `gemini.py` chỉ đổi import. Đúng.
+- [2] `openai_compat.py`: luôn `tool_choice="auto"` (không `required` / chỉ định tên); `require_tool=True` không có `tool_calls`
+  → nhắc đúng 1 lần (raw assistant + message user `NUDGE`), không parse JSON trong `content`; message `tool` có `tool_call_id`;
+  raw assistant gửi lại nguyên văn (giữ `reasoning_content`); thử lại 429/500/502/503/504/524 rồi `LLMError`; key không vào
+  lỗi / log (che cả khi cổng lặp lại key). Lệch 524 + `env_prefix` hợp lý, chấp nhận.
+- [3] `LLM_PROVIDER` gateway|gemini|fake, kiểm `LLM_MODEL` ∈ `LLM_GATEWAY_MODELS`, `is_configured` cho `/health` + test live.
+  Gemini không đổi. `agent.py`, `import_agent.py`, `prompts/`, gateway, app không bị sửa.
+- [4] Test đủ 7 nhóm kế hoạch + factory. `uv run pytest`: 40 passed (1 live bỏ chọn); `uv run ruff check`: sạch (không chạy lại live).
+- [5] ADR-0016 + README ADR, `assistant.md`, `local-environment.md`, `.env.example` đúng.
+- Bí mật: không key / base URL đầy đủ trong nhánh (chỉ tên miền trong docs, key giả `sk-test-…` trong test); `.env` / `.secrets` không track.
+  File kế hoạch có base URL đầy đủ → đã che trước khi commit ([plan]).
+- Câu hỏi mở (Haiku + ảnh timeout; lượt gợi ý DeepSeek ~139 s so với timeout gateway/app) để việc sau.
