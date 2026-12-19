@@ -128,3 +128,16 @@ Không có câu hỏi cho Đợt 1. Các bước còn lại chờ đúng đợt 
 ### Câu hỏi còn mở
 
 - Không có câu hỏi về phạm vi. Kiểm tra thủ công hai phiên và migration trên DB có dữ liệu vẫn chưa thực hiện.
+
+## Review (AI kiến trúc, 19/12/2026)
+
+- Test: gateway 158 xanh, `flutter analyze` sạch, `flutter test` 134 xanh.
+- Chạy thật (gateway memory cổng 8090 + bản build web, 2 tab thợ / khách): tab Khách hàng có xem trước + chấm chưa đọc,
+  badge thanh dưới, chạm thẻ mở chat, icon chat ở "Thông tin khách" tab Tổng quan, tab "Tin nhắn" của khách thấy tên
+  đơn vị + tên 2 dự án chung, tin tới tức thì cả 2 phía, "Đang gõ…", "Đã xem", chưa đọc tự về 0 khi mở chat.
+- Đã sửa trong commit `fix(E7): [6] (sửa)`:
+  - `direct_chat_cubit.dart` dùng hằng `0x7fffffffffffffff`: **Flutter web không biên dịch được** (test VM không bắt được).
+  - Giờ tin của bên kia hiện kiểu "11:16 AM", của mình "11:16" → thống nhất `chatClock` (HH:mm) trong `chat_message_status.dart`.
+  - Đầu màn chat: khách xem thấy SĐT `+84…` thay vì tên dự án; thợ xem SĐT chưa định dạng → đúng kế hoạch, dùng `displayPhone`.
+- Chưa thử: gửi ảnh từ trình duyệt (chọn file), mất mạng rồi nối lại (đã có test cho `ChatSocket`).
+- Ghi chú cho sau: Enter trên web có lúc không gửi khi chữ xuống dòng (ô nhập dùng chung với chat AI, hành vi như cũ).
