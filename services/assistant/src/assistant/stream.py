@@ -23,8 +23,8 @@ from collections.abc import Callable, Iterator
 
 from pydantic import BaseModel
 
-from .catalog import CatalogError
-from .llm.base import LLMError, StreamEvent
+from .catalog import CatalogClient, CatalogError
+from .llm.base import LLMError, StreamEvent, ToolCall
 from .llm.partial_json import ReplyWatcher
 
 log = logging.getLogger("assistant")
@@ -122,6 +122,32 @@ class TurnEmitter:
             text, self._thinking = self._thinking, ""
             self._emit({"type": "thinking", "delta": text})
 
+
+
+def tool_label(catalog: CatalogClient, t: ToolCall) -> str:
+    """C5 [3]: nhãn bước công cụ theo tên nhóm vật liệu trong catalog (không ghi cứng). Dùng chung C5 / C6."""
+    if t.name == "search_materials":
+        rid, cat = t.args.get("resource_id"), t.args.get("category")
+        for c in catalog.categories():
+            if (rid and c.get("resource_id") == rid) or (cat and cat in (c.get("id"), c.get("name"))):
+                return f"Đang tra {c.get('name')}"
+        return f"Đang tra {cat}" if isinstance(cat, str) and cat else "Đang tra catalog"
+    if t.name == "list_material_categories":
+        return "Đang xem các nhóm vật liệu"
+    if t.name == "get_material":
+        return "Đang xem chi tiết sản phẩm"
+    return "Đang tra catalog"
+
+
+def tool_detail(out: dict) -> str | None:
+    """C5 [3]: chữ phụ của bước công cụ ("12 mẫu")."""
+    if "error" in out:
+        return "không tra được"
+    if "total" in out:
+        return f"{out['total']} mẫu"
+    if isinstance(out.get("items"), list):
+        return f"{len(out['items'])} nhóm"
+    return None
 
 
 def error_event(e: Exception) -> dict:

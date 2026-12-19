@@ -75,6 +75,8 @@ export interface PythonServices {
   materialImportApply(body: unknown): Promise<unknown>;
   /** assistant số 13: 1 lượt chat nhập vật liệu qua AI (LLM, có thể vài chục giây). */
   assistantMaterialImport(body: unknown): Promise<unknown>;
+  /** C5 [8]: như assistantMaterialImport nhưng nhận dần sự kiện tiến trình. */
+  assistantMaterialImportStream(body: unknown, onEvent: (e: AssistantStreamEvent) => void): Promise<unknown>;
   /** estimator: % hoàn thành chung theo trọng số giá trị. */
   progressOverall(body: { lines: { weight_vnd: number; percent: string }[] }): Promise<{ overall_pct: string }>;
   /** estimator: giá trị HĐ + phát sinh. */
@@ -229,6 +231,8 @@ export function createPythonServices(config: Config, fetchImpl: typeof fetch = f
       call(config.ESTIMATOR_URL, '/materials/import/apply', { method: 'POST', body: JSON.stringify(body) }),
     assistantMaterialImport: (body) =>
       call(config.ASSISTANT_URL, '/material-import/chat', { method: 'POST', body: JSON.stringify(body) }, 5 * 60_000),
+    assistantMaterialImportStream: (body, onEvent) =>
+      callStream(config.ASSISTANT_URL, '/material-import/chat/stream', body, onEvent, 5 * 60_000),
     progressOverall: (body) =>
       call(config.ESTIMATOR_URL, '/progress/overall', { method: 'POST', body: JSON.stringify(body) }) as Promise<{ overall_pct: string }>,
     contractValue: (body) =>

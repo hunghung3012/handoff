@@ -10,9 +10,12 @@ export type ChatEvent =
   | { type: 'conversation.read'; conversationId: string; uid: string; lastReadSeq: number }
   | { type: 'typing'; conversationId: string; uid: string }
   /** C5 [4]: 1 sự kiện tiến trình của lượt trợ lý đang chạy (`seq` tăng dần trong 1 `turnId`). */
-  | { type: 'assistant.progress'; conversationId: string; turnId: string; seq: number; event: AssistantStreamEvent }
+  | (AssistantTurnTarget & { type: 'assistant.progress'; turnId: string; seq: number; event: AssistantStreamEvent })
   /** C5 [4]: lượt trợ lý kết thúc (xong hoặc lỗi); kết quả thật vẫn ở response HTTP. */
-  | { type: 'assistant.done'; conversationId: string; turnId: string };
+  | (AssistantTurnTarget & { type: 'assistant.done'; turnId: string });
+
+/** C5 [8]: lượt trợ lý thuộc chat gợi ý vật liệu (`conversationId`) hay nhập vật liệu qua AI (`importId`). */
+export type AssistantTurnTarget = { scope: 'chat'; conversationId: string } | { scope: 'import'; importId: string };
 
 /**
  * E7 [4]: phát sự kiện chat tới các socket đang mở của từng uid. Bản RAM cho 1 instance gateway; chạy nhiều instance
@@ -56,12 +59,12 @@ export function createMemoryChatHub(): ChatHub {
  * C5 [4]: chuyển sự kiện tiến trình của 1 lượt trợ lý xuống socket của `uids`. Gom `text` / `thinking` liền nhau
  * trong `flushMs` (bớt tin WS); sự kiện khác đẩy ngay (sau khi đẩy phần đang gom, giữ thứ tự).
  */
-export function assistantProgressRelay(hub: ChatHub, uids: string[], conversationId: string, turnId: string, flushMs = 100) {
+export function assistantProgressRelay(hub: ChatHub, uids: string[], target: AssistantTurnTarget, turnId: string, flushMs = 100) {
   let seq = 0;
   let buf: AssistantStreamEvent | null = null;
   let timer: ReturnType<typeof setTimeout> | null = null;
   const send = (event: AssistantStreamEvent) =>
-    hub.publish(uids, { type: 'assistant.progress', conversationId, turnId, seq: ++seq, event });
+    hub.publish(uids, { type: 'assistant.progress', ...target, turnId, seq: ++seq, event });
   const flush = () => {
     if (timer) clearTimeout(timer);
     timer = null;
@@ -81,7 +84,7 @@ export function assistantProgressRelay(hub: ChatHub, uids: string[], conversatio
     /** Đẩy nốt phần đang gom rồi báo hết lượt. */
     done() {
       flush();
-      hub.publish(uids, { type: 'assistant.done', conversationId, turnId });
+      hub.publish(uids, { type: 'assistant.done', ...target, turnId });
     },
   };
 }

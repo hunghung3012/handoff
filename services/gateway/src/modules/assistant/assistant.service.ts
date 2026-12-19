@@ -216,7 +216,7 @@ export function assistantService(deps: Deps) {
         .map((m) => ({ role: m.role, text: m.text ?? (m.contents ?? []).filter((x) => x.type === 'text').map((x) => (x as { text: string }).text).join('\n') }))
         .filter((m) => m.text);
 
-      const relay = assistantProgressRelay(chatHub, [p.contractorId], c.id, randomUUID());
+      const relay = assistantProgressRelay(chatHub, [p.contractorId], { scope: 'chat', conversationId: c.id }, randomUUID());
       const r = (await python.assistantChatStream({
         context: await context(p),
         history,

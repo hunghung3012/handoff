@@ -76,6 +76,9 @@ Mỗi câu trả lời ghi `prompt_version` + `model` (gateway lưu vào tin nh�
   "materials"|"inquiry","text"}` (khối tổng thể sắp có, mỗi khối 1 lần), dòng cuối `{"type":"final","response":
   ChatResponse}` hoặc `{"type":"error","status":422|503|500,"message"}` (cùng nội dung `detail` như `/chat`).
   Provider không stream (Gemini, giả) vẫn chạy: chỉ có `status` / `pending` rồi `final`.
+- `POST /material-import/chat/stream` (C6): như `/material-import/chat`, NDJSON cùng kiểu sự kiện; bước "Đang đọc
+  file", tra giá (công cụ), `pending: import_table` ngay đầu lượt khi file có bảng (lượt nào cũng ghép cột), lời nhắn
+  chạy dần từ `message` của `reply`.
 - `POST /images/generate` `{context, proposal[], material_names}` → `{image_b64, generator, placeholder, caption}`.
   Interface `ImageGenerator`; **tạm** `PlaceholderImageGenerator` (ảnh tổng hợp liệt kê vật liệu) để thử luồng gửi ảnh
   (hung chốt 2026-12-16). Sau: retexture C3 / AI sinh ảnh, cùng interface.

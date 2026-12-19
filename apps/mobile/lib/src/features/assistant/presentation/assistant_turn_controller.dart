@@ -19,6 +19,7 @@ class AssistantTurnController extends ChangeNotifier {
   final DateTime Function() _now;
   StreamSubscription<Map<String, dynamic>>? _sub;
 
+  bool _waiting = false;
   String? _id;
   String? _turnId;
   int _seq = 0;
@@ -30,8 +31,8 @@ class AssistantTurnController extends ChangeNotifier {
   Set<String> _pending = const {};
   bool _done = false;
 
-  /// Đang chờ lượt nào (null = không chờ).
-  bool get active => _id != null;
+  /// Đang chờ 1 lượt.
+  bool get active => _waiting;
 
   /// Đã nhận ít nhất 1 sự kiện của lượt đang chờ (chưa có thì màn hình giữ 3 chấm cũ).
   bool get hasEvents => _turnId != null;
@@ -52,9 +53,11 @@ class AssistantTurnController extends ChangeNotifier {
     if (!realtime.isConnected) unawaited(realtime.start());
   }
 
-  /// Bắt đầu chờ 1 lượt của hội thoại / phiên nhập [id].
-  void begin(String id) {
+  /// Bắt đầu chờ 1 lượt của hội thoại / phiên nhập [id]. C5 [8]: null = chưa biết id (lượt đầu khi tải file nhập
+  /// vật liệu: id có sau khi POST trả về) → nhận lượt đầu tiên cùng loại ([idKey]) rồi khoá theo id đó.
+  void begin(String? id) {
     _reset();
+    _waiting = true;
     _id = id;
     notifyListeners();
   }
@@ -66,6 +69,7 @@ class AssistantTurnController extends ChangeNotifier {
   }
 
   void _reset() {
+    _waiting = false;
     _id = null;
     _turnId = null;
     _seq = 0;
@@ -80,11 +84,14 @@ class AssistantTurnController extends ChangeNotifier {
 
   void _onEvent(Map<String, dynamic> e) {
     final type = e['type'];
-    if (_id == null || type is! String || !type.startsWith('assistant.') || e[idKey] != _id) return;
+    final id = e[idKey];
+    if (!_waiting || type is! String || !type.startsWith('assistant.') || id is! String) return;
+    if (_id != null && id != _id) return;
     final turn = e['turnId'];
     if (turn is! String) return;
     _turnId ??= turn;
     if (turn != _turnId) return;
+    _id = id;
     if (type == 'assistant.done') {
       _done = true;
       _closeThinking();

@@ -1,6 +1,7 @@
 // C5 [6]: lượt trợ lý chạy dần qua WebSocket: controller dựng trạng thái từ sự kiện; màn chat hiện bước / suy nghĩ /
 // chữ / khung xương rồi thay bằng câu trả lời thật; không có sự kiện thì vẫn 3 chấm cũ.
 import 'dart:async';
+import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -10,7 +11,10 @@ import 'package:handoff_mobile/src/features/assistant/data/assistant_repository.
 import 'package:handoff_mobile/src/features/assistant/domain/assistant.dart';
 import 'package:handoff_mobile/src/features/assistant/presentation/assistant_chat_screen.dart';
 import 'package:handoff_mobile/src/features/assistant/presentation/assistant_turn_controller.dart';
-import 'package:handoff_mobile/src/features/catalog/domain/material.dart' show Json;
+import 'package:handoff_mobile/src/features/catalog/data/catalog_repository.dart';
+import 'package:handoff_mobile/src/features/catalog/domain/material.dart';
+import 'package:handoff_mobile/src/features/catalog/domain/material_import.dart';
+import 'package:handoff_mobile/src/features/catalog/presentation/import/ai_import_screen.dart';
 
 import 'helpers/fake_api.dart';
 import 'helpers/fake_chat_realtime.dart';
@@ -87,6 +91,26 @@ class _SlowRepo implements AssistantRepository {
       ],
     };
     return Ok(Conversation.fromJson(conv));
+  }
+
+  @override
+  dynamic noSuchMethod(Invocation i) => super.noSuchMethod(i);
+}
+
+/// Nhập vật liệu: `startImport` chờ tới khi test gọi [reply].
+class _SlowImportRepo implements CatalogRepository {
+  final _wait = Completer<void>();
+  void reply() => _wait.complete();
+
+  @override
+  Future<Result<ImportSession>> startImport(String mode, Uint8List bytes, String filename,
+      {void Function(double)? onProgress}) async {
+    await _wait.future;
+    return Ok(ImportSession(
+      id: 'i1', mode: 'ai', filename: filename, committed: false, ready: false, rows: const [], errors: const [],
+      messages: [ImportMessage(fromUser: false, text: 'Đã ghép 1 bảng.', at: DateTime(2026, 12, 20))],
+      total: 0, okCount: 0, hasSource: false,
+    ));
   }
 
   @override
@@ -214,5 +238,32 @@ void main() {
       expect(find.byKey(const Key('result-current')), findsOneWidget);
       await t.pumpAndSettle();
     });
+  });
+
+  testWidgets('C5 [8]: nhập vật liệu qua AI: lượt đầu (chưa biết id) hiện bước + khung xương bảng, rồi tin thật', (t) async {
+    await t.binding.setSurfaceSize(const Size(500, 1000));
+    final repo = _SlowImportRepo();
+    final rt = FakeChatRealtime();
+    const tile = MaterialCategory(id: 'gach-lat-nen', name: 'Gạch lát nền', unit: 'm2', resourceId: 'tile_floor');
+    await t.pumpWidget(uiApp(AiImportScreen(repo: repo, categories: const [tile], file: (Uint8List(1), 'bao-gia.xlsx'), realtime: rt)));
+    await t.pump();
+    expect(find.text('AI đang đọc bảng…'), findsOneWidget);
+    Map<String, dynamic> ev(int seq, Map<String, dynamic> e) =>
+        {'type': 'assistant.progress', 'scope': 'import', 'importId': 'i1', 'turnId': 't', 'seq': seq, 'event': e};
+    rt
+      ..emit(ev(1, {'type': 'status', 'key': 'read', 'text': 'Đang đọc file', 'state': 'running'}))
+      ..emit(ev(2, {'type': 'pending', 'block': 'import_table', 'text': 'Đang dựng bảng vật liệu…'}))
+      ..emit({'type': 'assistant.progress', 'conversationId': 'c1', 'turnId': 'x', 'seq': 9, 'event': {'type': 'text', 'delta': 'chat'}});
+    await t.pump();
+    await t.pump(const Duration(milliseconds: 300));
+    expect(find.text('Đang đọc file…'), findsOneWidget);
+    expect(find.byKey(const Key('ai-skeleton-table')), findsOneWidget);
+    expect(find.textContaining('chat', findRichText: true), findsNothing);
+    repo.reply();
+    await t.pump();
+    await t.pump(const Duration(milliseconds: 400));
+    expect(find.byKey(const Key('ai-skeleton-table')), findsNothing);
+    expect(find.text('Đã ghép 1 bảng.'), findsOneWidget);
+    await t.pumpAndSettle();
   });
 }

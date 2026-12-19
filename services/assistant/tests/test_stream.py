@@ -161,3 +161,49 @@ def test_endpoint_bad_image_is_422(monkeypatch, catalog):
 def test_endpoint_requires_internal_key(monkeypatch):
     monkeypatch.setattr(get_settings(), "internal_key", "k1")
     assert client.post("/chat/stream", json={"context": CTX}).status_code == 401
+
+
+# ------------------------------------------------------------------ C5 [8]: nhập vật liệu qua AI
+
+IMPORT_DOC = {"filename": "bao-gia.xlsx", "kind": "xlsx", "sheets": [{"name": "BG", "rows": [
+    ["STT", "Tên hàng", "ĐVT", "Đơn giá"], ["1", "Gạch vân gỗ 60x60", "m2", "185.000"]]}]}
+IMPORT_REPLY = {"message": "Đã ghép 1 bảng.", "ready": True,
+                "mappings": [{"sheet": "BG", "first_row": 2, "columns": {"name": 1, "unit": 2, "unit_price": 3},
+                              "category_id": "gach-lat-nen"}]}
+
+
+def import_script():
+    return [Completion(None, [ToolCall("search_materials", {"resource_id": "tile_floor"}, id="s1")]),
+            Completion(None, [ToolCall("reply", IMPORT_REPLY, id="r1")])]
+
+
+def test_import_events_and_same_result(catalog):
+    from assistant.import_agent import ImportChatRequest, MaterialImporter
+
+    lib = get_library(get_settings().import_prompts_dir)
+    req = ImportChatRequest(document=IMPORT_DOC, event="start")
+    plain = MaterialImporter(FakeProvider(import_script()), lib, catalog).chat(req)
+    ev: list[dict] = []
+    streamed = MaterialImporter(StreamingFake(import_script()), lib, catalog).chat(req, ev.append)
+    assert plain == streamed
+    assert ev[0] == {"type": "status", "key": "read", "text": "Đang đọc file", "state": "running"}
+    assert ev[1] == {"type": "pending", "block": "import_table", "text": "Đang dựng bảng vật liệu…"}
+    assert [e["block"] for e in ev if e["type"] == "pending"] == ["import_table"]
+    assert any(e.get("text") == "Đang tra Gạch lát nền" and e.get("state") == "done" for e in ev)
+    assert "".join(e["delta"] for e in ev if e["type"] == "text") == "Đã ghép 1 bảng."
+
+
+def test_import_endpoint_final_and_error(monkeypatch, catalog):
+    monkeypatch.setattr(main, "CatalogClient", lambda *a, **k: catalog)
+    monkeypatch.setattr(main, "_provider", FakeProvider(import_script()))
+    plain = client.post("/material-import/chat", json={"document": IMPORT_DOC, "event": "start"}).json()
+    monkeypatch.setattr(main, "_provider", StreamingFake(import_script()))
+    ev = lines(client.post("/material-import/chat/stream", json={"document": IMPORT_DOC, "event": "start"}))
+    assert ev[-1] == {"type": "final", "response": plain}
+
+    def boom(*_a):
+        raise LLMError("hết quota", retryable=False)
+
+    monkeypatch.setattr(main, "_provider", FakeProvider(boom))
+    ev = lines(client.post("/material-import/chat/stream", json={"document": IMPORT_DOC, "event": "start"}))
+    assert ev[-1] == {"type": "error", "status": 503, "message": "Trợ lý AI tạm thời không trả lời được: hết quota"}

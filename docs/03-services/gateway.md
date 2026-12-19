@@ -9,10 +9,12 @@ qua HTTP. Ảnh được tải lên trước, sau đó gửi cùng danh sách ID
 ## Trợ lý AI trả lời dần (C5, ADR-0017)
 
 `assistant.service.ts` `send()` gọi `python.assistantChatStream` (NDJSON `/chat/stream`), mỗi sự kiện đẩy xuống socket
-của **thợ** qua cùng `ChatHub`: `{type:"assistant.progress", conversationId, turnId, seq, event}` (`event` = `status` /
-`thinking` / `text` / `pending` của assistant; `text` và `thinking` gom 100 ms), hết lượt (xong hoặc lỗi)
-`{type:"assistant.done", conversationId, turnId}`. POST `/v1/assistant/conversations/:id/messages` trả và lưu y như
-trước (WS chỉ để xem trước). Khách không nhận sự kiện trợ lý.
+của **thợ** qua cùng `ChatHub`: `{type:"assistant.progress", scope:"chat", conversationId, turnId, seq, event}`
+(`event` = `status` / `thinking` / `text` / `pending` của assistant; `text` và `thinking` gom 100 ms), hết lượt (xong
+hoặc lỗi) `{type:"assistant.done", scope, conversationId, turnId}`. POST `/v1/assistant/conversations/:id/messages` trả
+và lưu y như trước (WS chỉ để xem trước). Khách không nhận sự kiện trợ lý.
+Nhập vật liệu qua AI (C6) dùng y như vậy với `scope:"import"`, `importId` (NDJSON `/material-import/chat/stream`), thêm
+bước `status` "Đang kiểm giá" lúc estimator dựng bảng; cả lượt đầu (tải file lên) lẫn các lượt sau.
 
 Chạy: `pnpm dev` (port 8080). Test: `pnpm test`. Kiểu: `pnpm typecheck`.
 

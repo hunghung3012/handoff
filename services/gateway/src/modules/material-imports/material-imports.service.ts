@@ -2,8 +2,10 @@ import { createHash, randomUUID } from 'node:crypto';
 import { z } from 'zod';
 import type { Deps } from '../../deps.js';
 import { camelize } from '../../shared/case.js';
+import { assistantProgressRelay } from '../../realtime/chat-hub.js';
 import { AppError } from '../../shared/errors.js';
 import { fold } from '../../shared/text.js';
+import type { AssistantStreamEvent } from '../../clients/python.js';
 import type { ImportRow, MaterialImport } from '../../store/types.js';
 import { catalogService, recordPrice } from '../catalog/catalog.service.js';
 
@@ -30,7 +32,7 @@ type AssistantReply = AiState & {
  * Bảng xem trước luôn do server giữ (không nhận dòng từ app) → bấm Nhập là nhập đúng cái đã kiểm (luật 5).
  */
 export function materialImportsService(deps: Deps) {
-  const { store, python } = deps;
+  const { store, python, chatHub } = deps;
   const catalog = catalogService(deps);
 
   async function own(uid: string, id: string): Promise<MaterialImport> {
@@ -53,11 +55,24 @@ export function materialImportsService(deps: Deps) {
     };
   }
 
-  /** 1 lượt AI: assistant ghép cột / sửa → estimator dựng bảng + kiểm giá → lưu. */
+  /**
+   * 1 lượt AI: assistant ghép cột / sửa → estimator dựng bảng + kiểm giá → lưu.
+   * C5 [8]: tiến trình đẩy xuống socket của thợ (`assistant.progress` scope `import`, `importId`), thêm bước
+   * "Đang kiểm giá" lúc estimator dựng bảng; hết lượt (cả khi lỗi) `assistant.done`. Response + dữ liệu lưu như cũ.
+   */
   async function aiTurn(m: MaterialImport, text?: string): Promise<MaterialImport> {
+    const relay = assistantProgressRelay(chatHub, [m.contractorId], { scope: 'import', importId: m.id }, randomUUID());
+    try {
+      return await aiTurnInner(m, relay.onEvent, text);
+    } finally {
+      relay.done();
+    }
+  }
+
+  async function aiTurnInner(m: MaterialImport, onEvent: (e: AssistantStreamEvent) => void, text?: string): Promise<MaterialImport> {
     const now = new Date().toISOString();
     const state: AiState = m.aiState ?? { mappings: [], patches: [], excluded: [] };
-    const reply = (await python.assistantMaterialImport({
+    const reply = (await python.assistantMaterialImportStream({
       region: 'ha-noi',
       document: { filename: m.filename, ...m.document },
       history: m.messages.map((x) => ({ role: x.role, text: x.text })),
@@ -66,7 +81,8 @@ export function materialImportsService(deps: Deps) {
       preview: m.rows.map((r) => ({ ref: r.ref, name: r.name, category_id: r.categoryId, unit_price_vnd: r.unitPriceVnd, issues: r.issues, notes: r.notes })),
       preview_total: m.rows.length,
       preview_ok: m.rows.filter((r) => r.ok).length,
-    })) as AssistantReply;
+    }, onEvent)) as AssistantReply;
+    onEvent({ type: 'status', key: 'apply', text: 'Đang kiểm giá', state: 'running' });
     const userTexts = [...m.messages.filter((x) => x.role === 'user').map((x) => x.text), ...(text ? [text] : [])];
     const applied = camelize<{ rows: ImportRow[] }>(
       await python.materialImportApply({
@@ -77,6 +93,7 @@ export function materialImportsService(deps: Deps) {
         user_texts: userTexts,
       }),
     );
+    onEvent({ type: 'status', key: 'apply', text: 'Đang kiểm giá', state: 'done', detail: `${applied.rows.filter((r) => r.ok).length}/${applied.rows.length} dòng` });
     return store.materialImports.update(m.id, {
       aiState: { mappings: reply.mappings, patches: reply.patches, excluded: reply.excluded },
       rows: applied.rows,

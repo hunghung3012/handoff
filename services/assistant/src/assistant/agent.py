@@ -9,31 +9,19 @@ from __future__ import annotations
 import base64
 import json
 import logging
-from typing import Any
 
 import httpx
 
 from .catalog import CatalogClient
-from .llm.base import Completion, ImagePart, LLMError, LLMProvider, Message, ToolCall, ToolResult, ToolSpec
+from .llm.base import Completion, ImagePart, LLMError, LLMProvider, Message, ToolResult, ToolSpec
 from .models import ChatRequest, ChatResponse, ProposalItem, Question
 from .prompts import PromptLibrary
-from .stream import Emit, TurnEmitter
+from .stream import Emit, TurnEmitter, tool_detail, tool_label
 from .tools import ToolBox, reply_tool
 
 log = logging.getLogger("assistant")
 MAX_IMAGE_BYTES = 10 * 1024 * 1024
 SURFACE_VI = {"floor": "sàn", "wall": "tường", "ceiling": "trần"}
-
-
-def _tool_detail(out: dict[str, Any]) -> str | None:
-    """C5 [3]: chữ phụ của bước công cụ ("12 mẫu")."""
-    if "error" in out:
-        return "không tra được"
-    if "total" in out:
-        return f"{out['total']} mẫu"
-    if isinstance(out.get("items"), list):
-        return f"{len(out['items'])} nhóm"
-    return None
 
 
 class AgentError(ValueError):
@@ -160,12 +148,12 @@ class MaterialAdvisor:
             results = []
             for t in c.tool_calls:
                 calls += 1
-                key, label = f"tool{calls}:{t.name}", self._tool_label(t)
+                key, label = f"tool{calls}:{t.name}", tool_label(self.catalog, t)
                 if em:
                     em.status(key, label)
                 out = self.tools.run(t.name, t.args)
                 if em:
-                    em.status(key, label, "done", _tool_detail(out))
+                    em.status(key, label, "done", tool_detail(out))
                 results.append(ToolResult(t, out))
             messages.append(Message(role="tool", tool_results=results))
             if em and any(t.name == "search_materials" for t in c.tool_calls):
@@ -183,20 +171,6 @@ class MaterialAdvisor:
         em.flush()
         em.done("read")
         return c
-
-    def _tool_label(self, t: ToolCall) -> str:
-        """C5 [3]: nhãn bước theo tên nhóm vật liệu trong catalog (không ghi cứng)."""
-        if t.name == "search_materials":
-            rid, cat = t.args.get("resource_id"), t.args.get("category")
-            for c in self.catalog.categories():
-                if (rid and c.get("resource_id") == rid) or (cat and cat in (c.get("id"), c.get("name"))):
-                    return f"Đang tra {c.get('name')}"
-            return f"Đang tra {cat}" if isinstance(cat, str) and cat else "Đang tra catalog"
-        if t.name == "list_material_categories":
-            return "Đang xem các nhóm vật liệu"
-        if t.name == "get_material":
-            return "Đang xem chi tiết sản phẩm"
-        return "Đang tra catalog"
 
     # --------------------------------------------------------------------- kiểm kết quả
     def _finish(self, req: ChatRequest, args: dict, calls: int) -> ChatResponse:

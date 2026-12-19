@@ -83,7 +83,7 @@ describe('C5 [4]: chuyển tiến trình xuống WebSocket', () => {
     const hub = createMemoryChatHub();
     const got: ChatEvent[] = [];
     hub.attach('u1', (e) => got.push(e));
-    const relay = assistantProgressRelay(hub, ['u1'], 'c1', 't1');
+    const relay = assistantProgressRelay(hub, ['u1'], { scope: 'chat', conversationId: 'c1' }, 't1');
     relay.onEvent({ type: 'thinking', delta: 'a' });
     relay.onEvent({ type: 'thinking', delta: 'b' });
     expect(got).toHaveLength(0);
@@ -95,7 +95,7 @@ describe('C5 [4]: chuyển tiến trình xuống WebSocket', () => {
     relay.done();
     expect(got.map((e) => (e.type === 'assistant.progress' ? [e.seq, e.event.type, e.event.delta ?? e.event.block] : [e.type])))
       .toEqual([[1, 'thinking', 'ab'], [2, 'text', 'XY'], [3, 'pending', 'materials'], [4, 'text', 'Z'], ['assistant.done']]);
-    expect(got.every((e) => e.conversationId === 'c1' && 'turnId' in e && e.turnId === 't1')).toBe(true);
+    expect(got.every((e) => 'scope' in e && e.scope === 'chat' && e.conversationId === 'c1' && e.turnId === 't1')).toBe(true);
   });
 });
 
@@ -132,7 +132,7 @@ describe('C5 [4]: gửi tin trợ lý phát tiến trình cho thợ', () => {
     expect(progress.map((e) => e.event.type)).toEqual(['status', 'thinking', 'status', 'text', 'pending']);
     expect(progress.find((e) => e.event.type === 'thinking')?.event.delta).toBe('Cần tra gạch.');
     expect(progress.map((e) => e.seq)).toEqual([1, 2, 3, 4, 5]);
-    expect(mine.at(-1)).toMatchObject({ type: 'assistant.done', conversationId: id });
+    expect(mine.at(-1)).toMatchObject({ type: 'assistant.done', scope: 'chat', conversationId: id });
     expect(new Set(mine.map((e) => (e as { turnId: string }).turnId)).size).toBe(1);
     expect(khach.events.filter((e) => e.type.startsWith('assistant.'))).toEqual([]);
 
@@ -170,6 +170,45 @@ describe('C5 [4]: gửi tin trợ lý phát tiến trình cho thợ', () => {
     expect(tho.events.filter((e) => e.type === 'assistant.progress').map((e) => e.event)).toEqual([{ type: 'text', delta: 'Đang' }]);
     expect((await app.inject({ url: `/v1/assistant/conversations/${id}`, headers: THO })).json().messages).toEqual([]);
     tho.ws.terminate();
+    await app.close();
+  });
+});
+
+/** multipart tay như material-imports.test.ts: fakePython đọc nội dung file như JSON mô tả bảng. */
+function uploadAi(app: App, content: object) {
+  const b = '----handofftest';
+  const body = Buffer.concat([
+    Buffer.from(`--${b}\r\nContent-Disposition: form-data; name="mode"\r\n\r\nai\r\n`),
+    Buffer.from(`--${b}\r\nContent-Disposition: form-data; name="file"; filename="bao-gia.xlsx"\r\nContent-Type: application/octet-stream\r\n\r\n`),
+    Buffer.from(JSON.stringify(content)),
+    Buffer.from(`\r\n--${b}--\r\n`),
+  ]);
+  return app.inject({ method: 'POST', url: '/v1/me/materials/imports', headers: { ...THO, 'content-type': `multipart/form-data; boundary=${b}` }, payload: body });
+}
+
+describe('C5 [8]: nhập vật liệu qua AI phát tiến trình scope import', () => {
+  it('lượt đầu + lượt sau: progress (có bước "Đang kiểm giá") rồi done, đúng importId; người khác không nhận', async () => {
+    const app = await testApp();
+    const tho = await connect(app, THO);
+    const other = await connect(app, { 'x-dev-user': 'tho2:contractor' });
+    const doc = { sheets: [{ name: 'BG', rows: [['Tên hàng', 'Đơn giá'], ['Gạch vân gỗ', '185.000']] }] };
+    const s = (await uploadAi(app, doc)).json();
+    expect(s.mode).toBe('ai');
+    await waitFor(() => tho.events.find((e) => e.type === 'assistant.done'));
+    const first = tho.events.filter((e) => e.type.startsWith('assistant.'));
+    expect(first.every((e) => 'scope' in e && e.scope === 'import' && e.importId === s.id)).toBe(true);
+    const evs = first.filter((e) => e.type === 'assistant.progress').map((e) => [e.event.type, e.event.key ?? e.event.block, e.event.state]);
+    expect(evs).toEqual([
+      ['status', 'read', 'running'], ['pending', 'import_table', undefined], ['status', 'read', 'done'],
+      ['status', 'apply', 'running'], ['status', 'apply', 'done'],
+    ]);
+    tho.events.length = 0;
+    const r = await app.inject({ method: 'POST', url: `/v1/me/materials/imports/${s.id}/messages`, headers: THO, payload: { text: 'ok' } });
+    expect(r.statusCode).toBe(200);
+    await waitFor(() => tho.events.find((e) => e.type === 'assistant.done'));
+    expect(other.events.filter((e) => e.type.startsWith('assistant.'))).toEqual([]);
+    tho.ws.terminate();
+    other.ws.terminate();
     await app.close();
   });
 });

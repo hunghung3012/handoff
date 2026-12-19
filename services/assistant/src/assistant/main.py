@@ -92,3 +92,16 @@ def material_import_chat(req: ImportChatRequest) -> ImportChatResponse:
     except (LLMError, CatalogError) as e:
         log.error("%s", e)
         raise HTTPException(status_code=503, detail=f"Trợ lý AI tạm thời không trả lời được: {e}") from e
+
+
+@app.post("/material-import/chat/stream", dependencies=[Depends(require_internal_key)])
+def material_import_chat_stream(req: ImportChatRequest) -> StreamingResponse:
+    """C5 [8]: như /material-import/chat nhưng trả dần sự kiện tiến trình (NDJSON); dòng cuối final hoặc error."""
+    s = get_settings()
+
+    def work(emit):
+        importer = MaterialImporter(provider(), get_library(s.import_prompts_dir),
+                                    CatalogClient(s.estimator_url, s.internal_key, req.region), s.max_tool_steps)
+        return importer.chat(req, emit)
+
+    return _ndjson(ndjson_lines(work))
