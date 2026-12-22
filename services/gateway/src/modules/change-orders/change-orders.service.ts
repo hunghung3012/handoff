@@ -106,6 +106,7 @@ export function changeOrdersService(deps: Deps) {
         projectId: p.id,
         seq,
         status: 'draft',
+        kind: 'items',
         reason: body.reason,
         photoIds: await photosService(deps).attach(p.id, body.photoIds, CO_PHOTO_KINDS),
         ...priced,

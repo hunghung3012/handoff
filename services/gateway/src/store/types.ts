@@ -389,12 +389,14 @@ export interface ChangeOrderLine {
   priceOverrides: Record<string, PriceOverride>;
 }
 
-/** F3: phát sinh sau ký. Tiền chênh do estimator tính (/quote/delta). Chỉ approved cộng vào HĐ. */
+/** F3, G4 [1]: phát sinh sau ký theo hạng mục hoặc nhập số tiền. Chỉ approved cộng vào HĐ. */
 export interface ChangeOrder {
   id: string;
   projectId: string;
   seq: number;
   status: ChangeOrderStatus;
+  kind: 'items' | 'manual';
+  title?: string;
   reason: string;
   lines: ChangeOrderLine[];
   /** Ảnh hiện trạng kèm phát sinh: id ảnh dự án kind 'survey' | 'progress' (Cloudinary). */
@@ -402,7 +404,7 @@ export interface ChangeOrder {
   /** Bản cũ lưu chuỗi trước khi có Cloudinary. Chỉ đọc. */
   legacyPhotos?: string[];
   delta: Money3;
-  /** delta ở mức giá của hợp đồng (priceTier của báo giá đã duyệt). */
+  /** Chênh lệch theo mức giá hợp đồng (items) hoặc số tiền thợ nhập (manual). */
   deltaVnd: number;
   warnings: string[];
   /** F3 phát sinh giảm đã duyệt: đã trừ vào đợt nào; refundVnd = phần thợ phải hoàn (các đợt chưa trả không đủ). */
@@ -413,6 +415,8 @@ export interface ChangeOrder {
   };
   sentAt?: string;
   respondedAt?: string;
+  exportedAt?: string;
+  transferRequestId?: string;
   clientNote?: string;
   createdBy: string;
   createdAt: string;
