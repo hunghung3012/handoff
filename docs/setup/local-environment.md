@@ -66,10 +66,65 @@ File nguồn (không lên git): `data/raw/prices/ha-noi-2026q3/*.pdf`, parquet C
   `MAP_PREVIEW=true` trong `.secrets/local.env`. Mạng máy dev tải ảnh nền Mapbox rất chậm (2,5–9 s mỗi ô, đo 16/12/2026).
 - Chưa có token: OSM (chỉ dev). Mạng máy dev chính chặn DNS `openstreetmap.org` → không có ảnh nền / địa chỉ.
 
-## Trợ lý AI (C5, ADR-0016)
-`.secrets/local.env` cần `LLM_GATEWAY_API_KEY` và `LLM_GATEWAY_BASE_URL` (key + base URL cổng LLM kiểu OpenAI);
-`scripts/dev.ps1` nạp thành biến môi trường cho assistant. Model chọn bằng `LLM_MODEL` trong `services/assistant/.env`.
-Dự phòng Gemini: `GEMINI_API_KEY` cùng file, `LLM_PROVIDER=gemini`.
+## Trợ lý AI (C5, C6)
+
+Nếu chưa có `services/assistant/.env`, tạo file từ [mẫu](../../services/assistant/.env.example).
+Mẫu giữ `LLM_PROVIDER=gateway` và `LLM_MODEL=deepseek-v4.1-flash` để chạy trên máy không cài Codex
+([ADR-0016](../04-decisions/0016-llm-gateway-openai-compatible.md)).
+
+Khi dùng gateway làm nhà cung cấp chính hoặc dự phòng, đặt `LLM_GATEWAY_API_KEY` và `LLM_GATEWAY_BASE_URL`
+trong `.secrets/local.env`. Script `./scripts/dev.ps1` nạp các biến này khi khởi động. Biến môi trường đã đặt
+sẵn có ưu tiên cao hơn file. Nếu chọn Gemini, đặt `GEMINI_API_KEY` trong cùng file bí mật và chọn
+`LLM_PROVIDER=gemini`, `LLM_MODEL=gemini-3.5-flash-lite` trong `services/assistant/.env`.
+
+### Codex CLI trên máy dev
+
+Chỉ bật trên máy dev đã đăng nhập bằng tài khoản ChatGPT của người chạy assistant
+([ADR-0018](../04-decisions/0018-codex-cli-provider.md)). Các lượt dùng hạn mức ChatGPT và có thể hiện
+trong app Codex. Không cần chép token đăng nhập hoặc OpenAI API key vào dự án.
+
+**1. Cài và đăng nhập.** Mở PowerShell bằng tài khoản Windows sẽ chạy service. Nếu đã cài CLI, bỏ qua
+lệnh `npm install`. Dự án đã đo giao thức với `codex-cli 0.179.0`.
+
+```powershell
+npm install -g @openai/codex
+codex --version
+codex login
+codex login status
+```
+
+Hoàn tất đăng nhập ChatGPT trong trình duyệt trước khi chạy `codex login status`. Nếu PowerShell chưa nhận
+lệnh `codex`, mở lại cửa sổ rồi kiểm tra `Get-Command codex`. Xem [hướng dẫn cài CLI](https://github.com/openai/codex#quickstart)
+và [lệnh đăng nhập](https://learn.chatgpt.com/docs/developer-commands?surface=cli#codex-login).
+
+**2. Bật Codex.** Trong `services/assistant/.env`, thay dòng `LLM_PROVIDER=gateway` bằng `LLM_PROVIDER=codex`.
+Giữ một dòng `LLM_PROVIDER` duy nhất. Nếu dùng file cũ, bổ sung các biến còn thiếu theo cấu hình dưới đây.
+
+```dotenv
+LLM_PROVIDER=codex
+CODEX_BIN=codex
+CODEX_MODEL=gpt-6.3-astra
+CODEX_REASONING_EFFORT=low
+CODEX_TURN_TIMEOUT_S=120
+LLM_FALLBACK_PROVIDER=gateway
+LLM_FALLBACK_MODEL=deepseek-v4.1-flash
+```
+
+Nếu không có key hoặc URL của gateway, đặt `LLM_FALLBACK_PROVIDER=none` để chỉ dùng Codex.
+Khi bật dự phòng, assistant cần cả hai biến của gateway ngay lúc tạo provider.
+
+**3. Khởi động và kiểm tra.** Từ thư mục gốc dự án, chạy `./scripts/dev.ps1`. Nếu đã chạy, khởi động lại
+assistant để nạp cấu hình mới. Khi cổng 8003 sẵn sàng, kiểm tra trong PowerShell.
+
+```powershell
+Invoke-RestMethod -Uri http://localhost:8003/health | ConvertTo-Json -Depth 3
+```
+
+Kiểm tra `provider` là `codex`, `codex.found` là `true` và `fallback.provider` là `gateway` nếu bật dự phòng.
+Nếu `codex.found=false`, kiểm tra PATH của tiến trình assistant hoặc đặt `CODEX_BIN` thành đường dẫn đầy đủ
+đến `codex.cmd`. `/health` không gọi model. Xem [tài liệu assistant](../03-services/assistant.md) để đọc
+`configured` và xác định model đã trả lời. Để quay về cổng, đổi lại một dòng `LLM_PROVIDER=gateway` rồi
+khởi động lại assistant.
 
 ## Tìm cửa hàng (C7, ADR-0014)
 `SERPER_API_KEY=...` (lấy ở serper.dev → API Key) trong `.secrets/local.env` (dev.ps1 nạp thành biến môi trường cho
