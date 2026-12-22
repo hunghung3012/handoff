@@ -110,13 +110,29 @@ def test_thinking_is_batched():
     assert "".join(deltas) == "0123456789" and deltas == ["0123", "456", "789"]
 
 
-def test_free_text_then_reply_separated():
+def test_free_text_is_not_streamed():
+    """C5 [3] (sửa): chữ thường của model (Haiku từng viết cả JSON trả lời vào content) không tới app;
+    chỉ lời nhắn của reply chạy dần."""
     out: list[dict] = []
     em = TurnEmitter(out.append)
+    em.on_llm(StreamEvent("text", '{"stage": "gather", "questions": [{"id": "budget"'))
     em.on_llm(StreamEvent("text", "Để tôi tra."))
     em.new_round()
     em.on_llm(StreamEvent("tool_args", '{"message":"Xong"}', tool_name="reply"))
-    assert [e["delta"] for e in out] == ["Để tôi tra.", "\n\nXong"]
+    assert out == [{"type": "text", "delta": "Xong"}]
+
+
+def test_text_only_turn_still_ends_with_message(catalog):
+    """Model chỉ trả chữ (không gọi công cụ): không phát chữ dở, kết quả cuối vẫn có lời nhắn như /chat."""
+
+    class TextOnly(FakeProvider):
+        def generate_stream(self, system, messages, tools, *, require_tool=True, on_event):
+            on_event(StreamEvent("text", "Chào anh"))
+            return Completion("Chào anh", [])
+
+    r, ev = run(TextOnly([]), catalog, text="x")
+    assert [e for e in ev if e["type"] == "text"] == []
+    assert r.message == "Chào anh"
 
 
 # ------------------------------------------------------------------ endpoint

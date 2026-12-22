@@ -44,7 +44,9 @@ class TurnEmitter:
 
     - `thinking`: gom tối đa 1 lần / 150 ms;
     - tham số công cụ `reply` → `ReplyWatcher` → `text` (chỉ phần mới, không lặp qua các vòng) + `pending`;
-    - `pending` mỗi khối phát 1 lần / lượt.
+    - `pending` mỗi khối phát 1 lần / lượt;
+    - chữ thường của model (`content`, không qua `reply`) **không** phát: luồng không stream cũng bỏ chữ này (provider
+      nhắc gọi công cụ), và chạy thật Haiku có lượt viết cả JSON trả lời vào đây → app hiện JSON thô (C5 [3] sửa).
     """
 
     def __init__(self, emit: Emit, *, blocks: dict[str, str] | None = None, review_block: str | None = "materials",
@@ -53,7 +55,6 @@ class TurnEmitter:
         self._thinking, self._last_flush = "", 0.0
         self._watcher: ReplyWatcher | None = None
         self._reply_sent = ""      # chữ lời nhắn reply đã phát (qua mọi vòng)
-        self._free_text = False    # đã phát chữ thường của model (không qua reply)
         self._pending: set[str] = set()
         self._open: dict[str, tuple[str, str | None]] = {}  # status đang chạy: key → (text, detail)
 
@@ -92,10 +93,6 @@ class TurnEmitter:
             self._thinking += ev.delta
             if self._clock() - self._last_flush >= THINKING_EVERY_S:
                 self.flush()
-        elif ev.kind == "text":
-            self.flush()
-            self._free_text = True
-            self._emit({"type": "text", "delta": ev.delta})
         elif ev.kind == "tool_args" and ev.tool_name == "reply":
             if self._watcher is None:
                 self._watcher = ReplyWatcher(self._blocks, review_block=self._review_block)
@@ -110,11 +107,8 @@ class TurnEmitter:
         if len(full) <= len(self._reply_sent) or not full.startswith(self._reply_sent):
             return
         self.flush()
-        delta = full[len(self._reply_sent):]
-        if not self._reply_sent and self._free_text:
-            delta = "\n\n" + delta
+        self._emit({"type": "text", "delta": full[len(self._reply_sent):]})
         self._reply_sent = full
-        self._emit({"type": "text", "delta": delta})
 
     def flush(self) -> None:
         self._last_flush = self._clock()
