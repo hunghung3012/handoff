@@ -10,11 +10,17 @@ qua HTTP. Ảnh được tải lên trước, sau đó gửi cùng danh sách ID
 
 `assistant.service.ts` `send()` gọi `python.assistantChatStream` (NDJSON `/chat/stream`), mỗi sự kiện đẩy xuống socket
 của **thợ** qua cùng `ChatHub`: `{type:"assistant.progress", scope:"chat", conversationId, turnId, seq, event}`
-(`event` = `status` / `thinking` / `text` / `pending` của assistant; `text` và `thinking` gom 100 ms), hết lượt (xong
+(`event` = `status` / `thinking` / `text` / `pending` / `blocked` của assistant, `text` và `thinking` gom 100 ms), hết lượt (xong
 hoặc lỗi) `{type:"assistant.done", scope, conversationId, turnId}`. POST `/v1/assistant/conversations/:id/messages` trả
 và lưu y như trước (WS chỉ để xem trước). Khách không nhận sự kiện trợ lý.
 Nhập vật liệu qua AI (C6) dùng y như vậy với `scope:"import"`, `importId` (NDJSON `/material-import/chat/stream`), thêm
 bước `status` "Đang kiểm giá" lúc estimator dựng bảng; cả lượt đầu (tải file lên) lẫn các lượt sau.
+
+Khi assistant chặn một lượt đã phát tiến trình, gateway đẩy hết phần đang gom rồi chuyển nguyên
+`event: {"type":"blocked","message":"<câu từ chối>"}` qua WebSocket. App cần bỏ chữ tạm và khung suy nghĩ
+của đúng `turnId`, chỉ hiện câu từ chối, kể cả khi sau đó có bước kiểm giá của luồng nhập.
+`blocked` không kết thúc luồng. Gateway vẫn đọc `final` để lưu tin trợ lý và gửi `assistant.done` khi xong.
+Các sự kiện tiến trình, kể cả `thinking`, chỉ đi qua bộ nhớ tạm và WebSocket, không ghi vào lịch sử.
 
 Chạy: `pnpm dev` (port 8080). Test: `pnpm test`. Kiểu: `pnpm typecheck`.
 

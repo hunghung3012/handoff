@@ -2,6 +2,7 @@
   "$comment": "Tham số của công cụ `reply` (câu trả lời cuối của mỗi lượt). Dạng con của OpenAPI 3 để mọi nhà cung cấp LLM dùng được.",
   "type": "object",
   "properties": {
+    "scope": {"type": "string", "enum": ["in", "out"], "description": "in khi hỗ trợ chọn vật liệu cho dự án, out khi từ chối"},
     "stage": {"type": "string", "enum": ["gather", "review", "offer_image", "done"], "description": "Giai đoạn sau câu trả lời này"},
     "message": {"type": "string", "description": "Lời nhắn tiếng Việt hiển thị cho thợ"},
     "questions": {
@@ -37,5 +38,5 @@
     },
     "observations": {"type": "string", "description": "Mô tả ảnh người dùng gửi (nếu có), nói rõ là ước lượng"}
   },
-  "required": ["stage", "message"]
+  "required": ["scope", "stage", "message"]
 }

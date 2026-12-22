@@ -3,9 +3,9 @@ import { AppError } from '../shared/errors.js';
 
 /**
  * C5 [4]: 1 sự kiện tiến trình của trợ lý (NDJSON từ `/chat/stream`, xem docs/03-services/assistant.md):
- * `status` | `thinking` | `text` | `pending`. `final` / `error` không tới đây (thành kết quả / AppError).
+ * C6 [2b]: `blocked` báo app bỏ phần tạm của lượt. `final` / `error` thành kết quả / AppError.
  */
-export type AssistantStreamEvent = { type: 'status' | 'thinking' | 'text' | 'pending'; [k: string]: unknown };
+export type AssistantStreamEvent = { type: 'status' | 'thinking' | 'text' | 'pending' | 'blocked'; [k: string]: unknown };
 
 /** Gọi service Python nội bộ (ADR-0001). Thêm service mới: thêm 1 hàm ở đây. */
 export interface PythonServices {

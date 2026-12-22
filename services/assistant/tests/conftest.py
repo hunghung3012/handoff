@@ -1,6 +1,8 @@
 import pytest
 
 from assistant.catalog import CatalogClient
+from assistant.llm.base import Completion, ToolCall
+from assistant.llm.fake import FakeProvider
 
 PRODUCTS = {
     "gach-lat-nen:a": {"id": "gach-lat-nen:a", "name": "Gạch lát vân đá 60x60", "category": "Gạch lát nền", "resource_id": "tile_floor",
@@ -10,6 +12,15 @@ PRODUCTS = {
     "gach-op-tuong:c": {"id": "gach-op-tuong:c", "name": "Gạch ốp trắng 30x60", "category": "Gạch ốp tường", "resource_id": "tile_wall",
                         "size_label": "300x600 mm", "unit": "m2", "unit_price": 180000, "verified": True, "selectable": True},
 }
+
+
+class InScopeFake(FakeProvider):
+    """C6 [2b]: kịch bản nghiệp vụ chỉ đếm các vòng agent. Test hai lớp dùng FakeProvider trực tiếp."""
+
+    def generate(self, system, messages, tools, *, require_tool=True):
+        if [t.name for t in tools] == ["scope_check"]:
+            return Completion(None, [ToolCall("scope_check", {"scope": "in", "reason": "đúng nghiệp vụ"})])
+        return super().generate(system, messages, tools, require_tool=require_tool)
 
 
 class FakeCatalog(CatalogClient):

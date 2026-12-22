@@ -2,6 +2,7 @@
   "$comment": "Tham số công cụ `reply` của trợ lý nhập vật liệu. Dạng con của OpenAPI 3 (không dùng additionalProperties) để mọi nhà cung cấp LLM dùng được.",
   "type": "object",
   "properties": {
+    "scope": {"type": "string", "enum": ["in", "out"], "description": "in khi hỗ trợ về vật liệu và nhập bảng giá, out khi từ chối"},
     "message": {"type": "string", "description": "Lời nhắn tiếng Việt cho người dùng: đã làm gì ở lượt này"},
     "questions": {
       "type": "array",
@@ -78,5 +79,5 @@
     },
     "ready": {"type": "boolean", "description": "true khi bảng đã sẵn sàng để người dùng xem lần cuối và bấm Nhập"}
   },
-  "required": ["message", "ready"]
+  "required": ["scope", "message", "ready"]
 }

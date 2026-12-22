@@ -28,7 +28,8 @@ chạy dần; code không được giả định model nào.
    nhập vật liệu: `mappings` → `import_table`). Sau 1 vòng tra catalog agent báo sớm `pending: materials` (DeepSeek không
    cho thấy tham số dở dang).
 3. Endpoint mới `POST /chat/stream`, `POST /material-import/chat/stream` trả **NDJSON** (1 dòng JSON / sự kiện:
-   `status`, `thinking`, `text`, `pending`, dòng cuối `final` | `error`). Endpoint JSON cũ giữ nguyên.
+   `status`, `thinking`, `text`, `pending`, `blocked`, dòng cuối `final` | `error`). Endpoint JSON cũ giữ nguyên.
+   C6 [2b] bổ sung `blocked` ngay trước `final` khi lượt đã phát tiến trình bị chặn để app bỏ phần tạm của lượt đó.
 4. **gateway** gọi endpoint stream, đẩy từng sự kiện xuống socket của thợ qua `ChatHub` của ADR-0015
    (`assistant.progress {scope, conversationId|importId, turnId, seq, event}`, hết lượt `assistant.done`), gom `text` /
    `thinking` 100 ms. **POST HTTP vẫn trả kết quả đầy đủ y như cũ**, dữ liệu lưu không phụ thuộc WebSocket.

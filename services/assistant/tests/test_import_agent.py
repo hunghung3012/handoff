@@ -3,6 +3,7 @@
 import json
 
 import pytest
+from conftest import InScopeFake
 from fastapi.testclient import TestClient
 from pydantic import ValidationError
 
@@ -10,7 +11,6 @@ from assistant import main
 from assistant.config import get_settings
 from assistant.import_agent import ImportChatRequest, MaterialImporter
 from assistant.llm.base import Completion, ToolCall
-from assistant.llm.fake import FakeProvider
 from assistant.prompts import get_library
 
 LIB = get_library(get_settings().import_prompts_dir)
@@ -23,7 +23,7 @@ DOC = {"filename": "bao-gia.xlsx", "kind": "xlsx", "sheets": [{"name": "BG", "ro
 
 
 def reply(**args):
-    return Completion(text=None, tool_calls=[ToolCall("reply", args)])
+    return Completion(text=None, tool_calls=[ToolCall("reply", {"scope": "in", **args})])
 
 
 @pytest.mark.parametrize("via_reply", [True, False])
@@ -33,19 +33,19 @@ def test_import_model_after_nudge(catalog, via_reply):
     first.provider, first.model = "codex", "astra"
     final = reply(message="Cần bổ sung") if via_reply else Completion("Cần bổ sung", [])
     final.provider, final.model = "gateway", "deepseek-v4.1-flash"
-    llm = FakeProvider([first, final])
+    llm = InScopeFake([first, final])
     req = ImportChatRequest(document=DOC, event="start")
     r = MaterialImporter(llm, LIB, catalog).chat(req, emit=lambda event: None)
-    assert len(llm.calls) == 2 and r.message == "Cần bổ sung"
+    assert len(llm.calls) == 2 and r.message == ("Cần bổ sung" if via_reply else LIB.refusal)
     assert r.model == "gateway:deepseek-v4.1-flash"
 
 
 def test_prompt_library_is_versioned_and_separate():
-    assert LIB.version == "material-import/1.4.0"
+    assert LIB.version == "material-import/1.5.0"
     s = LIB.system_prompt()
     assert "Không bao giờ tự nghĩ ra số tiền" in s and "Checklist kiểm tra tài liệu" in s
     assert "Luôn trả `mappings`" in s
-    assert set(LIB.reply_schema["required"]) == {"message", "ready"}
+    assert set(LIB.reply_schema["required"]) == {"scope", "message", "ready"}
     question = LIB.reply_schema["properties"]["questions"]["items"]
     assert "source_ref" not in question["required"]
     assert question["properties"]["source_ref"]["required"] == ["file_id", "table_index", "row"]
@@ -53,7 +53,7 @@ def test_prompt_library_is_versioned_and_separate():
 
 
 def test_first_turn_maps_columns_and_drops_invalid_parts(catalog):
-    llm = FakeProvider([reply(
+    llm = InScopeFake([reply(
         message="File có 2 vật liệu gạch.",
         questions=[{"id": "q1", "text": "Dòng 2 chưa có giá?", "options": ["Tôi nhập giá", "Lấy giá Sở XD"]}],
         mappings=[
@@ -71,7 +71,7 @@ def test_first_turn_maps_columns_and_drops_invalid_parts(catalog):
     )])
     r = MaterialImporter(llm, LIB, catalog).chat(ImportChatRequest(document=DOC, event="start"))
     assert r.model == "fake:fake-1"
-    assert r.prompt_version == "material-import/1.4.0" and r.questions[0].options == ["Tôi nhập giá", "Lấy giá Sở XD"]
+    assert r.prompt_version == "material-import/1.5.0" and r.questions[0].options == ["Tôi nhập giá", "Lấy giá Sở XD"]
     assert len(r.mappings) == 1 and r.mappings[0].columns == {"name": 1, "unit": 2, "unit_price": 3}
     assert [(p.ref, p.field) for p in r.patches] == [("BG!R2", "brand")]
     assert r.excluded == ["BG!R4"]
@@ -85,7 +85,7 @@ def test_first_turn_maps_columns_and_drops_invalid_parts(catalog):
 
 
 def test_later_turn_merges_state_user_price_and_catalog_lookup(catalog):
-    llm = FakeProvider([
+    llm = InScopeFake([
         Completion(None, [ToolCall("search_materials", {"resource_id": "tile_floor", "query": "chong tron"})]),
         reply(message="Đã lấy giá Sở XD.", ready=True, patches=[
             {"ref": "BG!R3", "field": "unit_price_vnd", "price_source": "catalog", "catalog_material_id": "gach-lat-nen:b"},
@@ -110,7 +110,7 @@ def test_later_turn_merges_state_user_price_and_catalog_lookup(catalog):
 
 
 def test_api_endpoint(monkeypatch, catalog):
-    monkeypatch.setattr(main, "_provider", FakeProvider([reply(message="Xin chào", ready=False), reply(message="Xin chào", ready=False)]))
+    monkeypatch.setattr(main, "_provider", InScopeFake([reply(message="Xin chào", ready=False), reply(message="Xin chào", ready=False)]))
     monkeypatch.setattr(main, "CatalogClient", lambda *a, **k: catalog)
     r = TestClient(main.app).post("/material-import/chat", json={"document": DOC, "event": "start"})
     assert r.status_code == 200 and r.json()["message"] == "Xin chào" and r.json()["mappings"] == []
@@ -118,7 +118,7 @@ def test_api_endpoint(monkeypatch, catalog):
 
 def test_nudges_once_when_mappings_missing_then_accepts_second_reply(catalog):
     """C6 [2]: lượt đầu thiếu mappings → nhắc đúng 1 lần trong tin nhắn tool, lượt 2 có mappings."""
-    llm = FakeProvider([
+    llm = InScopeFake([
         reply(message="File này thuộc nhóm nào?", ready=False),
         reply(
             message="Đã ghép cột tạm.",
@@ -134,7 +134,7 @@ def test_nudges_once_when_mappings_missing_then_accepts_second_reply(catalog):
 
 def test_missing_mappings_twice_forces_ready_false_and_dropped(catalog):
     """C6 [2]: nhắc 1 lần vẫn không có mappings → ready=False và dropped có lý do."""
-    llm = FakeProvider([
+    llm = InScopeFake([
         reply(message="Chưa hiểu.", ready=True),
         reply(message="Vẫn hỏi tiếp.", ready=True),
     ])
@@ -147,7 +147,7 @@ def test_missing_mappings_twice_forces_ready_false_and_dropped(catalog):
 
 def test_does_not_nudge_when_previous_mappings_exist(catalog):
     """C6 [2]: lượt sau đã có req.mappings, AI không gửi mappings → không nhắc và giữ mappings cũ."""
-    llm = FakeProvider([reply(message="Cần thêm thông tin.", ready=False)])
+    llm = InScopeFake([reply(message="Cần thêm thông tin.", ready=False)])
     prev = [{"sheet": "BG", "first_row": 2, "columns": {"name": 1, "unit_price": 3}}]
     r = MaterialImporter(llm, LIB, catalog).chat(ImportChatRequest(document=DOC, text="?", mappings=prev))
     assert len(llm.calls) == 1
@@ -158,7 +158,7 @@ def test_does_not_nudge_when_previous_mappings_exist(catalog):
 def test_no_file_answers_without_mapping_or_preview(catalog, document):
     """C6 [2]: phiên rỗng luôn có lời mời, không nhận trạng thái bảng do model tự tạo."""
     answer = "Anh/chị ghi đơn vị lít cho sơn."
-    llm = FakeProvider([reply(
+    llm = InScopeFake([reply(
         message=answer, ready=True, mappings=[{"sheet": "BG", "first_row": 1, "columns": {"name": 0}}],
         patches=[{"ref": "BG!R1", "field": "name", "value": "Sơn"}], excluded=["BG!R1"],
     )])
@@ -177,10 +177,10 @@ def test_no_file_answers_without_mapping_or_preview(catalog, document):
 
 
 def test_no_file_json_and_stream_use_same_hint_once(monkeypatch, catalog):
-    """C6 [2]: lời nhắn dạng chữ và reply đều kết bằng đúng một gợi ý tải tài liệu."""
+    """C6 [2]: JSON và stream đều kết bằng đúng một gợi ý tải tài liệu."""
     hint = LIB.manifest["upload_hint"]
     answer = "Anh/chị có thể nhập nhiều file."
-    llm = FakeProvider([Completion(answer, []), reply(message=answer + "\n\n" + hint, ready=False)])
+    llm = InScopeFake([reply(message=answer), reply(message=answer + "\n\n" + hint, ready=False)])
     monkeypatch.setattr(main, "_provider", llm)
     monkeypatch.setattr(main, "CatalogClient", lambda *a, **k: catalog)
     client = TestClient(main.app)
@@ -217,7 +217,7 @@ def test_merged_files_keep_separate_source_coordinates(catalog):
         {"id": str(i), "text": "Nhập giá?", "options": ["Nhập", "Bỏ"], "source_ref": ref, "severity": level}
         for i, (ref, level) in enumerate(zip(refs, ["error", "warning", "info"], strict=True))
     ]
-    llm = FakeProvider([reply(message="Đã đọc hai file.", questions=questions, mappings=MAPPINGS,
+    llm = InScopeFake([reply(message="Đã đọc hai file.", questions=questions, mappings=MAPPINGS,
                               patches=[{"ref": "[2] BG!R2", "field": "brand", "value": "B"}])])
     result = MaterialImporter(llm, LIB, catalog).chat(ImportChatRequest(document=MERGED, event="start"))
     assert [m.sheet for m in result.mappings] == ["[1] BG", "[2] BG", "[2] Khác"]
@@ -242,7 +242,7 @@ def test_merged_files_keep_separate_source_coordinates(catalog):
 def test_invalid_source_ref_drops_only_the_link(catalog, bad):
     """C6 [2]: kiểm đúng bộ ba, không gắn nhầm câu hỏi vào bảng khác."""
     q = {"id": "q", "text": "Chọn nhóm?", "options": ["Sơn", "Keo"], "severity": "warning"}
-    llm = FakeProvider([reply(message="Đã đọc.", mappings=MAPPINGS, questions=[{**q, "source_ref": bad}])])
+    llm = InScopeFake([reply(message="Đã đọc.", mappings=MAPPINGS, questions=[{**q, "source_ref": bad}])])
     result = MaterialImporter(llm, LIB, catalog).chat(ImportChatRequest(document=MERGED))
     assert result.model_dump()["questions"] == [{**q, "multi": False}]
 
@@ -253,7 +253,7 @@ def test_source_ref_defaults_to_info_and_rejects_ambiguous_table(catalog):
     args = {"message": "Kiểm tra nhóm.", "mappings": MAPPINGS, "questions": [
         {"id": "q", "text": "Chọn nhóm?", "source_ref": ref},
     ]}
-    importer = MaterialImporter(FakeProvider([reply(**args), reply(**args)]), LIB, catalog)
+    importer = MaterialImporter(InScopeFake([reply(**args), reply(**args)]), LIB, catalog)
     question = importer.chat(ImportChatRequest(document=MERGED)).questions[0]
     assert question.source_ref.model_dump() == ref and question.severity == "info"
     duplicate = {**MERGED["sheets"][0], "name": "[1] Bảng khác"}

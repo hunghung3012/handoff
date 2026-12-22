@@ -13,6 +13,9 @@ class PromptLibrary:
         self.manifest = json.loads((root / "manifest.json").read_text(encoding="utf-8"))
         self.version = f"{self.manifest['name']}/{self.manifest['version']}"
         self.system = "\n\n".join(self._read(f) for f in self.manifest["system"])
+        # C6 [2b]: mỗi agent khai báo phạm vi và câu từ chối cùng bộ prompt có version.
+        self.scope_prompt = self._read(self.manifest["scope_check"])
+        self.refusal = self.manifest["refusal"]
         self.modes = {k: self._read(v) for k, v in self.manifest.get("modes", {}).items()}
         self.reply_schema = json.loads(self._read(self.manifest["reply_schema"]))
         self.reply_schema.pop("$comment", None)

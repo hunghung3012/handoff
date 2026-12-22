@@ -1,7 +1,9 @@
 {
   "$comment": "Bộ prompt trợ lý vật liệu (C5). Đổi nội dung prompt → tăng version (semver). Mỗi câu trả lời ghi prompt_version để truy lại. Thứ tự 'system' = thứ tự ghép thành system prompt.",
   "name": "material-advisor",
-  "version": "1.5.0",
+  "version": "1.6.0",
+  "scope_check": "scope_check.md",
+  "refusal": "Mình chỉ hỗ trợ gợi ý vật liệu hoàn thiện cho dự án này.",
   "system": ["system.md", "workflow.md", "catalog_rules.md", "glossary.md", "examples.md"],
   "modes": {
     "requirements": "modes/requirements.md",

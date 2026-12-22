@@ -33,6 +33,7 @@ class ReplyWatcher:
         self._review_block = review_block
         self._key = message_key
         self._buf = ""
+        self.scope: str | None = None
         self._sent = ""
         self._broken = False
         self._seen: set[str] = set()
@@ -46,6 +47,12 @@ class ReplyWatcher:
             return out  # chưa đọc được (vd. mới có "{"): chờ mảnh sau
         if not isinstance(data, dict):
             return out
+        # C6 [2b]: chỉ nhận scope khi đã đóng chuỗi. "in" có thể mới là đầu của "invalid".
+        scope = data.get("scope")
+        if self.scope != "out" and scope != self.scope:
+            if scope in ("in", "out"):
+                scope = from_json(self._buf, allow_partial=True).get("scope")
+            self.scope = scope if scope in ("in", "out") else None
         msg = data.get(self._key)
         if isinstance(msg, str) and not self._broken and len(msg) > len(self._sent):
             if msg.startswith(self._sent):

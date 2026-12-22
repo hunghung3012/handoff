@@ -3,12 +3,11 @@
 import base64
 
 import pytest
-from conftest import CTX
+from conftest import CTX, InScopeFake
 
 from assistant.agent import MaterialAdvisor
 from assistant.config import get_settings
 from assistant.llm.base import Completion, ToolCall
-from assistant.llm.fake import FakeProvider
 from assistant.models import ChatRequest
 from assistant.prompts import get_library
 
@@ -16,11 +15,11 @@ LIB = get_library(get_settings().prompts_dir)
 
 
 def reply(**args):
-    return Completion(text=None, tool_calls=[ToolCall("reply", args)])
+    return Completion(text=None, tool_calls=[ToolCall("reply", {"scope": "in", **args})])
 
 
 def advisor(catalog, script):
-    llm = FakeProvider(script)
+    llm = InScopeFake(script)
     return MaterialAdvisor(llm, LIB, catalog), llm
 
 
@@ -32,7 +31,7 @@ def test_model_from_final_completion(catalog, via_reply):
     final.provider, final.model = "gateway", "deepseek-v4.1-flash"
     a, _ = advisor(catalog, [search, final])
     r = a.chat(ChatRequest(context=CTX, text="Có những nhóm nào?"))
-    assert r.tool_calls == 1 and r.message == "Đã tra"
+    assert r.tool_calls == 1 and r.message == ("Đã tra" if via_reply else LIB.refusal)
     assert r.model == "gateway:deepseek-v4.1-flash"
 
 
@@ -112,7 +111,7 @@ def test_review_without_valid_items_falls_back_to_gather(catalog):
 
 def test_last_step_only_offers_reply_tool(catalog):
     search = Completion(text=None, tool_calls=[ToolCall("search_materials", {"query": "x"})])
-    llm = FakeProvider(lambda system, msgs: search if len(llm.calls) < 3 else reply(stage="gather", message="Đã tra xong"))
+    llm = InScopeFake(lambda system, msgs: search if len(llm.calls) < 3 else reply(stage="gather", message="Đã tra xong"))
     a = MaterialAdvisor(llm, LIB, catalog, max_steps=3)
     r = a.chat(ChatRequest(context=CTX, text="..."))
     assert r.message == "Đã tra xong"
@@ -145,8 +144,8 @@ def test_confirmed_room_condition_reaches_llm_and_prompt_explains_it(catalog):
     assert "Tình trạng khu vực" in system and "không bịa mã công việc" in system
 
 
-def test_questions_limit_4_options_6_multi_and_prompt_150(catalog):
-    """C5 [2]: giữ tối đa 4 câu hỏi, 6 lựa chọn, cờ multi và nạp prompt 1.5.0."""
+def test_questions_limit_4_options_6_multi_and_prompt_160(catalog):
+    """C5 [2]: giữ tối đa 4 câu hỏi, 6 lựa chọn, cờ multi và nạp prompt 1.6.0."""
     questions = [
         {"id": "q1", "text": "Phong cách?", "multi": True, "options": ["A", "B", "C", "D", "E", "F", "G"]},
         {"id": "q2", "text": "Phân khúc?", "options": ["Tiết kiệm", "Trung bình", "Cao cấp"]},
@@ -156,8 +155,8 @@ def test_questions_limit_4_options_6_multi_and_prompt_150(catalog):
     ]
     a, llm = advisor(catalog, [reply(stage="gather", message="Chào anh", questions=questions)])
     r = a.chat(ChatRequest(context=CTX, text="Xin chào"))
-    assert r.prompt_version == "material-advisor/1.5.0"
-    assert LIB.version == "material-advisor/1.5.0"
+    assert r.prompt_version == "material-advisor/1.6.0"
+    assert LIB.version == "material-advisor/1.6.0"
     assert len(r.questions) == 4
     assert [q.id for q in r.questions] == ["q1", "q2", "q3", "q4"]
     assert r.questions[0].options == ["A", "B", "C", "D", "E", "F"]

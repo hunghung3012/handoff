@@ -44,6 +44,16 @@ class ToolSpec:
     name: str
     description: str
     parameters: dict[str, Any]
+    # C6 [2b]: chỉ giới hạn lượt phân loại độc lập, không đổi cấu hình provider dùng chung.
+    short_output: bool = False
+
+
+SHORT_OUTPUT_TOKENS = 192
+
+
+def short_request(tools: list[ToolSpec]) -> bool:
+    """C6 [2b]: lượt chỉ có một công cụ trả kết quả ngắn."""
+    return len(tools) == 1 and tools[0].short_output
 
 
 @dataclass

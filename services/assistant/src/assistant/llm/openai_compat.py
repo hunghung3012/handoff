@@ -14,7 +14,17 @@ from typing import Any
 
 import httpx
 
-from .base import Completion, LLMError, LLMProvider, Message, StreamEvent, ToolCall, ToolSpec
+from .base import (
+    SHORT_OUTPUT_TOKENS,
+    Completion,
+    LLMError,
+    LLMProvider,
+    Message,
+    StreamEvent,
+    ToolCall,
+    ToolSpec,
+    short_request,
+)
 from .schema import clean_schema
 
 log = logging.getLogger(__name__)
@@ -84,6 +94,8 @@ class OpenAICompatProvider(LLMProvider):
             body["reasoning_effort"] = self._reasoning_effort
         if self._temperature is not None:
             body["temperature"] = self._temperature
+        if short_request(tools):
+            body.update(reasoning_effort="low", max_tokens=SHORT_OUTPUT_TOKENS)
         return body
 
     def generate(self, system: str, messages: list[Message], tools: list[ToolSpec], *,
@@ -112,7 +124,7 @@ class OpenAICompatProvider(LLMProvider):
 
         msgs = self._messages(system, messages)
         c = send(msgs)
-        if self._tool_choice_required or not require_tool or not tools or c.tool_calls:
+        if self._tool_choice_required or not require_tool or not tools or c.tool_calls or short_request(tools):
             return c
         log.info("%s: model trả chữ không gọi công cụ, nhắc gọi công cụ 1 lần", self.name)
         again = send([*msgs, c.raw, {"role": "user", "content": NUDGE}])
