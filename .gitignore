@@ -34,6 +34,9 @@ apps/mobile/ios/Pods/
 # Cache kết quả MoGe (services/vision/.cache/moge)
 .cache/
 
+# Biểu đồ code Graphify (dựng lại bằng graphify update .)
+graphify-out/
+
 # Model weights / large data
 *.pt
 *.safetensors
