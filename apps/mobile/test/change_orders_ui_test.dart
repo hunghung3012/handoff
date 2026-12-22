@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
 
@@ -8,6 +9,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:handoff_mobile/src/core/result/result.dart';
 import 'package:handoff_mobile/src/features/change_orders/change_order_page.dart';
 import 'package:handoff_mobile/src/features/change_orders/change_orders_tab.dart';
+import 'package:handoff_mobile/src/features/estimates/data/estimates_repository.dart' show Json;
 
 import 'helpers/fake_api.dart';
 import 'helpers/samples.dart';
@@ -27,6 +29,65 @@ class _QrRepo extends ChangeOrdersRepository {
     );
   }
 }
+
+
+/// G4 [7]: thẻ thanh toán: QR theo mọi yêu cầu, luồng SSE mở mãi (không tự kết nối lại trong test).
+class _PayRepo extends ChangeOrdersRepository {
+  _PayRepo(super.api);
+  final events = StreamController<Json>.broadcast();
+
+  @override
+  Future<Result<Uint8List>> qrSvg(String requestId) async =>
+      Ok(utf8.encode('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 2 2"><rect width="1" height="1"/></svg>'));
+
+  @override
+  Stream<Json> paymentEvents(String projectId) => events.stream;
+}
+
+Json _manual(String id, int seq, Json payment) => {
+  'id': id,
+  'seq': seq,
+  'kind': 'manual',
+  'status': 'approved',
+  'title': 'Phát sinh $seq',
+  'reason': 'Nội dung $seq',
+  'deltaVnd': payment['amountVnd'],
+  'exportedAt': '2026-12-22T05:00:00.000Z',
+  'transferRequestId': payment['requestId'],
+  'payment': payment,
+};
+
+Json _payment(String id, String status, int amount, int received, List<Json> txs) => {
+  'requestId': id,
+  'code': 'HD$id',
+  'status': status,
+  'amountVnd': amount,
+  'receivedVnd': received,
+  'remainingVnd': amount > received ? amount - received : 0,
+  'overVnd': received > amount ? received - amount : 0,
+  'qrAmountVnd': amount > received ? amount - received : amount,
+  'bank': {'bin': '970422', 'accountNo': '0123456789', 'accountName': 'NGUYEN VAN THO', 'bankName': 'MB Bank'},
+  if (status == 'paid') 'paidAt': '2026-12-22T05:30:00.000Z',
+  'transactions': txs,
+};
+
+Json _tx(String id, int amount) => {
+  'transactionAt': '2026-12-22T05:10:00.000Z',
+  'gateway': 'MBBank',
+  'referenceCode': 'FT$id',
+  'providerTxId': id,
+  'content': 'HD chuyen tien',
+  'amountVnd': amount,
+};
+
+Routes _paymentRoutes() => {
+  '/v1/projects/p1/change-orders': (_) => {
+    'items': [
+      _manual('co3', 3, _payment('REQA', 'partial', 2000000, 1000000, [_tx('t1', 1000000)])),
+      _manual('co4', 4, _payment('REQB', 'paid', 1500000, 1500000, [_tx('t2', 1000000), _tx('t3', 500000)])),
+    ],
+  },
+};
 
 Routes _routes() => {
   '/v1/projects/p1/rooms': (_) => {
@@ -208,5 +269,32 @@ void main() {
     await t.tap(find.widgetWithText(CupertinoDialogAction, 'Duyệt phát sinh'));
     await t.pumpAndSettle();
     expect(api.writes, ['POST /v1/change-orders/co1/approve']);
+  });
+
+  testWidgets('G4 [7]: thẻ thanh toán: trả một phần (còn thiếu, QR bù), đã trả (xanh, biên nhận, lịch sử), khách không có nút thợ', (t) async {
+    await t.binding.setSurfaceSize(const Size(900, 2600));
+    addTearDown(() => t.binding.setSurfaceSize(null));
+    for (final contractor in [true, false]) {
+      final api = await bootWithFakeApi(_paymentRoutes(), signIn: false);
+      final repo = _PayRepo(api);
+      await t.pumpWidget(uiApp(Scaffold(
+        body: ChangeOrdersTab(projectId: 'p1', isContractor: contractor, canCreate: contractor, repo: repo),
+      )));
+      await t.pumpAndSettle();
+      expect(find.text('Trả một phần'), findsOneWidget);
+      expect(find.text('Còn thiếu 1.000.000 đ'), findsOneWidget);
+      expect(find.text('QR đã đổi sang phần còn thiếu'), findsOneWidget);
+      expect(find.byKey(const Key('co-copy-code-REQA')), findsOneWidget);
+      expect(find.byType(SvgPicture), findsOneWidget); // chỉ khoản chưa đủ mới có QR
+      expect(find.text('Đã thanh toán'), findsOneWidget);
+      expect(find.textContaining('Đã thanh toán lúc 12:30 22/12/2026'), findsOneWidget);
+      expect(find.byKey(const Key('co-receipt-REQB')), findsOneWidget);
+      for (final id in ['t1', 't2', 't3']) {
+        expect(find.byKey(Key('co-transaction-$id')), findsOneWidget);
+      }
+      expect(find.textContaining('Xuất'), findsNothing);
+      expect(find.byKey(const Key('new-change-order')), contractor ? findsOneWidget : findsNothing);
+      await repo.events.close();
+    }
   });
 }
