@@ -3,7 +3,7 @@ import { CamelCasePlugin, Kysely, PostgresDialect, sql, type Transaction } from 
 import pg from 'pg';
 import { AppError } from '../../shared/errors.js';
 import type { Store } from '../store.js';
-import type { ChatAttachment, ChatConversation, ChatMessage, Project, Room } from '../types.js';
+import type { ChangeOrder, ChatAttachment, ChatConversation, ChatMessage, Project, Room } from '../types.js';
 import { migrate } from './migrations.js';
 
 // bigint (tiền, số nguyên đồng) → number (an toàn tới 9 triệu tỉ đồng).
@@ -270,7 +270,18 @@ function storeOn(db: Db, schema: string, root: Kysely<any>): Store {
     quotes: scoped<any>(DEFS.quotes),
     milestones: scoped<any>(DEFS.milestones),
     progressUpdates: scoped<any>(DEFS.progressUpdates),
-    changeOrders: scoped<any>(DEFS.changeOrders),
+    changeOrders: {
+      ...scoped<ChangeOrder>(DEFS.changeOrders),
+      /** G4 [2]: kiểm tra trạng thái trong cùng lệnh UPDATE, kể cả khi hai yêu cầu đến đồng thời. */
+      async updateDraft(id, patch) {
+        const values = toDb(DEFS.changeOrders, patch);
+        if ('title' in patch && patch.title === undefined) values.title = null;
+        const row = await q().updateTable('change_orders').set(values)
+          .where('id', '=', id).where('status', '=', 'draft').returningAll().executeTakeFirst();
+        if (!row) throw new AppError('INVALID_TRANSITION', 'Phát sinh không còn là nháp');
+        return fromDb<ChangeOrder>(DEFS.changeOrders, row)!;
+      },
+    },
     punchItems: scoped<any>(DEFS.punchItems),
     previews: scoped<any>(DEFS.previews),
     roomConditions: scoped<any>(DEFS.roomConditions),

@@ -49,10 +49,12 @@ export const OverpaymentBody = z.object({
 
 export type WebhookResult = { duplicate: boolean; tx: BankTransaction; request?: TransferRequest };
 
+type RequestInput = Pick<TransferRequest, 'createdBy' | 'amountVnd' | 'description' | 'projectId' | 'milestoneId'>;
+
 const qrFor = (r: Pick<TransferRequest, 'bank' | 'code'>, amountVnd: number) =>
   buildVietQr({ bin: r.bank.bin, accountNo: r.bank.accountNo, amountVnd, content: r.code });
 
-/** G4: yêu cầu chuyển khoản VietQR + đối soát tự động từ webhook ngân hàng. Chưa gắn đợt thanh toán (G1). */
+/** G4 [2]: yêu cầu VietQR độc lập hoặc gắn đợt thu, đối soát qua webhook ngân hàng. */
 export function bankTransfersService(
   deps: Deps,
   accounts: BankAccountSource = envBankAccounts(deps.config),
@@ -69,6 +71,27 @@ export function bankTransfersService(
 
   const notifyRequest = (r: TransferRequest) =>
     events.publish(`user:${r.createdBy}`, { type: 'request', requestId: r.id, status: r.status });
+
+  /** G4 [2]: dùng cùng cách cấp mã và dựng QR, ghi trên store của giao dịch gọi hàm. */
+  async function createRequest(s: Store, input: RequestInput): Promise<TransferRequest> {
+    const bank = requireAccount(accounts, input.createdBy);
+    for (let attempt = 0; attempt < 5; attempt++) {
+      const code = generatePaymentCode(prefix);
+      if (await s.transferRequests.findByCode(code)) continue;
+      return s.transferRequests.create({
+        ...input,
+        code,
+        bank,
+        qrPayload: qrFor({ bank, code }, input.amountVnd),
+        qrAmountVnd: input.amountVnd,
+        status: 'pending',
+        receivedVnd: 0,
+        remainingVnd: input.amountVnd,
+        overVnd: 0,
+      });
+    }
+    throw new AppError('CONFLICT', 'Không sinh được mã thanh toán mới, thử lại');
+  }
 
   /**
    * Tính lại đã nhận / còn thiếu / thừa từ các giao dịch đã khớp (estimator: luật 1, tiền chỉ tính ở estimator).
@@ -155,27 +178,19 @@ export function bankTransfersService(
     },
 
     async create(user: AuthUser, body: z.infer<typeof CreateTransferBody>): Promise<TransferRequest> {
-      const bank = requireAccount(accounts, user.uid);
-      for (let attempt = 0; attempt < 5; attempt++) {
-        const code = generatePaymentCode(prefix);
-        if (await store.transferRequests.findByCode(code)) continue;
-        const r = await store.transferRequests.create({
-          createdBy: user.uid,
-          code,
-          amountVnd: body.amountVnd,
-          description: body.description,
-          bank,
-          qrPayload: qrFor({ bank, code }, body.amountVnd),
-          qrAmountVnd: body.amountVnd,
-          status: 'pending',
-          receivedVnd: 0,
-          remainingVnd: body.amountVnd,
-          overVnd: 0,
-        });
-        notifyRequest(r);
-        return r;
-      }
-      throw new AppError('CONFLICT', 'Không sinh được mã thanh toán mới, thử lại');
+      const r = await createRequest(store, { ...body, createdBy: user.uid });
+      notifyRequest(r);
+      return r;
+    },
+
+    /** G4 [2]: kiểm tra cấu hình trước khi ghi phát sinh, kể cả trên store không rollback. */
+    requireAccountFor(uid: string) {
+      return requireAccount(accounts, uid);
+    },
+
+    /** G4 [2]: tạo yêu cầu trong transaction Xuất phát sinh. */
+    createForMilestone(s: Store, input: Required<RequestInput>) {
+      return createRequest(s, input);
     },
 
     async list(user: AuthUser) {
