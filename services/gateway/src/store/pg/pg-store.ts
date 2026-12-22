@@ -84,7 +84,7 @@ const isUuid = (s: string) => /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-
 const DEFS = {
   clients: { table: 'clients' },
   chatConversations: { table: 'chat_conversations' },
-  chatMessages: { table: 'chat_messages' },
+  chatMessages: { table: 'chat_messages', json: ['system'] },
   chatAttachments: { table: 'chat_attachments' },
   projects: { table: 'projects', json: ['contract', 'progress', 'location'] },
   invites: { table: 'invites' },
@@ -109,7 +109,7 @@ const DEFS = {
   savedShops: { table: 'saved_shops', json: ['openingHours'], numbers: ['rating'] },
   materialImports: { table: 'material_imports', json: ['document', 'messages', 'aiState', 'rows', 'errors', 'result'] },
   transferRequests: { table: 'transfer_requests', json: ['bank', 'overpayment'] },
-  bankTransactions: { table: 'bank_transactions', json: ['raw'] },
+  bankTransactions: { table: 'bank_transactions', json: ['raw', 'proof'] },
 } satisfies Record<string, TableDef>;
 
 /** Store trên 1 executor (pool hoặc transaction). */

@@ -13,13 +13,36 @@ export interface ChatConversation {
   createdAt: string;
 }
 
+/** G4 [1]: thông tin thanh toán tại thời điểm gửi tin hệ thống. */
+export type SystemPayload = {
+  type: 'payment';
+  projectId: string;
+  projectName: string;
+  changeOrderId?: string;
+  label: string;
+  title?: string;
+  method: 'transfer' | 'cash';
+  amountVnd: number;
+  receivedVnd: number;
+  totalVnd: number;
+  remainingVnd: number;
+  status: TransferRequestStatus;
+  requestId: string;
+  code: string;
+  transactionAt: string;
+  gateway?: string;
+  referenceCode?: string;
+  note?: string;
+};
+
 /** E7 [1]: tin đã lưu không sửa hoặc xoá. */
 export interface ChatMessage {
   id: string;
   seq: number;
   conversationId: string;
   senderUid: string;
-  senderRole: 'contractor' | 'client';
+  senderRole: 'contractor' | 'client' | 'system';
+  system?: SystemPayload;
   clientMsgId: string;
   text?: string;
   replyToId?: string;
@@ -827,30 +850,31 @@ export interface TransferRequest {
   cancelledAt?: string;
 }
 
-export type BankTxProvider = 'sepay' | 'simulator';
+export type BankTxProvider = 'sepay' | 'simulator' | 'cash';
 /** matched: khớp yêu cầu | unmatched: tiền vào nhưng không khớp mã (thợ gán tay) | ignored: tiền ra / sai tài khoản. */
 export type BankTxMatch = 'matched' | 'unmatched' | 'ignored';
 
-/** 1 giao dịch ngân hàng báo về (webhook). (provider, providerTxId) duy nhất → chống xử lý trùng. */
+/** G4 [1]: giao dịch ngân hàng hoặc tiền mặt, duy nhất theo (provider, providerTxId). */
 export interface BankTransaction {
   id: string;
   createdAt: string;
   provider: BankTxProvider;
   providerTxId: string;
-  /** Tên ngân hàng SePay báo, vd. Vietcombank. */
+  /** Tên ngân hàng hoặc "Tiền mặt". */
   gateway: string;
   accountNumber: string;
   direction: 'in' | 'out';
   amountVnd: number;
   content: string;
   referenceCode?: string;
-  /** Giờ ngân hàng ghi nhận (ISO, đổi từ giờ VN). */
+  /** Thời điểm ghi nhận giao dịch (ISO). */
   transactionAt: string;
   /** Mã thanh toán tìm được trong nội dung. */
   code?: string;
   requestId?: string;
   match: BankTxMatch;
   note?: string;
+  proof?: { photoIds: string[]; note?: string; recordedBy: string };
   /** Payload gốc để tra soát. */
   raw: unknown;
 }

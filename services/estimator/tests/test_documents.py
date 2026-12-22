@@ -2,6 +2,7 @@
 
 import io
 
+import pdfplumber
 from fastapi.testclient import TestClient
 from pypdf import PdfReader
 
@@ -115,6 +116,7 @@ def test_vnd_words():
 
 
 def test_receipt_pdf():
+    """G4 [6]: biên nhận cũ thiếu method, biên nhận hỗn hợp và biên nhận chỉ có tiền mặt."""
     body = {
         "code": "HD7K2Q9X", "description": "Đợt 2: xong phần sơn phòng khách",
         "requested_vnd": 1500000, "received_vnd": 1600000, "over_vnd": 100000, "over_status": "refunded",
@@ -136,9 +138,31 @@ def test_receipt_pdf():
               "Số tiền thực nhận (2 lần chuyển)", "1.600.000 VNĐ", "Số tiền chênh lệch", "100.000 VNĐ", "Dư",
               "Một triệu năm trăm nghìn đồng", "Một triệu sáu trăm nghìn đồng", "không thay thế hoá đơn GTGT"):
         assert s in t, s
-    exact = {**body, "received_vnd": 1500000, "over_vnd": 0, "over_status": None}
-    te = text_of(client.post("/documents/receipt", json=exact).content)
+    cash = {
+        "method": "cash", "transaction_at": body["paid_at"], "gateway": "Tiền mặt",
+        "provider": "cash", "provider_tx_id": "cash-internal-id",
+        "content": "Nhận tại công trình", "amount_vnd": 500000,
+    }
+    exact = {**body, "received_vnd": 1500000, "over_vnd": 0, "over_status": None, "over_note": None,
+             "transactions": [body["transactions"][0], cash]}
+    mixed = client.post("/documents/receipt", json=exact)
+    assert mixed.status_code == 200, mixed.text
+    te = text_of(mixed.content)
     assert "Số tiền chênh lệch 0 VNĐ" in te and "Chênh lệch Đủ" in te
+    assert "cash-internal-id" not in te
+    with pdfplumber.open(io.BytesIO(mixed.content)) as pdf:
+        header, transfer_row, cash_row = pdf.pages[0].extract_tables()[0]
+    method = header.index("Hình thức")
+    ref = header.index("Mã giao dịch")
+    assert transfer_row[method] == "Chuyển khoản" and "FT24012345678" in transfer_row[ref]
+    assert cash_row[method] == "Tiền mặt" and cash_row[ref] == "–"
+    assert cash_row[header.index("Nội dung")] == cash["content"]
+
+    cash_only = {**exact, "contractor": None, "transactions": [{**cash, "amount_vnd": 1500000}]}
+    tc = text_of(client.post("/documents/receipt", json=cash_only).content)
+    assert "Bên nhận tiền: NGUYEN VAN THO" in tc and "Tiền mặt" in tc
+    assert "CHUYỂN KHOẢN" not in tc and "SePay" not in tc and "Tài khoản nhận" not in tc
+
     short = {**body, "received_vnd": 1000000, "remaining_vnd": 500000, "over_vnd": 0, "over_status": None}
     ts = text_of(client.post("/documents/receipt", json=short).content)
     assert "Số tiền chênh lệch 500.000 VNĐ" in ts and "Chênh lệch Thiếu" in ts

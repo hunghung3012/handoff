@@ -734,6 +734,20 @@ export const MIGRATIONS: { name: string; up: (s: string) => string }[] = [
         ADD COLUMN transfer_request_id uuid;
     `,
   },
+  {
+    // G4 [1]: bằng chứng nhận tiền mặt và tin hệ thống thanh toán.
+    name: '0028_cash_proof_system_messages',
+    up: (s) => `
+      ALTER TABLE ${s}.bank_transactions
+        DROP CONSTRAINT bank_transactions_provider_check,
+        ADD CONSTRAINT bank_transactions_provider_check CHECK (provider IN ('sepay','simulator','cash')),
+        ADD COLUMN proof jsonb;
+      ALTER TABLE ${s}.chat_messages
+        DROP CONSTRAINT chat_messages_sender_role_check,
+        ADD CONSTRAINT chat_messages_sender_role_check CHECK (sender_role IN ('contractor','client','system')),
+        ADD COLUMN system jsonb;
+    `,
+  },
 ];
 
 /** Tạo schema nếu chưa có rồi chạy các migration chưa chạy, mỗi cái trong 1 transaction. */

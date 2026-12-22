@@ -3,7 +3,7 @@ import type { Deps } from '../../deps.js';
 import { projectForUser } from '../../shared/access.js';
 import { devLoginAllowed, requireUser } from '../../shared/auth.js';
 import { AppError } from '../../shared/errors.js';
-import { AssignBody, bankTransfersService, CreateTransferBody, OverpaymentBody, SimulateBody } from './bank-transfers.service.js';
+import { AssignBody, bankTransfersService, CashBody, CreateTransferBody, OverpaymentBody, QrQuery, SimulateBody } from './bank-transfers.service.js';
 import { DEV_PAGE_HTML } from './dev-page.js';
 import { fromSepay, SepayPayload, verifySepay } from './sepay.js';
 
@@ -11,7 +11,7 @@ type P = { Params: { id: string } };
 
 /** G4 [3]: chuyển khoản VietQR, webhook SePay và SSE theo thợ hoặc dự án (ADR-0011). */
 export async function bankTransfersRoutes(app: FastifyInstance, deps: Deps) {
-  const svc = bankTransfersService(deps);
+  const svc = bankTransfersService({ ...deps, log: app.log });
   const dev = devLoginAllowed(deps.config);
 
   app.get('/v1/bank-transfers/config', async (req) => svc.config(requireUser(req, 'contractor')));
@@ -53,14 +53,19 @@ export async function bankTransfersRoutes(app: FastifyInstance, deps: Deps) {
   });
   app.get('/v1/bank-transfers/unmatched', async (req) => ({ items: await svc.unmatched(requireUser(req, 'contractor')) }));
   app.get<P>('/v1/bank-transfers/:id', async (req) => svc.get(requireUser(req, 'contractor', 'client'), req.params.id));
+  /** G4 [3]: thợ và khách có thể chọn số tiền chuyển cho phát sinh. */
   app.get<P>('/v1/bank-transfers/:id/qr.svg', async (req, reply) => {
-    const svg = await svc.qrSvg(requireUser(req, 'contractor', 'client'), req.params.id);
+    const svg = await svc.qrSvg(requireUser(req, 'contractor', 'client'), req.params.id, QrQuery.parse(req.query).amount);
     return reply.type('image/svg+xml').send(svg);
   });
   app.get<P>('/v1/bank-transfers/:id/receipt.pdf', async (req, reply) => {
     const { pdf, filename } = await svc.receipt(requireUser(req, 'contractor', 'client'), req.params.id);
     return reply.header('content-type', 'application/pdf').header('content-disposition', `attachment; filename="${filename}"`).send(pdf);
   });
+  /** G4 [2]: chỉ thợ tạo yêu cầu được ghi tiền mặt. */
+  app.post<P>('/v1/bank-transfers/:id/cash', async (req) =>
+    svc.recordCash(requireUser(req, 'contractor'), req.params.id, CashBody.parse(req.body ?? {})),
+  );
   app.post<P>('/v1/bank-transfers/:id/overpayment', async (req) =>
     svc.resolveOverpayment(requireUser(req, 'contractor'), req.params.id, OverpaymentBody.parse(req.body)),
   );

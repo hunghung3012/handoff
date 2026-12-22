@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { createWsTickets } from '../src/realtime/ws-tickets.js';
-import { KHACH, NGUOI_LA, THO, setupProject, testApp } from './helpers.js';
+import { KHACH, NGUOI_LA, THO, post, setupContract, setupProject, testApp } from './helpers.js';
 
 type App = Awaited<ReturnType<typeof testApp>>;
 type WebSocket = Awaited<ReturnType<App['injectWS']>>;
@@ -54,6 +54,57 @@ describe('chats WebSocket', () => {
     await waitFor(() => ok.events.find((e) => e.type === 'pong'));
     ok.ws.terminate();
     await app.close();
+  });
+
+  it('G4 [4]: hai bên nhận cùng một tin thanh toán như trong lịch sử, chưa đọc và không thể trả lời', async () => {
+    const app = await testApp({ env: {
+      VIETQR_BANK_BIN: '970422', VIETQR_ACCOUNT_NO: '0123456789', VIETQR_ACCOUNT_NAME: 'Nguyen Van Tho',
+    } });
+    const { project } = await setupContract(app);
+    const draft = (await post(app, `/v1/projects/${project.id}/change-orders`, THO, {
+      kind: 'manual', title: 'Vận chuyển', reason: 'Chuyển gạch', amountVnd: 2_000_000,
+    })).json();
+    const order = (await post(app, `/v1/change-orders/${draft.id}/export`, THO)).json();
+    const { request } = (await app.inject({ url: `/v1/bank-transfers/${order.transferRequestId}`, headers: THO })).json();
+    const tho = await connect(app, THO);
+    const kh = await connect(app, KHACH);
+    const other = await connect(app, NGUOI_LA);
+    try {
+      const simulate = () => post(app, '/v1/dev/bank-transfers/simulate', THO, {
+        content: request.code, amountVnd: 1_500_000, providerTxId: 'chat-1',
+      });
+      const { tx } = (await simulate()).json();
+      expect((await simulate()).json().duplicate).toBe(true);
+      const { id } = (await post(app, `/v1/chats/by-project/${project.id}`, THO)).json();
+      const url = `/v1/chats/${id}/messages`;
+      const { items } = (await app.inject({ url, headers: KHACH })).json();
+      expect(items).toHaveLength(1);
+      const message = items[0];
+      expect(message).toMatchObject({
+        senderUid: 'system', senderRole: 'system', clientMsgId: `pay-${tx.id}`,
+        text: 'Đã nhận 1.500.000 đ · Phát sinh #1 · Nhà anh An',
+        system: {
+          type: 'payment', projectId: project.id, projectName: 'Nhà anh An', changeOrderId: order.id,
+          label: 'Phát sinh #1', title: 'Vận chuyển', method: 'transfer', amountVnd: 1_500_000,
+          receivedVnd: 1_500_000, remainingVnd: 500_000, totalVnd: 2_000_000, status: 'partial',
+          requestId: request.id, code: request.code, transactionAt: tx.transactionAt,
+          gateway: tx.gateway, referenceCode: tx.referenceCode,
+        },
+      });
+      for (const { events } of [tho, kh]) {
+        await waitFor(() => events.find((e) => e.type === 'message.new'));
+        expect(events).toEqual([{ type: 'message.new', conversationId: id, message }]);
+      }
+      expect(other.events).toEqual([]);
+      for (const headers of [THO, KHACH]) {
+        const chat = await app.inject({ url: `/v1/chats/${id}`, headers });
+        expect(chat.json()).toMatchObject({ unread: 1, lastMessage: { seq: message.seq, preview: message.text } });
+        expect((await post(app, url, headers, { clientMsgId: 'reply', text: 'OK', replyToId: message.id })).statusCode).toBe(400);
+      }
+    } finally {
+      for (const { ws } of [tho, kh, other]) ws.terminate();
+      await app.close();
+    }
   });
 
   it('tin mới và đã xem tới cả 2 bên; typing chỉ tới bên kia; người lạ không nhận / không gửi được', async () => {

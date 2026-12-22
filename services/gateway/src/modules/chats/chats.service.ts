@@ -3,10 +3,11 @@ import { conversationForUser, projectForUser } from '../../shared/access.js';
 import type { AuthUser } from '../../shared/auth.js';
 import { AppError } from '../../shared/errors.js';
 import { sha256Hex } from '../../storage/file-storage.js';
-import type { ChatAttachment, ChatConversation, ChatMessage, Client } from '../../store/types.js';
+import type { ChatAttachment, ChatConversation, ChatMessage, Client, SystemPayload } from '../../store/types.js';
 import { CHAT_LIMITS, type SendMessageBody } from './chats.schema.js';
 
 type Role = 'contractor' | 'client';
+type SystemInput = Omit<SystemPayload, 'projectId' | 'projectName'> & { txId: string };
 
 /** Định dạng ảnh chat nhận (theo Cloudinary / sniff, không tin đuôi file). */
 const IMAGE_FORMATS = new Set(['jpg', 'jpeg', 'png', 'webp', 'heic', 'heif']);
@@ -20,9 +21,9 @@ export type ChatMessageDto = Awaited<ReturnType<ReturnType<typeof chatsService>[
 /**
  * E7 [3]: nhắn tin thợ ↔ khách (ADR-0015). 1 cuộc = 1 dòng khách trong danh bạ của thợ.
  * Tin bất biến; mốc đã đọc là seq lớn nhất đã đọc, mỗi bên 1 cột trên cuộc (kiểu Chatwoot).
- * Phát sự kiện realtime ở bước [4] (`onEvent`).
+ * G4 [4]: tin thường và tin hệ thống dùng chung đường lưu và phát sự kiện.
  */
-export function chatsService({ store, files }: Deps) {
+export function chatsService({ store, files, chatHub }: Deps) {
   type ReadField = 'contractorLastReadSeq' | 'clientLastReadSeq';
   const myReadField = (role: Role): ReadField => (role === 'contractor' ? 'contractorLastReadSeq' : 'clientLastReadSeq');
   const peerReadField = (role: Role): ReadField => (role === 'contractor' ? 'clientLastReadSeq' : 'contractorLastReadSeq');
@@ -61,6 +62,7 @@ export function chatsService({ store, files }: Deps) {
     };
   }
 
+  /** G4 [4]: lịch sử và WebSocket cùng trả dữ liệu thanh toán của tin hệ thống. */
   async function messageDtos(ms: ChatMessage[]) {
     const atts = await store.chatAttachments.listByMessageIds(ms.map((m) => m.id));
     return ms.map((m) => ({
@@ -71,6 +73,7 @@ export function chatsService({ store, files }: Deps) {
       senderRole: m.senderRole,
       clientMsgId: m.clientMsgId,
       ...(m.text !== undefined ? { text: m.text } : {}),
+      ...(m.senderRole === 'system' && m.system ? { system: m.system } : {}),
       attachments: atts.filter((a) => a.messageId === m.id).map(attachmentDto),
       createdAt: m.createdAt,
     }));
@@ -126,6 +129,43 @@ export function chatsService({ store, files }: Deps) {
 
   /** uid của 2 bên (khách chưa vào app thì chỉ có thợ). */
   const participants = (conv: ChatConversation, client: Client) => [conv.contractorId, ...(client.linkedUid ? [client.linkedUid] : [])];
+
+  /** G4 [4]: lưu tin và mốc cuộc chat cùng transaction, chỉ phát tin mới sau commit. */
+  async function saveMessage(
+    conv: ChatConversation,
+    client: Client,
+    data: Omit<ChatMessage, 'id' | 'conversationId' | 'seq' | 'createdAt'>,
+    attachmentIds: string[] = [],
+  ) {
+    let saved: ChatMessage;
+    let inserted = false;
+    try {
+      saved = await store.transaction(async (s) => {
+        const msg = await s.chatMessages.create({ ...data, conversationId: conv.id });
+        inserted = true;
+        if (attachmentIds.length) await s.chatAttachments.setMessage(attachmentIds, msg.id);
+        const cur = (await s.chatConversations.get(conv.id)) ?? conv;
+        // Tin hệ thống chưa được bên nào đọc. Tin thường đánh dấu đã đọc cho người gửi.
+        const field = msg.senderRole === 'system' ? undefined : myReadField(msg.senderRole);
+        await s.chatConversations.update(conv.id, {
+          lastMessageSeq: Math.max(cur.lastMessageSeq, msg.seq),
+          lastMessageAt: msg.createdAt,
+          ...(field ? { [field]: Math.max(cur[field], msg.seq) } : {}),
+        });
+        return msg;
+      });
+    } catch (e) {
+      // Store RAM không rollback. Lỗi sau khi tạo tin không phải lỗi trùng mã.
+      if (inserted) throw e;
+      // UNIQUE chặn hai lần gửi cùng mã. Chỉ coi là trùng khi tìm được đúng tin đã lưu.
+      const dup = await store.chatMessages.findByClientMsgId(conv.id, data.senderUid, data.clientMsgId);
+      if (dup) return { message: await messageDto(dup), created: false, conv, client };
+      throw e;
+    }
+    const message = await messageDto(saved);
+    chatHub.publish(participants(conv, client), { type: 'message.new', conversationId: conv.id, message });
+    return { message, created: true, conv, client };
+  }
 
   return {
     attachmentDto,
@@ -223,45 +263,48 @@ export function chatsService({ store, files }: Deps) {
       return out.map(attachmentDto);
     },
 
-    /** Gửi tin. Trùng clientMsgId → tin cũ (`created: false`). */
+    /** G4 [4]: mỗi giao dịch có một tin trong cuộc của khách đã nhận lời mời dự án. */
+    async postSystem(projectId: string, { txId, ...payload }: SystemInput) {
+      const project = await store.projects.get(projectId);
+      if (!project?.clientUid) throw new AppError('NOT_FOUND', 'Không tìm thấy dự án có khách đã nhận lời mời');
+      const client = await store.clients.get(project.clientId);
+      if (!client || client.contractorId !== project.contractorId || client.linkedUid !== project.clientUid) {
+        throw new AppError('NOT_FOUND', 'Không tìm thấy khách của dự án');
+      }
+      const conv = await getOrCreate(client);
+      return saveMessage(conv, client, {
+        senderRole: 'system',
+        senderUid: 'system',
+        clientMsgId: `pay-${txId}`,
+        text: `Đã nhận ${payload.amountVnd.toLocaleString('vi-VN')} đ · ${payload.label} · ${project.name}`,
+        system: { ...payload, projectId, projectName: project.name },
+      });
+    },
+
+    /** G4 [4]: tin thường không được trả lời tin hệ thống. Trùng clientMsgId trả tin cũ. */
     async send(user: AuthUser, id: string, body: SendMessageBody) {
       const { conv, client, role } = await conversationForUser(store, user, id);
       const existing = await store.chatMessages.findByClientMsgId(conv.id, user.uid, body.clientMsgId);
       if (existing) return { message: await messageDto(existing), created: false, conv, client };
       if (!body.text && !body.attachmentIds.length) throw new AppError('VALIDATION_ERROR', 'Tin nhắn trống');
+      if (body.replyToId) {
+        const target = await store.chatMessages.get(body.replyToId);
+        if (!target || target.conversationId !== conv.id || target.senderRole === 'system') {
+          throw new AppError('VALIDATION_ERROR', 'Không tìm thấy tin nhắn để trả lời');
+        }
+      }
       for (const aid of body.attachmentIds) {
         const a = await store.chatAttachments.get(aid);
         if (!a || a.conversationId !== conv.id || a.uploadedBy !== user.uid || a.messageId) {
           throw new AppError('VALIDATION_ERROR', `Tệp ${aid} không gửi được`);
         }
       }
-      let m: ChatMessage;
-      try {
-        m = await store.transaction(async (s) => {
-          const msg = await s.chatMessages.create({
-            conversationId: conv.id,
-            senderUid: user.uid,
-            senderRole: role,
-            clientMsgId: body.clientMsgId,
-            ...(body.text ? { text: body.text } : {}),
-          });
-          if (body.attachmentIds.length) await s.chatAttachments.setMessage(body.attachmentIds, msg.id);
-          const cur = (await s.chatConversations.get(conv.id)) ?? conv;
-          await s.chatConversations.update(conv.id, {
-            lastMessageSeq: Math.max(cur.lastMessageSeq, msg.seq),
-            lastMessageAt: msg.createdAt,
-            // Người gửi đã thấy tin của mình.
-            [myReadField(role)]: Math.max(cur[myReadField(role)], msg.seq),
-          });
-          return msg;
-        });
-      } catch (e) {
-        // Hai request cùng clientMsgId chạy song song: UNIQUE chặn bản sau → trả bản đã lưu.
-        const dup = await store.chatMessages.findByClientMsgId(conv.id, user.uid, body.clientMsgId);
-        if (dup) return { message: await messageDto(dup), created: false, conv, client };
-        throw e;
-      }
-      return { message: await messageDto(m), created: true, conv, client };
+      return saveMessage(conv, client, {
+        senderUid: user.uid,
+        senderRole: role,
+        clientMsgId: body.clientMsgId,
+        ...(body.text ? { text: body.text } : {}),
+      }, body.attachmentIds);
     },
 
     /** Đánh dấu đã đọc tới seq (không lùi, không vượt tin cuối). `changed` để bước [4] phát sự kiện. */

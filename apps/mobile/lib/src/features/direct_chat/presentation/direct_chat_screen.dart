@@ -15,6 +15,7 @@ import '../../../core/session/session_cubit.dart';
 import '../data/chat_socket.dart';
 import '../data/direct_chat_repository.dart';
 import '../domain/direct_chat.dart';
+import 'chat_payment_card.dart';
 import 'direct_chat_cubit.dart';
 
 /// E7 [6]: mở cuộc chat từ danh bạ, dự án hoặc danh sách cuộc chat.
@@ -56,11 +57,33 @@ class DirectChatScreen extends StatefulWidget {
   State<DirectChatScreen> createState() => _DirectChatScreenState();
 }
 
+/// G4 [8]: chỉ giữ các tin thanh toán đang mở trong lần xem cuộc chat này.
 class _DirectChatScreenState extends State<DirectChatScreen> {
+  final _expandedPayments = <String>{};
   final _input = TextEditingController();
   final _scroll = ScrollController();
   int _newCount = 0;
   int _incomingCount = 0;
+
+  /// G4 [8]: dùng id tin để trạng thái mở không đổi khi nhận tin mới hoặc cuộn xem lịch sử.
+  Widget? _paymentCard(DirectMessage message) {
+    final payment = message.payment;
+    if (payment == null) return null;
+    final expanded = _expandedPayments.contains(message.id);
+    return ChatPaymentCard(
+      key: ValueKey(message.id),
+      payment: payment,
+      expanded: expanded,
+      onToggle: () => setState(() {
+        if (expanded) {
+          _expandedPayments.remove(message.id);
+        } else {
+          _expandedPayments.add(message.id);
+        }
+      }),
+    );
+  }
+
   @override
   void initState() {
     super.initState();
@@ -352,7 +375,7 @@ class _DirectChatScreenState extends State<DirectChatScreen> {
                               padding: EdgeInsets.symmetric(vertical: 8.h),
                               child: ChatDateDivider(m.createdAt),
                             ),
-                          Padding(
+                          _paymentCard(m) ?? Padding(
                             padding: EdgeInsets.only(
                               top: previous != null && _same(previous, m)
                                   ? 2.h

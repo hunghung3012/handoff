@@ -12,6 +12,9 @@ từng commit rồi mới merge vào `main`.
 
 ## Claude giao việc cho Codex (từ 22/12/2026)
 
+**Trước mỗi lần giao việc hoặc nhắn Codex**, Claude báo một dòng trong thread dự án theo mẫu
+`🤖 Giao Codex: <việc>` để hung biết. Quy ước này áp dụng cả khi nhắn tiếp để sửa một bước.
+
 Claude gọi Codex bằng [`scripts/codex.mjs`](../../scripts/codex.mjs), hung không phải dán prompt. Script đi qua
 `codex app-server` nên hung thấy cuộc trò chuyện trong app Codex. Đừng dùng `codex exec`: app ẩn các cuộc đó.
 

@@ -6,6 +6,7 @@ import 'common/common.dart';
 import 'core/di/injector.dart';
 import 'core/router/app_router.dart';
 import 'core/session/session_cubit.dart';
+import 'features/direct_chat/presentation/chat_payment_feedback.dart';
 
 class HandoffApp extends StatefulWidget {
   const HandoffApp({super.key});
@@ -35,8 +36,11 @@ class _HandoffAppState extends State<HandoffApp> {
             scaffoldMessengerKey: HandoffApp.messengerKey,
             routerConfig: _router,
             // Thanh tiến trình trên cùng + báo xong / lỗi cho mọi màn (common/widgets/app_shell.dart).
-            builder: (context, child) =>
-                AppShell(tasks: getIt<BackgroundTasks>(), messengerKey: HandoffApp.messengerKey, child: child!),
+            builder: (context, child) => AppShell(
+              tasks: getIt<BackgroundTasks>(),
+              messengerKey: HandoffApp.messengerKey,
+              child: ChatPaymentFeedback(messengerKey: HandoffApp.messengerKey, router: _router, child: child!),
+            ),
           ),
         ),
       );

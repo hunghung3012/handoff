@@ -1,4 +1,4 @@
-"""E6, H2, G4: xuất PDF báo giá, hợp đồng, biên bản nghiệm thu, biên nhận chuyển khoản (reportlab, font Be Vietnam Pro - OFL).
+"""E6, H2, G4: xuất PDF báo giá, hợp đồng, biên bản nghiệm thu, biên nhận thanh toán (reportlab, font Be Vietnam Pro - OFL).
 
 Gateway gom dữ liệu (đã kiểm quyền) rồi gửi sang đây; ở đây chỉ trình bày, không tính tiền mới:
 mọi số tiền đã do estimator tính từ trước và gateway lưu snapshot.
@@ -176,8 +176,9 @@ class AcceptanceDoc(BaseModel):
 
 
 class ReceiptTx(BaseModel):
-    """1 giao dịch ngân hàng đã khớp (dữ liệu SePay / giả lập)."""
+    """G4 [6]: giao dịch đã khớp, dữ liệu cũ thiếu hình thức là chuyển khoản."""
 
+    method: Literal["transfer", "cash"] = "transfer"
     transaction_at: str
     gateway: str
     provider: str
@@ -188,7 +189,7 @@ class ReceiptTx(BaseModel):
 
 
 class ReceiptDoc(BaseModel):
-    """G4: biên nhận chuyển khoản. Số tiền đã do estimator đối soát (/payments/reconcile), ở đây chỉ in."""
+    """G4: biên nhận thanh toán. Số tiền đã do estimator đối soát (/payments/reconcile), ở đây chỉ in."""
 
     code: str
     description: str
@@ -535,34 +536,49 @@ def render_acceptance(d: AcceptanceDoc) -> bytes:
 
 
 def render_receipt(d: ReceiptDoc) -> bytes:
+    """G4 [6]: in hình thức từng lần nhận tiền, chỉ hiện mã giao dịch cho chuyển khoản."""
     st = _styles()
     c = d.contractor
+    has_cash = any(tx.method == "cash" for tx in d.transactions)
+    has_transfer = any(tx.method == "transfer" for tx in d.transactions)
     story = [
         *_logo(c.logo_url if c else None),
-        Paragraph("BIÊN NHẬN THANH TOÁN CHUYỂN KHOẢN", st["title"]),
+        Paragraph("BIÊN NHẬN THANH TOÁN" if has_cash else "BIÊN NHẬN THANH TOÁN CHUYỂN KHOẢN", st["title"]),
         Paragraph(f"Số: {_esc(d.code)} · Lập lúc {moment(d.issued_at)}", st["sub"]),
         Spacer(1, 4 * mm),
     ]
     if c:
         extra = " · ".join(x for x in (c.phone, c.email, f"MST: {c.tax_code}" if c.tax_code else None) if x)
         story.append(Paragraph(f"<b>Bên nhận tiền:</b> {_esc(c.name)}" + (f" ({_esc(extra)})" if extra else ""), st["p"]))
+    if has_transfer:
+        account = f"{_esc(d.bank_name)} · {_esc(d.account_no)} · {_esc(d.payee_name)}"
+        story.append(Paragraph(f"<b>Tài khoản nhận:</b> {account}", st["p"]))
+    elif not c:
+        story.append(Paragraph(f"<b>Bên nhận tiền:</b> {_esc(d.payee_name)}", st["p"]))
     story += [
-        Paragraph(f"<b>Tài khoản nhận:</b> {_esc(d.bank_name)} · {_esc(d.account_no)} · {_esc(d.payee_name)}", st["p"]),
         Paragraph(f"<b>Nội dung thanh toán:</b> {_esc(d.description)}", st["p"]),
         Paragraph(f"<b>Thời điểm nhận đủ tiền:</b> {moment(d.paid_at)}", st["p"]),
-        Paragraph("Giao dịch ngân hàng", st["h"]),
+        Paragraph("Chi tiết thanh toán" if has_cash else "Giao dịch ngân hàng", st["h"]),
     ]
-    rows = [[Paragraph(h, st["cellb"]) for h in ("Thời gian (giờ VN)", "Ngân hàng", "Mã giao dịch", "Nội dung", "Số tiền")]]
+    headers = ("Thời gian (giờ VN)", "Hình thức", "Ngân hàng", "Mã giao dịch", "Nội dung", "Số tiền")
+    rows = [[Paragraph(h, st["cellb"]) for h in headers]]
     for t in d.transactions:
-        ref = t.reference_code or "–"
+        cash = t.method == "cash"
+        ref = "–"
+        if not cash:
+            ref = (
+                f"{_esc(t.reference_code or '–')}<br/>"
+                f"<font size=7 color='#777777'>{_esc(t.provider)} #{_esc(t.provider_tx_id)}</font>"
+            )
         rows.append([
             Paragraph(moment(t.transaction_at), st["cell"]),
-            Paragraph(_esc(t.gateway), st["cell"]),
-            Paragraph(f"{_esc(ref)}<br/><font size=7 color='#777777'>{_esc(t.provider)} #{_esc(t.provider_tx_id)}</font>", st["cell"]),
+            Paragraph("Tiền mặt" if cash else "Chuyển khoản", st["cell"]),
+            Paragraph("–" if cash else _esc(t.gateway), st["cell"]),
+            Paragraph(ref, st["cell"]),
             Paragraph(_esc(t.content), st["cell"]),
             Paragraph(vnd(t.amount_vnd), st["cellr"]),
         ])
-    story.append(_table(rows, [30 * mm, 24 * mm, 38 * mm, 50 * mm, 28 * mm]))
+    story.append(_table(rows, [23 * mm, 25 * mm, 24 * mm, 30 * mm, 35 * mm, 33 * mm]))
     # Chênh lệch: Thiếu (đỏ) / Dư (cam) / Đủ (xanh). Số do estimator đối soát, ở đây chỉ in.
     if d.remaining_vnd:
         diff_vnd, diff, color = d.remaining_vnd, "Thiếu", "#B91C1C"
@@ -575,21 +591,27 @@ def render_receipt(d: ReceiptDoc) -> bytes:
         return f"{v:,}".replace(",", ".") + " VNĐ"
 
     n = len(d.transactions)
+    requested = "Cần thanh toán" if has_cash else "Cần chuyển"
+    count = "giao dịch" if has_cash else "lần chuyển"
     summary = [
-        [Paragraph("Số tiền cần chuyển", st["cell"]), Paragraph(money(d.requested_vnd), st["cellr"])],
-        [Paragraph(f"Số tiền thực nhận ({n} lần chuyển)", st["cell"]), Paragraph(f"<b>{money(d.received_vnd)}</b>", st["cellr"])],
+        [Paragraph(f"Số tiền {requested.lower()}", st["cell"]), Paragraph(money(d.requested_vnd), st["cellr"])],
+        [Paragraph(f"Số tiền thực nhận ({n} {count})", st["cell"]), Paragraph(f"<b>{money(d.received_vnd)}</b>", st["cellr"])],
         [Paragraph("Số tiền chênh lệch", st["cell"]), Paragraph(money(diff_vnd), st["cellr"])],
         [Paragraph("<b>Chênh lệch</b>", st["cell"]), Paragraph(f"<b><font color='{color}'>{diff}</font></b>", st["cellr"])],
     ]
     t = _table(summary, [110 * mm, 60 * mm], header=False)
     story += [Spacer(1, 3 * mm), t,
-              Paragraph(f"Cần chuyển bằng chữ: <i>{vnd_words(d.requested_vnd)}</i>.", st["p"]),
+              Paragraph(f"{requested} bằng chữ: <i>{vnd_words(d.requested_vnd)}</i>.", st["p"]),
               Paragraph(f"Thực nhận bằng chữ: <i>{vnd_words(d.received_vnd)}</i>.", st["p"])]
     if d.over_vnd and d.over_note:
         story.append(Paragraph(f"Ghi chú tiền thừa: {_esc(d.over_note)}", st["p"]))
+    source = (
+        "Thợ đã xác nhận khoản thu tiền mặt. Biên nhận này"
+        if has_cash else "Biên nhận lập tự động từ dữ liệu ngân hàng báo về (qua SePay),"
+    )
     story += [
         Spacer(1, 4 * mm),
-        Paragraph("Biên nhận lập tự động từ dữ liệu ngân hàng báo về (qua SePay), không thay thế hoá đơn GTGT. "
+        Paragraph(f"{source} không thay thế hoá đơn GTGT. "
                   f"Mã kiểm tra nội dung (SHA-256): {_esc(d.fingerprint)}", st["small"]),
     ]
     return _build(story, f"Biên nhận {d.code}")

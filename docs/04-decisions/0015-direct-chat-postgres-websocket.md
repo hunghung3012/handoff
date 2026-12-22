@@ -45,7 +45,7 @@ hung chốt (19/12/2026):
 ## Hệ quả
 - Gateway thêm gói `@fastify/websocket`; Flutter thêm `web_socket_channel`, sau đó `record`, `just_audio`,
   `firebase_messaging`.
-- Không có mã tiền trong chat (luật 1 không bị đụng).
-- Chưa làm: tìm kiếm tin, chat nhóm, gắn báo giá / phát sinh vào tin, dọn file đã tải mà không gửi, mất quyền khi thu
+- G4 (22/12/2026) thêm tin hệ thống thanh toán (`senderRole = system`) cho cả hai bên qua `message.new`, tính vào số chưa đọc, không cho trả lời. Chat chỉ hiển thị kết quả đối soát theo [ADR-0011](0011-vietqr-bank-transfer-webhook.md).
+- Chưa làm: tìm kiếm tin, chat nhóm, người dùng tự đính kèm báo giá / phát sinh vào tin, dọn file đã tải mà không gửi, mất quyền khi thu
   hồi lời mời, thông báo đẩy trên web / iOS.
 - Làm theo 3 kế hoạch: `docs/ai-handoff/plans/E7a-chat-core.md`, `E7b-chat-voice-files-reply.md`, `E7c-chat-push.md`.

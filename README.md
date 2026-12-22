@@ -61,6 +61,7 @@ handoff/
 2. **Claude hỏi lại** những câu cần thiết, gộp một lần, kèm đề xuất.
 3. **Claude lên kế hoạch chi tiết** trong `docs/ai-handoff/plans/`.
 4. **Claude giao Codex code** theo từng bước của kế hoạch.
+   Trước mỗi lần giao việc hoặc nhắn Codex, Claude báo một dòng trong thread dự án theo mẫu `🤖 Giao Codex: <việc>` để hung biết.
 5. **Claude kiểm tra** từng bước. Codex làm sai thì bảo sửa; vẫn sai hoặc không chịu làm thì Claude tự làm.
 6. **Claude kiểm tra lại toàn bộ** (diff, test, chạy app), gộp vào `main`, rồi báo hung.
 7. Giữa chừng có sai sót hoặc cần ý kiến thì nhắn hung. Còn lại Claude tự làm, không cần hỏi từng bước.

@@ -10,7 +10,9 @@ import { sha256 } from '../../shared/hash.js';
 import { assertTransition, type Transitions } from '../../shared/state-machine.js';
 import type { Store } from '../../store/store.js';
 import type { BankTransaction, Overpayment, TransferRequest, TransferRequestStatus } from '../../store/types.js';
+import { chatsService } from '../chats/chats.service.js';
 import { MILESTONE_TRANSITIONS } from '../payments/payments.service.js';
+import { photosService } from '../photos/photos.service.js';
 import { envBankAccounts, requireAccount, type BankAccountSource, type IncomingTx } from './bank-feed.js';
 import { findPaymentCode, generatePaymentCode } from './payment-code.js';
 import { transferEventsFor, type TransferEvent, type TransferEventBus } from './transfer-events.js';
@@ -43,6 +45,30 @@ export const SimulateBody = z.object({
 
 export const AssignBody = z.object({ requestId: z.string().min(1) });
 
+/** G4 [3]: số tiền trên QR chỉ nhận chuỗi chữ số thập phân. */
+export const QrQuery = z.object({
+  amount: z.string().regex(/^\d+$/).transform(Number).pipe(z.number().int().positive()).optional(),
+});
+
+/** G4 [2]: mặc định ghi nhận toàn bộ phần còn thiếu của phát sinh. */
+export const CashBody = z.object({
+  full: z.boolean().default(true),
+  amountVnd: z.number().int().positive().optional(),
+  note: z.string().trim().max(500).optional(),
+  photoIds: z.array(z.string().min(1)).max(5).default([]),
+});
+
+/** G4 [2]: lấy số tiền từ yêu cầu đã đối soát hoặc kiểm tra số tiền thợ nhập. */
+function cashAmount(r: TransferRequest, body: z.infer<typeof CashBody>) {
+  if (r.status !== 'pending' && r.status !== 'partial') {
+    throw new AppError('CONFLICT', 'Yêu cầu đã thanh toán đủ hoặc đã huỷ');
+  }
+  if (body.full) return r.remainingVnd;
+  if (body.amountVnd === undefined) throw new AppError('VALIDATION_ERROR', 'Cần nhập số tiền mặt đã nhận');
+  if (body.amountVnd > r.remainingVnd) throw new AppError('VALIDATION_ERROR', 'Số tiền vượt quá số còn thiếu');
+  return body.amountVnd;
+}
+
 export const OverpaymentBody = z.object({
   /** refunded: thợ đã hoàn phần thừa cho khách | credited: trừ vào lần thanh toán sau. */
   action: z.enum(['refunded', 'credited']),
@@ -58,11 +84,12 @@ const qrFor = (r: Pick<TransferRequest, 'bank' | 'code'>, amountVnd: number) =>
 
 /** G4 [2]: yêu cầu VietQR độc lập hoặc gắn đợt thu, đối soát qua webhook ngân hàng. */
 export function bankTransfersService(
-  deps: Deps,
+  deps: Deps & { log?: Pick<Console, 'warn'> },
   accounts: BankAccountSource = envBankAccounts(deps.config),
   events: TransferEventBus = transferEventsFor(deps.store),
 ) {
-  const { store, python, config } = deps;
+  const { store, python, config, log = console } = deps;
+  const chats = chatsService(deps);
   const prefix = config.PAYMENT_CODE_PREFIX;
 
   async function owned(user: AuthUser, id: string): Promise<TransferRequest> {
@@ -95,6 +122,42 @@ export function bankTransfersService(
     publish(`user:${r.createdBy}`, { type: 'request', requestId: r.id, status: r.status }, r.projectId);
   }
 
+  /** G4 [4]: sau commit, báo SSE rồi gửi tin cho giao dịch đã khớp với phát sinh. */
+  async function notifyTransaction(tx: BankTransaction, r?: TransferRequest) {
+    publish(`account:${tx.accountNumber}`, {
+      type: 'transaction', txId: tx.id, match: tx.match, ...(tx.requestId ? { requestId: tx.requestId } : {}),
+    }, r?.projectId);
+    if (!r) return;
+    notifyRequest(r);
+    if (!r.projectId || tx.match !== 'matched') return;
+    try {
+      const orders = await store.changeOrders.listByProject(r.projectId);
+      const order = orders.find((o) => o.transferRequestId === r.id);
+      if (!order) throw new AppError('NOT_FOUND', 'Không tìm thấy phát sinh của yêu cầu thanh toán');
+      await chats.postSystem(r.projectId, {
+        type: 'payment',
+        txId: tx.id,
+        changeOrderId: order.id,
+        label: `Phát sinh #${order.seq}`,
+        title: order.title,
+        amountVnd: tx.amountVnd,
+        receivedVnd: r.receivedVnd,
+        totalVnd: r.amountVnd,
+        remainingVnd: r.remainingVnd,
+        status: r.status,
+        requestId: r.id,
+        code: r.code,
+        transactionAt: tx.transactionAt,
+        ...(tx.provider === 'cash'
+          ? { method: 'cash', note: tx.proof?.note }
+          : { method: 'transfer', gateway: tx.gateway, referenceCode: tx.referenceCode }),
+      });
+    } catch (err) {
+      // Tiền đã ghi và đối soát thành công. Lỗi chat không được làm webhook hay thao tác ghi tiền báo thất bại.
+      log.warn({ err, txId: tx.id, requestId: r.id }, 'Không gửi được tin thanh toán vào chat');
+    }
+  }
+
   /** G4 [2]: dùng cùng cách cấp mã và dựng QR, ghi trên store của giao dịch gọi hàm. */
   async function createRequest(s: Store, input: RequestInput): Promise<TransferRequest> {
     const bank = requireAccount(accounts, input.createdBy);
@@ -117,7 +180,7 @@ export function bankTransfersService(
   }
 
   /**
-   * G4 [3]: đối soát và xác nhận đợt thu trong transaction của ingest hoặc assign.
+   * G4 [2]: đối soát chuyển khoản và tiền mặt, xác nhận đợt thu trong cùng transaction.
    * - Thiếu → 'partial' + QR mới đúng phần còn thiếu (cùng mã, khách quét bù).
    * - Đủ hoặc dư → 'paid'; dư → sổ tiền thừa 'open' (mở lại nếu khách chuyển thêm sau khi thợ đã xử lý).
    */
@@ -138,11 +201,15 @@ export function bankTransfersService(
       }
       if (m.status === 'due' || m.status === 'overdue') {
         assertTransition(MILESTONE_TRANSITIONS, m.status, 'confirmed');
+        const hasCash = txs.some((t) => t.provider === 'cash');
+        const hasTransfer = txs.some((t) => t.provider !== 'cash');
         await s.milestones.update(m.id, {
           status: 'confirmed',
           paidAt: now,
           confirmedAt: now,
-          paidNote: `Chuyển khoản ${r.code} (SePay)`,
+          paidNote: hasCash
+            ? `${hasTransfer ? 'Tiền mặt và chuyển khoản' : 'Tiền mặt'} ${r.code}`
+            : `Chuyển khoản ${r.code} (SePay)`,
         });
       }
     }
@@ -186,13 +253,7 @@ export function bankTransfersService(
       const matched = await s.bankTransactions.update(tx.id, { match: 'matched', requestId: req.id });
       return { duplicate: false, tx: matched, request: await reconcile(s, locked) };
     });
-    // Báo sau khi transaction đã ghi xong.
-    if (!out.duplicate) {
-      publish(`account:${out.tx.accountNumber}`, {
-        type: 'transaction', txId: out.tx.id, match: out.tx.match, ...(out.tx.requestId ? { requestId: out.tx.requestId } : {}),
-      }, out.request?.projectId);
-      if (out.request) notifyRequest(out.request);
-    }
+    if (!out.duplicate) await notifyTransaction(out.tx, out.request);
     return out;
   }
 
@@ -243,13 +304,23 @@ export function bankTransfersService(
       const request = await readable(user, id);
       const transactions = (await store.bankTransactions.listByRequest(id)).sort((a, b) => a.transactionAt.localeCompare(b.transactionAt));
       if (request.createdBy === user.uid) return { request, transactions };
-      // Payload SePay có thể chứa số dư tài khoản của thợ.
-      return { request, transactions: transactions.filter((t) => t.match === 'matched').map(({ raw, note, ...tx }) => tx) };
+      // Ẩn payload ngân hàng và dữ liệu nội bộ của thợ. Ảnh chứng từ được trả qua danh sách phát sinh.
+      return { request, transactions: transactions.filter((t) => t.match === 'matched').map(({ raw, note, proof, ...tx }) => tx) };
     },
 
-    async qrSvg(user: AuthUser, id: string): Promise<string> {
+    /** G4 [3]: dựng QR theo số tiền chọn, giữ nguyên mã và QR mặc định đã lưu. */
+    async qrSvg(user: AuthUser, id: string, amount?: number): Promise<string> {
       const r = await readable(user, id);
-      return QRCode.toString(r.qrPayload, { type: 'svg', errorCorrectionLevel: 'M', margin: 2 });
+      let payload = r.qrPayload;
+      if (amount !== undefined) {
+        if (r.status === 'paid' || r.status === 'cancelled') {
+          throw new AppError('VALIDATION_ERROR', 'Yêu cầu đã thanh toán đủ hoặc đã huỷ');
+        }
+        if (!r.projectId) throw new AppError('VALIDATION_ERROR', 'Chỉ chọn số tiền cho QR thanh toán phát sinh');
+        if (amount > r.remainingVnd) throw new AppError('VALIDATION_ERROR', 'Số tiền vượt quá số còn thiếu');
+        payload = qrFor(r, amount);
+      }
+      return QRCode.toString(payload, { type: 'svg', errorCorrectionLevel: 'M', margin: 2 });
     },
 
     async cancel(user: AuthUser, id: string) {
@@ -298,16 +369,40 @@ export function bankTransfersService(
         if (!tx || tx.accountNumber !== req.bank.accountNo) throw new AppError('NOT_FOUND', 'Không tìm thấy giao dịch');
         if (tx.match !== 'unmatched') throw new AppError('CONFLICT', 'Giao dịch đã được xử lý');
         const locked = await s.transferRequests.update(req.id, { updatedAt: new Date().toISOString() });
-        await s.bankTransactions.update(tx.id, { match: 'matched', requestId: req.id, note: `Thợ gán tay vào ${req.code}` });
-        return reconcile(s, locked);
+        const matched = await s.bankTransactions.update(tx.id, { match: 'matched', requestId: req.id, note: `Thợ gán tay vào ${req.code}` });
+        return { tx: matched, request: await reconcile(s, locked) };
       });
-      publish(`account:${req.bank.accountNo}`, { type: 'transaction', txId, match: 'matched', requestId: req.id }, out.projectId);
-      notifyRequest(out);
-      return out;
+      await notifyTransaction(out.tx, out.request);
+      return out.request;
+    },
+
+    /** G4 [2]: thợ ghi tiền mặt có bằng chứng cho yêu cầu gắn với phát sinh. */
+    async recordCash(user: AuthUser, id: string, body: z.infer<typeof CashBody>) {
+      const req = await owned(user, id);
+      if (!req.projectId) throw new AppError('CONFLICT', 'Chỉ ghi tiền mặt cho yêu cầu thanh toán phát sinh');
+      const note = body.note || undefined;
+      if (!note && !body.photoIds.length) throw new AppError('VALIDATION_ERROR', 'Cần ghi chú hoặc ảnh');
+      // Kiểm tra trước khi ghi vì store RAM và file không rollback.
+      cashAmount(req, body);
+      const photoIds = await photosService(deps).attach(req.projectId, body.photoIds, ['payment']);
+      const { request, tx } = await store.transaction(async (s) => {
+        // Khoá như ingest, đọc lại phần còn thiếu nếu có giao dịch khác vừa khớp.
+        const locked = await s.transferRequests.update(id, { updatedAt: new Date().toISOString() });
+        const amountVnd = cashAmount(locked, body);
+        const { tx, created } = await s.bankTransactions.insertIfNew({
+          provider: 'cash', providerTxId: randomUUID(), gateway: 'Tiền mặt', accountNumber: locked.bank.accountNo,
+          direction: 'in', match: 'matched', requestId: locked.id, amountVnd, content: note ?? 'Tiền mặt',
+          transactionAt: new Date().toISOString(), proof: { photoIds, note, recordedBy: user.uid }, raw: { cash: true },
+        });
+        if (!created) throw new AppError('CONFLICT', 'Trùng mã giao dịch tiền mặt');
+        return { tx, request: await reconcile(s, locked) };
+      });
+      await notifyTransaction(tx, request);
+      return request;
     },
 
     /**
-     * Biên nhận PDF khi đã nhận đủ: thời gian, ngân hàng, mã giao dịch (referenceCode + id SePay), số tiền từng lần.
+     * G4 [2]: biên nhận khi đã nhận đủ, kèm hình thức thanh toán từng giao dịch.
      * Mã SHA-256 tính trên nội dung biên nhận (không gồm giờ in) để đối chiếu bản in với dữ liệu gốc.
      */
     async receipt(user: AuthUser, id: string): Promise<{ pdf: Buffer; filename: string }> {
@@ -339,6 +434,7 @@ export function bankTransfersService(
         transactions: transactions
           .filter((x) => x.match === 'matched')
           .map((x) => ({
+            method: x.provider === 'cash' ? 'cash' : 'transfer',
             transactionAt: x.transactionAt,
             gateway: x.gateway,
             provider: x.provider,

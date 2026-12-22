@@ -22,6 +22,8 @@ export const MessagesQuery = z
 export const SendMessageBody = z.object({
   /** Do app sinh; gửi lại cùng giá trị → trả tin cũ, không tạo tin mới. */
   clientMsgId: z.string().regex(/^[A-Za-z0-9_-]{1,64}$/),
+  /** G4 [4]: kiểm tra đích trả lời để chặn tin hệ thống. */
+  replyToId: z.string().uuid().optional(),
   text: z
     .string()
     .optional()
