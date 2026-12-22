@@ -47,6 +47,25 @@ class AiImportController extends ChangeNotifier {
   ImportMessage? pending;
 
   bool get busy => mutating || _background || pending != null;
+
+  /// C6 [8]: WS `import.file` thường về trước khi POST trả danh sách: bản đã gửi xong mà server đã có file
+  /// cùng tên thì không hiện nữa (tránh 1 file hiện 2 dòng "Đang tải 100%" + "Đang đọc").
+  List<ImportUpload> get visibleUploads {
+    final names = <String, int>{};
+    for (final f in files.value) {
+      names[f.name] = (names[f.name] ?? 0) + 1;
+    }
+    final shown = <ImportUpload>[];
+    for (final u in uploads) {
+      final left = names[u.file.name] ?? 0;
+      if (u.error == null && u.progress >= 1 && left > 0) {
+        names[u.file.name] = left - 1;
+      } else {
+        shown.add(u);
+      }
+    }
+    return shown;
+  }
   bool get reading => files.value.any((f) => f.reading);
   bool get canChangeFiles => !mutating && pending == null && !session.committed;
   bool canRetry(ImportFile f) => _originals.containsKey(f.id);

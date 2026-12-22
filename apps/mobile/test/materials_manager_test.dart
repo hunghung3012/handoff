@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:dio/dio.dart' show CancelToken;
@@ -108,6 +109,7 @@ class _FakeRepo implements CatalogRepository {
   // C6 [5]: phiên rỗng + nhiều file.
   List<ImportFile> files = const [];
   final uploaded = <String>[];
+  Completer<void>? uploadGate;
   int creates = 0;
   @override
   Future<Result<ImportSession>> createAiImport() async {
@@ -119,6 +121,7 @@ class _FakeRepo implements CatalogRepository {
   Future<Result<List<ImportFile>>> uploadImportFiles(String id, List<(Uint8List, String)> files, {void Function(double)? onProgress}) async {
     uploaded.addAll(files.map((f) => f.$2));
     onProgress?.call(1);
+    await uploadGate?.future;
     final added = [
       for (final (i, f) in files.indexed)
         ImportFile(id: 'f${this.files.length + i}', name: f.$2, position: this.files.length + i, status: ImportFileStatus.extracting),
@@ -459,6 +462,31 @@ void main() {
     expect(repo.uploaded, ['a.xlsx', 'b.pdf']);
     expect(find.byTooltip('Tài liệu (2)'), findsOneWidget, reason: 'nút tài liệu có ngay khi tải xong, chưa chờ AI');
     expect(find.text('Đang đọc'), findsNWidgets(2));
+    await t.pump(const Duration(seconds: 6));
+  });
+
+  testWidgets('C6 [8]: WS báo file trước khi POST trả về thì mỗi file chỉ hiện 1 dòng', (t) async {
+    await t.binding.setSurfaceSize(const Size(500, 1000));
+    final repo = _FakeRepo()..uploadGate = Completer<void>();
+    final rt = FakeChatRealtime();
+    await t.pumpWidget(uiApp(AiImportScreen(
+      repo: repo, categories: const [_tile], session: ImportSession.empty('s1'), realtime: rt,
+      pickFiles: () async => [UploadFile('a.xlsx', Uint8List(3)), UploadFile('b.pdf', Uint8List(2))],
+    )));
+    await t.pump();
+    await t.tap(find.byKey(const Key('ai-pick-files')));
+    await t.pump();
+    await t.pump();
+    expect(find.text('a.xlsx'), findsOneWidget);
+    rt.emit({'type': 'import.file', 'importId': 's1', 'file': {'id': 'f0', 'name': 'a.xlsx', 'position': 0, 'status': 'extracting'}});
+    await t.pump();
+    expect(find.text('a.xlsx'), findsOneWidget, reason: 'bản đang tải 100% nhường chỗ cho file server');
+    expect(find.text('b.pdf'), findsOneWidget, reason: 'file chưa có trên server vẫn hiện bản đang tải');
+    repo.uploadGate!.complete();
+    await t.pump();
+    await t.pump();
+    expect(find.text('a.xlsx'), findsOneWidget);
+    expect(find.text('b.pdf'), findsOneWidget);
     await t.pump(const Duration(seconds: 6));
   });
 

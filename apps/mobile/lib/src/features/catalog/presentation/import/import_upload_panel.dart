@@ -67,7 +67,7 @@ class ImportUploadPanel extends StatelessWidget {
                 ),
               ],
             ),
-            if (c.files.value.isEmpty && c.uploads.isEmpty)
+            if (c.files.value.isEmpty && c.visibleUploads.isEmpty)
               const AppText(
                 'Chọn một hoặc nhiều bảng giá Excel, CSV, PDF hoặc ảnh.',
                 fontSize: 13,
@@ -75,7 +75,7 @@ class ImportUploadPanel extends StatelessWidget {
                 textColor: ColorName.gray55,
                 textAlign: TextAlign.left,
               ),
-            for (final item in c.uploads)
+            for (final item in c.visibleUploads)
               _FileLine(
                 name: item.file.name,
                 progress: item.progress,
