@@ -43,7 +43,8 @@ class AiResultCard extends StatelessWidget {
             Expanded(
               child: AppText(title, fontSize: 15, fontWeight: FontWeight.w600, height: 1.25, textAlign: TextAlign.left),
             ),
-            ?badge,
+            // C6 [6]: nhãn được co lại (chữ to / màn hẹp) thay vì đẩy tràn hàng tiêu đề.
+            if (badge case final b?) Flexible(child: b),
           ],
         ),
         child,

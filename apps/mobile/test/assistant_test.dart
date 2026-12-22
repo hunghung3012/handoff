@@ -174,6 +174,9 @@ Future<void> _openChat(WidgetTester t, _FakeRepo repo, void Function(List<Propos
   await t.pumpAndSettle();
 }
 
+/// C6 [6]: chip đáp án trong câu hỏi của bộ khung chat AI.
+Finder _chip(String label) => find.widgetWithText(FilterChip, label);
+
 void main() {
   testWidgets('luồng app cũ: gợi ý đầu → AI hỏi → thẻ kết quả → Xem danh sách → Áp vào dự toán', (t) async {
     final repo = _FakeRepo();
@@ -187,12 +190,12 @@ void main() {
     expect(repo.sent.single.$1, contains('Gợi ý vật liệu hoàn thiện'));
     expect(find.text('Phân khúc khách muốn?'), findsOneWidget);
 
-    await t.tap(find.byKey(const Key('answer-budget-Trung bình')));
+    await t.tap(_chip('Trung bình'));
     await t.pump();
     await t.tap(find.byKey(const Key('answer-submit')));
     await t.pumpAndSettle();
     // Câu hỏi cũ không còn nút trả lời nhanh; thẻ kết quả mới nhất là "Bản hiện tại".
-    expect(find.byKey(const Key('answer-budget-Tiết kiệm')), findsNothing);
+    expect(_chip('Tiết kiệm'), findsNothing);
     expect(find.text('Vật liệu đề xuất'), findsOneWidget);
     expect(find.text('1 vật liệu'), findsOneWidget);
     expect(find.text('Bản hiện tại'), findsOneWidget);
@@ -270,7 +273,7 @@ void main() {
     await t.pumpAndSettle();
     expect(repo.finalized, isTrue);
     expect(find.text('Đã chốt gửi khách'), findsOneWidget);
-    expect(find.byKey(const Key('chat-input')), findsNothing);
+    expect(find.byKey(const Key('ai-input')), findsNothing);
   });
 
   testWidgets(
@@ -379,14 +382,17 @@ void main() {
       ];
     await _openChat(t, repo, (_) {});
 
-    expect(t.widget<AppButton>(find.byKey(const Key('answer-submit'))).isButtonDisabled, isTrue);
+    expect(t.widget<FilledButton>(find.byKey(const Key('answer-submit'))).onPressed, isNull);
+    expect(find.text('Gửi trả lời (0/2)'), findsOneWidget);
 
-    await t.tap(find.byKey(const Key('answer-style-Hiện đại')));
-    await t.tap(find.byKey(const Key('answer-style-Vân gỗ')));
-    await t.tap(find.byKey(const Key('answer-budget-Tiết kiệm')));
-    await t.tap(find.byKey(const Key('answer-budget-Cao cấp')));
+    // Mỗi lần chạm app vẽ lại (như người dùng thật) rồi mới chạm tiếp.
+    for (final o in ['Hiện đại', 'Vân gỗ', 'Tiết kiệm', 'Cao cấp']) {
+      await t.tap(_chip(o));
+      await t.pump();
+    }
     await t.pump();
-    expect(t.widget<AppButton>(find.byKey(const Key('answer-submit'))).isButtonDisabled, isFalse);
+    expect(t.widget<FilledButton>(find.byKey(const Key('answer-submit'))).onPressed, isNotNull);
+    expect(find.text('Gửi trả lời (2/2)'), findsOneWidget);
 
     await t.tap(find.byKey(const Key('answer-submit')));
     await t.pumpAndSettle();
@@ -430,10 +436,18 @@ void main() {
       ];
     await _openChat(t, repo, (_) {});
 
-    await t.tap(find.byKey(const Key('answer-style-other')));
+    // C6 [6]: "Khác…" gõ ở ô chat dưới cùng (ghi trả lời cho câu đó, chưa gửi).
+    await t.tap(_chip('Khác…').first);
     await t.pump();
-    await t.enterText(find.byKey(const Key('answer-style-other-input')), 'vân đá xám');
+    expect(find.byKey(const Key('ai-answering')), findsOneWidget);
+    expect(find.text('Trả lời: Phong cách?'), findsOneWidget);
+    await t.enterText(find.byKey(const Key('ai-input')), 'vân đá xám');
     await t.pump();
+    await t.tap(find.byKey(const Key('ai-send')));
+    await t.pump();
+    expect(repo.sent, isEmpty, reason: 'chỉ ghi trả lời, chưa gửi');
+    expect(_chip('vân đá xám'), findsOneWidget, reason: 'chip Khác… hiện câu đã gõ');
+    expect(find.text('Gửi trả lời (1/2)'), findsOneWidget);
     await t.tap(find.byKey(const Key('answer-submit')));
     await t.pumpAndSettle();
     expect(repo.sent.last.$1, 'Phong cách? vân đá xám\nPhân khúc? (chưa trả lời)');
@@ -470,7 +484,7 @@ void main() {
       ];
     await _openChat(t, repo, (_) {});
     expect(find.byKey(const Key('answer-submit')), findsNothing);
-    await t.tap(find.byKey(const Key('answer-confirm_brief-Đúng, gợi ý đi')));
+    await t.tap(_chip('Đúng, gợi ý đi'));
     await t.pumpAndSettle();
     expect(repo.sent.last.$1, 'Đúng, gợi ý đi');
   });

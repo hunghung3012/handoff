@@ -75,6 +75,7 @@ class AiComposer extends StatelessWidget {
     this.attachments = const [],
     this.answering,
     this.onCancelAnswer,
+    this.header,
   }) : assert(answering == null || onCancelAnswer != null);
 
   final TextEditingController controller;
@@ -88,6 +89,9 @@ class AiComposer extends StatelessWidget {
   final List<AiAttachment> attachments;
   final String? answering;
   final VoidCallback? onCancelAnswer;
+
+  /// C6 [6]: dòng phụ trên cùng (vd. 📍 địa chỉ công trình của chat dự toán).
+  final Widget? header;
 
   bool get _canSubmit => enabled && (answering != null || controller.text.trim().isNotEmpty);
 
@@ -105,6 +109,7 @@ class AiComposer extends StatelessWidget {
       mainAxisSize: MainAxisSize.min,
       spacing: 8.h,
       children: [
+        ?header,
         if (attachments.isNotEmpty)
           SizedBox(
             height: 56.w,

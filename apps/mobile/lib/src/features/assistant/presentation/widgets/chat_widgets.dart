@@ -1,7 +1,7 @@
 part of '../assistant_chat_screen.dart';
 
-// Chép từ app cũ (chat/presentation/widgets): message_bubble, suggestion_chip, typing_indicator, location_widget,
-// bot_avatar; nội dung theo loại tin của trợ lý Handoff (chữ, câu hỏi, thẻ vật liệu, ảnh).
+// Màn trống + gợi ý bắt đầu chép từ app cũ (chat/presentation/widgets); tin nhắn, câu hỏi, ô nhập dùng bộ khung
+// chat AI chung (C6 [6]); ở đây chỉ còn phần riêng của chat dự toán (thẻ kết quả, ảnh, vị trí, cuộc đã chốt).
 
 // ─────────────────────────────────────────────────────────
 // Màn trống: gợi ý bắt đầu
@@ -113,209 +113,115 @@ const _eventText = {
   'image_requested': 'Tạo ảnh minh hoạ',
 };
 
-class _MessageBubble extends StatelessWidget {
-  const _MessageBubble({
-    super.key,
-    required this.message,
-    required this.latest,
-    required this.currentResult,
-    required this.busy,
-    required this.finalized,
-    required this.onAnswer,
-    required this.onReview,
-    required this.onImage,
-    this.location,
-  });
+/// Ảnh thợ gửi kèm tin (ảnh vật liệu mẫu).
+class _UserPhoto extends StatelessWidget {
+  const _UserPhoto({required this.photo});
+  final AttachedPhoto photo;
 
-  final ChatMessage message;
+  @override
+  Widget build(BuildContext context) => ClipRRect(
+    borderRadius: BorderRadius.circular(10.r),
+    child: Image.network(
+      photo.thumbUrl,
+      width: 160.w,
+      height: 160.w,
+      fit: BoxFit.cover,
+      errorBuilder: (_, _, _) => SizedBox(
+        width: 160.w,
+        height: 60.h,
+        child: const Icon(Icons.image_outlined, color: Colors.white),
+      ),
+    ),
+  );
+}
 
-  /// Chỉ tin cuối cùng mới bấm được câu trả lời nhanh.
-  final bool latest;
-
-  /// Tin chứa thẻ kết quả mới nhất ("Bản hiện tại").
-  final bool currentResult;
-  final bool busy;
-  final bool finalized;
-  final String? location;
-  final ValueChanged<String> onAnswer;
-  final VoidCallback onReview;
-  final ValueChanged<bool> onImage;
+/// AI hỏi có tạo ảnh minh hoạ không: 2 nút, bấm là làm ngay.
+class _ImageOffer extends StatelessWidget {
+  const _ImageOffer({required this.options, required this.onPick});
+  final List<String> options;
+  final ValueChanged<bool> onPick;
 
   @override
   Widget build(BuildContext context) {
-    // ── Tin thợ: bong bóng xanh bên phải ─────────────────
-    if (message.isUser) {
-      final text = message.text ?? _eventText[message.event] ?? '';
-      return Padding(
-        padding: EdgeInsets.only(bottom: 12.h),
-        child: Row(
-          mainAxisAlignment: MainAxisAlignment.end,
-          crossAxisAlignment: CrossAxisAlignment.end,
-          children: [
-            Flexible(
-              child: ChatBubble(
-                mine: true,
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.end,
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    if (message.photo case final p?)
-                      Padding(
-                        padding: EdgeInsets.only(bottom: 6.h),
-                        child: ClipRRect(
-                          borderRadius: BorderRadius.circular(10.r),
-                          child: Image.network(
-                            p.thumbUrl,
-                            width: 160.w,
-                            height: 160.w,
-                            fit: BoxFit.cover,
-                            errorBuilder: (_, _, _) => SizedBox(
-                              width: 160.w,
-                              height: 60.h,
-                              child: const Icon(Icons.image_outlined, color: Colors.white),
-                            ),
-                          ),
-                        ),
-                      ),
-                    if (text.isNotEmpty)
-                      AppText(text, textColor: Colors.white, textAlign: TextAlign.left, maxLines: null),
-                  ],
-                ),
-              ),
-            ),
-            SizedBox(width: 4.w),
-          ],
-        ),
-      );
-    }
-    // ── Tin AI: chữ thường hoặc thẻ, không viền / không avatar ─
-    return Padding(
-      padding: EdgeInsets.only(bottom: 12.h),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          for (final c in message.contents)
-            Padding(
-              padding: EdgeInsets.only(bottom: 8.h),
-              child: _content(c),
-            ),
-        ],
-      ),
+    Widget chip(Key key, String label, bool yes) => ActionChip(
+      key: key,
+      label: AppText(label, fontSize: 13, textColor: yes ? ColorName.white : ColorName.black33),
+      backgroundColor: yes ? ColorName.primary : ColorName.white,
+      side: BorderSide(color: yes ? ColorName.primary : ColorName.grayE8),
+      shape: const StadiumBorder(),
+      visualDensity: VisualDensity.compact,
+      onPressed: () => onPick(yes),
     );
-  }
-
-  Widget _content(Content c) {
-    final active = latest && !busy && !finalized;
-    return switch (c) {
-      TextContent(:final text) => AppText(
-        text,
-        textColor: ColorName.black07,
-        textAlign: TextAlign.left,
-        maxLines: null,
-        height: 1.35,
-      ),
-      ObservationContent(:final text) => AppText(
-        'Ảnh: $text',
-        textColor: ColorName.gray77,
-        fontStyle: FontStyle.italic,
-        textAlign: TextAlign.left,
-        maxLines: null,
-      ),
-      InquiryContent(:final questions) => active
-          ? InquiryAnswerForm(questions: questions, onAnswer: onAnswer)
-          : Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                for (final q in questions)
-                  Padding(
-                    padding: EdgeInsets.only(bottom: 6.h),
-                    child: Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Container(
-                          margin: EdgeInsets.only(top: 6.h),
-                          width: 6.w,
-                          height: 6.w,
-                          decoration: const BoxDecoration(color: ColorName.primary, shape: BoxShape.circle),
-                        ),
-                        SizedBox(width: 8.w),
-                        Expanded(
-                          child: AppText(q.text, textColor: ColorName.black07, textAlign: TextAlign.left, maxLines: null),
-                        ),
-                      ],
-                    ),
-                  ),
-              ],
-            ),
-      MaterialsContent(:final items, :final dropped) => _ResultCard(
-        items: items,
-        dropped: dropped,
-        current: currentResult,
-        location: location,
-        onReview: onReview,
-      ),
-      ImageOfferContent(:final options) =>
-        active
-            ? Wrap(
-                spacing: 6.w,
-                children: [
-                  AnswerChip(key: const Key('image-yes'), label: options.first, onTap: () => onImage(true)),
-                  AnswerChip(key: const Key('image-no'), label: options.last, onTap: () => onImage(false)),
-                ],
-              )
-            : const SizedBox.shrink(),
-      ImageContent(:final image, :final caption, :final placeholder) => Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          if (image != null)
-            ClipRRect(
-              borderRadius: BorderRadius.circular(16.r),
-              child: Image.network(
-                image.url ?? image.thumbUrl,
-                key: const Key('generated-image'),
-                fit: BoxFit.contain,
-                errorBuilder: (_, _, _) => SizedBox(
-                  height: 120.h,
-                  child: const Center(child: Icon(Icons.broken_image_outlined)),
-                ),
-              ),
-            ),
-          SizedBox(height: 4.h),
-          AppText(
-            caption + (placeholder ? ' · ảnh tạm' : ''),
-            fontSize: 12,
-            textColor: ColorName.gray55,
-            textAlign: TextAlign.left,
-          ),
-        ],
-      ),
-    };
+    return Wrap(
+      spacing: 6.w,
+      runSpacing: 4.h,
+      children: [chip(const Key('image-yes'), options.first, true), chip(const Key('image-no'), options.last, false)],
+    );
   }
 }
 
-/// C5 [6]: câu trả lời đang chạy (bubble tạm): bước → suy nghĩ → chữ chạy dần → khung xương khối sắp có.
-/// Cùng lề / bố cục với tin AI thật để khi thay không nhảy.
-class _LiveTurn extends StatelessWidget {
-  const _LiveTurn({super.key, required this.turn});
-  final AssistantTurnController turn;
+/// Ảnh minh hoạ AI tạo (hoặc ảnh tạm khi chưa có dịch vụ tạo ảnh).
+class _GeneratedImage extends StatelessWidget {
+  const _GeneratedImage({required this.image, required this.caption, required this.placeholder});
+  final AttachedPhoto? image;
+  final String caption;
+  final bool placeholder;
 
   @override
-  Widget build(BuildContext context) {
-    Widget gap(Widget w) => Padding(padding: EdgeInsets.only(bottom: 8.h), child: w);
-    return Padding(
-      padding: EdgeInsets.only(bottom: 12.h),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          if (turn.steps.isNotEmpty) gap(AiProgressSteps(steps: turn.steps)),
-          if (turn.thinking.isNotEmpty) gap(AiThinkingPanel(text: turn.thinking, seconds: turn.thinkingSeconds)),
-          if (turn.text.isNotEmpty) gap(AiStreamingText(text: turn.text, streaming: !turn.done)),
-          if (turn.pending.contains('materials')) gap(const AiSkeletonTable(rows: 3, action: true)),
-          if (turn.pending.contains('inquiry')) gap(const AiSkeletonChoices()),
-        ],
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      if (image case final img?)
+        ClipRRect(
+          borderRadius: BorderRadius.circular(12.r),
+          child: Image.network(
+            img.url ?? img.thumbUrl,
+            key: const Key('generated-image'),
+            fit: BoxFit.contain,
+            errorBuilder: (_, _, _) => SizedBox(
+              height: 120.h,
+              child: const Center(child: Icon(Icons.broken_image_outlined)),
+            ),
+          ),
+        ),
+      SizedBox(height: 4.h),
+      AppText(
+        caption + (placeholder ? ' · ảnh tạm' : ''),
+        fontSize: 12,
+        textColor: ColorName.gray55,
+        textAlign: TextAlign.left,
       ),
-    );
-  }
+    ],
+  );
+}
+
+/// 📍 địa chỉ công trình trên ô nhập (như app cũ).
+class _LocationLine extends StatelessWidget {
+  const _LocationLine(this.location);
+  final String location;
+
+  @override
+  Widget build(BuildContext context) => Align(
+    alignment: Alignment.centerLeft,
+    child: Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Icon(Icons.location_on_outlined, size: 14.sp, color: ColorName.primary),
+        SizedBox(width: 4.w),
+        Flexible(
+          child: AppText(
+            location,
+            fontSize: 12,
+            fontWeight: FontWeight.w500,
+            textColor: ColorName.gray55,
+            textAlign: TextAlign.left,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+          ),
+        ),
+      ],
+    ),
+  );
 }
 
 /// C5 [6]: tin AI vừa về thay bubble tạm thì hiện dần 250 ms; còn lại hiện ngay. Không đổi bố cục / không cắt khung
@@ -354,8 +260,8 @@ class _FadeInState extends State<_FadeIn> with SingleTickerProviderStateMixin {
   Widget build(BuildContext context) => FadeTransition(opacity: _c, child: widget.child);
 }
 
-/// Thẻ kết quả (app cũ: _EstimatorCard): tên + nhãn phiên bản, số to, 📍 vị trí + số khu vực, nút xem.
-/// Số to là số vật liệu (AI không ra tiền; tiền có khi áp vào dự toán).
+/// Thẻ kết quả (app cũ: _EstimatorCard) trên khung `AiResultCard`: nhãn phiên bản, số to, 📍 vị trí + số khu vực,
+/// nút xem. Số to là số vật liệu (AI không ra tiền; tiền có khi áp vào dự toán).
 class _ResultCard extends StatelessWidget {
   const _ResultCard({
     required this.items,
@@ -374,90 +280,77 @@ class _ResultCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final rooms = {for (final l in items) l.room ?? l.roomId};
-    return Container(
-      key: Key(current ? 'result-current' : 'result-old'),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(16.r),
-        boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.07), blurRadius: 8, offset: const Offset(0, 2))],
-      ),
-      padding: EdgeInsets.fromLTRB(16.w, 14.h, 16.w, 14.h),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Row(
-            children: [
-              const Expanded(
-                child: AppText(
-                  'Vật liệu đề xuất',
-                  textAlign: TextAlign.left,
-                  fontWeight: FontWeight.w600,
-                  fontSize: 15,
-                  textColor: ColorName.black07,
-                  maxLines: 1,
-                ),
-              ),
-              SizedBox(width: 8.w),
-              Container(
-                padding: EdgeInsets.symmetric(horizontal: 8.w, vertical: 3.h),
-                decoration: BoxDecoration(
-                  color: (current ? ColorName.primary : ColorName.gray99).withValues(alpha: 0.10),
-                  borderRadius: BorderRadius.circular(20.r),
-                ),
-                child: AppText(
-                  current ? 'Bản hiện tại' : 'Bản trước',
-                  fontSize: 11,
-                  fontWeight: FontWeight.w500,
-                  textColor: current ? ColorName.primary : ColorName.gray77,
-                ),
-              ),
-            ],
+    return Padding(
+      // Thẳng lề với bong bóng AI (avatar 28 + 8).
+      padding: EdgeInsets.only(left: 36.w),
+      child: AiResultCard(
+        key: Key(current ? 'result-current' : 'result-old'),
+        title: 'Vật liệu đề xuất',
+        icon: Icons.inventory_2_outlined,
+        badge: Container(
+          padding: EdgeInsets.symmetric(horizontal: 8.w, vertical: 3.h),
+          decoration: BoxDecoration(
+            color: (current ? ColorName.primary : ColorName.gray99).withValues(alpha: 0.10),
+            borderRadius: BorderRadius.circular(20.r),
           ),
-          SizedBox(height: 8.h),
-          AppText(
-            '${items.length} vật liệu',
-            textAlign: TextAlign.left,
-            fontWeight: FontWeight.w700,
-            fontSize: 26,
-            textColor: ColorName.black07,
-            maxLines: 1,
+          child: AppText(
+            current ? 'Bản hiện tại' : 'Bản trước',
+            fontSize: 11,
+            fontWeight: FontWeight.w500,
+            textColor: current ? ColorName.primary : ColorName.gray77,
           ),
-          SizedBox(height: 6.h),
-          Row(
-            children: [
-              Icon(Icons.location_on_outlined, size: 14.sp, color: ColorName.primary),
-              SizedBox(width: 4.w),
-              Expanded(
-                child: AppText(
-                  location ?? 'Dự án',
-                  textAlign: TextAlign.left,
+        ),
+        action: AppButton(
+          key: const Key('proposal-review'),
+          title: 'Xem danh sách',
+          height: 42,
+          style: const AppButtonStyle(backgroundColor: ColorName.primary, radius: 30),
+          onPressed: onReview,
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisSize: MainAxisSize.min,
+          spacing: 6.h,
+          children: [
+            AppText(
+              '${items.length} vật liệu',
+              textAlign: TextAlign.left,
+              fontWeight: FontWeight.w700,
+              fontSize: 26,
+              textColor: ColorName.black07,
+              maxLines: 1,
+            ),
+            Row(
+              children: [
+                Icon(Icons.location_on_outlined, size: 14.sp, color: ColorName.primary),
+                SizedBox(width: 4.w),
+                Expanded(
+                  child: AppText(
+                    location ?? 'Dự án',
+                    textAlign: TextAlign.left,
+                    fontSize: 13,
+                    textColor: ColorName.gray55,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ),
+                AppText(
+                  '${rooms.length} khu vực',
+                  textAlign: TextAlign.right,
                   fontSize: 13,
                   textColor: ColorName.gray55,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
                 ),
-              ),
-              AppText('${rooms.length} khu vực', textAlign: TextAlign.right, fontSize: 13, textColor: ColorName.gray55),
-            ],
-          ),
-          if (dropped.isNotEmpty)
-            AppText(
-              'Đã bỏ ${dropped.length} gợi ý không có trong catalog.',
-              fontSize: 12,
-              textColor: Colors.orange.shade800,
-              textAlign: TextAlign.left,
-              padding: EdgeInsets.only(top: 6.h),
+              ],
             ),
-          SizedBox(height: 14.h),
-          AppButton(
-            key: const Key('proposal-review'),
-            title: 'Xem danh sách',
-            height: 44,
-            style: const AppButtonStyle(backgroundColor: ColorName.primary, radius: 30),
-            onPressed: onReview,
-          ),
-        ],
+            if (dropped.isNotEmpty)
+              AppText(
+                'Đã bỏ ${dropped.length} gợi ý không có trong catalog.',
+                fontSize: 12,
+                textColor: Colors.orange.shade800,
+                textAlign: TextAlign.left,
+              ),
+          ],
+        ),
       ),
     );
   }
