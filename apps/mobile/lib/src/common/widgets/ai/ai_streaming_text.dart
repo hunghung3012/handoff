@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 
 import '../../gen/colors.gen.dart';
+import '../../extension/theme_context_x.dart';
 
 /// C5 [5]: chữ của bubble AI đang chạy dần; cuối có con trỏ `▍` nhấp nháy 500 ms khi [streaming].
 /// Hỗ trợ đoạn **in đậm** (`**…**`).
@@ -49,7 +50,13 @@ class _AiStreamingTextState extends State<AiStreamingText> {
 
   @override
   Widget build(BuildContext context) {
-    final style = TextStyle(fontSize: widget.fontSize.sp, height: 1.35, color: widget.color ?? ColorName.black07);
+    // Cùng kiểu chữ với tin AI thật (AppText: Roboto w400) để khi thay không đổi độ đậm.
+    final style = context.textTheme.regular.copyWith(
+      fontSize: widget.fontSize.sp,
+      fontWeight: FontWeight.w400,
+      height: 1.35,
+      color: widget.color ?? ColorName.black07,
+    );
     return Text.rich(
       TextSpan(
         style: style,
