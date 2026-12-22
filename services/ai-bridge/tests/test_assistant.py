@@ -64,6 +64,11 @@ def test_assistant_via_bridge(assistant_provider, fake_codex, scenario, stream):
     from assistant.prompts import get_library
 
     provider, settings = assistant_provider
+
+    def work_turns():
+        """C6 [2b]: bỏ lượt phân loại phạm vi (lớp 1) khi đếm lượt làm việc của agent."""
+        return [t for t in fake_codex("turn/start")
+                if "scope_check" not in t["params"]["outputSchema"]["properties"]["calls"]["items"]["properties"]["name"]["enum"]]
     catalog = Mock(spec=CatalogClient)
     catalog.categories.return_value = [{"id": "tile", "name": "Gạch lát nền"}]
     events = []
@@ -73,7 +78,7 @@ def test_assistant_via_bridge(assistant_provider, fake_codex, scenario, stream):
         req = ChatRequest(context={"project_name": "Phòng thử"}, text="Tư vấn gạch")
         result = agent.chat(req, emit=emit)
         assert result.message == "Bạn muốn chọn loại gạch nào?" and result.tool_calls == 1
-        first, second = fake_codex("turn/start")
+        first, second = work_turns()
         history = [json.loads(part["text"]) for part in second["params"]["input"]]
         call = history[-2]["tool_calls"][0]
         assert call["function"]["name"] == "list_material_categories"
@@ -89,11 +94,11 @@ def test_assistant_via_bridge(assistant_provider, fake_codex, scenario, stream):
         result = agent.chat(req, emit=emit)
         assert result.message == "Đã ghép cột" and not result.dropped
         assert result.mappings[0].columns == {"name": 0, "unit": 1}
-        assert len(fake_codex("turn/start")) == 1
+        assert len(work_turns()) == 1
 
     assert result.model == "bridge:test-model"
     assert len(fake_codex("initialize")) == 1
-    for turn in fake_codex("turn/start"):
+    for turn in work_turns():
         calls = turn["params"]["outputSchema"]["properties"]["calls"]
         assert calls["minItems"] == 1
         assert "reply" in calls["items"]["properties"]["name"]["enum"]

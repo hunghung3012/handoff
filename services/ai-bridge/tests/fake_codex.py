@@ -72,12 +72,16 @@ def image_output(scenario, ids):
 def assistant_reply(scenario, params):
     """C5 [5]: C5 tra nhóm trước khi trả lời, C6 trả cách ghép cột cho bảng thử."""
     name = "reply"
-    if scenario == "importer":
-        args = {"message": "Đã ghép cột", "ready": False, "mappings": [
+    enum = (((params.get("outputSchema") or {}).get("properties") or {}).get("calls") or {}).get("items", {})
+    if "scope_check" in ((enum.get("properties") or {}).get("name") or {}).get("enum", []):
+        # C6 [2b]: lớp 1 phân loại phạm vi của assistant.
+        name, args = "scope_check", {"scope": "in", "reason": "hỏi về vật liệu"}
+    elif scenario == "importer":
+        args = {"scope": "in", "message": "Đã ghép cột", "ready": False, "mappings": [
             {"sheet": "BG", "first_row": 2, "columns": {"name": 0, "unit": 1}},
         ]}
     elif json.loads(params["input"][-1]["text"])["role"] == "tool":
-        args = {"stage": "gather", "message": "Bạn muốn chọn loại gạch nào?"}
+        args = {"scope": "in", "stage": "gather", "message": "Bạn muốn chọn loại gạch nào?"}
     else:
         name, args = "list_material_categories", {}
     return json.dumps({"calls": [{"name": name, "args_json": json.dumps(args, ensure_ascii=False)}]},
