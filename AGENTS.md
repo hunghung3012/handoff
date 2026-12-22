@@ -70,7 +70,12 @@ cd apps/mobile        && flutter analyze && flutter test
 - Cập nhật doc liên quan trong `docs/` (bảng nghiệp vụ, trạng thái, API) **trong cùng commit**.
 - Ghi nguồn ý tưởng nếu lấy từ app tham khảo: xem `docs/05-references/sources.md`.
 
-## 7. Làm theo kế hoạch của AI khác
+## 7. Claude lên kế hoạch, Codex code
 
+Quy trình chuẩn cho mọi việc code (hung chốt 22/12/2026): [`README.md`](README.md#quy-trình-làm-việc-với-ai-hung-chốt-22122026).
+**Claude**: lên kế hoạch, giao Codex bằng `scripts/codex.mjs`, kiểm tra; chỉ tự code khi việc nhỏ hoặc Codex làm không được.
+Cách gọi: [`docs/ai-handoff/README.md`](docs/ai-handoff/README.md).
+
+**AI code (Codex…)**:
 Được giao 1 file trong `docs/ai-handoff/plans/`: đọc [`docs/ai-handoff/PROTOCOL.md`](docs/ai-handoff/PROTOCOL.md) trước
 (commit theo bước, đánh dấu mã bước, báo cáo, không merge). Cách dùng: [`docs/ai-handoff/README.md`](docs/ai-handoff/README.md).

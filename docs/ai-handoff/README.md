@@ -10,7 +10,45 @@ từng commit rồi mới merge vào `main`.
 | `plans/<mã>-<tên>.md` | AI kiến trúc | 1 file / việc, theo mẫu [`plans/_TEMPLATE.md`](plans/_TEMPLATE.md). Chỉ ghi phần riêng của việc đó. |
 | `reports/<mã>-<tên>.md` | AI code | Báo cáo khi xong (mẫu trong PROTOCOL mục 6). AI kiến trúc đọc file này trước khi review. |
 
-## Prompt dán cho AI code (chỉ đổi tên file kế hoạch)
+## Claude giao việc cho Codex (từ 22/12/2026)
+
+Claude gọi Codex bằng [`scripts/codex.mjs`](../../scripts/codex.mjs), hung không phải dán prompt. Script đi qua
+`codex app-server` nên hung thấy cuộc trò chuyện trong app Codex. Đừng dùng `codex exec`: app ẩn các cuộc đó.
+
+**Một thư mục cố định:** `D:\GraduationProject\DATN\handoff-codex`, là git worktree của repo này. Script luôn mở Codex ở đó,
+nên mọi cuộc nằm chung một chỗ trong app, và Codex không đụng vào `handoff` hay `handoff-main`.
+
+- Mỗi lúc chỉ một việc dùng thư mục này. Trước khi giao: `git -C ../handoff-codex status -sb`. Còn thay đổi chưa commit, hoặc đang
+  ở nhánh của việc khác chưa xong, thì chờ hoặc hỏi, không đổi nhánh đè lên.
+- Một nhánh chỉ mở được ở một worktree, nên nhánh đang làm phải mở ở `handoff-codex`. Xong việc thì
+  `git switch --detach origin/main` để trả chỗ.
+- Tạo lại nếu mất: `git worktree add --detach ../handoff-codex origin/main`, rồi `uv sync` (từng service Python),
+  `pnpm install --frozen-lockfile` (gateway), `flutter pub get` (mobile). Đổi thư viện thì Claude chạy lại các lệnh này.
+
+**Cách gọi** (Bash, đứng ở `handoff-codex`):
+
+```bash
+git fetch origin main && git switch -c feature/<mã>-<tên> origin/main     # rồi commit file kế hoạch
+node scripts/codex.mjs start --name "<mã>: <tên việc>" --write \
+  --dir "$LOCALAPPDATA/uv/cache" --dir "C:/flutter/bin/cache" \
+  "Đọc AGENTS.md, docs/ai-handoff/PROTOCOL.md, rồi làm đúng bước [1] của docs/ai-handoff/plans/<mã>-<tên>.md. Không commit. Chỗ nào không khớp thì dừng và hỏi." </dev/null
+node scripts/codex.mjs send <mã cuộc> --write --dir … "Sửa: …"            # nhắn tiếp đúng cuộc đó
+node scripts/codex.mjs list                                               # các cuộc trong thư mục cố định
+```
+
+- Mỗi việc một cuộc, có `--name` rõ ràng. Lượt dài thì chạy nền; quá `--minutes` (mặc định 30) script tự dừng lượt.
+- Model mặc định `gpt-6.3-astra`; đổi bằng `--model` lúc `start` rồi giữ nguyên cả cuộc. Mức suy nghĩ: `--effort`.
+- Đừng để hai bên cùng nhắn vào một cuộc trong lúc Codex đang chạy.
+
+**Quyền:** không có `--write` thì Codex chỉ đọc. Có `--write` thì sửa được trong `handoff-codex`, mạng tắt (`--network` để bật).
+Codex báo thiếu quyền ghi thư mục nào thì cho bằng `--dir` (hung đã đồng ý), trừ `.git`, `.secrets`, `.codex` và chỗ chứa khoá.
+Không dùng chế độ bỏ sandbox. Đã thử 22/12/2026, hai `--dir` ở trên đủ để Codex tự chạy `uv run pytest`, `pnpm typecheck`,
+`flutter analyze --no-pub` và `flutter test --no-pub`.
+
+**Commit do Claude làm:** sandbox chặn Codex ghi `.git`. Mỗi bước: Codex sửa và chạy test → Claude xem `git diff`, kiểm test →
+Claude commit theo mã bước. Cho Codex sửa một bước tối đa 2 lần; vẫn sai hoặc không làm thì Claude tự làm bước đó.
+
+## Prompt dán cho AI code khác (chỉ đổi tên file kế hoạch)
 
 ```
 Đọc AGENTS.md, docs/ai-handoff/PROTOCOL.md, rồi làm đúng docs/ai-handoff/plans/<mã>-<tên>.md.

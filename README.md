@@ -49,6 +49,25 @@ handoff/
 └── .github/workflows/        # CI: test cả 3 phần
 ```
 
+## Quy trình làm việc với AI (hung chốt 22/12/2026)
+
+> khung là tao giao việc , m hỏi , xong thì m ự lên kế hoạch chi tiét, giao việc, kiểm tra, nếu nó sai hoặc nó ko chịu làm thì m sẽ thực hiện, sau đó kiểm tra toàn bộ lại rồi thông báo
+> nếu giữa chừng có sai sót hay cần tham khảo ý kiến của tao thì nhắn lại thôi
+> và cho m toàn quyền thực hiện
+
+Áp dụng cho mọi việc code, mục đích là đỡ tốn token Claude:
+
+1. **hung giao việc.**
+2. **Claude hỏi lại** những câu cần thiết, gộp một lần, kèm đề xuất.
+3. **Claude lên kế hoạch chi tiết** trong `docs/ai-handoff/plans/`.
+4. **Claude giao Codex code** theo từng bước của kế hoạch.
+5. **Claude kiểm tra** từng bước. Codex làm sai thì bảo sửa; vẫn sai hoặc không chịu làm thì Claude tự làm.
+6. **Claude kiểm tra lại toàn bộ** (diff, test, chạy app), gộp vào `main`, rồi báo hung.
+7. Giữa chừng có sai sót hoặc cần ý kiến thì nhắn hung. Còn lại Claude tự làm, không cần hỏi từng bước.
+
+Việc nhỏ (vài dòng, hỏi đáp) Claude làm luôn, vì giao việc còn tốn hơn. Cách gọi Codex, thư mục cố định và quyền:
+[`docs/ai-handoff/README.md`](docs/ai-handoff/README.md). Luật cho AI code: [`PROTOCOL.md`](docs/ai-handoff/PROTOCOL.md).
+
 ## Cài đặt lần đầu
 
 Máy dev cần thêm PostgreSQL: xem [`docs/setup/local-environment.md`](docs/setup/local-environment.md).
