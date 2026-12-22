@@ -7,6 +7,7 @@ import '../../common/common.dart';
 import '../../common/utils/download/save_file.dart';
 import '../../core/di/injector.dart';
 import '../../core/network/api_exception.dart';
+import '../../core/photos/project_photos_repository.dart';
 import '../../core/result/result.dart';
 import '../estimates/data/estimates_repository.dart' show Json;
 import 'change_order_qr.dart';
@@ -18,7 +19,7 @@ String _vietnamTime(String iso) {
   return DateFormat('HH:mm dd/MM/yyyy').format(time);
 }
 
-/// G4 [6]: thẻ phát sinh đã xuất dùng chung cho thợ và khách.
+/// G4 [7]: thẻ phát sinh dùng chung, chỉ thợ được ghi nhận tiền mặt khi chưa đủ.
 class ChangeOrderPaymentCard extends StatelessWidget {
   const ChangeOrderPaymentCard({
     super.key,
@@ -26,12 +27,14 @@ class ChangeOrderPaymentCard extends StatelessWidget {
     required this.details,
     required this.payment,
     required this.repo,
+    this.onRecordCash,
   });
 
   final String title;
   final Widget details;
   final Json payment;
   final ChangeOrdersRepository repo;
+  final VoidCallback? onRecordCash;
 
   @override
   Widget build(BuildContext context) {
@@ -72,11 +75,23 @@ class ChangeOrderPaymentCard extends StatelessWidget {
           Divider(height: 32.h, color: border),
           if (payment['status'] == 'paid')
             _paid()
-          else
+          else ...[
+            if (onRecordCash != null && (payment['status'] == 'pending' || payment['status'] == 'partial')) ...[
+              AppButton(
+                key: Key('co-cash-${payment['requestId']}'),
+                title: 'Đã nhận tiền mặt',
+                buttonType: ButtonType.outline,
+                prefixIcon: const Icon(Icons.payments_outlined, color: ColorName.primary),
+                spacing: 8,
+                onPressed: onRecordCash!,
+              ),
+              SizedBox(height: 16.h),
+            ],
             _TransferInstructions(payment: payment, repo: repo, accent: accent),
+          ],
           if (transactions.isNotEmpty) ...[
             SizedBox(height: 20.h),
-            const AppText('Lịch sử chuyển khoản', textAlign: TextAlign.left, fontSize: 16, fontWeight: FontWeight.w700),
+            const AppText('Lịch sử thanh toán', textAlign: TextAlign.left, fontSize: 16, fontWeight: FontWeight.w700),
             for (final tx in transactions) ...[SizedBox(height: 8.h), _TransactionRow(transaction: tx)],
           ],
         ],
@@ -137,7 +152,7 @@ class ChangeOrderPaymentCard extends StatelessWidget {
   }
 }
 
-/// G4 [6]: trình bày QR và thông tin nhận tiền theo chiều rộng thực của thẻ.
+/// G4 [7]: khởi tạo lại lựa chọn QR khi số còn thiếu thay đổi.
 class _TransferInstructions extends StatelessWidget {
   const _TransferInstructions({required this.payment, required this.repo, required this.accent});
 
@@ -151,10 +166,16 @@ class _TransferInstructions extends StatelessWidget {
     final received = payment['receivedVnd'] as int;
     final bank = payment['bank'] as Json;
     final requestId = payment['requestId'] as String;
+    final remaining = payment['remainingVnd'] as int;
     final qr = Container(
       decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(16.r)),
       padding: EdgeInsets.all(10.r),
-      child: ChangeOrderQr(key: ValueKey((requestId, payment['qrAmountVnd'])), repo: repo, requestId: requestId),
+      child: ChangeOrderQr(
+        key: ValueKey((requestId, remaining)),
+        repo: repo,
+        requestId: requestId,
+        remainingVnd: remaining,
+      ),
     );
     final info = Column(
       children: [
@@ -179,7 +200,7 @@ class _TransferInstructions extends StatelessWidget {
         if (payment['status'] == 'partial') ...[
           SizedBox(height: 12.h),
           AppText(
-            'Còn thiếu ${vnd(payment['remainingVnd'] as int)}',
+            'Còn thiếu ${vnd(remaining)}',
             textAlign: TextAlign.left,
             fontWeight: FontWeight.w700,
             textColor: accent,
@@ -252,7 +273,7 @@ class _TransferInstructions extends StatelessWidget {
   );
 }
 
-/// G4 [6]: mỗi lần nhận tiền một dòng, luôn thấy số tiền khi cuộn ngang nội dung dài.
+/// G4 [7]: phân biệt tiền mặt có bằng chứng với chuyển khoản có mã giao dịch.
 class _TransactionRow extends StatelessWidget {
   const _TransactionRow({required this.transaction});
   final Json transaction;
@@ -260,43 +281,62 @@ class _TransactionRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final tx = transaction;
+    final cash = tx['method'] == 'cash';
+    final color = cash ? Colors.blue : Colors.green;
     final details = [
       _vietnamTime(tx['transactionAt'] as String),
-      tx['gateway'],
-      tx['referenceCode'] ?? tx['providerTxId'],
-      tx['content'],
+      if (!cash) ...[tx['gateway'], tx['referenceCode'] ?? tx['providerTxId'], tx['content']],
     ].join('  ·  ');
     return Container(
       key: Key('co-transaction-${tx['providerTxId']}'),
       padding: EdgeInsets.symmetric(horizontal: 12.w, vertical: 12.h),
       decoration: BoxDecoration(
-        color: Colors.green.shade50,
-        border: Border.all(color: Colors.green.shade200),
+        color: color.shade50,
+        border: Border.all(color: color.shade200),
         borderRadius: BorderRadius.circular(12.r),
       ),
-      child: Row(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Expanded(
-            child: Tooltip(
-              message: details,
-              child: SingleChildScrollView(
-                scrollDirection: Axis.horizontal,
-                child: AppText(details, fontSize: 13, maxLines: 1),
+          Row(
+            children: [
+              Expanded(
+                child: AppText(
+                  cash ? 'Tiền mặt' : 'Chuyển khoản',
+                  textAlign: TextAlign.left,
+                  fontSize: 14,
+                  fontWeight: FontWeight.w700,
+                  textColor: color.shade900,
+                ),
               ),
+              SizedBox(width: 8.w),
+              Flexible(
+                child: AppText(
+                  vnd(tx['amountVnd'] as int),
+                  textColor: color.shade900,
+                  fontSize: 14,
+                  fontWeight: FontWeight.w700,
+                  maxLines: 1,
+                  enableAutoResize: true,
+                ),
+              ),
+            ],
+          ),
+          SizedBox(height: 6.h),
+          Tooltip(
+            message: details,
+            child: SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              child: AppText(details, fontSize: 13, maxLines: 1),
             ),
           ),
-          SizedBox(width: 10.w),
-          ConstrainedBox(
-            constraints: BoxConstraints(maxWidth: 150.w),
-            child: AppText(
-              vnd(tx['amountVnd'] as int),
-              textColor: Colors.green.shade900,
-              fontSize: 14,
-              fontWeight: FontWeight.w700,
-              maxLines: 1,
-              enableAutoResize: true,
-            ),
-          ),
+          if (cash) ...[
+            if (tx['note'] case final String note) ...[
+              SizedBox(height: 6.h),
+              AppText(note, textAlign: TextAlign.left, fontSize: 14),
+            ],
+            PhotoThumbs(photos: AttachedPhoto.listFrom(tx['photos'])),
+          ],
         ],
       ),
     );

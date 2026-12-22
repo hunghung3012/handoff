@@ -2,10 +2,15 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
 
+import 'package:dio/dio.dart' show CancelToken;
 import 'package:flutter/cupertino.dart' show CupertinoDialogAction;
 import 'package:flutter/material.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:handoff_mobile/src/common/common.dart' show PhotoAttachField, UploadFile;
+import 'package:handoff_mobile/src/core/di/injector.dart';
+import 'package:handoff_mobile/src/core/network/api_exception.dart';
+import 'package:handoff_mobile/src/core/photos/project_photos_repository.dart';
 import 'package:handoff_mobile/src/core/result/result.dart';
 import 'package:handoff_mobile/src/features/change_orders/change_order_page.dart';
 import 'package:handoff_mobile/src/features/change_orders/change_orders_tab.dart';
@@ -22,23 +27,62 @@ class _QrRepo extends ChangeOrdersRepository {
   _QrRepo(super.api);
 
   @override
-  Future<Result<Uint8List>> qrSvg(String requestId) async {
+  Future<Result<Uint8List>> qrSvg(String requestId, {int? amount}) async {
     expect(requestId, 'req1');
+    expect(amount, isNull);
     return Ok(
       utf8.encode('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 2 2"><rect width="1" height="1"/></svg>'),
     );
   }
 }
 
+/// G4 [7]: giữ repository thật để kiểm tra cả query QR và loại ảnh gửi gateway.
+class _PaymentApi extends FakeApi {
+  _PaymentApi(Routes routes) : super(getIt(), routes);
+  final qrPaths = <String>[];
+  bool failUpload = false;
+  bool rejectCash = false;
 
-/// G4 [7]: thẻ thanh toán: QR theo mọi yêu cầu, luồng SSE mở mãi (không tự kết nối lại trong test).
+  @override
+  Future<Result<T>> post<T>(String path, Object? body, T Function(dynamic json) parse) async {
+    if (rejectCash && path.endsWith('/cash')) {
+      return Err(const ApiException('CONFLICT', 'Yêu cầu đã thanh toán đủ hoặc đã huỷ', status: 409));
+    }
+    return super.post(path, body, parse);
+  }
+
+  @override
+  Future<Result<Uint8List>> getBytes(String path, {void Function(double)? onProgress}) async {
+    qrPaths.add(path);
+    return Ok(
+      utf8.encode('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 2 2"><rect width="1" height="1"/></svg>'),
+    );
+  }
+
+  @override
+  Future<Result<T>> upload<T>(
+    String path, {
+    required Map<String, String> fields,
+    required List<(List<int>, String)> files,
+    required T Function(dynamic json) parse,
+    void Function(double)? onProgress,
+    CancelToken? cancelToken,
+  }) async {
+    expect(path, '/v1/projects/p1/photos');
+    expect(fields['kind'], 'payment');
+    if (failUpload) return Err(const ApiException('UPLOAD_FAILED', 'Lỗi tải ảnh'));
+    return Ok(parse({
+      'items': [
+        {'id': 'proof1', 'thumbUrl': 'https://example.test/proof1.jpg'},
+      ],
+    }));
+  }
+}
+
+/// G4 [7]: giữ kết nối SSE mở để kiểm tra việc tải lại chủ động sau khi nhận tiền mặt.
 class _PayRepo extends ChangeOrdersRepository {
   _PayRepo(super.api);
   final events = StreamController<Json>.broadcast();
-
-  @override
-  Future<Result<Uint8List>> qrSvg(String requestId) async =>
-      Ok(utf8.encode('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 2 2"><rect width="1" height="1"/></svg>'));
 
   @override
   Stream<Json> paymentEvents(String projectId) => events.stream;
@@ -88,6 +132,24 @@ Routes _paymentRoutes() => {
     ],
   },
 };
+
+/// G4 [7]: mở thẻ phát sinh trên màn hình điện thoại, dùng chung API giả cho ảnh và thanh toán.
+Future<_PaymentApi> _openPayment(WidgetTester t, Routes routes, {bool contractor = true}) async {
+  await t.binding.setSurfaceSize(const Size(393, 852));
+  addTearDown(() => t.binding.setSurfaceSize(null));
+  await bootWithFakeApi(routes, signIn: false);
+  final api = _PaymentApi(routes);
+  getIt
+    ..unregister<ProjectPhotosRepository>()
+    ..registerSingleton(ProjectPhotosRepository(api));
+  final repo = _PayRepo(api);
+  addTearDown(repo.events.close);
+  await t.pumpWidget(uiApp(Scaffold(
+    body: ChangeOrdersTab(projectId: 'p1', isContractor: contractor, repo: repo),
+  )));
+  await t.pumpAndSettle();
+  return api;
+}
 
 Routes _routes() => {
   '/v1/projects/p1/rooms': (_) => {
@@ -275,8 +337,9 @@ void main() {
     await t.binding.setSurfaceSize(const Size(900, 2600));
     addTearDown(() => t.binding.setSurfaceSize(null));
     for (final contractor in [true, false]) {
-      final api = await bootWithFakeApi(_paymentRoutes(), signIn: false);
-      final repo = _PayRepo(api);
+      final routes = _paymentRoutes();
+      await bootWithFakeApi(routes, signIn: false);
+      final repo = _PayRepo(_PaymentApi(routes));
       await t.pumpWidget(uiApp(Scaffold(
         body: ChangeOrdersTab(projectId: 'p1', isContractor: contractor, canCreate: contractor, repo: repo),
       )));
@@ -284,6 +347,8 @@ void main() {
       expect(find.text('Trả một phần'), findsOneWidget);
       expect(find.text('Còn thiếu 1.000.000 đ'), findsOneWidget);
       expect(find.text('QR đã đổi sang phần còn thiếu'), findsOneWidget);
+      expect(find.text('Đã nhận tiền mặt'), contractor ? findsOneWidget : findsNothing);
+      expect(find.byKey(const Key('co-cash-REQB')), findsNothing);
       expect(find.byKey(const Key('co-copy-code-REQA')), findsOneWidget);
       expect(find.byType(SvgPicture), findsOneWidget); // chỉ khoản chưa đủ mới có QR
       expect(find.text('Đã thanh toán'), findsOneWidget);
@@ -296,5 +361,154 @@ void main() {
       expect(find.byKey(const Key('new-change-order')), contractor ? findsOneWidget : findsNothing);
       await repo.events.close();
     }
+  });
+
+  testWidgets('G4 [7]: nhận toàn bộ còn thiếu cần bằng chứng, tải lại lịch sử tiền mặt và chuyển khoản', (t) async {
+    final transfer = {..._tx('t1', 1000000), 'method': 'transfer'};
+    var payment = _payment('REQA', 'partial', 2000000, 1000000, [transfer]);
+    Object? posted;
+    final api = await _openPayment(t, {
+      '/v1/projects/p1/change-orders': (_) => {
+        'items': [_manual('co3', 3, payment)],
+      },
+      'POST /v1/bank-transfers/REQA/cash': (body) {
+        posted = body;
+        return payment = _payment('REQA', 'paid', 2000000, 2000000, [
+          transfer,
+          {..._tx('cash1', 1000000), 'method': 'cash', 'note': 'Nhận tại nhà'},
+        ]);
+      },
+    });
+    await t.tap(find.byKey(const Key('co-cash-REQA')));
+    await t.pumpAndSettle();
+    expect(find.text('Toàn bộ (1.000.000 đ)'), findsOneWidget);
+    expect(find.text('Số tiền'), findsNothing);
+    final save = find.byKey(const Key('co-cash-save'));
+    final note = find.byKey(const Key('co-cash-note'));
+    await t.enterText(note, '   ');
+    await t.tap(save);
+    await t.pumpAndSettle();
+    expect(find.text('Cần ghi chú hoặc ảnh'), findsOneWidget);
+    expect(api.writes, isEmpty);
+    await t.enterText(note, ' Nhận tại nhà ');
+    await t.pumpAndSettle();
+    await t.tap(save);
+    await t.pumpAndSettle();
+    expect(api.writes, ['POST /v1/bank-transfers/REQA/cash']);
+    expect(posted, {'full': true, 'note': 'Nhận tại nhà', 'photoIds': []});
+    expect(find.byKey(const Key('co-cash-REQA')), findsNothing);
+    expect(find.byKey(const Key('co-receipt-REQA')), findsOneWidget);
+    expect(find.text('Tiền mặt'), findsOneWidget);
+    expect(find.text('Nhận tại nhà'), findsOneWidget);
+    expect(find.text('Chuyển khoản'), findsOneWidget);
+    Color? background(String id) =>
+        (t.widget<Container>(find.byKey(Key('co-transaction-$id'))).decoration as BoxDecoration).color;
+    expect(background('cash1'), Colors.blue.shade50);
+    expect(background('t1'), Colors.green.shade50);
+  });
+
+  testWidgets('G4 [7]: nhận một phần kiểm tra giới hạn, thử lại ảnh lỗi và gửi ảnh thay ghi chú', (t) async {
+    Object? posted;
+    final transfer = _tx('t1', 1000000);
+    var payment = _payment('REQA', 'partial', 2000000, 1000000, [transfer]);
+    final api = await _openPayment(t, {
+      '/v1/projects/p1/change-orders': (_) => {
+        'items': [_manual('co3', 3, payment)],
+      },
+      'POST /v1/bank-transfers/REQA/cash': (body) {
+        posted = body;
+        return payment = _payment('REQA', 'partial', 2000000, 1350000, [
+          transfer,
+          {
+            ..._tx('cash2', 350000),
+            'method': 'cash',
+            'photos': [
+              {'id': 'proof1', 'thumbUrl': 'https://example.test/proof1.jpg'},
+            ],
+          },
+        ]);
+      },
+    });
+    await t.tap(find.byKey(const Key('co-cash-REQA')));
+    await t.pumpAndSettle();
+    await t.tap(find.widgetWithText(CheckboxListTile, 'Toàn bộ (1.000.000 đ)'));
+    await t.pumpAndSettle();
+    final amount = find.byType(TextField).first;
+    final save = find.byKey(const Key('co-cash-save'));
+    for (final value in ['0', '1000001']) {
+      await t.enterText(amount, value);
+      await t.pumpAndSettle();
+      expect(find.text('Nhập từ 1 đ đến 1.000.000 đ'), findsOneWidget);
+      await t.tap(save);
+      expect(api.writes, isEmpty);
+    }
+    await t.enterText(amount, '350000');
+    await t.pumpAndSettle();
+    expect(find.text('350.000'), findsOneWidget);
+    final controller = t.widget<PhotoAttachField>(find.byType(PhotoAttachField)).controller;
+    expect(controller.max, 5);
+    api.failUpload = true;
+    await controller.uploads.start([UploadFile('proof.jpg', Uint8List(1))], label: 'Ảnh');
+    await t.pumpAndSettle();
+    await t.tap(save);
+    await t.pumpAndSettle();
+    expect(find.text('Hãy tải lại hoặc bỏ ảnh bị lỗi trước khi lưu'), findsOneWidget);
+    expect(api.writes, isEmpty);
+    api.failUpload = false;
+    await t.tap(find.byKey(const Key('upload-retry-0')));
+    await t.pumpAndSettle();
+    await t.tap(save);
+    await t.pumpAndSettle();
+    expect(posted, {'full': false, 'amountVnd': 350000, 'photoIds': ['proof1']});
+    expect(api.writes, ['POST /v1/bank-transfers/REQA/cash']);
+    expect(find.text('Chuyển toàn bộ (650.000 đ)'), findsOneWidget);
+    final thumb = find.byKey(const Key('thumb-proof1'));
+    await t.ensureVisible(thumb);
+    await t.pumpAndSettle();
+    await t.tap(thumb);
+    await t.pumpAndSettle();
+    expect(find.byType(InteractiveViewer), findsOneWidget);
+  });
+
+  testWidgets('G4 [7]: giữ ghi chú trong hộp khi gateway từ chối ghi tiền mặt', (t) async {
+    final api = await _openPayment(t, _paymentRoutes());
+    api.rejectCash = true;
+    await t.tap(find.byKey(const Key('co-cash-REQA')));
+    await t.pumpAndSettle();
+    await t.enterText(find.byKey(const Key('co-cash-note')), 'Đã nhận tại công trình');
+    await t.tap(find.byKey(const Key('co-cash-save')));
+    await t.pumpAndSettle();
+    expect(find.text('Yêu cầu đã thanh toán đủ hoặc đã huỷ'), findsOneWidget);
+    expect(find.text('Đã nhận tại công trình'), findsOneWidget);
+  });
+
+  testWidgets('G4 [7]: khách đổi QR một phần sau 400 ms, không dùng mã cũ hay gửi số tiền sai', (t) async {
+    final api = await _openPayment(t, _paymentRoutes(), contractor: false);
+    const path = '/v1/bank-transfers/REQA/qr.svg';
+    expect(api.qrPaths, [path]);
+    final full = find.widgetWithText(CheckboxListTile, 'Chuyển toàn bộ (1.000.000 đ)');
+    await t.ensureVisible(full);
+    await t.pumpAndSettle();
+    await t.tap(full);
+    await t.pumpAndSettle();
+    expect(find.byType(SvgPicture), findsNothing);
+    final amount = find.byType(TextField);
+    await t.enterText(amount, '45000');
+    await t.pump(const Duration(milliseconds: 300));
+    await t.enterText(amount, '450000');
+    await t.pump(const Duration(milliseconds: 399));
+    expect(api.qrPaths, [path]);
+    await t.pump(const Duration(milliseconds: 1));
+    await t.pumpAndSettle();
+    expect(api.qrPaths, [path, '$path?amount=450000']);
+    expect(find.byType(SvgPicture), findsOneWidget);
+    await t.enterText(amount, '1000001');
+    await t.pump(const Duration(milliseconds: 500));
+    expect(find.byType(SvgPicture), findsNothing);
+    expect(api.qrPaths, hasLength(2));
+    await t.tap(full);
+    await t.pumpAndSettle();
+    expect(api.qrPaths, [path, '$path?amount=450000', path]);
+    expect(find.byType(SvgPicture), findsOneWidget);
   });
 }

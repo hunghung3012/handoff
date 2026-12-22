@@ -10,6 +10,7 @@ import '../../core/photos/project_photos_repository.dart';
 import '../../core/result/result.dart';
 import '../estimates/data/estimates_repository.dart' show Json;
 import '../estimates/presentation/estimates_tab.dart' show surfaceLabel;
+import 'cash_payment_dialog.dart';
 import 'change_order_page.dart';
 import 'change_order_payment_card.dart';
 import 'change_order_qr.dart';
@@ -246,6 +247,23 @@ class ChangeOrdersTabState extends State<ChangeOrdersTab> {
     }
   }
 
+  /// G4 [7]: tải lại cả số còn thiếu và lịch sử sau khi ghi tiền mặt, kể cả khi mất SSE.
+  Future<void> _recordCash(Json payment) async {
+    final saved = await showDialog<bool>(
+      context: context,
+      barrierDismissible: false,
+      builder: (_) => CashPaymentDialog(
+        projectId: widget.projectId,
+        requestId: payment['requestId'] as String,
+        remainingVnd: payment['remainingVnd'] as int,
+        repo: _repo,
+      ),
+    );
+    if (!mounted || saved != true) return;
+    widget.onChanged?.call();
+    await _loader.load();
+  }
+
   @override
   Widget build(BuildContext context) => AsyncView<List<Json>>(
     loader: _loader,
@@ -462,6 +480,7 @@ class ChangeOrdersTabState extends State<ChangeOrdersTab> {
         details: details,
         payment: payment,
         repo: _repo,
+        onRecordCash: widget.isContractor ? () => _recordCash(payment) : null,
       );
     }
     final (label, color) = status == 'approved'

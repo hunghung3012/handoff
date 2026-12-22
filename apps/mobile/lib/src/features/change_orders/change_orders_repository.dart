@@ -59,8 +59,23 @@ class ChangeOrdersRepository {
   /// G4 [5]: xuất nháp và nhận transferRequestId để mở QR.
   Future<Result<Json>> export(String id) => _api.post('/v1/change-orders/$id/export', const {}, (j) => j as Json);
 
-  /// G4 [5]: ảnh VietQR do gateway dựng theo số tiền còn thiếu.
-  Future<Result<Uint8List>> qrSvg(String requestId) => _api.getBytes('/v1/bank-transfers/$requestId/qr.svg');
+  /// G4 [7]: để gateway lấy số còn thiếu khi thợ xác nhận nhận toàn bộ bằng tiền mặt.
+  Future<Result<Json>> recordCash(
+    String requestId, {
+    required bool full,
+    int? amountVnd,
+    String? note,
+    List<String> photoIds = const [],
+  }) => _api.post('/v1/bank-transfers/$requestId/cash', {
+    'full': full,
+    if (!full) 'amountVnd': amountVnd,
+    if (note != null && note.trim().isNotEmpty) 'note': note.trim(),
+    'photoIds': photoIds,
+  }, (j) => j as Json);
+
+  /// G4 [7]: mặc định dùng QR còn thiếu, chỉ truyền amount khi chuyển một phần.
+  Future<Result<Uint8List>> qrSvg(String requestId, {int? amount}) =>
+      _api.getBytes('/v1/bank-transfers/$requestId/qr.svg${amount == null ? '' : '?amount=$amount'}');
 
   /// G4 [5]: biên nhận khi đã nhận đủ tiền.
   Future<Result<Uint8List>> receipt(String requestId, {void Function(double)? onProgress}) =>

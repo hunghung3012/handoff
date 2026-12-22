@@ -1,13 +1,12 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
-import 'package:intl/intl.dart';
 
 import '../../common/common.dart';
 import '../../core/di/injector.dart';
 import '../../core/photos/project_photos_repository.dart';
 import '../estimates/data/estimates_repository.dart' show Json;
 import 'change_orders_repository.dart';
+import 'payment_amount_field.dart';
 
 /// G4 [5]: lập hoặc sửa một khoản thu thêm, chưa cộng vào hợp đồng cho tới khi thợ Xuất.
 class ManualChangeOrderPage extends StatefulWidget {
@@ -21,36 +20,12 @@ class ManualChangeOrderPage extends StatefulWidget {
   State<ManualChangeOrderPage> createState() => _ManualChangeOrderPageState();
 }
 
-final _dong = NumberFormat.decimalPattern('vi_VN');
-
-/// G4 [5]: nhóm hàng nghìn và giữ vị trí con trỏ theo số chữ số bên phải.
-class _DongFormatter extends TextInputFormatter {
-  @override
-  TextEditingValue formatEditUpdate(TextEditingValue oldValue, TextEditingValue newValue) {
-    final digits = newValue.text.replaceAll('.', '');
-    if (digits.isEmpty) return TextEditingValue.empty;
-    if (!RegExp(r'^[0-9]+$').hasMatch(digits)) return oldValue;
-    if (digits.length > 11) return newValue;
-    final text = _dong.format(int.parse(digits));
-    final cursor = newValue.selection.isValid ? newValue.selection.extentOffset : newValue.text.length;
-    var right = newValue.text.substring(cursor).replaceAll('.', '').length;
-    var offset = text.length;
-    while (offset > 0 && right > 0) {
-      if (text[--offset] != '.') right--;
-    }
-    return TextEditingValue(
-      text: text,
-      selection: TextSelection.collapsed(offset: offset),
-    );
-  }
-}
-
 /// G4 [5]: giữ ảnh đã lưu riêng với hàng đợi ảnh mới để sửa nháp không cần tải lại.
 class _ManualChangeOrderPageState extends State<ManualChangeOrderPage> {
   late final _title = TextEditingController(text: widget.draft?['title'] as String?);
   late final _reason = TextEditingController(text: widget.draft?['reason'] as String?);
   late final _amount = TextEditingController(
-    text: widget.draft == null ? '' : _dong.format(widget.draft!['deltaVnd'] as int),
+    text: widget.draft == null ? '' : DongFormatter.format(widget.draft!['deltaVnd'] as int),
   );
   late final _existing = AttachedPhoto.listFrom(widget.draft?['photos']);
   late final _keep = <String>{
@@ -217,7 +192,7 @@ class _ManualChangeOrderPageState extends State<ManualChangeOrderPage> {
               fontSize: 20,
               fontWeight: FontWeight.w700,
               keyboardType: TextInputType.number,
-              inputFormatters: [_DongFormatter()],
+              inputFormatters: [DongFormatter()],
               suffix: const AppText(
                 'đ',
                 fontSize: 18,
