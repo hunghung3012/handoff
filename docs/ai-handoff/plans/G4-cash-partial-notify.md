@@ -34,7 +34,7 @@ Không được sửa: assistant, vision, đợt thanh toán thường (G1/G2), 
 | `gateway/src/store/types.ts` `BankTransaction` | provider `sepay \| simulator`, `match`, `raw`… UNIQUE (provider, provider_tx_id). |
 | `gateway/src/modules/change-orders/change-orders.service.ts` | `list` trả `payment` (giao dịch matched: transactionAt, gateway, referenceCode, providerTxId, content, amountVnd). |
 | `gateway/src/modules/chats/*` | E7: cuộc theo dòng khách (`chatConversations.getByClientId`), tin `ChatMessage` (senderRole contractor \| client), `chatHub` phát `message.new` cho 2 bên, WebSocket `chats.ws.ts`. |
-| `gateway/src/modules/estimator … /documents/receipt` (estimator `documents.py` `ReceiptTx`) | Biên nhận: bảng giao dịch (thời gian, ngân hàng, mã, nội dung, số tiền). |
+| `services/estimator/src/estimator/documents.py` `ReceiptTx` (gateway gọi `/documents/receipt` qua `src/clients/python.ts`) | Biên nhận: bảng giao dịch (thời gian, ngân hàng, mã, nội dung, số tiền). |
 | `apps/mobile/.../change_orders/change_order_payment_card.dart` | Thẻ thanh toán: QR (`ChangeOrderQr`), ngân hàng, lịch sử `_TransactionRow` (nền xanh lá), biên nhận. |
 | `apps/mobile/.../direct_chat/*` | `ChatSocket` (WebSocket toàn app, singleton), `ChatUnreadCubit` (singleton, nghe socket), màn chat. |
 
