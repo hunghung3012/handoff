@@ -3,7 +3,7 @@ import type { Deps } from '../../deps.js';
 import { projectForUser } from '../../shared/access.js';
 import { devLoginAllowed, requireUser } from '../../shared/auth.js';
 import { AppError } from '../../shared/errors.js';
-import { AssignBody, bankTransfersService, CashBody, CreateTransferBody, OverpaymentBody, SimulateBody } from './bank-transfers.service.js';
+import { AssignBody, bankTransfersService, CashBody, CreateTransferBody, OverpaymentBody, QrQuery, SimulateBody } from './bank-transfers.service.js';
 import { DEV_PAGE_HTML } from './dev-page.js';
 import { fromSepay, SepayPayload, verifySepay } from './sepay.js';
 
@@ -53,8 +53,9 @@ export async function bankTransfersRoutes(app: FastifyInstance, deps: Deps) {
   });
   app.get('/v1/bank-transfers/unmatched', async (req) => ({ items: await svc.unmatched(requireUser(req, 'contractor')) }));
   app.get<P>('/v1/bank-transfers/:id', async (req) => svc.get(requireUser(req, 'contractor', 'client'), req.params.id));
+  /** G4 [3]: thợ và khách có thể chọn số tiền chuyển cho phát sinh. */
   app.get<P>('/v1/bank-transfers/:id/qr.svg', async (req, reply) => {
-    const svg = await svc.qrSvg(requireUser(req, 'contractor', 'client'), req.params.id);
+    const svg = await svc.qrSvg(requireUser(req, 'contractor', 'client'), req.params.id, QrQuery.parse(req.query).amount);
     return reply.type('image/svg+xml').send(svg);
   });
   app.get<P>('/v1/bank-transfers/:id/receipt.pdf', async (req, reply) => {

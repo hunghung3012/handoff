@@ -44,6 +44,11 @@ export const SimulateBody = z.object({
 
 export const AssignBody = z.object({ requestId: z.string().min(1) });
 
+/** G4 [3]: số tiền trên QR chỉ nhận chuỗi chữ số thập phân. */
+export const QrQuery = z.object({
+  amount: z.string().regex(/^\d+$/).transform(Number).pipe(z.number().int().positive()).optional(),
+});
+
 /** G4 [2]: mặc định ghi nhận toàn bộ phần còn thiếu của phát sinh. */
 export const CashBody = z.object({
   full: z.boolean().default(true),
@@ -277,9 +282,19 @@ export function bankTransfersService(
       return { request, transactions: transactions.filter((t) => t.match === 'matched').map(({ raw, note, proof, ...tx }) => tx) };
     },
 
-    async qrSvg(user: AuthUser, id: string): Promise<string> {
+    /** G4 [3]: dựng QR theo số tiền chọn, giữ nguyên mã và QR mặc định đã lưu. */
+    async qrSvg(user: AuthUser, id: string, amount?: number): Promise<string> {
       const r = await readable(user, id);
-      return QRCode.toString(r.qrPayload, { type: 'svg', errorCorrectionLevel: 'M', margin: 2 });
+      let payload = r.qrPayload;
+      if (amount !== undefined) {
+        if (r.status === 'paid' || r.status === 'cancelled') {
+          throw new AppError('VALIDATION_ERROR', 'Yêu cầu đã thanh toán đủ hoặc đã huỷ');
+        }
+        if (!r.projectId) throw new AppError('VALIDATION_ERROR', 'Chỉ chọn số tiền cho QR thanh toán phát sinh');
+        if (amount > r.remainingVnd) throw new AppError('VALIDATION_ERROR', 'Số tiền vượt quá số còn thiếu');
+        payload = qrFor(r, amount);
+      }
+      return QRCode.toString(payload, { type: 'svg', errorCorrectionLevel: 'M', margin: 2 });
     },
 
     async cancel(user: AuthUser, id: string) {

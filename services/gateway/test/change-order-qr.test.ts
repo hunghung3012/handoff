@@ -1,4 +1,5 @@
-import { describe, expect, it } from 'vitest';
+import QRCode from 'qrcode';
+import { describe, expect, it, vi } from 'vitest';
 import { parseTlv } from '../src/modules/bank-transfers/vietqr.js';
 import { KHACH, THO, fakeJpeg, multipart, post, setupContract, testApp } from './helpers.js';
 
@@ -96,6 +97,59 @@ describe('G4 [2]: bằng chứng tiền mặt của phát sinh', () => {
     const pdf = await app.inject({ url: `${url}/receipt.pdf`, headers: KHACH });
     const data = JSON.parse(pdf.body.replace('%PDF-fake receipt ', ''));
     expect(data.transactions.map((t: { method: string }) => t.method).sort()).toEqual(['cash', 'cash', 'transfer']);
+  });
+});
+
+describe('G4 [3]: QR chuyển một phần', () => {
+  it('thợ và khách chọn số tiền, giữ mã thanh toán và QR mặc định', async () => {
+    const { app, order, code } = await setupExport();
+    const url = `/v1/bank-transfers/${order.transferRequestId}`;
+    const request = async () => (await app.inject({ url, headers: KHACH })).json().request;
+    const qr = `${url}/qr.svg`;
+    const render = vi.spyOn(QRCode, 'toString');
+    try {
+      const initial = await request();
+      const selected = await app.inject({ url: `${qr}?amount=125000`, headers: KHACH });
+      expect(selected.statusCode).toBe(200);
+      expect(selected.headers['content-type']).toContain('image/svg+xml');
+      const payload = parseTlv(String(render.mock.lastCall?.[0]));
+      expect(payload['54']).toBe('125000');
+      expect(parseTlv(payload['62']!)['08']).toBe(code);
+      expect((await app.inject({ url: `${qr}?amount=125000`, headers: THO })).body).toBe(selected.body);
+      expect(await request()).toEqual(initial);
+      expect((await app.inject({ url: qr, headers: KHACH })).statusCode).toBe(200);
+      expect(render.mock.lastCall?.[0]).toBe(initial.qrPayload);
+    } finally {
+      render.mockRestore();
+    }
+  });
+
+  it('giới hạn theo số còn thiếu, từ chối sai định dạng, sai quyền và yêu cầu đã đủ', async () => {
+    const { app, order } = await setupExport();
+    const url = `/v1/bank-transfers/${order.transferRequestId}`;
+    const qr = (query: string) => app.inject({ url: `${url}/qr.svg${query}`, headers: KHACH });
+    const partial = await post(app, `${url}/cash`, THO, { full: false, amountVnd: 1_000_000, note: 'Lần 1' });
+    expect(partial.json().remainingVnd).toBe(500_000);
+    for (const amount of ['1', '500000']) expect((await qr(`?amount=${amount}`)).statusCode).toBe(200);
+    for (const amount of ['', '0', '-1', '1.5', '1e3', 'abc', '2&amount=3', '500001']) {
+      expect((await qr(`?amount=${amount}`)).statusCode).toBe(400);
+    }
+    const other = await app.inject({ url: `${url}/qr.svg?amount=1`, headers: { 'x-dev-user': 'kh2:client' } });
+    expect(other.statusCode).toBe(404);
+    expect((await post(app, `${url}/cash`, THO, { note: 'Lần 2' })).json().status).toBe('paid');
+    expect((await qr('?amount=1')).statusCode).toBe(400);
+    expect((await qr('')).statusCode).toBe(200);
+  });
+
+  it('yêu cầu riêng của thợ chỉ dùng QR đã lưu, kể cả sau khi huỷ', async () => {
+    const app = await testApp({ env });
+    const own = await post(app, '/v1/bank-transfers', THO, { description: 'Khoản riêng', amountVnd: 2000 });
+    const url = `/v1/bank-transfers/${own.json().id}`;
+    const custom = () => app.inject({ url: `${url}/qr.svg?amount=1000`, headers: THO });
+    expect((await custom()).statusCode).toBe(400);
+    expect((await post(app, `${url}/cancel`, THO)).json().status).toBe('cancelled');
+    expect((await custom()).statusCode).toBe(400);
+    expect((await app.inject({ url: `${url}/qr.svg`, headers: THO })).statusCode).toBe(200);
   });
 });
 
