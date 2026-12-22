@@ -12,6 +12,15 @@ từng commit rồi mới merge vào `main`.
 
 ## Claude giao việc cho Codex (từ 22/12/2026)
 
+Hai quy định hung chốt ngày 22/12/2026 áp dụng trong suốt quá trình giao việc.
+
+- **Codex hết lượt hoặc hết credit** thì Claude phải **DỪNG** và báo hung đổi sang tài khoản Codex khác.
+  Chỉ khi hung xác nhận không còn tài khoản Codex nào thì Claude mới được tự code phần đã giao.
+- **Trước khi lên kế hoạch cho tính năng lạ hoặc phức tạp**, Claude phải nghiên cứu các dự án mã nguồn mở
+  trên GitHub. Trong mục **Tham khảo GitHub**, dẫn link, so sánh cách làm, kiến trúc và đánh đổi giữa các
+  phương án, rồi giải thích vì sao chọn cách phù hợp với Handoff. Mọi kế hoạch giao AI khác phải có mục
+  **Thiết kế giao diện** mô tả màn hình, thao tác và trạng thái, hoặc ghi rõ nếu giao diện giữ nguyên.
+
 **Trước mỗi lần giao việc hoặc nhắn Codex**, Claude báo một dòng trong thread dự án theo mẫu
 `🤖 Giao Codex: <việc>` để hung biết. Quy ước này áp dụng cả khi nhắn tiếp để sửa một bước.
 
@@ -49,7 +58,8 @@ Không dùng chế độ bỏ sandbox. Đã thử 22/12/2026, hai `--dir` ở tr
 `flutter analyze --no-pub` và `flutter test --no-pub`.
 
 **Commit do Claude làm:** sandbox chặn Codex ghi `.git`. Mỗi bước: Codex sửa và chạy test → Claude xem `git diff`, kiểm test →
-Claude commit theo mã bước. Cho Codex sửa một bước tối đa 2 lần; vẫn sai hoặc không làm thì Claude tự làm bước đó.
+Claude commit theo mã bước. Cho Codex sửa một bước tối đa 2 lần. Nếu vẫn sai hoặc không thực hiện được,
+Claude báo hung phần còn vướng.
 
 ## Prompt dán cho AI code khác (chỉ đổi tên file kế hoạch)
 

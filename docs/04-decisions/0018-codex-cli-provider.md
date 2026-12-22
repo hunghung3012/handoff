@@ -3,6 +3,10 @@
 - Trạng thái: Đã chốt
 - Ngày: 2026-12-22
 
+> Cập nhật 23/12/2026 theo [ADR-0019](0019-cockpit-and-ai-bridge.md). Máy hung dùng Cockpit hằng ngày.
+> Assistant giữ provider `codex` gọi CLI trực tiếp. Service [ai-bridge](../03-services/ai-bridge.md) là cách mới
+> để các service dùng chung Codex CLI qua HTTP khi bật tay.
+
 ## Bối cảnh
 
 Ngày 22/12, hung chọn GPT-6.3-Astra với mức suy nghĩ `low` cho cả gợi ý vật liệu (C5) và nhập vật liệu (C6)

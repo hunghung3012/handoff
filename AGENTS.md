@@ -39,6 +39,7 @@ File này dành cho AI coding agent (Claude Code, Copilot, Cursor…) và ngư�
 | Công thức dự toán, định mức | `services/estimator/src/estimator/` + `data/norms/` |
 | Đo phòng, retexture | `services/vision/src/vision/` |
 | Trợ lý AI vật liệu (não LLM, công cụ) | `services/assistant/src/assistant/` |
+| Bridge Codex CLI (chat, công cụ, tạo và sửa ảnh trên localhost) | `services/ai-bridge/src/ai_bridge/` |
 | Prompt AI (có version) | `services/assistant/prompts/` |
 | Hợp đồng API | `packages/api-contracts/openapi.yaml` |
 | Bảng nghiệp vụ, migration | `services/gateway/src/store/pg/` |
@@ -73,7 +74,7 @@ cd apps/mobile        && flutter analyze && flutter test
 ## 7. Claude lên kế hoạch, Codex code
 
 Quy trình chuẩn cho mọi việc code (hung chốt 22/12/2026): [`README.md`](README.md#quy-trình-làm-việc-với-ai-hung-chốt-22122026).
-**Claude**: lên kế hoạch, giao Codex bằng `scripts/codex.mjs`, kiểm tra; chỉ tự code khi việc nhỏ hoặc Codex làm không được.
+**Claude**: lên kế hoạch, giao Codex bằng `scripts/codex.mjs`, kiểm tra; tự code khi việc nhỏ, hoặc khi Codex hết lượt **và** hung xác nhận không còn tài khoản Codex nào (hết lượt thì dừng, báo hung đổi tài khoản trước).
 Cách gọi: [`docs/ai-handoff/README.md`](docs/ai-handoff/README.md).
 
 **AI code (Codex…)**:

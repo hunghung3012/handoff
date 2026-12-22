@@ -4,6 +4,7 @@
 - Làm theo [`../PROTOCOL.md`](../PROTOCOL.md).
 
 ## 1. Mục tiêu (người dùng thấy gì)
+**Tham khảo GitHub** (link, cách làm, kiến trúc, đánh đổi, lý do chọn) · **Thiết kế giao diện** (màn hình, thao tác, trạng thái hoặc ghi rõ không đổi)
 ## 2. Phạm vi
 Được sửa: … · Không được sửa: …
 ## 3. Hiện trạng code
