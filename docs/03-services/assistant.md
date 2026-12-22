@@ -23,7 +23,7 @@ giữ catalog + tiền; assistant **không lưu gì**, nhận bối cảnh mỗi
 | Biến | Ý nghĩa |
 |---|---|
 | `LLM_PROVIDER` | `gateway` (mặc định) \| `gemini` (dự phòng) \| `fake` (test) |
-| `LLM_MODEL` | `deepseek-v4.1-flash` (mặc định) \| `claude-haiku-5-5` \| `gpt-6-luna`; Gemini: `gemini-3.5-flash-lite`. Ghim phiên bản |
+| `LLM_MODEL` | `deepseek-v4.1-flash` (mặc định) \| `gpt-6-luna`; Gemini: `gemini-3.5-flash-lite`. Ghim phiên bản |
 | `LLM_GATEWAY_API_KEY`, `LLM_GATEWAY_BASE_URL` | key + base URL của cổng, chỉ ở `.secrets/local.env` |
 | `LLM_GATEWAY_MODELS` | các model key cho phép; `LLM_MODEL` không có trong đây → lỗi ngay khi tạo provider |
 | `LLM_REASONING_EFFORT` | `none` (mặc định, nhanh) \| `low` \| `high` \| `max` |

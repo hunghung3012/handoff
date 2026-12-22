@@ -23,7 +23,7 @@ class Settings(BaseSettings):
     llm_gateway_api_key: str = ""
     llm_gateway_base_url: str = ""
     # Các model key cho phép (khớp màn "Model Limits"). Sai tên → báo lỗi lúc khởi động, không đợi lượt chat.
-    llm_gateway_models: list[str] = ["claude-haiku-5-5", "deepseek-v4.1-flash", "gpt-6-luna"]
+    llm_gateway_models: list[str] = ["deepseek-v4.1-flash", "gpt-6-luna"]
     # none = tắt suy nghĩ (nhanh, khuyên dùng). low|high|max = bật (chậm hơn, phải gửi lại reasoning_content).
     llm_reasoning_effort: Literal["none", "low", "high", "max"] = "none"
     estimator_url: str = "http://localhost:8001"

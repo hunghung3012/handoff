@@ -11,6 +11,12 @@ def settings(**kw):
     return Settings(_env_file=None, **kw)
 
 
+def test_gateway_default_models(monkeypatch):
+    """C5 [1]: kiểm tra danh sách model mặc định của gateway."""
+    monkeypatch.delenv("LLM_GATEWAY_MODELS", raising=False)
+    assert settings().llm_gateway_models == ["deepseek-v4.1-flash", "gpt-6-luna"]
+
+
 def test_gateway_valid_model():
     p = create_provider(settings(llm_provider="gateway", llm_model="deepseek-v4.1-flash",
                                  llm_gateway_api_key="k", llm_gateway_base_url="https://gw.example/v1"))
