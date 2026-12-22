@@ -1,7 +1,6 @@
 // C5 [6]: lượt trợ lý chạy dần qua WebSocket: controller dựng trạng thái từ sự kiện; màn chat hiện bước / suy nghĩ /
 // chữ / khung xương rồi thay bằng câu trả lời thật; không có sự kiện thì vẫn 3 chấm cũ.
 import 'dart:async';
-import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -97,18 +96,20 @@ class _SlowRepo implements AssistantRepository {
   dynamic noSuchMethod(Invocation i) => super.noSuchMethod(i);
 }
 
-/// Nhập vật liệu: `startImport` chờ tới khi test gọi [reply].
+/// Nhập vật liệu: `sendImportMessage` chờ tới khi test gọi [reply] (C6 [5]: phiên tạo trước, lượt AI chạy khi gửi tin).
 class _SlowImportRepo implements CatalogRepository {
   final _wait = Completer<void>();
   void reply() => _wait.complete();
 
   @override
-  Future<Result<ImportSession>> startImport(String mode, Uint8List bytes, String filename,
-      {void Function(double)? onProgress}) async {
+  Future<Result<ImportSession>> sendImportMessage(String id, String text) async {
     await _wait.future;
     return Ok(ImportSession(
-      id: 'i1', mode: 'ai', filename: filename, committed: false, ready: false, rows: const [], errors: const [],
-      messages: [ImportMessage(fromUser: false, text: 'Đã ghép 1 bảng.', at: DateTime(2026, 12, 20))],
+      id: 'i1', mode: 'ai', filename: '', committed: false, ready: false, rows: const [], errors: const [],
+      messages: [
+        ImportMessage(fromUser: true, text: text, at: DateTime(2026, 12, 20)),
+        ImportMessage(fromUser: false, text: 'Đã ghép 1 bảng.', at: DateTime(2026, 12, 20)),
+      ],
       total: 0, okCount: 0, hasSource: false,
     ));
   }
@@ -240,14 +241,22 @@ void main() {
     });
   });
 
-  testWidgets('C5 [8]: nhập vật liệu qua AI: lượt đầu (chưa biết id) hiện bước + khung xương bảng, rồi tin thật', (t) async {
+  testWidgets('C5 [8] / C6 [5]: nhập vật liệu qua AI: lượt chạy hiện bước + khung xương bảng, rồi tin thật', (t) async {
     await t.binding.setSurfaceSize(const Size(500, 1000));
     final repo = _SlowImportRepo();
     final rt = FakeChatRealtime();
     const tile = MaterialCategory(id: 'gach-lat-nen', name: 'Gạch lát nền', unit: 'm2', resourceId: 'tile_floor');
-    await t.pumpWidget(uiApp(AiImportScreen(repo: repo, categories: const [tile], file: (Uint8List(1), 'bao-gia.xlsx'), realtime: rt)));
+    await t.pumpWidget(uiApp(AiImportScreen(repo: repo, categories: const [tile], session: ImportSession.empty('i1'), realtime: rt)));
     await t.pump();
-    expect(find.text('AI đang đọc bảng…'), findsOneWidget);
+    // Panel tải mở sẵn; đóng để danh sách tin đủ chỗ.
+    await t.tap(find.byTooltip('Đóng bảng tải'));
+    await t.pump();
+    await t.enterText(find.byKey(const Key('ai-input')), 'ghép cột giúp');
+    await t.pump();
+    await t.tap(find.byKey(const Key('ai-send')));
+    await t.pump();
+    await t.pump(const Duration(milliseconds: 400));
+    expect(find.text('AI đang trả lời…', skipOffstage: false), findsOneWidget);
     Map<String, dynamic> ev(int seq, Map<String, dynamic> e) =>
         {'type': 'assistant.progress', 'scope': 'import', 'importId': 'i1', 'turnId': 't', 'seq': seq, 'event': e};
     rt

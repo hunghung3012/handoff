@@ -52,14 +52,22 @@ class _ImportChoice extends StatelessWidget {
   final List<MaterialCategory> categories;
   final PickImportFile pick;
 
+  /// C6 [5]: chỉ luồng theo mẫu mới yêu cầu file trước khi mở màn.
   Future<bool> _start(BuildContext context, {required bool ai}) async {
-    final f = await pick();
-    if (f == null || !context.mounted) return false;
     if (ai) {
+      final result = await repo.createAiImport();
+      if (!context.mounted) return false;
+      if (result case Err(:final error)) {
+        context.toast(error.message);
+        return false;
+      }
       return await Navigator.of(context).push<bool>(MaterialPageRoute(
-        builder: (_) => AiImportScreen(repo: repo, categories: categories, file: f, realtime: getIt<ChatRealtime>()),
+        builder: (_) => AiImportScreen(repo: repo, categories: categories,
+          session: (result as Ok<ImportSession>).value, realtime: getIt<ChatRealtime>()),
       )) ?? false;
     }
+    final f = await pick();
+    if (f == null || !context.mounted) return false;
     final r = await getIt<BackgroundTasks>().run('Đọc file ${f.$2}', (p) => repo.startImport('template', f.$1, f.$2, onProgress: p));
     if (!context.mounted || r is! Ok<ImportSession>) return false;
     final s = r.value;
@@ -124,9 +132,9 @@ class _ImportChoice extends StatelessWidget {
             _OptionCard(
               key: const Key('import-ai'),
               icon: Icons.auto_awesome,
-              color: const Color(0xFF6D28D9),
-              title: 'Import qua AI',
-              body: 'File báo giá bất kỳ của đại lý. AI đọc bảng, hỏi lại chỗ thiếu, điền theo yêu cầu của bạn, rồi mới nhập.',
+              color: ColorName.primary,
+              title: 'Nhập qua AI',
+              body: 'Hỏi về vật liệu hoặc tải nhiều bảng giá. AI hỏi lại chỗ thiếu để bạn kiểm tra trước khi nhập.',
               onTap: () => _ai(context),
             ),
           ]),

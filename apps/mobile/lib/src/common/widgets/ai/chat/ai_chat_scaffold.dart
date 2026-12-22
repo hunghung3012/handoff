@@ -36,21 +36,32 @@ class AiChatScaffold extends StatelessWidget {
           const ChatAvatar.icon(Icons.auto_awesome, size: 34),
           SizedBox(width: 10.w),
           Expanded(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              spacing: 2.h,
-              children: [
-                AppText(title, fontSize: 16, fontWeight: FontWeight.w600, maxLines: 1, overflow: TextOverflow.ellipsis),
-                if (subtitle != null)
+            // Thanh đầu cao cố định 64: chữ phóng to (ScreenUtil / cỡ chữ máy) thì thu nhỏ thay vì tràn.
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              alignment: Alignment.centerLeft,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                spacing: 2.h,
+                children: [
                   AppText(
-                    subtitle,
-                    fontSize: 12,
-                    textColor: ColorName.gray55,
+                    title,
+                    fontSize: 16,
+                    fontWeight: FontWeight.w600,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                   ),
-              ],
+                  if (subtitle != null)
+                    AppText(
+                      subtitle,
+                      fontSize: 12,
+                      textColor: ColorName.gray55,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                ],
+              ),
             ),
           ),
         ],

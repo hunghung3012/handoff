@@ -79,11 +79,31 @@ class ImportRow {
       );
 }
 
+/// C6 [5]: vị trí dòng gốc do assistant kiểm tra, bảng đếm từ 0, dòng từ 1.
+typedef ImportRef = ({String fileId, int tableIndex, int row});
+
+/// C6 [5]: câu hỏi có thể liên kết đến một dòng trong một file.
 class ImportQuestion {
-  const ImportQuestion(this.id, this.text, this.options);
+  const ImportQuestion(this.id, this.text, this.options, {this.multi = false, this.sourceRef, this.severity});
   final String id;
   final String text;
   final List<String> options;
+  final bool multi;
+  final ImportRef? sourceRef;
+  final String? severity;
+
+  factory ImportQuestion.fromJson(Json j) {
+    final ref = j['source_ref'];
+    return ImportQuestion(
+      j['id'] as String, j['text'] as String, List<String>.from(j['options'] ?? const []),
+      multi: j['multi'] == true, severity: j['severity'] as String?,
+      sourceRef: switch (ref) {
+        {'file_id': String id, 'table_index': int table, 'row': int row} when table >= 0 && row > 0 =>
+          (fileId: id, tableIndex: table, row: row),
+        _ => null,
+      },
+    );
+  }
 }
 
 class ImportMessage {
@@ -100,7 +120,7 @@ class ImportMessage {
         at: DateTime.tryParse(j['at'] as String? ?? '')?.toLocal() ?? DateTime.now(),
         questions: [
           for (final q in (j['questions'] as List? ?? const []))
-            ImportQuestion(q['id'] as String, q['text'] as String, [for (final o in (q['options'] as List? ?? const [])) o as String]),
+            ImportQuestion.fromJson(q as Json),
         ],
         dropped: [for (final x in (j['dropped'] as List? ?? const [])) x as String],
       );
@@ -123,13 +143,18 @@ class ImportError {
 
 /// C6 [4]: 1 bảng / sheet thô đã đọc từ file gốc.
 class ImportSheet {
-  const ImportSheet({required this.name, required this.rows});
+  const ImportSheet({required this.name, required this.rows, this.rowNumbers});
 
   final String name;
   final List<List<String>> rows;
+  final List<int>? rowNumbers;
+
+  /// C6 [5]: file có dòng trống bị bỏ khi đọc vẫn trỏ đúng số dòng gốc.
+  int rowNumber(int index) => rowNumbers?[index] ?? index + 1;
 
   factory ImportSheet.fromJson(Json j) => ImportSheet(
         name: j['name'] as String? ?? 'Bảng',
+        rowNumbers: (j['rowNumbers'] as List?)?.cast<int>(),
         rows: [
           for (final r in (j['rows'] as List? ?? const []))
             [for (final c in (r as List)) '$c'],
@@ -150,6 +175,36 @@ class ImportSource {
         truncated: j['truncated'] == true,
         sheets: [for (final s in (j['sheets'] as List? ?? const [])) ImportSheet.fromJson(s as Json)],
       );
+}
+
+/// C6 [5]: các trạng thái của bản gốc đã lưu trên gateway.
+enum ImportFileStatus { uploaded, extracting, ready, failed }
+
+/// C6 [5]: dùng chung cho danh sách, chi tiết và sự kiện import.file.
+class ImportFile {
+  const ImportFile({required this.id, required this.name, required this.position, required this.status,
+    this.storageUrl, this.thumbnailUrl, this.error, this.document});
+
+  final String id;
+  final String name;
+  final int position;
+  final ImportFileStatus status;
+  final String? storageUrl;
+  final String? thumbnailUrl;
+  final String? error;
+  final ImportSource? document;
+
+  String get extension => name.split('.').last.toLowerCase();
+  bool get reading => status == ImportFileStatus.uploaded || status == ImportFileStatus.extracting;
+  bool get spreadsheet => extension == 'xlsx' || extension == 'csv';
+
+  factory ImportFile.fromJson(Json j) => ImportFile(
+    id: j['id'] as String, name: j['name'] as String, position: j['position'] as int,
+    status: ImportFileStatus.values.byName(j['status'] as String),
+    storageUrl: j['storage_url'] as String?, thumbnailUrl: j['thumbnail_url'] as String?,
+    error: j['error'] as String?,
+    document: j['document'] == null ? null : ImportSource.fromJson(j['document'] as Json),
+  );
 }
 
 /// 1 lần nhập vật liệu từ file (theo mẫu / qua AI).
@@ -189,6 +244,12 @@ class ImportSession {
   final String? promptVersion;
 
   bool get isAi => mode == 'ai';
+
+  /// C6 [5]: POST tạo phiên chỉ trả id, chưa có file hoặc tin nhắn.
+  factory ImportSession.empty(String id) => ImportSession(
+    id: id, mode: 'ai', filename: '', committed: false, ready: false, rows: const [],
+    errors: const [], messages: const [], total: 0, okCount: 0,
+  );
 
   factory ImportSession.fromJson(Json j) => ImportSession(
         id: j['id'] as String,
