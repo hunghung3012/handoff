@@ -11,7 +11,7 @@ type P = { Params: { id: string } };
 
 /** G4 [3]: chuyển khoản VietQR, webhook SePay và SSE theo thợ hoặc dự án (ADR-0011). */
 export async function bankTransfersRoutes(app: FastifyInstance, deps: Deps) {
-  const svc = bankTransfersService(deps);
+  const svc = bankTransfersService({ ...deps, log: app.log });
   const dev = devLoginAllowed(deps.config);
 
   app.get('/v1/bank-transfers/config', async (req) => svc.config(requireUser(req, 'contractor')));

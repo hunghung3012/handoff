@@ -49,10 +49,9 @@ export async function chatsRoutes(app: FastifyInstance, deps: Deps) {
     return { items };
   });
 
+  /** G4 [4]: service phát message.new cho cả tin thường và tin hệ thống. */
   app.post<P>('/v1/chats/:id/messages', async (req, reply) => {
-    const { message, created, conv, client } = await svc.send(who(req), req.params.id, SendMessageBody.parse(req.body));
-    // E7 [4]: cả 2 bên (người gửi mở nhiều máy cũng thấy). Gửi lại trùng thì không phát lại.
-    if (created) deps.chatHub.publish(svc.participants(conv, client), { type: 'message.new', conversationId: conv.id, message });
+    const { message, created } = await svc.send(who(req), req.params.id, SendMessageBody.parse(req.body));
     reply.status(created ? 201 : 200);
     return message;
   });

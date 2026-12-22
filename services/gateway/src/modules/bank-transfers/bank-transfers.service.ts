@@ -10,6 +10,7 @@ import { sha256 } from '../../shared/hash.js';
 import { assertTransition, type Transitions } from '../../shared/state-machine.js';
 import type { Store } from '../../store/store.js';
 import type { BankTransaction, Overpayment, TransferRequest, TransferRequestStatus } from '../../store/types.js';
+import { chatsService } from '../chats/chats.service.js';
 import { MILESTONE_TRANSITIONS } from '../payments/payments.service.js';
 import { photosService } from '../photos/photos.service.js';
 import { envBankAccounts, requireAccount, type BankAccountSource, type IncomingTx } from './bank-feed.js';
@@ -83,11 +84,12 @@ const qrFor = (r: Pick<TransferRequest, 'bank' | 'code'>, amountVnd: number) =>
 
 /** G4 [2]: yêu cầu VietQR độc lập hoặc gắn đợt thu, đối soát qua webhook ngân hàng. */
 export function bankTransfersService(
-  deps: Deps,
+  deps: Deps & { log?: Pick<Console, 'warn'> },
   accounts: BankAccountSource = envBankAccounts(deps.config),
   events: TransferEventBus = transferEventsFor(deps.store),
 ) {
-  const { store, python, config } = deps;
+  const { store, python, config, log = console } = deps;
+  const chats = chatsService(deps);
   const prefix = config.PAYMENT_CODE_PREFIX;
 
   async function owned(user: AuthUser, id: string): Promise<TransferRequest> {
@@ -120,10 +122,40 @@ export function bankTransfersService(
     publish(`user:${r.createdBy}`, { type: 'request', requestId: r.id, status: r.status }, r.projectId);
   }
 
-  /** G4 [2]: phát giao dịch đã khớp và trạng thái yêu cầu sau khi ghi thành công. */
-  function notifyMatched(r: TransferRequest, txId: string) {
-    publish(`account:${r.bank.accountNo}`, { type: 'transaction', txId, match: 'matched', requestId: r.id }, r.projectId);
+  /** G4 [4]: sau commit, báo SSE rồi gửi tin cho giao dịch đã khớp với phát sinh. */
+  async function notifyTransaction(tx: BankTransaction, r?: TransferRequest) {
+    publish(`account:${tx.accountNumber}`, {
+      type: 'transaction', txId: tx.id, match: tx.match, ...(tx.requestId ? { requestId: tx.requestId } : {}),
+    }, r?.projectId);
+    if (!r) return;
     notifyRequest(r);
+    if (!r.projectId || tx.match !== 'matched') return;
+    try {
+      const orders = await store.changeOrders.listByProject(r.projectId);
+      const order = orders.find((o) => o.transferRequestId === r.id);
+      if (!order) throw new AppError('NOT_FOUND', 'Không tìm thấy phát sinh của yêu cầu thanh toán');
+      await chats.postSystem(r.projectId, {
+        type: 'payment',
+        txId: tx.id,
+        changeOrderId: order.id,
+        label: `Phát sinh #${order.seq}`,
+        title: order.title,
+        amountVnd: tx.amountVnd,
+        receivedVnd: r.receivedVnd,
+        totalVnd: r.amountVnd,
+        remainingVnd: r.remainingVnd,
+        status: r.status,
+        requestId: r.id,
+        code: r.code,
+        transactionAt: tx.transactionAt,
+        ...(tx.provider === 'cash'
+          ? { method: 'cash', note: tx.proof?.note }
+          : { method: 'transfer', gateway: tx.gateway, referenceCode: tx.referenceCode }),
+      });
+    } catch (err) {
+      // Tiền đã ghi và đối soát thành công. Lỗi chat không được làm webhook hay thao tác ghi tiền báo thất bại.
+      log.warn({ err, txId: tx.id, requestId: r.id }, 'Không gửi được tin thanh toán vào chat');
+    }
   }
 
   /** G4 [2]: dùng cùng cách cấp mã và dựng QR, ghi trên store của giao dịch gọi hàm. */
@@ -221,13 +253,7 @@ export function bankTransfersService(
       const matched = await s.bankTransactions.update(tx.id, { match: 'matched', requestId: req.id });
       return { duplicate: false, tx: matched, request: await reconcile(s, locked) };
     });
-    // Báo sau khi transaction đã ghi xong.
-    if (!out.duplicate) {
-      publish(`account:${out.tx.accountNumber}`, {
-        type: 'transaction', txId: out.tx.id, match: out.tx.match, ...(out.tx.requestId ? { requestId: out.tx.requestId } : {}),
-      }, out.request?.projectId);
-      if (out.request) notifyRequest(out.request);
-    }
+    if (!out.duplicate) await notifyTransaction(out.tx, out.request);
     return out;
   }
 
@@ -343,11 +369,11 @@ export function bankTransfersService(
         if (!tx || tx.accountNumber !== req.bank.accountNo) throw new AppError('NOT_FOUND', 'Không tìm thấy giao dịch');
         if (tx.match !== 'unmatched') throw new AppError('CONFLICT', 'Giao dịch đã được xử lý');
         const locked = await s.transferRequests.update(req.id, { updatedAt: new Date().toISOString() });
-        await s.bankTransactions.update(tx.id, { match: 'matched', requestId: req.id, note: `Thợ gán tay vào ${req.code}` });
-        return reconcile(s, locked);
+        const matched = await s.bankTransactions.update(tx.id, { match: 'matched', requestId: req.id, note: `Thợ gán tay vào ${req.code}` });
+        return { tx: matched, request: await reconcile(s, locked) };
       });
-      notifyMatched(out, txId);
-      return out;
+      await notifyTransaction(out.tx, out.request);
+      return out.request;
     },
 
     /** G4 [2]: thợ ghi tiền mặt có bằng chứng cho yêu cầu gắn với phát sinh. */
@@ -371,7 +397,7 @@ export function bankTransfersService(
         if (!created) throw new AppError('CONFLICT', 'Trùng mã giao dịch tiền mặt');
         return { tx, request: await reconcile(s, locked) };
       });
-      notifyMatched(request, tx.id);
+      await notifyTransaction(tx, request);
       return request;
     },
 

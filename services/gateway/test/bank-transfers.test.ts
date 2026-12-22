@@ -99,6 +99,7 @@ describe('G4 [3]: yêu cầu chuyển khoản gắn đợt thu', () => {
     expect((await app.inject({ url: `${url}/receipt.pdf`, headers: KHACH })).statusCode).toBe(200);
   });
 
+  /** G4 [4]: chat ghi bằng transaction riêng sau khi tiền đã được ghi. */
   it.each(['ingest', 'assign', 'cash'])('%s: xác nhận một lần trong transaction và chỉ phát sự kiện sau commit', async (mode) => {
     const base = await testStore();
     const trace: string[] = [];
@@ -107,6 +108,13 @@ describe('G4 [3]: yêu cầu chuyển khoản gắn đợt thu', () => {
       async transaction(fn) {
         const result = await base.transaction((s) => fn({
           ...s,
+          chatMessages: {
+            ...s.chatMessages,
+            create(data) {
+              if (data.senderRole === 'system') trace.push('chat');
+              return s.chatMessages.create(data);
+            },
+          },
           milestones: {
             ...s.milestones,
             update(id, patch) {
@@ -134,7 +142,7 @@ describe('G4 [3]: yêu cầu chuyển khoản gắn đợt thu', () => {
         post(app, '/v1/dev/bank-transfers/simulate', THO, { content, amountVnd });
       trace.length = 0;
       await simulate(req.code, 500);
-      expect(trace).toEqual(['commit', 'transaction', 'partial']);
+      expect(trace).toEqual(['commit', 'transaction', 'partial', 'chat', 'commit']);
       expect((await store.milestones.get(id))?.status).toBe('due');
       trace.length = 0;
       if (mode === 'assign') {
@@ -148,7 +156,15 @@ describe('G4 [3]: yêu cầu chuyển khoản gắn đợt thu', () => {
       } else {
         await simulate(req.code, 1500);
       }
-      expect(trace).toEqual(['confirmed', 'commit', 'transaction', 'paid']);
+      expect(trace).toEqual(['confirmed', 'commit', 'transaction', 'paid', 'chat', 'commit']);
+      const conv = await store.chatConversations.getByClientId((await store.projects.get(project.id))!.clientId);
+      expect(await store.chatMessages.last(conv!.id)).toMatchObject({
+        senderRole: 'system', senderUid: 'system',
+        system: {
+          method: mode === 'cash' ? 'cash' : 'transfer', amountVnd: 1500, receivedVnd: 2000, remainingVnd: 0,
+          status: 'paid', ...(mode === 'cash' ? { note: 'Nhận phần còn thiếu' } : { gateway: 'Giả lập' }),
+        },
+      });
       const paidAt = (await store.transferRequests.get(req.id))?.paidAt;
       expect(paidAt).toBeTruthy();
       const confirmed = await store.milestones.get(id);
@@ -158,12 +174,39 @@ describe('G4 [3]: yêu cầu chuyển khoản gắn đợt thu', () => {
       });
       trace.length = 0;
       await simulate(req.code, 100);
-      expect(trace).toEqual(['commit', 'transaction', 'paid']);
+      expect(trace).toEqual(['commit', 'transaction', 'paid', 'chat', 'commit']);
       expect(await store.milestones.get(id)).toEqual(confirmed);
       expect((await store.transferRequests.get(req.id))?.paidAt).toBe(paidAt);
     } finally {
       off();
     }
+  });
+
+  it('G4 [4]: lỗi mở chat không làm hỏng webhook hoặc ghi tiền lần hai', async () => {
+    const base = await testStore();
+    let attempts = 0;
+    const store: Store = {
+      ...base,
+      chatConversations: {
+        ...base.chatConversations,
+        async getByClientId() {
+          attempts++;
+          throw new Error('Chat tạm ngừng');
+        },
+      },
+    };
+    const app = await testApp({ store, env: ENV });
+    const { project } = await setupContract(app);
+    const draft = (await post(app, `/v1/projects/${project.id}/change-orders`, THO, manual)).json();
+    const order = (await post(app, `/v1/change-orders/${draft.id}/export`, THO)).json();
+    const req = (await store.transferRequests.get(order.transferRequestId))!;
+    const body = sepay(req.code, manual.amountVnd);
+    const webhook = () => post(app, '/v1/webhooks/sepay', APIKEY, body);
+    expect((await webhook()).json()).toEqual({ success: true });
+    expect((await webhook()).json()).toEqual({ success: true });
+    expect(attempts).toBe(1);
+    expect(await store.bankTransactions.listByRequest(req.id)).toHaveLength(1);
+    expect(await store.transferRequests.get(req.id)).toMatchObject({ status: 'paid', receivedVnd: manual.amountVnd });
   });
 });
 
