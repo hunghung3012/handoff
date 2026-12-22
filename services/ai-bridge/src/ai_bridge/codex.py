@@ -10,8 +10,10 @@ import tempfile
 import time
 from collections.abc import Awaitable, Callable
 from importlib.metadata import version
+from pathlib import Path
 
 from .config import Settings
+from .images import ImageRequest, image_result
 from .openai_types import BridgeError, ChatRequest
 
 _BLOCKED = {"commandExecution", "fileChange", "webSearch", "mcpToolCall", "dynamicToolCall",
@@ -85,17 +87,19 @@ class _Server:
         self.request_id = 0
         self.idle: asyncio.TimerHandle | None = None
         self.closing: asyncio.Task | None = None
+        self.image_mode = False
 
     @property
     def running(self) -> bool:
         """C5 [2]: kiểm tra tiến trình hiện có, không khởi động CLI."""
         return self.proc is not None and self.proc.returncode is None
 
-    async def _connect(self) -> None:
-        """C5 [2]: chỉ bắt tay khi có yêu cầu đầu tiên hoặc sau khi CLI đã dừng."""
-        if self.running:
+    async def _connect(self, image_mode: bool) -> None:
+        """C5 [4]: chỉ dùng lại CLI giữa các lượt chat, không dùng chung thư mục với lượt ảnh."""
+        if self.running and not image_mode and not self.image_mode:
             return
         await self.close()
+        self.image_mode = image_mode
         self.tmp = tempfile.TemporaryDirectory(prefix="handoff-bridge-")
         binary = self.settings.codex_bin
         env = {k: v for k, v in os.environ.items() if k.upper() != "INTERNAL_KEY"}
@@ -117,7 +121,7 @@ class _Server:
         await self.proc.stdin.drain()
 
     async def _receive(self) -> dict:
-        """C5 [2]: từ chối yêu cầu ngược và ngắt các công cụ ngoài giao thức chat."""
+        """C5 [4]: chỉ lượt ảnh được dùng imageGeneration và lưu kết quả trong sandbox."""
         line = await self.proc.stdout.readline()
         if not line:
             raise BridgeError(502, "codex_stopped", "Tiến trình Codex đã dừng")
@@ -130,9 +134,11 @@ class _Server:
             raise BridgeError(502, "unexpected_tool", "Codex yêu cầu quyền ngoài phạm vi chat")
         if method == "turn/started":
             self.active = (params["threadId"], params["turn"]["id"])
-        if method == "item/started" and params["item"]["type"] in _BLOCKED:
-            self.active = (params["threadId"], params["turnId"])
-            raise BridgeError(502, "unexpected_tool", "Đã chặn công cụ của Codex")
+        if method == "item/started":
+            kind = params["item"]["type"]
+            if kind in _BLOCKED and not (self.image_mode and kind == "imageGeneration"):
+                self.active = (params["threadId"], params["turnId"])
+                raise BridgeError(502, "unexpected_tool", "Đã chặn công cụ của Codex")
         if msg.get("error"):
             raise _failure(msg["error"])
         if method == "error" and not params.get("willRetry"):
@@ -153,20 +159,28 @@ class _Server:
             ):
                 events.append(msg)
 
-    async def turn(self, req: ChatRequest, on_delta: DeltaHandler | None) -> dict:
-        """C5 [3]: phát phần trả lời của đúng lượt, luôn kiểm tra lại kết quả cuối."""
-        await self._connect()
-        instructions, inputs = req.prompt()
+    async def turn(self, req: ChatRequest | ImageRequest, on_delta: DeltaHandler | None) -> dict:
+        """C5 [4]: mỗi lượt ảnh có tiến trình và thư mục riêng, chat vẫn dùng sandbox chỉ đọc."""
+        await self._connect(isinstance(req, ImageRequest))
+        if isinstance(req, ImageRequest):
+            instructions, inputs = req.inputs()
+            model, effort, schema = self.settings.ai_bridge_model, "low", None
+            policy = {"type": "workspaceWrite", "writableRoots": [self.tmp.name], "networkAccess": False,
+                      "excludeTmpdirEnvVar": True, "excludeSlashTmp": True}
+        else:
+            instructions, inputs = req.prompt()
+            model, effort, schema = req.model, req.reasoning_effort, req.output_schema()
+            policy = {"type": "readOnly", "networkAccess": False}
         result = await self._call("thread/start", {
-            "model": req.model, "cwd": self.tmp.name, "approvalPolicy": "never", "sandbox": "read-only",
-            "ephemeral": False, "developerInstructions": instructions,
+            "model": model, "cwd": self.tmp.name, "approvalPolicy": "never",
+            "sandbox": "workspace-write" if self.image_mode else "read-only",
+            "ephemeral": self.image_mode, "developerInstructions": instructions,
         })
         thread = result["thread"]["id"]
         params = {
-            "threadId": thread, "model": req.model, "effort": req.reasoning_effort, "input": inputs,
-            "approvalPolicy": "never", "sandboxPolicy": {"type": "readOnly", "networkAccess": False},
+            "threadId": thread, "model": model, "effort": effort, "input": inputs,
+            "approvalPolicy": "never", "sandboxPolicy": policy,
         }
-        schema = req.output_schema()
         if schema is not None:
             params["outputSchema"] = schema
         events = []
@@ -199,6 +213,8 @@ class _Server:
                     raise BridgeError(502, "interrupted", "Lượt Codex bị gián đoạn")
                 break
         await self._call("thread/unsubscribe", {"threadId": thread})
+        if isinstance(req, ImageRequest):
+            return await image_result(Path(self.tmp.name))
         return req.completion(text, _usage(tokens))
 
     def start_close(self) -> None:
@@ -247,11 +263,19 @@ class CodexPool:
         return {"status": "ok", "running": any(s.running for s in self.servers), "queue": self.waiting}
 
     async def chat(self, req: ChatRequest, on_delta: DeltaHandler | None = None) -> dict:
-        """C5 [3]: cùng hàng đợi, hạn chờ và vòng đời tiến trình cho JSON và SSE."""
+        """C5 [4]: giữ hạn chờ chat cho cả JSON và SSE."""
+        return await self._run(req, self.settings.ai_bridge_timeout_s, on_delta)
+
+    async def image(self, req: ImageRequest) -> dict:
+        """C5 [4]: dùng hạn chờ ảnh riêng, tính cả thời gian xếp hàng."""
+        return await self._run(req, self.settings.ai_bridge_image_timeout_s, None)
+
+    async def _run(self, req: ChatRequest | ImageRequest, timeout: float, on_delta: DeltaHandler | None) -> dict:
+        """C5 [4]: dùng chung giới hạn tiến trình, chỉ giữ lại tiến trình chat thành công."""
         server = None
         success = False
         try:
-            async with asyncio.timeout(self.settings.ai_bridge_timeout_s):
+            async with asyncio.timeout(timeout):
                 self.waiting += 1
                 try:
                     server = await self.available.get()
@@ -276,7 +300,7 @@ class CodexPool:
         finally:
             if server is not None:
                 try:
-                    if success:
+                    if success and not isinstance(req, ImageRequest):
                         server.idle = asyncio.get_running_loop().call_later(
                             self.settings.ai_bridge_idle_s, server.start_close)
                     elif not server.closing:

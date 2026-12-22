@@ -13,3 +13,4 @@ class Settings(BaseSettings):
     ai_bridge_idle_s: PositiveFloat = 600
     ai_bridge_concurrency: PositiveInt = 1
     ai_bridge_timeout_s: PositiveFloat = 120
+    ai_bridge_image_timeout_s: PositiveFloat = 240

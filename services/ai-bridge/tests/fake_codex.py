@@ -16,6 +16,24 @@ def delta(ids, text, item="answer"):
     send(method="item/agentMessage/delta", params={**ids, "itemId": item, "delta": text})
 
 
+def image_output(scenario, ids):
+    """C5 [4]: chỉ ghi dữ liệu PNG giả trong thư mục tạm của tiến trình."""
+    item = {"id": "img", "type": "imageGeneration"}
+    send(method="item/started", params={**ids, "item": {**item, "status": "in_progress"}})
+    send(method="item/completed", params={**ids, "item": {**item, "status": "completed"}})
+    output = Path("out.png")
+    assert not output.exists()
+    if scenario == "image_bad":
+        output.write_bytes(b"not a PNG file")
+    elif scenario == "image_folder":
+        output.mkdir()
+    elif scenario == "image":
+        output.write_bytes(b"\x89PNG\r\n\x1a\nfake")
+    send(method="turn/completed", params={"threadId": ids["threadId"], "turn": {
+        "id": ids["turnId"], "status": "completed", "error": None,
+    }})
+
+
 def run():
     """C5 [3]: phát delta trước và sau phản hồi RPC theo kịch bản do test chọn."""
     _, scenario, trace, command = sys.argv
@@ -39,6 +57,9 @@ def run():
                 send(id=rid, result={"thread": {"id": f"thread-{turns}"}})
             elif method in ("thread/unsubscribe", "turn/interrupt"):
                 send(id=rid, result={})
+                if method == "thread/unsubscribe" and scenario == "image_delayed":
+                    time.sleep(0.15)
+                    Path("out.png").write_bytes(b"\x89PNG\r\n\x1a\nfake")
             elif method == "turn/start":
                 params = req["params"]
                 thread, turn = params["threadId"], f"turn-{turns}"
@@ -57,6 +78,12 @@ def run():
                     delta({**ids, "turnId": "other"}, "Lượt khác")
                     delta(ids, "Chào")
                 send(id=rid, result={"turn": {"id": turn}})
+                if scenario.startswith("image") and params["sandboxPolicy"]["type"] == "workspaceWrite":
+                    image_output(scenario, ids)
+                    continue
+                if scenario == "image_in_chat":
+                    send(method="item/started", params={**ids, "item": {"type": "imageGeneration"}})
+                    continue
                 if scenario == "stream_disconnect":
                     delta(ids, "Đang trả lời")
                     continue

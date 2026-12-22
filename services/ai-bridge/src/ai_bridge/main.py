@@ -10,6 +10,7 @@ from fastapi.responses import JSONResponse
 
 from .codex import CodexPool
 from .config import Settings
+from .images import IMAGE_MODEL, ImageEdit, ImageRequest
 from .openai_types import BridgeError, ChatRequest
 from .stream import ChatStream
 
@@ -66,7 +67,7 @@ def create_app(settings: Settings) -> FastAPI:
         """C5 [2]: công bố model chat và model ảnh của bridge."""
         return {"object": "list", "data": [
             {"id": model, "object": "model", "created": 0, "owned_by": "openai"}
-            for model in (settings.ai_bridge_model, "gpt-image-2")
+            for model in (settings.ai_bridge_model, IMAGE_MODEL)
         ]}
 
     @api.post("/v1/chat/completions", response_model=None)
@@ -77,6 +78,16 @@ def create_app(settings: Settings) -> FastAPI:
         if req.stream:
             return ChatStream(pool, req)
         return await pool.chat(req)
+
+    @api.post("/v1/images/generations")
+    async def generate_image(req: ImageRequest) -> dict:
+        """C5 [4]: tạo một ảnh PNG từ mô tả."""
+        return await pool.image(req)
+
+    @api.post("/v1/images/edits")
+    async def edit_image(request: Request) -> dict:
+        """C5 [4]: sửa một ảnh do client tải lên hoặc gửi trong JSON."""
+        return await pool.image(await ImageEdit.parse_request(request))
 
     return api
 
