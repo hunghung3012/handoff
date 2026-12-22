@@ -99,7 +99,7 @@ describe('G4 [3]: yêu cầu chuyển khoản gắn đợt thu', () => {
     expect((await app.inject({ url: `${url}/receipt.pdf`, headers: KHACH })).statusCode).toBe(200);
   });
 
-  it.each(['ingest', 'assign'])('%s: xác nhận một lần trong transaction và chỉ phát sự kiện sau commit', async (mode) => {
+  it.each(['ingest', 'assign', 'cash'])('%s: xác nhận một lần trong transaction và chỉ phát sự kiện sau commit', async (mode) => {
     const base = await testStore();
     const trace: string[] = [];
     const store: Store = {
@@ -143,6 +143,8 @@ describe('G4 [3]: yêu cầu chuyển khoản gắn đợt thu', () => {
         expect(trace).toEqual(['commit']);
         trace.length = 0;
         await post(app, `/v1/bank-transactions/${wrong.tx.id}/assign`, THO, { requestId: req.id });
+      } else if (mode === 'cash') {
+        await post(app, `/v1/bank-transfers/${req.id}/cash`, THO, { note: 'Nhận phần còn thiếu' });
       } else {
         await simulate(req.code, 1500);
       }
@@ -151,7 +153,8 @@ describe('G4 [3]: yêu cầu chuyển khoản gắn đợt thu', () => {
       expect(paidAt).toBeTruthy();
       const confirmed = await store.milestones.get(id);
       expect(confirmed).toMatchObject({
-        status: 'confirmed', paidAt, confirmedAt: paidAt, paidNote: `Chuyển khoản ${req.code} (SePay)`,
+        status: 'confirmed', paidAt, confirmedAt: paidAt,
+        paidNote: mode === 'cash' ? `Tiền mặt và chuyển khoản ${req.code}` : `Chuyển khoản ${req.code} (SePay)`,
       });
       trace.length = 0;
       await simulate(req.code, 100);

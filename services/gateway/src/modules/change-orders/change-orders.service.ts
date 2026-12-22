@@ -66,6 +66,7 @@ export const RespondBody = z.object({ note: z.string().trim().max(2000).optional
 export function changeOrdersService(deps: Deps) {
   const { store, python } = deps;
   const transfers = bankTransfersService(deps);
+  const photos = photosService(deps);
 
   async function contractOf(p: Project): Promise<Quote> {
     const q = p.contract ? await store.quotes.get(p.contract.quoteId) : undefined;
@@ -154,16 +155,21 @@ export function changeOrdersService(deps: Deps) {
     return { order: co, milestone };
   }
 
-  /** G4 [2]: chỉ trả thông tin thanh toán của dự án và giao dịch đã khớp, không lộ payload ngân hàng. */
+  /** G4 [2]: chỉ trả giao dịch đã khớp, kèm ghi chú và ảnh chứng từ cho tiền mặt. */
   async function paymentFor(projectId: string, requestId: string) {
     const r = await store.transferRequests.get(requestId);
     if (!r || r.projectId !== projectId) throw new AppError('NOT_FOUND', 'Không tìm thấy yêu cầu chuyển khoản của dự án');
-    const transactions = (await store.bankTransactions.listByRequest(r.id))
+    const matched = (await store.bankTransactions.listByRequest(r.id))
       .filter((t) => t.match === 'matched')
-      .sort((a, b) => a.transactionAt.localeCompare(b.transactionAt))
-      .map(({ transactionAt, gateway, referenceCode, providerTxId, content, amountVnd }) => ({
+      .sort((a, b) => a.transactionAt.localeCompare(b.transactionAt));
+    const transactions = await Promise.all(
+      matched.map(async ({ transactionAt, gateway, referenceCode, providerTxId, content, amountVnd, provider, proof }) => ({
         transactionAt, gateway, referenceCode, providerTxId, content, amountVnd,
-      }));
+        ...(provider === 'cash'
+          ? { method: 'cash' as const, note: proof?.note, photos: await photos.views(proof?.photoIds ?? []) }
+          : { method: 'transfer' as const }),
+      })),
+    );
     return {
       requestId: r.id,
       code: r.code,
@@ -190,7 +196,7 @@ export function changeOrdersService(deps: Deps) {
         status: 'draft',
         kind: body.kind ?? 'items',
         reason: body.reason,
-        photoIds: await photosService(deps).attach(p.id, body.photoIds, CO_PHOTO_KINDS),
+        photoIds: await photos.attach(p.id, body.photoIds, CO_PHOTO_KINDS),
         ...priced,
         createdBy: user.uid,
       });
@@ -203,13 +209,12 @@ export function changeOrdersService(deps: Deps) {
       if ((co.kind ?? 'items') !== (body.kind ?? 'items')) {
         throw new AppError('CONFLICT', 'Không thể đổi loại phát sinh khi sửa nháp');
       }
-      const photoIds = await photosService(deps).attach(p.id, body.photoIds, CO_PHOTO_KINDS);
+      const photoIds = await photos.attach(p.id, body.photoIds, CO_PHOTO_KINDS);
       return store.changeOrders.updateDraft(co.id, { reason: body.reason, photoIds, ...(await price(p, body)) });
     },
 
     async list(user: AuthUser, projectId: string) {
       const p = await projectForUser(store, user, projectId);
-      const photos = photosService(deps);
       return Promise.all(
         (await store.changeOrders.listByProject(p.id))
           .filter((c) => user.role === 'contractor' || c.status !== 'draft')

@@ -3,7 +3,7 @@ import type { Deps } from '../../deps.js';
 import { projectForUser } from '../../shared/access.js';
 import { devLoginAllowed, requireUser } from '../../shared/auth.js';
 import { AppError } from '../../shared/errors.js';
-import { AssignBody, bankTransfersService, CreateTransferBody, OverpaymentBody, SimulateBody } from './bank-transfers.service.js';
+import { AssignBody, bankTransfersService, CashBody, CreateTransferBody, OverpaymentBody, SimulateBody } from './bank-transfers.service.js';
 import { DEV_PAGE_HTML } from './dev-page.js';
 import { fromSepay, SepayPayload, verifySepay } from './sepay.js';
 
@@ -61,6 +61,10 @@ export async function bankTransfersRoutes(app: FastifyInstance, deps: Deps) {
     const { pdf, filename } = await svc.receipt(requireUser(req, 'contractor', 'client'), req.params.id);
     return reply.header('content-type', 'application/pdf').header('content-disposition', `attachment; filename="${filename}"`).send(pdf);
   });
+  /** G4 [2]: chỉ thợ tạo yêu cầu được ghi tiền mặt. */
+  app.post<P>('/v1/bank-transfers/:id/cash', async (req) =>
+    svc.recordCash(requireUser(req, 'contractor'), req.params.id, CashBody.parse(req.body ?? {})),
+  );
   app.post<P>('/v1/bank-transfers/:id/overpayment', async (req) =>
     svc.resolveOverpayment(requireUser(req, 'contractor'), req.params.id, OverpaymentBody.parse(req.body)),
   );
