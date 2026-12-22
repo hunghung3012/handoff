@@ -33,7 +33,8 @@ export interface FileStorage {
   originalUrl(f: { publicId: string; format: string; resourceType?: ResourceType }, expiresInSec?: number): SignedUrl;
   /** Ảnh thu nhỏ (c_fill, 400 px, JPEG): URL ký. */
   thumbnailUrl(f: { publicId: string; version: number }): SignedUrl;
-  delete(publicId: string): Promise<void>;
+  /** C6 [1]: file Excel/CSV thuộc raw, ảnh cũ mặc định image. */
+  delete(publicId: string, resourceType?: ResourceType): Promise<void>;
 }
 
 export const sha256Hex = (b: Buffer) => createHash('sha256').update(b).digest('hex');
@@ -88,8 +89,8 @@ export function createCloudinaryStorage(cfg: { cloudName: string; apiKey: string
       });
       return { url, expiresAt: null };
     },
-    async delete(publicId) {
-      await cloudinary.uploader.destroy(publicId, { type: 'authenticated', resource_type: 'image', invalidate: true });
+    async delete(publicId, resourceType = 'image') {
+      await cloudinary.uploader.destroy(publicId, { type: 'authenticated', resource_type: resourceType, invalidate: true });
     },
   };
 }

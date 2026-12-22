@@ -23,6 +23,8 @@ const Env = z.object({
   CLOUDINARY_CLOUD_NAME: z.string().default(''),
   CLOUDINARY_API_KEY: z.string().default(''),
   CLOUDINARY_API_SECRET: z.string().default(''),
+  /** C6 [1]: mỗi file tối đa 10 MiB theo giới hạn extract của estimator. */
+  MATERIAL_IMPORT_MAX_BYTES: z.coerce.number().int().positive().max(10 * 1024 * 1024).default(10 * 1024 * 1024),
   // Bản đồ: có MAPBOX_TOKEN → geocoding Mapbox; không có → Nominatim (OSM), chỉ dev, ≤ 1 req/s.
   MAPBOX_TOKEN: z.string().default(''),
   GEOCODER_USER_AGENT: z.string().default('Handoff-DATN/0.1 (dev; github.com/hunghung3012/handoff)'),

@@ -757,6 +757,31 @@ export const MIGRATIONS: { name: string; up: (s: string) => string }[] = [
         WHERE provider = 'sepay' AND reference_code IS NOT NULL AND reference_code <> '';
     `,
   },
+  {
+    /** C6 [1]: lưu từng file, giữ document trên phiên làm bảng gộp cho /source và AI. */
+    name: '0030_material_import_files',
+    up: (s) => `
+      CREATE TABLE ${s}.material_import_files (
+        id uuid PRIMARY KEY,
+        import_id uuid NOT NULL REFERENCES ${s}.material_imports(id) ON DELETE CASCADE,
+        position int NOT NULL CHECK (position >= 0),
+        name text NOT NULL,
+        mime text,
+        size_bytes int CHECK (size_bytes > 0),
+        storage_url text,
+        storage_public_id text,
+        thumbnail_url text,
+        status text NOT NULL CHECK (status IN ('uploaded','extracting','ready','failed')),
+        error text,
+        document jsonb,
+        created_at timestamptz NOT NULL DEFAULT now(),
+        UNIQUE (import_id, position)
+      );
+      INSERT INTO ${s}.material_import_files (id, import_id, position, name, status, document, created_at)
+        SELECT gen_random_uuid(), id, 0, filename, 'ready', document, created_at
+        FROM ${s}.material_imports WHERE document IS NOT NULL AND document <> 'null'::jsonb;
+    `,
+  },
 ];
 
 /** Tạo schema nếu chưa có rồi chạy các migration chưa chạy, mỗi cái trong 1 transaction. */

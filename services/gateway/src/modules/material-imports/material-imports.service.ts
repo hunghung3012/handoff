@@ -1,4 +1,5 @@
 import { createHash, randomUUID } from 'node:crypto';
+import type { FastifyBaseLogger } from 'fastify';
 import { z } from 'zod';
 import type { Deps } from '../../deps.js';
 import { camelize } from '../../shared/case.js';
@@ -8,6 +9,7 @@ import { fold } from '../../shared/text.js';
 import type { AssistantStreamEvent } from '../../clients/python.js';
 import type { ImportRow, MaterialImport } from '../../store/types.js';
 import { catalogService, recordPrice } from '../catalog/catalog.service.js';
+import { importFilesService } from './import-files.js';
 
 export const MessageBody = z.object({ text: z.string().trim().min(1).max(2000) });
 export const CommitBody = z.object({
@@ -31,9 +33,10 @@ type AssistantReply = AiState & {
  * - Qua AI: assistant ghép cột + hỏi người dùng; estimator dựng bảng từ file gốc và kiểm nguồn từng giá (luật 4).
  * Bảng xem trước luôn do server giữ (không nhận dòng từ app) → bấm Nhập là nhập đúng cái đã kiểm (luật 5).
  */
-export function materialImportsService(deps: Deps) {
+export function materialImportsService(deps: Deps, log: FastifyBaseLogger) {
   const { store, python, chatHub } = deps;
   const catalog = catalogService(deps);
+  const files = importFilesService(deps, own, (m) => aiTurn(m, undefined, true), log);
 
   async function own(uid: string, id: string): Promise<MaterialImport> {
     const m = await store.materialImports.get(id);
@@ -43,7 +46,7 @@ export function materialImportsService(deps: Deps) {
 
   async function view(m: MaterialImport) {
     const { document: _d, aiState: _s, ...rest } = m;
-    const earlier = (await store.materialImports.listByContractor(m.contractorId)).find(
+    const earlier = m.fileSha256 && (await store.materialImports.listByContractor(m.contractorId)).find(
       (x) => x.id !== m.id && x.status === 'committed' && x.fileSha256 === m.fileSha256,
     );
     return {
@@ -56,20 +59,24 @@ export function materialImportsService(deps: Deps) {
   }
 
   /**
-   * 1 lượt AI: assistant ghép cột / sửa → estimator dựng bảng + kiểm giá → lưu.
+   * C6 [1]: lượt nền lưu kết quả hoặc lỗi trước assistant.done để app đọc lại phiên.
    * C5 [8]: tiến trình đẩy xuống socket của thợ (`assistant.progress` scope `import`, `importId`), thêm bước
    * "Đang kiểm giá" lúc estimator dựng bảng; hết lượt (cả khi lỗi) `assistant.done`. Response + dữ liệu lưu như cũ.
    */
-  async function aiTurn(m: MaterialImport, text?: string): Promise<MaterialImport> {
+  async function aiTurn(m: MaterialImport, text?: string, background = false): Promise<MaterialImport> {
     const relay = assistantProgressRelay(chatHub, [m.contractorId], { scope: 'import', importId: m.id }, randomUUID());
     try {
-      return await aiTurnInner(m, relay.onEvent, text);
+      const patch = await aiTurnInner(m, relay.onEvent, text);
+      return await (background ? files.saveTurn(m, patch) : store.materialImports.update(m.id, patch));
+    } catch (err) {
+      if (background) await files.saveTurn(m, { errors: [{ message: 'Không xử lý được lượt AI. Hãy thử lại.' }] });
+      throw err;
     } finally {
       relay.done();
     }
   }
 
-  async function aiTurnInner(m: MaterialImport, onEvent: (e: AssistantStreamEvent) => void, text?: string): Promise<MaterialImport> {
+  async function aiTurnInner(m: MaterialImport, onEvent: (e: AssistantStreamEvent) => void, text?: string): Promise<Partial<MaterialImport>> {
     const now = new Date().toISOString();
     const state: AiState = m.aiState ?? { mappings: [], patches: [], excluded: [] };
     const reply = (await python.assistantMaterialImportStream({
@@ -94,7 +101,8 @@ export function materialImportsService(deps: Deps) {
       }),
     );
     onEvent({ type: 'status', key: 'apply', text: 'Đang kiểm giá', state: 'done', detail: `${applied.rows.filter((r) => r.ok).length}/${applied.rows.length} dòng` });
-    return store.materialImports.update(m.id, {
+    return {
+      errors: [],
       aiState: { mappings: reply.mappings, patches: reply.patches, excluded: reply.excluded },
       rows: applied.rows,
       /** C6 [3]: chặn ready=true khi chưa có dòng nào nhập được. */
@@ -113,11 +121,32 @@ export function materialImportsService(deps: Deps) {
         },
       ],
       updatedAt: new Date().toISOString(),
+    };
+  }
+
+  /** C6 [1]: giữ POST multipart cũ và tạo file tương ứng như dữ liệu chuyển từ 0029. */
+  async function createLegacy(input: Omit<MaterialImport, 'id' | 'createdAt'>) {
+    return store.transaction(async (s) => {
+      const m = await s.materialImports.create(input);
+      if (m.document) await s.materialImportFiles.create({
+        importId: m.id, position: 0, name: m.filename, status: 'ready', document: m.document,
+      });
+      return m;
     });
   }
 
   return {
+    files,
     template: () => python.materialImportTemplate(),
+
+    /** C6 [1]: mở phiên AI ngay, không gọi estimator hay assistant. */
+    async createEmpty(uid: string) {
+      const { id } = await store.materialImports.create({
+        contractorId: uid, mode: 'ai', filename: '', fileSha256: '', status: 'open',
+        messages: [], ready: false, rows: [], errors: [],
+      });
+      return { id };
+    },
 
     async create(uid: string, mode: 'template' | 'ai', filename: string, data: Buffer) {
       if (!data.length) throw new AppError('VALIDATION_ERROR', 'File rỗng');
@@ -140,10 +169,10 @@ export function materialImportsService(deps: Deps) {
         } catch (e) {
           if (!(e instanceof AppError && e.code === 'VALIDATION_ERROR')) throw e;
         }
-        return view(await store.materialImports.create({ ...base, ...(document ? { document } : {}), rows, errors: r.errors, ready: rows.length > 0 && r.errors.length === 0 }));
+        return view(await createLegacy({ ...base, ...(document ? { document } : {}), rows, errors: r.errors, ready: rows.length > 0 && r.errors.length === 0 }));
       }
       const document = camelize<MaterialImport['document']>(await python.materialImportExtract(body));
-      const m = await store.materialImports.create({ ...base, document });
+      const m = await createLegacy({ ...base, document });
       return view(await aiTurn(m));
     },
 
@@ -151,7 +180,7 @@ export function materialImportsService(deps: Deps) {
       return view(await own(uid, id));
     },
 
-    /** C6 [3]: trả các bảng thô của file gốc (chỉ thợ chủ). */
+    /** C6 [1]: bảng gộp của những file đã đọc, cùng cấu trúc với /source cũ. */
     async source(uid: string, id: string) {
       const m = await own(uid, id);
       if (!m.document) throw new AppError('NOT_FOUND', 'Lần nhập này không lưu file gốc');

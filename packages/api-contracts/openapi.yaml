@@ -15,6 +15,26 @@ components:
     devUser: { type: apiKey, in: header, name: X-Dev-User, description: "uid:role[:phone][:email], chỉ AUTH_MODE=dev" }
     firebase: { type: http, scheme: bearer, bearerFormat: Firebase ID token }
   schemas:
+    MaterialImportFile:
+      type: object
+      description: "C6 [1] Bản gốc có URL ký được cấp lại khi đọc. File cũ chỉ còn bảng đã đọc."
+      required: [id, position, name, mime, size_bytes, storage_url, thumbnail_url, status, error, created_at]
+      properties:
+        id: { type: string, format: uuid }
+        position: { type: integer, minimum: 0 }
+        name: { type: string }
+        mime: { type: [string, "null"] }
+        size_bytes: { type: [integer, "null"] }
+        storage_url: { type: [string, "null"] }
+        thumbnail_url: { type: [string, "null"] }
+        status: { enum: [uploaded, extracting, ready, failed] }
+        error: { type: [string, "null"] }
+        created_at: { type: string, format: date-time }
+    MaterialImportFileList:
+      type: object
+      required: [items]
+      properties:
+        items: { type: array, items: { $ref: '#/components/schemas/MaterialImportFile' } }
     DirectChatSummary:
       type: object
       required: [id, clientId, contractorId, peer, projects, unread, myLastReadSeq, peerLastReadSeq]
@@ -630,12 +650,70 @@ paths:
     get: { summary: "C6: file Excel mẫu nhập vật liệu", responses: { "200": { description: xlsx } } }
   /v1/me/materials/imports:
     post:
-      summary: "C6: tải file (multipart mode=template|ai, file ≤ 10 MB). Theo mẫu: bảng đã kiểm hoặc lỗi dòng/cột. Qua AI: chạy lượt đầu"
-      responses: { "201": { description: "MaterialImport { id, mode, filename, status open|committed, ready, rows[{ref, name, categoryId, unit, unitPriceVnd, priceSource document|user|catalog, code, brand, spec, color, origin, supplier, quotedAt, note, aiFilled[], issues[], notes[], ok}], errors[{sheet,row,column,message}], messages[{role,text,at,questions?,dropped?}], stats{total,ok}, warnings[], promptVersion, hasSource }" }, "400": { description: File sai loại / hỏng } }
+      summary: "C6 [1] Tạo phiên AI rỗng hoặc nhập một file theo luồng cũ"
+      description: "Không body, {} hoặc {mode: ai} trả 201 {id} ngay. Multipart mode=template|ai kèm một file vẫn trả MaterialImport đầy đủ sau khi xử lý."
+      responses: { "201": { description: "Phiên rỗng trả {id}. Multipart có file trả MaterialImport { id, mode, filename, status open|committed, ready, rows[{ref, name, categoryId, unit, unitPriceVnd, priceSource document|user|catalog, code, brand, spec, color, origin, supplier, quotedAt, note, aiFilled[], issues[], notes[], ok}], errors[{sheet,row,column,message}], messages[{role,text,at,questions?,dropped?}], stats{total,ok}, warnings[], promptVersion, hasSource }" }, "400": { description: File sai loại / hỏng } }
   /v1/me/materials/imports/{id}:
     get: { summary: "C6: xem phiên nhập", parameters: [{ name: id, in: path, required: true, schema: { type: string } }], responses: { "200": { description: MaterialImport } } }
+  /v1/me/materials/imports/{id}/files:
+    parameters: [{ name: id, in: path, required: true, schema: { type: string, format: uuid } }]
+    post:
+      summary: "C6 [1] Tải file vào phiên AI còn mở"
+      description: |
+        Nhận xlsx, csv, pdf, png, jpg, jpeg, heic. MATERIAL_IMPORT_MAX_BYTES mặc định 10 MiB mỗi file.
+        Sau khi lưu, gateway phát {type: import.file, scope: import, importId, file} cho chủ phiên.
+        Các bảng đọc được dùng chung một lượt AI. Khi nhận assistant.done, đọc lại phiên để xem kết quả.
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [files]
+              properties:
+                files: { type: array, minItems: 1, maxItems: 10, items: { type: string, format: binary } }
+      responses:
+        "201":
+          description: File mới tải, chưa chờ đọc bảng hay chạy AI
+          content: { application/json: { schema: { $ref: '#/components/schemas/MaterialImportFileList' } } }
+        "400": { description: Thiếu file, file rỗng hoặc sai loại }
+        "404": { description: Không tìm thấy phiên của thợ }
+        "409": { description: Phiên đã nhập hoặc theo mẫu }
+        "413": { description: Vượt giới hạn tải lên }
+    get:
+      summary: "C6 [1] Liệt kê file theo position"
+      responses:
+        "200":
+          description: Toàn bộ file của phiên
+          content: { application/json: { schema: { $ref: '#/components/schemas/MaterialImportFileList' } } }
+        "404": { description: Không tìm thấy phiên của thợ }
+  /v1/me/materials/imports/{id}/files/{fileId}:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      - { name: fileId, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      summary: "C6 [1] Xem file gốc và bảng đã đọc"
+      responses:
+        "200":
+          description: "MaterialImportFile kèm document, null khi chưa đọc được"
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/MaterialImportFile'
+                  - type: object
+                    required: [document]
+                    properties:
+                      document: { type: [object, "null"], description: "{kind, truncated, sheets[{name, rows}]}" }
+        "404": { description: Không tìm thấy file trong phiên của thợ }
+    delete:
+      summary: "C6 [1] Xoá file và cập nhật bảng gộp"
+      responses:
+        "204": { description: "Đã xoá. Sự kiện import.file có thêm removed=true." }
+        "404": { description: Không tìm thấy file trong phiên của thợ }
+        "409": { description: Phiên đã nhập hoặc theo mẫu }
   /v1/me/materials/imports/{id}/source:
-    get: { summary: "C6: file gốc đã đọc (mỗi sheet / bảng PDF, dòng như AI thấy R1, R2…). Không lưu file gốc → 404", parameters: [{ name: id, in: path, required: true, schema: { type: string } }], responses: { "200": { description: "{ kind xlsx|csv|pdf, truncated, sheets[{ name, rows: string[][] }] }" }, "404": { description: Không có / không phải của mình } } }
+    get: { summary: "C6 [1] Bảng gộp của các file đã đọc, giữ nguyên tên sheet khi chỉ có một file đọc được", parameters: [{ name: id, in: path, required: true, schema: { type: string } }], responses: { "200": { description: "{ kind xlsx|csv|pdf|merged, truncated, sheets[{ name, rows: string[][] }] }" }, "404": { description: Chưa đọc được bảng hoặc không phải của mình } } }
   /v1/me/materials/imports/{id}/messages:
     post:
       summary: "C6: 1 lượt chat với AI (chỉ mode ai, phiên còn mở)"

@@ -16,6 +16,7 @@ import type {
   Invite,
   Measurement,
   MaterialImport,
+  MaterialImportFile,
   MaterialPriceEntry,
   Photo,
   Milestone,
@@ -275,6 +276,30 @@ export function createMemoryStore(file?: string): Store {
         },
         async remove(id: string) {
           db.savedShops?.delete(id);
+          save();
+        },
+      };
+    })(),
+    /** C6 [1]: nâng dữ liệu JSON cũ một lần, như migration 0030. */
+    materialImportFiles: (() => {
+      const t = table<MaterialImportFile>(db, 'materialImportFiles', save);
+      const rows = db.materialImportFiles! as Map<string, MaterialImportFile>;
+      const migrated = new Set([...rows.values()].map((f) => f.importId));
+      const before = rows.size;
+      for (const m of (db.materialImports?.values() ?? []) as Iterable<MaterialImport>) {
+        if (!m.document || migrated.has(m.id)) continue;
+        const file: MaterialImportFile = {
+          id: randomUUID(), importId: m.id, position: 0, name: m.filename,
+          status: 'ready', document: m.document, createdAt: m.createdAt,
+        };
+        rows.set(file.id, file);
+      }
+      if (rows.size !== before) save();
+      return {
+        ...t,
+        listByImport: async (id) => structuredClone([...rows.values()].filter((f) => f.importId === id).sort((a, b) => a.position - b.position)),
+        async remove(id) {
+          rows.delete(id);
           save();
         },
       };

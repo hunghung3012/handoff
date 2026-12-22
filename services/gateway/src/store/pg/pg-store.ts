@@ -3,7 +3,7 @@ import { CamelCasePlugin, Kysely, PostgresDialect, sql, type Transaction } from 
 import pg from 'pg';
 import { AppError } from '../../shared/errors.js';
 import type { Store } from '../store.js';
-import type { ChangeOrder, ChatAttachment, ChatConversation, ChatMessage, Project, Room } from '../types.js';
+import type { ChangeOrder, ChatAttachment, ChatConversation, ChatMessage, MaterialImportFile, Project, Room } from '../types.js';
 import { migrate } from './migrations.js';
 
 // bigint (tiền, số nguyên đồng) → number (an toàn tới 9 triệu tỉ đồng).
@@ -108,6 +108,7 @@ const DEFS = {
   materialPriceHistory: { table: 'material_price_history', numbers: ['unitPriceVnd'] },
   savedShops: { table: 'saved_shops', json: ['openingHours'], numbers: ['rating'] },
   materialImports: { table: 'material_imports', json: ['document', 'messages', 'aiState', 'rows', 'errors', 'result'] },
+  materialImportFiles: { table: 'material_import_files', json: ['document'] },
   transferRequests: { table: 'transfer_requests', json: ['bank', 'overpayment'] },
   bankTransactions: { table: 'bank_transactions', json: ['raw', 'proof'] },
 } satisfies Record<string, TableDef>;
@@ -351,6 +352,18 @@ function storeOn(db: Db, schema: string, root: Kysely<any>): Store {
       },
       async remove(id: string) {
         if (isUuid(id)) await q().deleteFrom('saved_shops').where('id', '=', id).execute();
+      },
+    },
+    /** C6 [1]: nhiều file cùng transaction có cùng created_at, sắp theo position. */
+    materialImportFiles: {
+      ...t<MaterialImportFile>(DEFS.materialImportFiles),
+      async listByImport(id: string) {
+        if (!isUuid(id)) return [];
+        const rows = await q().selectFrom('material_import_files').selectAll().where('importId', '=', id).orderBy('position').execute();
+        return rows.map((r) => fromDb<MaterialImportFile>(DEFS.materialImportFiles, r)!);
+      },
+      async remove(id: string) {
+        if (isUuid(id)) await q().deleteFrom('material_import_files').where('id', '=', id).execute();
       },
     },
     materialImports: {
