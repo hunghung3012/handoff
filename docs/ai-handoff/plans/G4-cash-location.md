@@ -37,7 +37,8 @@ Không thêm thư viện, không đổi `core/maps`.
 ### [3] Flutter
 - Repository `recordCash(..., Place? location)` gửi `location: {lat, lng, addressText, provider?}` đúng dạng `PlaceInput`.
 - `cash_payment_dialog.dart`: khối địa điểm như mục 1 (lấy qua `getIt<LocationService>()` / `getIt<GeocodingRepository>()`; inject được để test).
-- Lịch sử tiền mặt: dòng "📍 <địa chỉ>" (bấm mở bản đồ không cần, chỉ hiện chữ). Tin chat thanh toán khi xổ: dòng "Địa điểm: …".
+- Lịch sử tiền mặt: dòng "📍 <địa chỉ>"; tin chat thanh toán khi xổ: dòng "📍 <địa chỉ>". **Bấm vào địa chỉ → mở hộp bản đồ** có ghim tại điểm
+  đó (dùng lại widget bản đồ sẵn có trong `core/maps`, vd. `AppMap` / `PlacePreview`; chỉ xem, không sửa) + địa chỉ + nút Đóng (hung chốt 22/12).
 - Test: dialog có vị trí giả → gửi đúng location; lỗi vị trí → vẫn gửi được, không có location; "Bỏ" → không gửi; lịch sử + chat hiện địa chỉ.
 ### [4] Docs
 OpenAPI `/cash` thêm `location`; `business-table.md` G4 thêm "địa điểm nhận tiền mặt".
@@ -47,7 +48,7 @@ Gateway `pnpm test` + `pnpm test:pg` (Claude chạy pg), estimator `uv run pytes
 
 ## 6. Tiêu chí xong
 - [ ] Hộp tiền mặt tự điền vị trí hiện tại, đổi được trên bản đồ, bỏ được; không có quyền vị trí vẫn ghi tiền.
-- [ ] Địa điểm hiện ở lịch sử, tin chat xổ ra, biên nhận PDF.
+- [ ] Địa điểm hiện ở lịch sử, tin chat xổ ra, biên nhận PDF; bấm địa chỉ (lịch sử / chat) mở bản đồ có ghim.
 
 ## 7. Ngoài phạm vi
-Bắt buộc vị trí; kiểm tra vị trí có gần công trình không; bản đồ nhỏ trong lịch sử.
+Bắt buộc vị trí (hung chốt không bắt buộc); kiểm tra vị trí có gần công trình không; bản đồ nhúng sẵn trong dòng lịch sử (chỉ mở khi bấm).
