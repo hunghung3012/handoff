@@ -75,7 +75,7 @@ theo kết quả đó. Thợ chỉ huỷ được yêu cầu `pending` chưa g�
 
 ### Giao dịch (`bank_transaction`, G4)
 - **Chuyển khoản** khớp mã → `matched`. Tiền vào chưa khớp → `unmatched`, thợ gán tay → `matched`.
-  Tiền ra hoặc tài khoản khác → `ignored`. Nhờ khoá duy nhất `(provider, providerTxId)`, hệ thống chỉ ghi tiền một lần dù webhook gửi lại.
+  Tiền ra hoặc tài khoản khác → `ignored`. Nhờ 2 khoá duy nhất `(provider, providerTxId)` và `(accountNumber, referenceCode)` (giao dịch SePay), hệ thống chỉ ghi tiền một lần dù webhook gửi lại hay SePay đồng bộ lại với id khác.
 - **Tiền mặt** (`provider = cash`) chỉ áp dụng cho phát sinh nhập số tiền. Chỉ thợ đã tạo yêu cầu được ghi khi yêu cầu đang `pending` hoặc `partial`.
   Giao dịch có ngay `direction = in`, `match = matched` và bằng chứng (ghi chú hoặc ảnh dự án loại `payment`).
   Mặc định nhận toàn bộ phần còn thiếu, hoặc nhập từ 1 đồng đến phần còn thiếu. Gateway kiểm tra lại sau khi khoá yêu cầu.

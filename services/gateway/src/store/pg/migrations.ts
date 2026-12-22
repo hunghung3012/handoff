@@ -748,6 +748,15 @@ export const MIGRATIONS: { name: string; up: (s: string) => string }[] = [
         ADD COLUMN system jsonb;
     `,
   },
+  {
+    // G4: idempotency lớp 2: cùng 1 giao dịch ngân hàng (mã tham chiếu của ngân hàng trên 1 tài khoản) chỉ ghi 1 lần,
+    // kể cả khi SePay đồng bộ lại với id khác. Lớp 1 vẫn là UNIQUE (provider, provider_tx_id).
+    name: '0029_bank_tx_reference_unique',
+    up: (s) => `
+      CREATE UNIQUE INDEX bank_transactions_bank_ref ON ${s}.bank_transactions (account_number, reference_code)
+        WHERE provider = 'sepay' AND reference_code IS NOT NULL AND reference_code <> '';
+    `,
+  },
 ];
 
 /** Tạo schema nếu chưa có rồi chạy các migration chưa chạy, mỗi cái trong 1 transaction. */

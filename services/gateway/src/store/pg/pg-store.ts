@@ -367,20 +367,29 @@ function storeOn(db: Db, schema: string, root: Kysely<any>): Store {
     bankTransactions: {
       ...t<any>(DEFS.bankTransactions),
       async insertIfNew(data: Record<string, unknown>) {
-        // UNIQUE (provider, provider_tx_id): webhook gửi lại / 2 request song song chỉ ghi 1 lần.
+        // Idempotency 2 lớp (webhook gửi lại / 2 request song song chỉ ghi 1 lần):
+        // UNIQUE (provider, provider_tx_id) và UNIQUE (account_number, reference_code) cho giao dịch SePay (migration 0029).
+        // ON CONFLICT không chỉ cột → bỏ qua khi đụng bất kỳ ràng buộc nào, rồi đọc lại bản đã có.
         const row = await q()
           .insertInto('bank_transactions')
           .values(toDb(DEFS.bankTransactions, { ...data, id: randomUUID() }))
-          .onConflict((oc) => oc.columns(['provider', 'providerTxId']).doNothing())
+          .onConflict((oc) => oc.doNothing())
           .returningAll()
           .executeTakeFirst();
         if (row) return { tx: fromDb(DEFS.bankTransactions, row), created: true };
-        const old = await q()
+        const byId = await q()
           .selectFrom('bank_transactions')
           .selectAll()
           .where('provider', '=', data.provider as string)
           .where('providerTxId', '=', data.providerTxId as string)
-          .executeTakeFirstOrThrow();
+          .executeTakeFirst();
+        const old = byId ?? (await q()
+          .selectFrom('bank_transactions')
+          .selectAll()
+          .where('provider', '=', 'sepay')
+          .where('accountNumber', '=', data.accountNumber as string)
+          .where('referenceCode', '=', data.referenceCode as string)
+          .executeTakeFirstOrThrow());
         return { tx: fromDb(DEFS.bankTransactions, old), created: false };
       },
       listByRequest: (rid: string) => (isUuid(rid) ? t<any>(DEFS.bankTransactions).where('requestId', rid) : Promise.resolve([])),

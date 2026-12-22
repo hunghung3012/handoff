@@ -15,7 +15,9 @@ thanh toán ra mã QR đúng số tiền + nội dung, server tự xác nhận k
 - **Tiền vào thẳng tài khoản thợ.** Dịch vụ đọc biến động số dư (SePay) POST webhook về `POST /v1/webhooks/sepay`.
   Gateway kiểm API Key (`Authorization: Apikey …`) hoặc HMAC-SHA256 (`X-SePay-Signature`, lệch giờ ≤ 5 phút),
   trả `200 {"success": true}` như SePay yêu cầu.
-- **Chống trùng**: `UNIQUE (provider, provider_tx_id)`; webhook gửi lại → bỏ qua, vẫn trả success.
+- **Chống trùng (idempotency, webhook là at-least-once)**: lớp 1 `UNIQUE (provider, provider_tx_id)` (id SePay); lớp 2 (22/12/2026,
+  migration 0029) `UNIQUE (account_number, reference_code)` cho giao dịch SePay có mã tham chiếu ngân hàng, phòng SePay đồng bộ
+  lại cùng giao dịch với id khác. Trùng lớp nào cũng bỏ qua, vẫn trả success, không cộng tiền lần 2.
 - **Đối soát**: tổng các khoản đã khớp so với số yêu cầu do estimator tính (`/payments/reconcile`, luật 1) →
   `pending → partial → paid`. Chuyển thiếu: sinh lại QR đúng phần còn thiếu (cùng mã). Chuyển dư: vẫn `paid`,
   phần thừa vào sổ tiền thừa để thợ ghi "đã hoàn" hoặc "trừ lần sau" (chưa làm ví tích điểm: cần quy định riêng).
