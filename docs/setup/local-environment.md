@@ -77,6 +77,39 @@ trong `.secrets/local.env`. Script `./scripts/dev.ps1` nạp các biến này kh
 sẵn có ưu tiên cao hơn file. Nếu chọn Gemini, đặt `GEMINI_API_KEY` trong cùng file bí mật và chọn
 `LLM_PROVIDER=gemini`, `LLM_MODEL=gemini-3.5-flash-lite` trong `services/assistant/.env`.
 
+### Cockpit hằng ngày trên máy hung
+
+Theo [ADR-0019](../04-decisions/0019-cockpit-and-ai-bridge.md), mở Cockpit trên máy dev và đặt
+`COCKPIT_API_KEY` trong `.secrets/local.env` ở gốc repo. Giữ cả hai biến của gateway ở trên để dự phòng.
+Trong `services/assistant/.env`, thay dòng `LLM_PROVIDER` hiện có và kiểm tra các giá trị sau.
+
+```dotenv
+LLM_PROVIDER=cockpit
+COCKPIT_BASE_URL=http://localhost:63888/v1
+COCKPIT_MODEL=gpt-6.3-astra
+COCKPIT_TIMEOUT_S=60
+LLM_FALLBACK_PROVIDER=gateway
+LLM_FALLBACK_MODEL=deepseek-v4.1-flash
+```
+
+Chạy `./scripts/dev.ps1` từ gốc repo. C5 và C6 dùng Cockpit. Nếu Cockpit lỗi, hết lượt hoặc quá giờ,
+assistant chuyển thẳng sang DeepSeek trong cùng lượt. Khi bật dự phòng, assistant cần đủ khoá và URL
+của gateway ngay lúc tạo provider. Để tắt dự phòng, đặt `LLM_FALLBACK_PROVIDER=none`.
+
+### Bật bridge khi cần
+
+1. Hoàn thành bước 1 ở [phần Codex CLI](#codex-cli-trên-máy-dev). Đặt cùng `INTERNAL_KEY` cho assistant
+   và [ai-bridge](../03-services/ai-bridge.md) qua biến môi trường hoặc file `.env` của từng service
+   ([mẫu bridge](../../services/ai-bridge/.env.example)).
+2. Trong `services/assistant/.env`, đổi sang `LLM_PROVIDER=bridge`. Giữ `AI_BRIDGE_BASE_URL=http://localhost:8004/v1`
+   và `AI_BRIDGE_MODEL=gpt-6.3-astra` nếu bridge dùng cấu hình mặc định.
+3. Từ gốc repo chạy `./scripts/dev.ps1 -Bridge`. Cờ này chỉ mở thêm cửa sổ `ai-bridge :8004`,
+   không đổi provider của assistant. Nếu các service khác đã chạy, có thể khởi động riêng bridge bằng
+   `uv run python -m ai_bridge.main` trong `services/ai-bridge` rồi khởi động lại assistant.
+4. Kiểm tra trường `model` của phản hồi chat. `bridge:gpt-6.3-astra` cho biết bridge đã trả lời,
+   `gateway:deepseek-v4.1-flash` cho biết assistant đã dùng dự phòng. Để quay lại Cockpit, đổi
+   `LLM_PROVIDER=cockpit`, khởi động lại assistant và đóng cửa sổ bridge khi không còn dùng.
+
 ### Codex CLI trên máy dev
 
 Chỉ bật trên máy dev đã đăng nhập bằng tài khoản ChatGPT của người chạy assistant
@@ -97,7 +130,7 @@ Hoàn tất đăng nhập ChatGPT trong trình duyệt trước khi chạy `code
 lệnh `codex`, mở lại cửa sổ rồi kiểm tra `Get-Command codex`. Xem [hướng dẫn cài CLI](https://github.com/openai/codex#quickstart)
 và [lệnh đăng nhập](https://learn.chatgpt.com/docs/developer-commands?surface=cli#codex-login).
 
-**2. Bật Codex.** Trong `services/assistant/.env`, thay dòng `LLM_PROVIDER=gateway` bằng `LLM_PROVIDER=codex`.
+**2. Chỉ khi muốn assistant gọi CLI trực tiếp**, đặt `LLM_PROVIDER=codex` trong `services/assistant/.env`.
 Giữ một dòng `LLM_PROVIDER` duy nhất. Nếu dùng file cũ, bổ sung các biến còn thiếu theo cấu hình dưới đây.
 
 ```dotenv

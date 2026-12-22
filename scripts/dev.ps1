@@ -1,4 +1,4 @@
-﻿# Mở 3 cửa sổ backend + Flutter web. ./scripts/dev.ps1
+﻿# Mở 4 cửa sổ backend + Flutter web. ./scripts/dev.ps1
 #   -NoApp       không chạy Flutter
 #   -WebPort N   Flutter chạy dạng web-server ở cổng cố định (mở bằng trình duyệt bất kỳ), mặc định 5173
 #   -Chrome      Flutter tự mở Chrome (cổng ngẫu nhiên, có hot reload)
@@ -7,8 +7,9 @@
 #   -DebugBuild  Flutter chạy bản debug (hot reload, nhưng tải ~27 MB / ~250 file JS, mở trang ~12 s, mọi màn dựng chậm).
 #                Mặc định chạy bản release: nhanh, không hot reload (sửa code xong chạy lại script).
 #   -Tunnel      mở thêm cửa sổ ngrok (scripts/tunnel.ps1) để SePay gửi webhook chuyển khoản thật, xem docs/setup/sepay-webhook.md
+#   -Bridge      C5 [5] mở thêm ai-bridge trên 127.0.0.1:8004. Chọn LLM_PROVIDER=bridge riêng ở assistant.
 #   Bản đồ nhỏ trong thẻ địa chỉ (chi tiết dự án, hồ sơ) tắt mặc định; bật: MAP_PREVIEW=true trong .secrets/local.env.
-param([switch]$NoApp, [int]$WebPort = 5173, [switch]$Chrome, [ValidateSet('dev', 'firebase')][string]$Auth = 'firebase', [switch]$NoDevLogin, [switch]$DebugBuild, [switch]$Tunnel)
+param([switch]$NoApp, [int]$WebPort = 5173, [switch]$Chrome, [ValidateSet('dev', 'firebase')][string]$Auth = 'firebase', [switch]$NoDevLogin, [switch]$DebugBuild, [switch]$Tunnel, [switch]$Bridge)
 $root = Split-Path -Parent $PSScriptRoot
 # Cấu hình riêng của máy (gitignored): .secrets/local.env dạng KEY=VALUE, ví dụ PG_HOME, MAPBOX_PUBLIC_TOKEN.
 # Biến môi trường đã đặt sẵn được ưu tiên hơn file.
@@ -38,7 +39,7 @@ function Open($title, $dir, $cmd) {
 }
 Open 'estimator :8001' "$root/services/estimator" 'uv run uvicorn estimator.main:app --reload --port 8001'
 Open 'vision :8002'    "$root/services/vision"    'uv run uvicorn vision.main:app --reload --port 8002'
-# Trợ lý AI (C5): đọc GEMINI_API_KEY từ .secrets/local.env (đã nạp vào biến môi trường ở trên).
+if ($Bridge) { Open 'ai-bridge :8004' "$root/services/ai-bridge" 'uv run python -m ai_bridge.main' }
 Open 'assistant :8003' "$root/services/assistant" 'uv run uvicorn assistant.main:app --reload --port 8003'
 Open 'gateway :8080'   "$root/services/gateway"   'pnpm dev'
 # G4: đường hầm ngrok cho webhook SePay (NGROK_DOMAIN trong .secrets/local.env).

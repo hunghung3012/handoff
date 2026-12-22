@@ -38,7 +38,8 @@ handoff/
 │   ├── gateway/              # Node.js + TypeScript, cổng duy nhất app gọi
 │   ├── estimator/            # Python: engine dự toán theo định mức
 │   ├── vision/               # Python: đo phòng, retexture
-│   └── assistant/            # Python: trợ lý AI gợi ý vật liệu, prompts/ có version
+│   ├── assistant/            # Python: trợ lý AI gợi ý vật liệu, prompts/ có version
+│   └── ai-bridge/            # Python: API kiểu OpenAI qua Codex CLI, chỉ bật tay trên localhost
 ├── packages/
 │   └── api-contracts/        # OpenAPI: hợp đồng API giữa app ↔ gateway ↔ service
 ├── data/
@@ -55,18 +56,24 @@ handoff/
 > nếu giữa chừng có sai sót hay cần tham khảo ý kiến của tao thì nhắn lại thôi
 > và cho m toàn quyền thực hiện
 
-Áp dụng cho mọi việc code, mục đích là đỡ tốn token Claude:
+Áp dụng cho mọi việc code, mục đích là đỡ tốn token Claude (bổ sung cùng ngày: Codex hết lượt thì dừng báo đổi tài khoản, xem dưới):
 
 1. **hung giao việc.**
 2. **Claude hỏi lại** những câu cần thiết, gộp một lần, kèm đề xuất.
-3. **Claude lên kế hoạch chi tiết** trong `docs/ai-handoff/plans/`.
+3. **Trước khi lên kế hoạch** cho tính năng lạ hoặc phức tạp, Claude phải nghiên cứu các dự án mã nguồn mở
+   trên GitHub, so sánh cách làm, kiến trúc và đánh đổi, rồi chọn phương án phù hợp với Handoff và nêu lý do.
+   Claude viết kế hoạch trong `docs/ai-handoff/plans/`. Mọi kế hoạch giao AI khác phải có **thiết kế giao diện**
+   gồm màn hình, thao tác và trạng thái. Nếu giao diện giữ nguyên, ghi rõ điều đó.
 4. **Claude giao Codex code** theo từng bước của kế hoạch.
    Trước mỗi lần giao việc hoặc nhắn Codex, Claude báo một dòng trong thread dự án theo mẫu `🤖 Giao Codex: <việc>` để hung biết.
-5. **Claude kiểm tra** từng bước. Codex làm sai thì bảo sửa; vẫn sai hoặc không chịu làm thì Claude tự làm.
+5. **Claude kiểm tra** từng bước và yêu cầu Codex sửa nếu sai. Nếu chưa giải quyết được thì báo hung.
 6. **Claude kiểm tra lại toàn bộ** (diff, test, chạy app), gộp vào `main`, rồi báo hung.
-7. Giữa chừng có sai sót hoặc cần ý kiến thì nhắn hung. Còn lại Claude tự làm, không cần hỏi từng bước.
+7. Giữa chừng có sai sót hoặc cần ý kiến thì nhắn hung. Claude không cần hỏi lại từng bước.
 
-Việc nhỏ (vài dòng, hỏi đáp) Claude làm luôn, vì giao việc còn tốn hơn. Cách gọi Codex, thư mục cố định và quyền:
+**Khi Codex hết lượt hoặc hết credit, Claude phải DỪNG** và báo hung đổi sang tài khoản Codex khác.
+Chỉ khi hung xác nhận không còn tài khoản Codex nào thì Claude mới được tự code phần đã giao.
+
+Với việc nhỏ (vài dòng, hỏi đáp) chưa giao Codex, Claude có thể làm luôn. Cách gọi Codex, thư mục cố định và quyền:
 [`docs/ai-handoff/README.md`](docs/ai-handoff/README.md). Luật cho AI code: [`PROTOCOL.md`](docs/ai-handoff/PROTOCOL.md).
 
 ## Cài đặt lần đầu
@@ -114,7 +121,8 @@ Chạy từng service riêng:
 ```bash
 cd services/estimator && uv run uvicorn estimator.main:app --reload --port 8001
 cd services/vision    && uv run uvicorn vision.main:app --reload --port 8002
-cd services/assistant && uv run uvicorn assistant.main:app --reload --port 8003   # cần GEMINI_API_KEY
+cd services/assistant && uv run uvicorn assistant.main:app --reload --port 8003   # cấu hình theo LLM_PROVIDER
+cd services/ai-bridge && uv run python -m ai_bridge.main                         # tuỳ chọn, 127.0.0.1:8004
 cd services/gateway   && pnpm dev                       # http://localhost:8080
 cd apps/mobile        && flutter run -d web-server --web-port 5173
 ```
@@ -128,6 +136,7 @@ Lưu trữ: PostgreSQL (ADR-0006, cài theo [docs/setup/local-environment.md](do
 cd services/estimator && uv run pytest
 cd services/vision    && uv run pytest
 cd services/assistant && uv run pytest              # -m live: gọi LLM thật
+cd services/ai-bridge && uv run pytest && uv run ruff check
 cd services/gateway   && pnpm test && pnpm test:pg   # test:pg: cùng bộ test trên Postgres
 cd apps/mobile        && flutter test
 ```

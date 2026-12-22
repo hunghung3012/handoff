@@ -1,8 +1,7 @@
 """C5 [2]: nhà cung cấp kiểu OpenAI Chat Completions (REST qua httpx, không dùng SDK `openai`).
 
-Dùng chung cho mọi cổng OpenAI-compatible (vd. cổng vibi.top: DeepSeek / Claude / GPT đi chung 1 lớp).
-Luôn gửi `tool_choice="auto"` (cổng đo thật trả sai khi `required` / chỉ định tên, xem ADR-0016); hợp đồng
-`require_tool=True` giữ bằng 1 lần nhắc trong provider.
+C5 [1]: Cockpit và bridge hỗ trợ `tool_choice="required"`. Gateway giữ `auto` và nhắc tối đa
+một lần khi cần công cụ (ADR-0016).
 """
 
 from __future__ import annotations
@@ -26,18 +25,23 @@ NUDGE = "[Hệ thống] Không trả lời bằng chữ. Gọi đúng 1 công c�
 
 
 class OpenAICompatProvider(LLMProvider):
-    """C5 [2]: 1 lượt sinh qua `POST {base_url}/chat/completions`; cấu hình cổng = name + env_prefix + model."""
+    """C5 [1]: gọi Chat Completions theo khả năng ép gọi công cụ và số lần thử lại của từng cổng."""
 
     def __init__(self, *, name: str, api_key: str, base_url: str, model: str, timeout_s: float = 90.0,
                  reasoning_effort: str | None = None, temperature: float | None = 0.3,
-                 env_prefix: str = "LLM_GATEWAY", client: httpx.Client | None = None):
+                 env_prefix: str = "LLM_GATEWAY", client: httpx.Client | None = None,
+                 tool_choice_required: bool = False, max_retries: int = 2, api_key_env: str | None = None):
+        """C5 [1]: đặt max_retries=0 để chuyển dự phòng ngay khi cổng chính lỗi."""
+        self._api_key_env = api_key_env or f"{env_prefix}_API_KEY"
         if not api_key:
-            raise LLMError(f"Chưa cấu hình {env_prefix}_API_KEY (đặt trong .secrets/local.env)")
+            raise LLMError(f"Chưa cấu hình {self._api_key_env} (đặt trong .secrets/local.env)")
         if not base_url:
             raise LLMError(f"Chưa cấu hình {env_prefix}_BASE_URL (đặt trong .secrets/local.env)")
         self.name = name
         self.model = model
-        self._env_prefix = env_prefix
+        self._model_env = "LLM_MODEL" if env_prefix == "LLM_GATEWAY" else f"{env_prefix}_MODEL"
+        self._tool_choice_required = tool_choice_required
+        self._max_retries = max_retries
         self._url = base_url.rstrip("/") + "/chat/completions"
         self._key = api_key
         self._reasoning_effort = reasoning_effort
@@ -69,12 +73,13 @@ class OpenAICompatProvider(LLMProvider):
                 out.append({"role": "user", "content": m.text or ""})
         return out
 
-    def _body(self, msgs: list[dict], tools: list[ToolSpec]) -> dict:
+    def _body(self, msgs: list[dict], tools: list[ToolSpec], require_tool: bool) -> dict:
+        """C5 [1]: chỉ ép gọi công cụ khi có công cụ, agent yêu cầu và cổng hỗ trợ."""
         body: dict[str, Any] = {"model": self.model, "messages": msgs, "stream": False}
         if tools:
             body["tools"] = [{"type": "function", "function": {
                 "name": t.name, "description": t.description, "parameters": clean_schema(t.parameters)}} for t in tools]
-            body["tool_choice"] = "auto"  # không bao giờ required / chỉ định tên (ADR-0016)
+            body["tool_choice"] = "required" if require_tool and self._tool_choice_required else "auto"
         if self._reasoning_effort is not None:
             body["reasoning_effort"] = self._reasoning_effort
         if self._temperature is not None:
@@ -83,14 +88,8 @@ class OpenAICompatProvider(LLMProvider):
 
     def generate(self, system: str, messages: list[Message], tools: list[ToolSpec], *,
                  require_tool: bool = True) -> Completion:
-        msgs = self._messages(system, messages)
-        c = self._parse(self._post(self._body(msgs, tools)))
-        if not (require_tool and tools and not c.tool_calls):
-            return c
-        log.info("%s: model trả chữ không gọi công cụ, nhắc gọi công cụ 1 lần", self.name)
-        again = self._parse(self._post(self._body([*msgs, c.raw, {"role": "user", "content": NUDGE}], tools)))
-        again.usage = _sum_usage(c.usage, again.usage)
-        return again
+        """C5 [1]: gọi không stream với cùng lựa chọn công cụ như khi stream."""
+        return self._generate(system, messages, tools, require_tool, None)
 
     def generate_stream(self, system: str, messages: list[Message], tools: list[ToolSpec], *,
                         require_tool: bool = True, on_event: Callable[[StreamEvent], None]) -> Completion:
@@ -99,15 +98,24 @@ class OpenAICompatProvider(LLMProvider):
         Lỗi HTTP trước byte đầu → thử lại như _post; đứt giữa chừng → LLMError(retryable=True), không thử lại
         (đã phát sự kiện cho người dùng). Kết quả Completion giống hệt generate() với cùng dữ liệu.
         """
+        return self._generate(system, messages, tools, require_tool, on_event)
+
+    def _generate(self, system: str, messages: list[Message], tools: list[ToolSpec], require_tool: bool,
+                  on_event: Callable[[StreamEvent], None] | None) -> Completion:
+        """C5 [1]: dùng cùng quy tắc nhắc gọi công cụ cho JSON và SSE."""
+        def send(msgs: list[dict]) -> Completion:
+            body = self._body(msgs, tools, require_tool)
+            if on_event is None:
+                return self._parse(self._post(body))
+            body.update(stream=True, stream_options={"include_usage": True})
+            return self._parse(self._post_stream(body, on_event))
+
         msgs = self._messages(system, messages)
-        body = {**self._body(msgs, tools), "stream": True, "stream_options": {"include_usage": True}}
-        c = self._parse(self._post_stream(body, on_event))
-        if not (require_tool and tools and not c.tool_calls):
+        c = send(msgs)
+        if self._tool_choice_required or not require_tool or not tools or c.tool_calls:
             return c
-        log.info("%s: model trả chữ không gọi công cụ (stream), nhắc gọi công cụ 1 lần", self.name)
-        body2 = {**self._body([*msgs, c.raw, {"role": "user", "content": NUDGE}], tools),
-                 "stream": True, "stream_options": {"include_usage": True}}
-        again = self._parse(self._post_stream(body2, on_event))
+        log.info("%s: model trả chữ không gọi công cụ, nhắc gọi công cụ 1 lần", self.name)
+        again = send([*msgs, c.raw, {"role": "user", "content": NUDGE}])
         again.usage = _sum_usage(c.usage, again.usage)
         return again
 
@@ -119,14 +127,14 @@ class OpenAICompatProvider(LLMProvider):
         """
         # Thử lại trước byte đầu (lỗi mạng / 5xx), không thử lại sau khi đã bắt đầu phát.
         delay = 2.0
-        for attempt in range(3):
+        for attempt in range(self._max_retries + 1):
             try:
                 with self._client.stream(
                     "POST", self._url,
                     json=body,
                     headers={"Authorization": f"Bearer {self._key}"},
                 ) as resp:
-                    if resp.status_code in RETRY_STATUS and attempt < 2:
+                    if resp.status_code in RETRY_STATUS and attempt < self._max_retries:
                         # Đọc hết body rồi mới retry để httpx không giữ kết nối.
                         resp.read()
                         time.sleep(delay)
@@ -138,7 +146,7 @@ class OpenAICompatProvider(LLMProvider):
                                                                headers=resp.headers))
                     return self._read_sse(resp, on_event)
             except httpx.HTTPError as e:
-                if attempt == 2:
+                if attempt == self._max_retries:
                     raise LLMError(f"Không gọi được {self.name}: {type(e).__name__}", retryable=True) from e
                 time.sleep(delay)
                 delay *= 2
@@ -241,16 +249,16 @@ class OpenAICompatProvider(LLMProvider):
 
     def _post(self, body: dict) -> dict:
         delay = 2.0
-        for attempt in range(3):
+        for attempt in range(self._max_retries + 1):
             try:
                 r = self._client.post(self._url, json=body, headers={"Authorization": f"Bearer {self._key}"})
             except httpx.HTTPError as e:
-                if attempt == 2:
+                if attempt == self._max_retries:
                     raise LLMError(f"Không gọi được {self.name}: {type(e).__name__}", retryable=True) from e
                 time.sleep(delay)
                 delay *= 2
                 continue
-            if r.status_code in RETRY_STATUS and attempt < 2:
+            if r.status_code in RETRY_STATUS and attempt < self._max_retries:
                 time.sleep(delay)
                 delay *= 2
                 continue
@@ -267,9 +275,9 @@ class OpenAICompatProvider(LLMProvider):
         msg = msg.replace(self._key, "***")  # phòng cổng lặp lại key trong thông báo lỗi
         text = f"{self.name} trả {r.status_code}: {msg}"
         if r.status_code in (401, 403):
-            text += f" (kiểm tra {self._env_prefix}_API_KEY / Model Limits của key)"
+            text += f" (kiểm tra {self._api_key_env} / Model Limits của key)"
         elif r.status_code in UNAVAILABLE_STATUS:
-            text += f" (model {self.model} tạm không có, đổi LLM_MODEL)"
+            text += f" (model {self.model} tạm không có, đổi {self._model_env})"
         return LLMError(text, retryable=r.status_code in RETRY_STATUS)
 
 
