@@ -89,6 +89,8 @@ class TurnEmitter:
         self._watcher = None
 
     def on_llm(self, ev: StreamEvent) -> None:
+        # Model đã bắt đầu trả lời → bước "Đang đọc yêu cầu" xong (không để vòng xoay chạy song song với chữ).
+        self.done("read")
         if ev.kind == "thinking":
             self._thinking += ev.delta
             if self._clock() - self._last_flush >= THINKING_EVERY_S:

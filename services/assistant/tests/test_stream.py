@@ -80,7 +80,10 @@ def test_streaming_provider_text_thinking_pending(catalog):
     assert "".join(e["delta"] for e in ev if e["type"] == "text") == "Anh chọn phân khúc nào ạ?"
     assert "".join(e["delta"] for e in ev if e["type"] == "thinking") == "Cần tra gạch."
     assert [e["block"] for e in ev if e["type"] == "pending"] == ["inquiry"]
-    assert ev[0]["key"] == "read" and ev[-1] == {"type": "status", "key": "read", "text": "Đang đọc yêu cầu", "state": "done"}
+    # Bước "Đang đọc yêu cầu" xong ngay khi có sự kiện đầu của model, trước suy nghĩ / chữ.
+    assert ev[:2] == [{"type": "status", "key": "read", "text": "Đang đọc yêu cầu", "state": "running"},
+                      {"type": "status", "key": "read", "text": "Đang đọc yêu cầu", "state": "done"}]
+    assert sum(1 for e in ev if e.get("key") == "read") == 2
 
 
 def test_image_step(catalog):
