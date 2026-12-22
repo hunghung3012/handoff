@@ -19,18 +19,29 @@ class ChatUnreadState {
   int get total => chats.values.fold(0, (n, c) => n + c.unread);
 }
 
+/// G4 [8]: dùng một kết nối cho số chưa đọc và thông báo thanh toán suốt phiên đăng nhập.
 class ChatUnreadCubit extends Cubit<ChatUnreadState> {
   ChatUnreadCubit(this.repo, this.realtime) : super(const ChatUnreadState());
   final DirectChatRepository repo;
   final ChatRealtime realtime;
+  final _payments = StreamController<ChatPayment>.broadcast();
+  Stream<ChatPayment> get payments => _payments.stream;
   StreamSubscription? _events, _connection;
   Timer? _poll;
   String? _uid;
+  String? _sessionUid;
   int _generation = 0;
+
+  /// G4 [8]: giữ socket khi context.go thay trang chủ bằng dự án, đóng khi hết phiên.
+  Future<void> setSession(String? uid) {
+    _sessionUid = uid;
+    return uid == null ? stop() : start(uid);
+  }
 
   Future<void> start(String uid) async {
     if (_uid == uid) return;
-    await stop();
+    if (_uid != null) await _disconnect();
+    if (isClosed) return;
     _uid = uid;
     _events = realtime.events.listen(_event);
     _connection = realtime.connection.listen((connected) {
@@ -41,8 +52,9 @@ class ChatUnreadCubit extends Cubit<ChatUnreadState> {
       if (connected) refresh();
     });
     await realtime.start();
+    if (_uid != uid) return;
     await refresh();
-    if (!realtime.isConnected) {
+    if (_uid == uid && !realtime.isConnected) {
       _poll ??= Timer.periodic(const Duration(seconds: 30), (_) => refresh());
     }
   }
@@ -60,17 +72,19 @@ class ChatUnreadCubit extends Cubit<ChatUnreadState> {
     );
   }
 
+  /// G4 [8]: báo cả tin đầu tiên của cuộc chưa có trong danh sách, không phát lại từ lịch sử HTTP.
   void _event(Map<String, dynamic> e) {
     final id = e['conversationId'] as String?;
     final c = state.chats[id];
+    final m = e['type'] == 'message.new' ? DirectMessage.fromJson(e['message'] as ChatJson) : null;
+    if (m != null && (c?.lastSeq ?? 0) >= m.seq!) return;
+    if (m?.payment case final payment?) _payments.add(payment);
     if (c == null) {
       refresh();
       return;
     }
     final next = Map<String, DirectChatSummary>.of(state.chats);
-    if (e['type'] == 'message.new') {
-      final m = DirectMessage.fromJson(e['message'] as ChatJson);
-      if ((c.lastSeq ?? 0) >= m.seq!) return;
+    if (m != null) {
       final unread = m.senderUid != _uid && m.seq! > c.myLastReadSeq
           ? c.unread + 1
           : c.unread;
@@ -99,20 +113,28 @@ class ChatUnreadCubit extends Cubit<ChatUnreadState> {
   }
 
   Future<void> stop() async {
+    if (_sessionUid != null) return;
+    await _disconnect();
+  }
+
+  /// G4 [8]: ngắt kết nối và xoá số chưa đọc trước khi đổi tài khoản.
+  Future<void> _disconnect() async {
+    if (_uid == null) return;
     _generation++;
     _uid = null;
     _poll?.cancel();
     _poll = null;
-    await _events?.cancel();
-    await _connection?.cancel();
+    final events = _events;
+    final connection = _connection;
     _events = _connection = null;
-    await realtime.stop();
     if (!isClosed) emit(const ChatUnreadState());
+    await Future.wait([?events?.cancel(), ?connection?.cancel(), realtime.stop()]);
   }
 
   @override
   Future<void> close() async {
-    await stop();
+    await _disconnect();
+    await _payments.close();
     return super.close();
   }
 }

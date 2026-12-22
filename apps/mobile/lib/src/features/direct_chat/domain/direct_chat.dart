@@ -97,7 +97,35 @@ class DirectAttachment {
   );
 }
 
-/// E7 [6]: một tin từ server hoặc đang gửi trên máy.
+/// G4 [8]: trạng thái thanh toán tại thời điểm nhận tiền, dùng chung cho lịch sử và WebSocket.
+class ChatPayment {
+  ChatPayment.fromJson(ChatJson j)
+    : projectId = j['projectId'] as String,
+      projectName = j['projectName'] as String,
+      label = j['label'] as String,
+      title = j['title'] as String?,
+      requestId = j['requestId'] as String,
+      code = j['code'] as String,
+      cash = j['method'] == 'cash',
+      paid = j['status'] == 'paid',
+      amountVnd = j['amountVnd'] as int,
+      receivedVnd = j['receivedVnd'] as int,
+      totalVnd = j['totalVnd'] as int,
+      remainingVnd = j['remainingVnd'] as int,
+      transactionAt = j['transactionAt'] as String,
+      gateway = j['gateway'] as String?,
+      referenceCode = j['referenceCode'] as String?,
+      note = j['note'] as String?;
+
+  final String projectId, projectName, label, requestId, code, transactionAt;
+  final String? title, gateway, referenceCode, note;
+  final bool cash, paid;
+  final int amountVnd, receivedVnd, totalVnd, remainingVnd;
+
+  String get projectLocation => '/projects/${Uri.encodeComponent(projectId)}?tab=changeOrders';
+}
+
+/// E7 [6], G4 [8]: tin thường hoặc thông báo thanh toán từ hệ thống.
 class DirectMessage {
   const DirectMessage({
     required this.id,
@@ -107,6 +135,7 @@ class DirectMessage {
     required this.createdAt,
     this.seq,
     this.text,
+    this.payment,
     this.attachments = const [],
     this.state = DirectSendState.sent,
     this.progress,
@@ -116,6 +145,7 @@ class DirectMessage {
   final DateTime createdAt;
   final int? seq;
   final String? text;
+  final ChatPayment? payment;
   final List<DirectAttachment> attachments;
   final DirectSendState state;
   final double? progress;
@@ -128,6 +158,10 @@ class DirectMessage {
     createdAt: DateTime.parse(j['createdAt'] as String),
     seq: j['seq'] as int,
     text: j['text'] as String?,
+    payment: switch (j) {
+      {'senderRole': 'system', 'system': {'type': 'payment'}} => ChatPayment.fromJson(j['system'] as ChatJson),
+      _ => null,
+    },
     attachments: [
       for (final a in (j['attachments'] as List? ?? const []))
         DirectAttachment.fromJson(a as ChatJson),
@@ -142,6 +176,7 @@ class DirectMessage {
         createdAt: createdAt,
         seq: seq,
         text: text,
+        payment: payment,
         attachments: attachments,
         files: files,
         state: state ?? this.state,

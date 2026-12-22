@@ -1,23 +1,13 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
-import 'package:intl/intl.dart';
 
 import '../../common/common.dart';
-import '../../common/utils/download/save_file.dart';
-import '../../core/di/injector.dart';
-import '../../core/network/api_exception.dart';
 import '../../core/photos/project_photos_repository.dart';
-import '../../core/result/result.dart';
 import '../estimates/data/estimates_repository.dart' show Json;
 import 'change_order_qr.dart';
 import 'change_orders_repository.dart';
-
-/// G4 [6]: giờ chuyển khoản và giờ thanh toán luôn theo giờ Việt Nam, kể cả khi mở ở nước ngoài.
-String _vietnamTime(String iso) {
-  final time = DateTime.parse(iso).toUtc().add(const Duration(hours: 7));
-  return DateFormat('HH:mm dd/MM/yyyy').format(time);
-}
+import 'payment_receipt.dart';
 
 /// G4 [7]: thẻ phát sinh dùng chung, chỉ thợ được ghi nhận tiền mặt khi chưa đủ.
 class ChangeOrderPaymentCard extends StatelessWidget {
@@ -112,7 +102,7 @@ class ChangeOrderPaymentCard extends StatelessWidget {
             SizedBox(width: 8.w),
             Expanded(
               child: AppText(
-                paidAt == null ? 'Đã nhận đủ tiền' : 'Đã thanh toán lúc ${_vietnamTime(paidAt)}',
+                paidAt == null ? 'Đã nhận đủ tiền' : 'Đã thanh toán lúc ${paymentTime(paidAt)}',
                 textAlign: TextAlign.left,
                 textColor: Colors.green.shade900,
                 fontWeight: FontWeight.w700,
@@ -130,25 +120,10 @@ class ChangeOrderPaymentCard extends StatelessWidget {
           title: 'Tải biên nhận PDF',
           prefixIcon: const Icon(Icons.download_rounded, color: ColorName.white),
           spacing: 8,
-          onPressed: _downloadReceipt,
+          onPressed: () => downloadPaymentReceipt(repo, payment['requestId'] as String, payment['code'] as String),
         ),
       ],
     );
-  }
-
-  /// G4 [6]: tải qua repository, báo tiến độ và lỗi lưu tệp như các PDF khác của dự án.
-  Future<void> _downloadReceipt() async {
-    final filename = 'bien-nhan-${payment['code']}.pdf';
-    await getIt<BackgroundTasks>().run<String>('Tải $filename', (onProgress) async {
-      final result = await repo.receipt(payment['requestId'] as String, onProgress: onProgress);
-      return switch (result) {
-        Ok(:final value) => switch (await saveBytes(value, filename, 'application/pdf')) {
-          null => Ok(filename),
-          final error => Err(ApiException('SAVE_FAILED', error)),
-        },
-        Err(:final error) => Err(error),
-      };
-    }, success: (file) => 'Đã tải $file');
   }
 }
 
@@ -284,7 +259,7 @@ class _TransactionRow extends StatelessWidget {
     final cash = tx['method'] == 'cash';
     final color = cash ? Colors.blue : Colors.green;
     final details = [
-      _vietnamTime(tx['transactionAt'] as String),
+      paymentTime(tx['transactionAt'] as String),
       if (!cash) ...[tx['gateway'], tx['referenceCode'] ?? tx['providerTxId'], tx['content']],
     ].join('  ·  ');
     return Container(
