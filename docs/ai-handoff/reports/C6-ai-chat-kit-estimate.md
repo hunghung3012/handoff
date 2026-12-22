@@ -47,7 +47,14 @@ tiêu đề).
   - chip tìm theo chữ;
   - nút gửi là `FilledButton` có đếm (x/y);
   - "Khác…" gõ ở `ai-input`.
-- test-all cả repo: xem mục cuối.
+- test-all cả repo:
+  - estimator 105 + 5 skipped;
+  - vision 31 + 5 skipped;
+  - assistant 294;
+  - ai-bridge 85 (ruff sạch);
+  - gateway: typecheck sạch, 205 + 2 skipped. Trên Postgres 207.
+- Lần chạy Postgres đầu báo `HookTimeoutError`: bước dọn schema tạm của `material-import-files` quá 10 s, dù cả 207
+  ca đều xanh. Đã nới giờ chờ lên 120 s ở `test/helpers.ts`.
 
 ## Chạy thật (23/12/2026, 400 px, web release, cockpit → deepseek-v4.1-flash)
 Dự án `d9cc2302…` (1 khu vực "Phong 2", 📍 HN), cuộc mới:
