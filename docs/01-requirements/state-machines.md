@@ -47,12 +47,16 @@ Chi tiết (code `services/gateway/src/modules/quotes/quotes.service.ts`):
 Chỉ lập khi dự án `contracted | in_progress | acceptance`; chỉ `draft` sửa được; khách không thấy `draft`.
 Duyệt: `project.contract.totalVnd` = ký + Σ phát sinh đã duyệt (estimator `/contract/value`); phát sinh **tăng** sinh 1 đợt thu riêng đến hạn ngay,
 phát sinh **giảm** chỉ giảm giá trị HĐ (chưa tự trừ vào đợt còn lại). Hạng mục phát sinh chưa tính vào % tiến độ.
+**Phát sinh nhập số tiền** (`kind = manual`, G4): `draft → approved` khi thợ bấm **Xuất**, không qua khách duyệt (hung chốt
+22/12/2026); `send` / `approve` không áp dụng. Xuất = cộng HĐ + đợt thu "Phát sinh #n" + yêu cầu chuyển khoản VietQR gắn đợt
+(cùng 1 transaction; chưa cấu hình tài khoản nhận → 409, không ghi gì).
 Code: `services/gateway/src/modules/change-orders/change-orders.service.ts`.
 
 ## Đợt thanh toán (`payment_milestone`)
 `upcoming → due → client_paid → confirmed`, `due → overdue → client_paid`.
 `upcoming → due` khi tới mốc: `signing` (ký), `progress` (% chung ≥ mốc), `status` (dự án tới trạng thái, vd. `closed` cho đợt giữ bảo hành).
-`due → overdue` sau 7 ngày (kiểm tra mỗi lần đọc). Khách `client_paid`, thợ `confirmed`.
+`due → overdue` sau 7 ngày (kiểm tra mỗi lần đọc). Khách `client_paid`, thợ `confirmed` (xác nhận tay chỉ từ `client_paid`).
+`due | overdue → confirmed`: **hệ thống**, khi yêu cầu chuyển khoản gắn đợt (G4) đối soát lần đầu ra `paid` (cùng transaction với webhook).
 `upcoming | due | overdue → waived` khi phát sinh giảm (F3) trừ đợt về 0 đồng. Phát sinh giảm đã duyệt trừ vào các đợt
 **chưa trả**: đợt thường từ đợt sau về trước, rồi đợt giữ bảo hành; đợt giữ `originalAmountVnd` + `adjustments[]`.
 Các đợt chưa trả không đủ → `changeOrder.deduction.refundVnd` là tiền thợ hoàn cho khách (ngoài app).

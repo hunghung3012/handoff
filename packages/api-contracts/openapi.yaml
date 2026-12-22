@@ -659,10 +659,10 @@ paths:
   /v1/projects/{id}/change-orders:
     parameters: [{ name: id, in: path, required: true, schema: { type: string } }]
     get:
-      summary: "F3: phát sinh của dự án (khách không thấy draft)"
-      responses: { "200": { description: "{ items: ChangeOrder[] }" } }
+      summary: "F3: phát sinh của dự án (khách không thấy draft). G4: phát sinh nhập số tiền đã Xuất có thêm payment"
+      responses: { "200": { description: "{ items: ChangeOrder[] } (kind items|manual, title?; manual đã xuất: payment { requestId, code, status pending|partial|paid, amountVnd, receivedVnd, remainingVnd, overVnd, qrAmountVnd, bank, paidAt?, transactions[{transactionAt, gateway, referenceCode?, providerTxId, content, amountVnd}] })" } }
     post:
-      summary: "F3: thợ lập phát sinh nháp; estimator /quote/delta tính chênh (khu vực + markup của HĐ)"
+      summary: "F3: thợ lập phát sinh nháp; estimator /quote/delta tính chênh (khu vực + markup của HĐ). G4: kind=manual {title?, reason (nội dung, bắt buộc), photoIds, amountVnd} không gọi estimator"
       requestBody:
         content:
           application/json:
@@ -688,6 +688,13 @@ paths:
       responses: { "201": { description: "ChangeOrder { seq, status: draft, delta{min,median,max}, deltaVnd, ... }" }, "409": { description: Dự án chưa ký / đã bàn giao } }
   /v1/change-orders/{id}:
     put: { summary: "Sửa nháp (tính lại chênh)", parameters: [{ name: id, in: path, required: true, schema: { type: string } }], responses: { "200": { description: ChangeOrder } } }
+  /v1/change-orders/{id}/export:
+    post:
+      summary: "G4: thợ Xuất phát sinh nhập số tiền (kind manual, draft) → approved + cộng HĐ + đợt 'Phát sinh #n' + yêu cầu VietQR gắn đợt. Không cần khách duyệt"
+      parameters: [{ name: id, in: path, required: true, schema: { type: string } }]
+      responses: { "200": { description: "ChangeOrder (transferRequestId, exportedAt)" }, "409": { description: "Không phải nháp nhập số tiền / chưa cấu hình tài khoản nhận" } }
+  /v1/projects/{id}/payment-events:
+    get: { summary: "G4: SSE theo dự án (thợ chủ / khách đã nhận lời mời): event transfer khi tiền vào / đổi trạng thái", parameters: [{ name: id, in: path, required: true, schema: { type: string } }], responses: { "200": { description: text/event-stream } } }
   /v1/change-orders/{id}/send:
     post: { summary: "draft → sent (thợ)", parameters: [{ name: id, in: path, required: true, schema: { type: string } }], responses: { "200": { description: ChangeOrder } } }
   /v1/change-orders/{id}/cancel:
