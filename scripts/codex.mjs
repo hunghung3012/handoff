@@ -23,7 +23,8 @@ const { values: opt, positionals } = parseArgs({
   options: {
     name: { type: 'string' },
     model: { type: 'string' },
-    effort: { type: 'string' },
+    // hung chốt 22/12/2026: cuộc Codex làm việc với Claude (code, review) mặc định suy nghĩ high.
+    effort: { type: 'string', default: 'high' },
     write: { type: 'boolean', default: false },
     dir: { type: 'string', multiple: true, default: [] },
     network: { type: 'boolean', default: false },

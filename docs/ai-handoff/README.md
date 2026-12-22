@@ -37,7 +37,7 @@ node scripts/codex.mjs list                                               # các
 ```
 
 - Mỗi việc một cuộc, có `--name` rõ ràng. Lượt dài thì chạy nền; quá `--minutes` (mặc định 30) script tự dừng lượt.
-- Model mặc định `gpt-6.3-astra`; đổi bằng `--model` lúc `start` rồi giữ nguyên cả cuộc. Mức suy nghĩ: `--effort`.
+- Model mặc định `gpt-6.3-astra`; đổi bằng `--model` lúc `start` rồi giữ nguyên cả cuộc. Mức suy nghĩ mặc định `high` (hung chốt 22/12/2026 cho mọi cuộc Codex làm việc với Claude), đổi bằng `--effort`. Trợ lý AI trong app vẫn `low` (cấu hình riêng).
 - Đừng để hai bên cùng nhắn vào một cuộc trong lúc Codex đang chạy.
 
 **Quyền:** không có `--write` thì Codex chỉ đọc. Có `--write` thì sửa được trong `handoff-codex`, mạng tắt (`--network` để bật).
