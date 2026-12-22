@@ -56,7 +56,8 @@ Code: `services/gateway/src/modules/change-orders/change-orders.service.ts`.
 `upcoming → due → client_paid → confirmed`, `due → overdue → client_paid`.
 `upcoming → due` khi tới mốc: `signing` (ký), `progress` (% chung ≥ mốc), `status` (dự án tới trạng thái, vd. `closed` cho đợt giữ bảo hành).
 `due → overdue` sau 7 ngày (kiểm tra mỗi lần đọc). Khách `client_paid`, thợ `confirmed` (xác nhận tay chỉ từ `client_paid`).
-`due | overdue → confirmed`: **hệ thống**, khi yêu cầu chuyển khoản gắn đợt (G4) đối soát lần đầu ra `paid` (cùng transaction với webhook).
+`due | overdue → confirmed` do **hệ thống** thực hiện khi yêu cầu G4 gắn đợt lần đầu đạt `paid`, trong cùng transaction
+với thao tác khớp chuyển khoản (webhook hoặc thợ gán tay) hay ghi tiền mặt. Khách không cần xác nhận thêm.
 `upcoming | due | overdue → waived` khi phát sinh giảm (F3) trừ đợt về 0 đồng. Phát sinh giảm đã duyệt trừ vào các đợt
 **chưa trả**: đợt thường từ đợt sau về trước, rồi đợt giữ bảo hành; đợt giữ `originalAmountVnd` + `adjustments[]`.
 Các đợt chưa trả không đủ → `changeOrder.deduction.refundVnd` là tiền thợ hoàn cho khách (ngoài app).
@@ -64,13 +65,23 @@ Code: `services/gateway/src/modules/payments/payments.service.ts`.
 
 ## Yêu cầu chuyển khoản (`transfer_request`, G4)
 `pending → partial | paid | cancelled`, `partial → paid`.
-Chỉ hệ thống đổi theo đối soát (estimator `/payments/reconcile`: tổng giao dịch đã khớp so với số yêu cầu); thợ chỉ huỷ khi `pending`.
-- Chuyển thiếu → `partial`, `qrPayload` đổi sang QR mới đúng phần còn thiếu (`qrAmountVnd`), cùng mã nội dung.
-- Chuyển đủ hoặc dư → `paid`. Dư → `overpayment` (sổ tiền thừa) `open → refunded | credited` do thợ ghi;
+Estimator `/payments/reconcile` đối soát tất cả giao dịch `matched`, gồm chuyển khoản và tiền mặt. Gateway cập nhật trạng thái
+theo kết quả đó. Thợ chỉ huỷ được yêu cầu `pending` chưa gắn đợt thu.
+- Nhận chưa đủ → `partial`. Mỗi lần nhận thêm mà vẫn thiếu, gateway cập nhật QR mặc định theo phần còn thiếu, giữ nguyên mã.
+  Chọn số tiền riêng cho QR không đổi trạng thái hay QR đã lưu.
+- Nhận đủ hoặc dư → `paid`. Dư → `overpayment` (sổ tiền thừa) `open → refunded | credited` do thợ ghi;
   khách chuyển thêm sau khi đã xử lý → mở lại `open` với số thừa mới.
 - Biên nhận PDF chỉ lập khi `paid`.
-Giao dịch ngân hàng (`bank_transaction`): `unmatched → matched` (tự khớp mã, hoặc thợ gán tay), `ignored` (tiền ra / tài khoản khác).
-(provider, providerTxId) duy nhất: webhook gửi lại không cộng tiền lần nữa. [ADR-0011](../04-decisions/0011-vietqr-bank-transfer-webhook.md).
+
+### Giao dịch (`bank_transaction`, G4)
+- **Chuyển khoản** khớp mã → `matched`. Tiền vào chưa khớp → `unmatched`, thợ gán tay → `matched`.
+  Tiền ra hoặc tài khoản khác → `ignored`. Nhờ khoá duy nhất `(provider, providerTxId)`, hệ thống chỉ ghi tiền một lần dù webhook gửi lại.
+- **Tiền mặt** (`provider = cash`) chỉ áp dụng cho phát sinh nhập số tiền. Chỉ thợ đã tạo yêu cầu được ghi khi yêu cầu đang `pending` hoặc `partial`.
+  Giao dịch có ngay `direction = in`, `match = matched` và bằng chứng (ghi chú hoặc ảnh dự án loại `payment`).
+  Mặc định nhận toàn bộ phần còn thiếu, hoặc nhập từ 1 đồng đến phần còn thiếu. Gateway kiểm tra lại sau khi khoá yêu cầu.
+- Sau khi ghi thành công, mỗi giao dịch khớp với phát sinh tạo một tin hệ thống cho cả hai bên. Lỗi gửi tin không
+  đảo ngược giao dịch. Xem [ADR-0011](../04-decisions/0011-vietqr-bank-transfer-webhook.md).
+
 Code: `services/gateway/src/modules/bank-transfers/bank-transfers.service.ts`.
 
 ## Số đo (`measurement`)

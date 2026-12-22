@@ -52,18 +52,66 @@ components:
         height: { type: integer }
         bytes: { type: integer }
         format: { type: string }
+    SystemPayload:
+      type: object
+      description: Kết quả đối soát tại thời điểm nhận tiền cho phát sinh nhập số tiền. Chỉ gateway tạo tin này.
+      required: [type, projectId, projectName, label, method, amountVnd, receivedVnd, totalVnd, remainingVnd, status, requestId, code, transactionAt]
+      properties:
+        type: { type: string, const: payment }
+        projectId: { type: string }
+        projectName: { type: string }
+        changeOrderId: { type: string }
+        label: { type: string, example: "Phát sinh #2" }
+        title: { type: string }
+        method: { type: string, enum: [transfer, cash] }
+        amountVnd: { type: integer, minimum: 1, description: Số đồng nhận trong giao dịch này }
+        receivedVnd: { type: integer, minimum: 0, description: Tổng số đồng đã nhận đến hết giao dịch này }
+        totalVnd: { type: integer, minimum: 1, description: Số đồng yêu cầu thanh toán }
+        remainingVnd: { type: integer, minimum: 0 }
+        status: { type: string, enum: [pending, partial, paid, cancelled] }
+        requestId: { type: string }
+        code: { type: string, description: Mã thanh toán của yêu cầu }
+        transactionAt: { type: string, format: date-time }
+        gateway: { type: string, description: Ngân hàng khi chuyển khoản }
+        referenceCode: { type: string, description: Mã giao dịch ngân hàng nếu có }
+        note: { type: string, description: Ghi chú của thợ khi nhận tiền mặt }
     DirectMessage:
       type: object
+      description: Tin thanh toán có senderRole và senderUid bằng system, clientMsgId dạng pay-<txId> và dữ liệu system.
+      if: { required: [senderRole], properties: { senderRole: { const: system } } }
+      then: { required: [system, senderUid], properties: { senderUid: { const: system } } }
+      else: { not: { required: [system] } }
       properties:
         id: { type: string }
         conversationId: { type: string }
         senderUid: { type: string }
-        senderRole: { type: string, enum: [contractor, client] }
+        senderRole: { type: string, enum: [contractor, client, system] }
+        system: { $ref: '#/components/schemas/SystemPayload' }
         clientMsgId: { type: string }
         seq: { type: integer }
         text: { type: string }
         attachments: { type: array, items: { $ref: '#/components/schemas/DirectAttachment' } }
         createdAt: { type: string, format: date-time }
+    CashBody:
+      type: object
+      description: Cần ghi chú có nội dung sau khi bỏ khoảng trắng hai đầu hoặc ít nhất một ảnh, có thể gửi cả hai.
+      properties:
+        full: { type: boolean, default: true, description: "Nhận toàn bộ số còn thiếu tại lúc ghi, bỏ qua amountVnd" }
+        amountVnd: { type: integer, minimum: 1, description: Bắt buộc khi full=false và không được vượt remainingVnd }
+        note: { type: string, maxLength: 500, description: Tối đa 500 ký tự sau khi cắt khoảng trắng hai đầu }
+        photoIds:
+          type: array
+          description: ID ảnh đã tải lên đúng dự án với kind=payment
+          items: { type: string, minLength: 1 }
+          maxItems: 5
+          default: []
+      if: { required: [full], properties: { full: { const: false } } }
+      then: { required: [amountVnd] }
+      anyOf:
+        - required: [note]
+          properties: { note: { pattern: '\S' } }
+        - required: [photoIds]
+          properties: { photoIds: { minItems: 1 } }
     Error:
       type: object
       properties:
@@ -607,13 +655,56 @@ paths:
       responses: { "201": { description: "TransferRequest (id, code, amountVnd, description, bank, qrPayload, qrAmountVnd (thiếu → phần còn thiếu), status pending|partial|paid|cancelled, receivedVnd, remainingVnd, overVnd, overpayment? { status open|refunded|credited, amountVnd, note?, resolvedAt? }, paidAt?)" }, "409": { description: Chưa cấu hình tài khoản nhận } }
   /v1/bank-transfers/events:
     get: { summary: "G4: SSE (text/event-stream). event ready khi nối; event transfer {type: request|transaction, requestId?, txId?, status?, match?} khi có thay đổi; ': ping' mỗi 20 giây. Đọc bằng fetch có header đăng nhập", responses: { "200": { description: text/event-stream } } }
+  /v1/bank-transfers/unmatched:
     get: { summary: "G4: tiền vào tài khoản nhận nhưng chưa khớp yêu cầu nào", responses: { "200": { description: "{ items: BankTransaction[] }" } } }
   /v1/bank-transfers/{id}:
-    get: { summary: "G4: yêu cầu + các giao dịch đã khớp", parameters: [{ name: id, in: path, required: true, schema: { type: string } }], responses: { "200": { description: "{ request: TransferRequest, transactions: BankTransaction[] (provider, providerTxId, gateway, accountNumber, direction, amountVnd, content, referenceCode?, transactionAt, code?, match, note?) }" } } }
+    get: { summary: "G4: yêu cầu + các giao dịch đã khớp", parameters: [{ name: id, in: path, required: true, schema: { type: string } }], responses: { "200": { description: "{ request: TransferRequest, transactions: BankTransaction[] (provider sepay|simulator|cash, providerTxId, gateway, accountNumber, direction, amountVnd, content, referenceCode?, transactionAt, code?, match) }. Chỉ người tạo yêu cầu thấy raw, note và proof nội bộ. Ảnh chứng từ trả qua danh sách phát sinh." } } }
+  /v1/bank-transfers/{id}/cash:
+    post:
+      summary: "G4: thợ tạo yêu cầu ghi nhận tiền mặt cho phát sinh"
+      description: |
+        Chỉ áp dụng cho yêu cầu có projectId đang pending hoặc partial. Gateway khoá yêu cầu, kiểm tra lại
+        số còn thiếu rồi ghi giao dịch cash đã khớp. Estimator đối soát chung với chuyển khoản.
+        Lần đầu đạt paid, hệ thống xác nhận đợt thu. Sau khi ghi thành công, gateway gửi tin hệ thống cho hai bên.
+      parameters: [{ name: id, in: path, required: true, schema: { type: string } }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CashBody' }
+            examples:
+              full: { value: { note: "Đã nhận tại công trình" } }
+              partial: { value: { full: false, amountVnd: 500000, photoIds: [photo1] } }
+      responses:
+        "200": { description: "TransferRequest sau đối soát (status, receivedVnd, remainingVnd, qrAmountVnd, paidAt nếu đủ)" }
+        "400": { description: "Thiếu ghi chú và ảnh, sai loại ảnh hoặc số tiền không hợp lệ" }
+        "403": { description: Chỉ thợ được ghi tiền mặt }
+        "404": { description: Không tìm thấy yêu cầu của thợ hoặc ảnh trong dự án }
+        "409": { description: "Yêu cầu không gắn dự án, đã thanh toán đủ hoặc đã huỷ" }
   /v1/bank-transfers/{id}/qr.svg:
-    get: { summary: "G4: ảnh QR (SVG) của chuỗi VietQR", parameters: [{ name: id, in: path, required: true, schema: { type: string } }], responses: { "200": { description: image/svg+xml } } }
+    get:
+      summary: "G4: lấy ảnh VietQR mặc định hoặc chọn số tiền cho phát sinh"
+      description: |
+        Người tạo yêu cầu hoặc người có quyền xem dự án được lấy QR. Bỏ amount để dùng QR đã lưu
+        (toàn bộ phần còn thiếu khi chưa đủ). Có amount thì yêu cầu phải gắn dự án và đang pending hoặc partial.
+        Gateway dựng QR cùng mã thanh toán, không thay đổi qrPayload, qrAmountVnd hay trạng thái.
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+        - name: amount
+          in: query
+          description: Số đồng từ 1 đến remainingVnd, chỉ dùng chữ số thập phân.
+          schema: { type: integer, minimum: 1 }
+          example: 500000
+      responses:
+        "200":
+          description: Ảnh VietQR
+          content:
+            image/svg+xml: { schema: { type: string } }
+        "400": { description: amount không hợp lệ hoặc yêu cầu không cho chọn số tiền }
+        "403": { description: Không có quyền xem }
+        "404": { description: Không tìm thấy yêu cầu }
   /v1/bank-transfers/{id}/receipt.pdf:
-    get: { summary: "G4: biên nhận PDF (chỉ khi paid): giao dịch ngân hàng, tổng, tiền thừa, bằng chữ, SHA-256", parameters: [{ name: id, in: path, required: true, schema: { type: string } }], responses: { "200": { description: application/pdf }, "409": { description: Chưa nhận đủ tiền } } }
+    get: { summary: "G4: biên nhận PDF khi paid, có hình thức (Chuyển khoản / Tiền mặt), tổng, tiền thừa, bằng chữ, SHA-256", parameters: [{ name: id, in: path, required: true, schema: { type: string } }], responses: { "200": { description: application/pdf }, "409": { description: Chưa nhận đủ tiền } } }
   /v1/bank-transfers/{id}/overpayment:
     post:
       summary: "G4: thợ ghi xử lý tiền thừa (đã hoàn cho khách / trừ vào lần sau)"
@@ -621,7 +712,7 @@ paths:
       requestBody: { content: { application/json: { schema: { type: object, required: [action], properties: { action: { type: string, enum: [refunded, credited] }, note: { type: string, maxLength: 300 } } } } } }
       responses: { "200": { description: TransferRequest }, "409": { description: Không có tiền thừa / đã xử lý } }
   /v1/bank-transfers/{id}/cancel:
-    post: { summary: "G4: thợ huỷ yêu cầu (chỉ pending)", parameters: [{ name: id, in: path, required: true, schema: { type: string } }], responses: { "200": { description: TransferRequest }, "409": { description: Sai trạng thái } } }
+    post: { summary: "G4: thợ huỷ yêu cầu pending chưa gắn đợt thu", parameters: [{ name: id, in: path, required: true, schema: { type: string } }], responses: { "200": { description: TransferRequest }, "409": { description: Sai trạng thái hoặc đã gắn đợt thu } } }
   /v1/bank-transactions/{txId}/assign:
     post:
       summary: "G4: thợ gán tay giao dịch chưa khớp vào 1 yêu cầu → đối soát lại"
@@ -660,7 +751,15 @@ paths:
     parameters: [{ name: id, in: path, required: true, schema: { type: string } }]
     get:
       summary: "F3: phát sinh của dự án (khách không thấy draft). G4: phát sinh nhập số tiền đã Xuất có thêm payment"
-      responses: { "200": { description: "{ items: ChangeOrder[] } (kind items|manual, title?; manual đã xuất: payment { requestId, code, status pending|partial|paid, amountVnd, receivedVnd, remainingVnd, overVnd, qrAmountVnd, bank, paidAt?, transactions[{transactionAt, gateway, referenceCode?, providerTxId, content, amountVnd}] })" } }
+      responses:
+        "200":
+          description: |
+            { items: ChangeOrder[] } với kind items hoặc manual và title tuỳ chọn.
+            Phát sinh manual đã xuất có payment { requestId, code, status pending|partial|paid, amountVnd,
+            receivedVnd, remainingVnd, overVnd, qrAmountVnd, bank, paidAt?, transactions }.
+            transactions chỉ gồm giao dịch đã khớp, mỗi dòng có transactionAt, gateway, referenceCode nếu có,
+            providerTxId, content, amountVnd và method (transfer hoặc cash). Dòng cash có thêm note nếu thợ
+            ghi chú và photos gồm các ảnh chứng từ (id, thumbUrl, url, expiresAt).
     post:
       summary: "F3: thợ lập phát sinh nháp; estimator /quote/delta tính chênh (khu vực + markup của HĐ). G4: kind=manual {title?, reason (nội dung, bắt buộc), photoIds, amountVnd} không gọi estimator"
       requestBody:
@@ -804,7 +903,17 @@ paths:
     get:
       summary: "E7: trang tin theo before hoặc after"
       parameters: [{ name: before, in: query, schema: { type: integer } }, { name: after, in: query, schema: { type: integer } }, { name: limit, in: query, schema: { type: integer } }]
-      responses: { "200": { description: "{ items: DirectMessage[], hasMore: boolean }" } }
+      responses:
+        "200":
+          description: Tin thường và tin hệ thống thanh toán trong cùng cuộc chat
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items, hasMore]
+                properties:
+                  items: { type: array, items: { $ref: '#/components/schemas/DirectMessage' } }
+                  hasMore: { type: boolean }
     post:
       summary: "E7: gửi tin chữ và ảnh"
       requestBody:
@@ -817,7 +926,8 @@ paths:
                 clientMsgId: { type: string }
                 text: { type: string, maxLength: 4000 }
                 attachmentIds: { type: array, maxItems: 10, items: { type: string } }
-      responses: { "201": { description: DirectMessage }, "200": { description: Tin đã lưu } }
+                replyToId: { type: string, format: uuid, description: Chỉ trả lời tin thường trong cùng cuộc chat }
+      responses: { "201": { description: DirectMessage }, "200": { description: Tin đã lưu }, "400": { description: "Tin không hợp lệ hoặc replyToId trỏ đến tin hệ thống, tin không tồn tại hay khác cuộc" } }
   /v1/chats/{id}/read:
     parameters: [{ name: id, in: path, required: true, schema: { type: string } }]
     post:
@@ -842,7 +952,7 @@ paths:
   /v1/chats/ws-ticket:
     post: { summary: "E7: vé mở kết nối chat", responses: { "200": { description: "{ ticket, expiresInS }" } } }
   /v1/chats/ws:
-    get: { summary: "E7: kết nối sự kiện chat", parameters: [{ name: ticket, in: query, required: true, schema: { type: string } }], responses: { "101": { description: WebSocket } } }
+    get: { summary: "E7: kết nối sự kiện chat", parameters: [{ name: ticket, in: query, required: true, schema: { type: string } }], responses: { "101": { description: "WebSocket. Cả thợ và khách nhận { type: message.new, conversationId, message: DirectMessage }. Tin thanh toán có message.senderRole = system và message.system.type = payment." } } }
   /v1/admin/me:
     get: { summary: "Tài khoản hiện tại có quyền quản trị không (ADR-0009)", responses: { "200": { description: "{ admin: boolean }" } } }
   /v1/admin/price-tables:
