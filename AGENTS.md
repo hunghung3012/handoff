@@ -3,6 +3,8 @@
 File này dành cho AI coding agent (Claude Code, Copilot, Cursor…) và người mới vào dự án.
 `CLAUDE.md` chỉ trỏ về đây.
 
+**Tìm code: hỏi biểu đồ trước, đọc file sau** (mục 3.1), để đỡ tốn token.
+
 ## 1. Đọc theo thứ tự này
 
 1. [`docs/00-overview/product.md`](docs/00-overview/product.md): app làm gì, cho ai.
@@ -43,6 +45,26 @@ File này dành cho AI coding agent (Claude Code, Copilot, Cursor…) và ngư�
 | Prompt AI (có version) | `services/assistant/prompts/` |
 | Hợp đồng API | `packages/api-contracts/openapi.yaml` |
 | Bảng nghiệp vụ, migration | `services/gateway/src/store/pg/` |
+
+### 3.1 Tìm code bằng biểu đồ (Graphify)
+
+Biểu đồ code nằm ở `graphify-out/` (gitignore, mỗi thư mục làm việc tự dựng). Chạy ở gốc repo, `graphify` dưới đây là viết tắt
+của `uvx --from "graphifyy[sql]==0.9.132" graphify`:
+
+| Cần | Lệnh |
+|---|---|
+| Dựng lần đầu (~1 phút), hoặc cập nhật sau khi đổi nhánh / sửa code (vài giây) | `graphify update .` |
+| Hàm, class nằm ở đâu | `graphify def <tên>` |
+| Ai gọi nó / nó gọi ai | `graphify callers <tên>` / `graphify callees <tên>` |
+| Trong file có gì | `graphify outline <file>` |
+| Ai import file | `graphify importers <file>` |
+| Mọi liên hệ của một thứ | `graphify explain <tên>` |
+
+- Đầu phiên có đụng code: chạy `graphify update .` một lần. Sau đó tra biểu đồ rồi chỉ đọc đúng đoạn `file:dòng` nó chỉ ra.
+- Biểu đồ **chỉ để định vị**. Với Dart, `callers` hay bỏ sót, dùng `explain`. Trước khi đổi tên hay xoá thứ gì vẫn phải grep lại.
+- `graphify query "<câu hỏi>"` cho kết quả rộng và hay lạc; tìm theo tên cụ thể tốt hơn.
+- Biểu đồ không thay tài liệu ở mục 1 và luật ở mục 2. Không đọc thẳng `graph.json` (7 MB), không commit `graphify-out/`.
+- Không chạy `/graphify .` cho cả repo: lệnh đó cho AI đọc cả tài liệu và ảnh, rất tốn token. `graphify update .` không gọi AI.
 
 ## 4. Quy ước
 

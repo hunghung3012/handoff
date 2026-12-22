@@ -6,7 +6,8 @@ báo giá có version → khách chấp nhận lời mời, duyệt → thi côn
 nghiệm thu, bảo hành.
 
 Đồ án tốt nghiệp (DATN). Toàn bộ yêu cầu và quyết định nằm trong [`docs/`](docs/README.md).
-AI (Claude, Copilot, Cursor…) đọc [`AGENTS.md`](AGENTS.md) trước khi sửa code.
+AI (Claude, Copilot, Cursor…) đọc [`AGENTS.md`](AGENTS.md) trước khi sửa code,
+và tìm code qua biểu đồ Graphify (AGENTS.md mục 3.1) thay vì đọc cả repo.
 
 ## Kiến trúc 1 hình
 

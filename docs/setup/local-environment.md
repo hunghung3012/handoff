@@ -14,6 +14,20 @@ mật khẩu, key nằm ở `.secrets/LOCAL_CREDENTIALS.md` (đã gitignore, ch�
 | Flutter | 3.41 | docs.flutter.dev |
 | PostgreSQL | 17.9 | bản zip chính thức (xem dưới), không cần quyền admin |
 | Git | 2.41 | git-scm.com |
+| Graphify | 0.9.132 | plugin Claude Code, xem dưới; các AI khác gọi qua `uvx`, không cần cài |
+
+## Graphify (biểu đồ code cho AI)
+
+[Graphify](https://github.com/Graphify-Labs/graphify) phân tích code ngay trên máy (tree-sitter, không gọi AI). Cách dùng: AGENTS.md mục 3.1.
+
+```powershell
+claude plugin marketplace add Graphify-Labs/graphify
+claude plugin install graphify@graphify
+uvx --from "graphifyy[sql]==0.9.132" graphify update .     # dựng biểu đồ ở gốc repo
+```
+
+Plugin gắn hook nhắc Claude tra biểu đồ trước mỗi lần đọc/tìm file (thêm khoảng 1 giây mỗi lần) và một MCP server chạy trên máy.
+Tắt: `claude plugin disable graphify@graphify`. Nâng phiên bản plugin thì sửa số phiên bản ở đây và trong AGENTS.md.
 
 ## PostgreSQL
 
