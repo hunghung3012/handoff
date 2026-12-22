@@ -1,72 +1,89 @@
-import 'dart:typed_data';
-
 import 'package:flutter/material.dart';
+import 'package:flutter_screenutil/flutter_screenutil.dart';
+import 'package:image_picker/image_picker.dart';
 
 import '../../../../common/common.dart';
 import '../../../../core/result/result.dart';
-import '../../../assistant/presentation/assistant_turn_controller.dart';
 import '../../../direct_chat/data/chat_socket.dart';
 import '../../data/catalog_repository.dart';
 import '../../domain/material.dart';
 import '../../domain/material_import.dart';
+import 'ai_import_controller.dart';
+import 'import_documents_screen.dart';
 import 'import_preview_screen.dart';
-import 'import_source_screen.dart';
+import 'import_sessions_sheet.dart';
+import 'import_upload_panel.dart';
 
-/// Nhập vật liệu qua AI: tải file → AI đọc bảng, ghép cột, hỏi chỗ thiếu → người dùng trả lời / yêu cầu sửa
-/// (điền giá, đổi nhóm, bỏ dòng…) → AI báo sẵn sàng → "Xem bảng & nhập". Pop(true) khi đã nhập.
+/// C6 [5]: nhập vật liệu qua AI trên bộ khung chat chung. Vào thẳng khung chat (phiên rỗng đã tạo), panel
+/// "Tải tài liệu" mở sẵn (đóng được, 📎 mở lại), chưa có file vẫn hỏi về vật liệu được. Tải nhiều file; nút
+/// "Tài liệu (n)" có ngay khi có file. Câu hỏi trỏ tới 1 dòng thì gạch chân, bấm mở đúng file + dòng.
+/// Pop(true) khi đã nhập.
 class AiImportScreen extends StatefulWidget {
-  const AiImportScreen({super.key, required this.repo, required this.categories, required this.file, this.realtime});
+  const AiImportScreen({
+    super.key,
+    required this.repo,
+    required this.categories,
+    required this.session,
+    required this.realtime,
+    this.pickFiles = pickImportFiles,
+    this.takePhoto = _takePhoto,
+  });
+
   final CatalogRepository repo;
   final List<MaterialCategory> categories;
-  final (Uint8List, String) file;
 
-  /// C5 [8]: kênh realtime nhận tiến trình lượt AI (null = chỉ 3 chấm như cũ).
-  final ChatRealtime? realtime;
+  /// Phiên đã tạo (rỗng hoặc đang dở).
+  final ImportSession session;
+  final ChatRealtime realtime;
+
+  /// Test truyền hàm giả.
+  final PickImportFiles pickFiles;
+
+  /// C6 [5b]: chụp ảnh bảng giá giấy (mặc định camera của image_picker; web mở chọn ảnh).
+  final Future<UploadFile?> Function() takePhoto;
+
+  static Future<UploadFile?> _takePhoto() async {
+    final f = await ImagePicker().pickImage(source: ImageSource.camera, maxWidth: 2400, imageQuality: 85);
+    return f == null ? null : UploadFile(f.name.isEmpty ? 'anh-chup.jpg' : f.name, await f.readAsBytes());
+  }
 
   @override
   State<AiImportScreen> createState() => _AiImportScreenState();
 }
 
 class _AiImportScreenState extends State<AiImportScreen> {
-  ImportSession? _s;
-  String? _error;
-  bool _thinking = true;
-  String? _pending;
-
-  /// C6 [5]: trả lời tạm cho câu hỏi của tin AI mới nhất (chỉ số câu → trả lời). Gửi 1 lần bằng "Gửi trả lời".
-  final Map<int, String> _answers = {};
-
-  /// Câu đang trả lời bằng "Khác…" (gõ ở ô nhập bên dưới); null = ô nhập gõ tự do.
-  int? _otherFor;
-  final _focus = FocusNode();
+  late final _c = AiImportController(widget.repo, widget.session, widget.realtime);
   final _input = TextEditingController();
+  final _focus = FocusNode();
   final _scroll = ScrollController();
 
-  /// C5 [8]: lượt AI đang chạy (bước, suy nghĩ, chữ, khung xương bảng) từ WebSocket.
-  late final AssistantTurnController? _turn = switch (widget.realtime) {
-    final rt? => AssistantTurnController(rt, idKey: 'importId'),
-    null => null,
-  };
+  /// Panel tải hiện ngay từ đầu.
+  bool _panel = true;
+
+  /// Trả lời các câu hỏi của tin AI mới nhất (chỉ số câu → lựa chọn). Gửi 1 lần bằng "Gửi trả lời".
+  final Map<int, Set<String>> _answers = {};
+
+  /// Câu đang trả lời bằng "Khác…" (gõ ở ô dưới); null = ô nhập gõ tự do.
+  int? _otherFor;
+  late int _seen = widget.session.messages.length;
+
+  /// C6 [7]: phiên dở gần nhất (thẻ "Tiếp tục" khi đang ở phiên mới).
+  ImportSessionSummary? _resume;
 
   @override
   void initState() {
     super.initState();
-    _turn
-      ?..attach()
-      ..addListener(_onTurn);
-    _start();
-  }
-
-  void _onTurn() {
-    if (!mounted) return;
-    setState(() {});
-    _toBottom();
+    _loadResume();
+    _c.addListener(_onChange);
+    _c.turn.addListener(_onTurn);
+    _input.addListener(() => setState(() {}));
   }
 
   @override
   void dispose() {
-    _turn
-      ?..removeListener(_onTurn)
+    _c.turn.removeListener(_onTurn);
+    _c
+      ..removeListener(_onChange)
       ..dispose();
     _input.dispose();
     _focus.dispose();
@@ -74,596 +91,387 @@ class _AiImportScreenState extends State<AiImportScreen> {
     super.dispose();
   }
 
-  Future<void> _start() async {
-    setState(() {
-      _thinking = true;
-      _error = null;
-    });
-    _turn?.begin(null); // id phiên nhập có sau khi POST trả về
-    final r = await widget.repo.startImport('ai', widget.file.$1, widget.file.$2);
-    _turn?.end();
+  /// C6 [7]: chỉ ở phiên mới (chưa tin, chưa file) mới gợi ý mở lại phiên dở.
+  Future<void> _loadResume() async {
+    final s = widget.session;
+    if (s.messages.isNotEmpty || s.hasSource || s.committed) return;
+    final r = await widget.repo.aiImports(status: 'open');
     if (!mounted) return;
-    setState(() {
-      _thinking = false;
-      switch (r) {
-        case Ok(:final value):
-          _s = value;
-        case Err(:final error):
-          _error = error.message;
-      }
-    });
-    _toBottom();
-  }
-
-  Future<void> _send(String text) async {
-    final s = _s;
-    if (s == null || text.trim().isEmpty || _thinking) return;
-    _input.clear();
-    setState(() {
-      _thinking = true;
-      _pending = text.trim();
-      _error = null;
-      _answers.clear();
-      _otherFor = null;
-    });
-    _toBottom();
-    _turn?.begin(s.id);
-    final r = await widget.repo.sendImportMessage(s.id, text.trim());
-    _turn?.end();
-    if (!mounted) return;
-    setState(() {
-      _thinking = false;
-      _pending = null;
-      switch (r) {
-        case Ok(:final value):
-          _s = value;
-        case Err(:final error):
-          _error = error.message;
-          _input.text = text;
-      }
-    });
-    _toBottom();
-  }
-
-  /// C6 [5]: chọn / bỏ chọn 1 lựa chọn của câu [i].
-  void _choose(int i, String option) => setState(() {
-        if (_answers[i] == option) {
-          _answers.remove(i);
-        } else {
-          _answers[i] = option;
-        }
-        if (_otherFor == i) _otherFor = null;
-      });
-
-  /// C6 [5]: "Khác…" → gõ trả lời cho câu [i] ở ô nhập bên dưới.
-  void _other(int i) {
-    setState(() => _otherFor = i);
-    _input.text = _answers[i] ?? '';
-    _focus.requestFocus();
-  }
-
-  /// C6 [5]: ô nhập đang "Khác…" thì ghi trả lời cho câu đó (không gửi); còn lại gửi tin tự do.
-  void _submitInput(List<ImportQuestion> questions, String text) {
-    final i = _otherFor;
-    if (i == null || i >= questions.length) {
-      _send(text);
-      return;
+    if (r case Ok(:final value)) {
+      setState(() => _resume = value.where((x) => x.id != s.id).firstOrNull);
     }
-    final t = text.trim();
-    setState(() {
-      if (t.isEmpty) {
-        _answers.remove(i);
-      } else {
-        _answers[i] = t;
-      }
-      _otherFor = null;
-    });
-    _input.clear();
   }
 
-  /// C6 [5]: gửi 1 tin, mỗi câu đã trả lời 1 dòng "câu hỏi → trả lời" để AI biết trả lời nào thuộc câu nào.
-  void _sendAnswers(List<ImportQuestion> questions) {
-    final lines = [
-      for (final (i, q) in questions.indexed)
-        if (_answers[i] case final a?) '${q.text} → $a',
-    ];
-    if (lines.isNotEmpty) _send(lines.join('\n'));
+  /// C6 [7]: mở phiên khác (đang dở hoặc đã nhập) chồng lên màn này; phiên đó nhập xong thì đóng luôn màn này.
+  Future<void> _openSession(String id) async {
+    final r = await widget.repo.importSession(id);
+    if (!mounted) return;
+    switch (r) {
+      case Err(:final error):
+        context.toast(error.message);
+      case Ok(:final value):
+        final done = await Navigator.of(context).push<bool>(
+          MaterialPageRoute(
+            builder: (_) => AiImportScreen(
+              repo: widget.repo,
+              categories: widget.categories,
+              session: value,
+              realtime: widget.realtime,
+              pickFiles: widget.pickFiles,
+              takePhoto: widget.takePhoto,
+            ),
+          ),
+        );
+        if (done == true && mounted) Navigator.pop(context, true);
+    }
+  }
+
+  Future<void> _history() async {
+    final picked = await ImportSessionsSheet.show(context, widget.repo, currentId: _c.id);
+    if (picked != null && mounted) await _openSession(picked.id);
+  }
+
+  void _onChange() {
+    if (!mounted) return;
+    final n = _c.session.messages.length;
+    final fresh = n != _seen;
+    setState(() {
+      if (fresh) {
+        _seen = n;
+        _answers.clear();
+        _otherFor = null;
+      }
+    });
+    if (fresh || _c.busy) _toBottom();
+  }
+
+  /// Bubble tạm của lượt AI cao dần: chỉ cuộn theo khi người dùng đang ở gần cuối.
+  void _onTurn() {
+    if (!_scroll.hasClients || _scroll.position.pixels >= _scroll.position.maxScrollExtent - 80) _toBottom();
   }
 
   void _toBottom() => WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (_scroll.hasClients) _scroll.animateTo(_scroll.position.maxScrollExtent, duration: const Duration(milliseconds: 250), curve: Curves.easeOut);
+    if (_scroll.hasClients) {
+      _scroll.animateTo(
+        _scroll.position.maxScrollExtent,
+        duration: const Duration(milliseconds: 250),
+        curve: Curves.easeOut,
+      );
+    }
+  });
+
+  Future<void> _pick() async {
+    final files = await widget.pickFiles();
+    if (files.isEmpty || !mounted) return;
+    await _c.upload(files);
+  }
+
+  Future<void> _camera() async {
+    final f = await widget.takePhoto();
+    if (f == null || !mounted) return;
+    await _c.upload([f]);
+  }
+
+  List<ImportQuestion> get _lastQuestions {
+    final msgs = _c.session.messages;
+    return msgs.isNotEmpty && !msgs.last.fromUser && !_c.busy ? msgs.last.questions : const [];
+  }
+
+  /// Ô nhập: đang "Khác…" thì ghi trả lời cho câu đó (không gửi); còn lại gửi tin tự do.
+  Future<void> _submit(String text) async {
+    final t = text.trim();
+    final i = _otherFor;
+    final qs = _lastQuestions;
+    if (i != null && i < qs.length) {
+      setState(() {
+        // Câu chọn nhiều giữ các lựa chọn có sẵn, thay câu tự nhập cũ; câu chọn 1 chỉ còn câu tự nhập.
+        final keep = qs[i].multi ? (_answers[i] ?? const <String>{}).where(qs[i].options.contains).toSet() : <String>{};
+        if (t.isNotEmpty) keep.add(t);
+        if (keep.isEmpty) {
+          _answers.remove(i);
+        } else {
+          _answers[i] = keep;
+        }
+        _otherFor = null;
       });
+      _input.clear();
+      return;
+    }
+    if (t.isEmpty) return;
+    _input.clear();
+    _toBottom();
+    final ok = await _c.send(t);
+    if (!ok && mounted) _input.text = t;
+  }
+
+  /// Gửi 1 tin, mỗi câu đã trả lời 1 dòng "câu hỏi → trả lời".
+  void _sendAnswers(List<ImportQuestion> qs) {
+    final lines = [
+      for (final (i, q) in qs.indexed)
+        if (_answers[i] case final a? when a.isNotEmpty) '${q.text} → ${a.join(', ')}',
+    ];
+    if (lines.isNotEmpty) _submit(lines.join('\n'));
+  }
+
+  /// Dòng có câu hỏi của AI (để tô trong bảng xem gốc).
+  Map<ImportRef, String?> get _marks => {
+    for (final m in _c.session.messages)
+      for (final q in m.questions) ?q.sourceRef: q.severity,
+  };
+
+  void _openDocs() => Navigator.of(context).push(
+    MaterialPageRoute<void>(
+      builder: (_) => ImportDocumentsScreen(repo: widget.repo, importId: _c.id, files: _c.files, marks: _marks),
+    ),
+  );
+
+  void _openRef(ImportRef ref) {
+    final file = _c.files.value.where((f) => f.id == ref.fileId).firstOrNull;
+    if (file == null) {
+      context.toast('Tài liệu này không còn trong phiên');
+      return;
+    }
+    openImportDocument(context, repo: widget.repo, importId: _c.id, file: file, marks: _marks, highlight: ref);
+  }
 
   Future<void> _preview() async {
-    final s = _s;
-    if (s == null) return;
-    final done = await Navigator.of(context).push<bool>(MaterialPageRoute(
-      builder: (_) => ImportPreviewScreen(repo: widget.repo, session: s, categories: widget.categories),
-    ));
+    final done = await Navigator.of(context).push<bool>(
+      MaterialPageRoute(
+        builder: (_) => ImportPreviewScreen(repo: widget.repo, session: _c.session, categories: widget.categories),
+      ),
+    );
     if (done == true && mounted) Navigator.pop(context, true);
   }
 
-  /// C6 [4]: mở màn xem bảng thô của file gốc.
-  void _openSource() {
-    final s = _s;
-    if (s == null || !s.hasSource) return;
-    Navigator.of(context).push(
-      MaterialPageRoute<void>(
-        builder: (_) => ImportSourceScreen(repo: widget.repo, sessionId: s.id, filename: s.filename),
-      ),
-    );
+  static AiSeverity? _severity(String? s) => switch (s) {
+    'error' => AiSeverity.error,
+    'warning' => AiSeverity.warning,
+    'info' => AiSeverity.info,
+    _ => null,
+  };
+
+  List<Widget> _questions(int i, ImportMessage m, List<ImportQuestion> qs) {
+    final live = i == _c.session.messages.length - 1 && qs.isNotEmpty;
+    return [
+      for (final (k, q) in m.questions.indexed)
+        AiQuestionBlock(
+          key: ValueKey('ai-q-$i-$k'),
+          text: q.text,
+          options: q.options,
+          multi: q.multi,
+          selected: live ? (_answers[k] ?? const {}) : const {},
+          onChanged: live
+              ? (v) => setState(() {
+                  if (v.isEmpty) {
+                    _answers.remove(k);
+                  } else {
+                    _answers[k] = v;
+                  }
+                  if (_otherFor == k) _otherFor = null;
+                })
+              : null,
+          onOther: live
+              ? () {
+                  setState(() => _otherFor = k);
+                  _input.text =
+                      (_answers[k] ?? const <String>{}).where((v) => !q.options.contains(v)).firstOrNull ?? '';
+                  _focus.requestFocus();
+                }
+              : null,
+          otherActive: live && _otherFor == k,
+          sourceRef: q.sourceRef,
+          severity: _severity(q.severity),
+          onSourceTap: q.sourceRef == null ? null : (_) => _openRef(q.sourceRef!),
+        ),
+      if (live)
+        Align(
+          alignment: Alignment.centerLeft,
+          child: FilledButton.icon(
+            key: const Key('ai-send-answers'),
+            style: FilledButton.styleFrom(backgroundColor: ColorName.primary),
+            onPressed: _answers.isEmpty ? null : () => _sendAnswers(qs),
+            icon: Icon(Icons.send_rounded, size: 16.sp),
+            label: Text('Gửi trả lời (${_answers.length}/${qs.length})'),
+          ),
+        ),
+      if (m.dropped.isNotEmpty)
+        AppText(
+          'Hệ thống đã bỏ ${m.dropped.length} gợi ý không hợp lệ của AI',
+          fontSize: 12,
+          textAlign: TextAlign.left,
+          textColor: Colors.orange.shade800,
+        ),
+    ];
   }
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    final s = _s;
-    final msgs = s?.messages ?? const <ImportMessage>[];
-    final lastQuestions = msgs.isNotEmpty && !msgs.last.fromUser && !_thinking ? msgs.last.questions : const <ImportQuestion>[];
-    return Scaffold(
-      appBar: AppBar(
-        titleSpacing: 0,
-        title: Row(children: [
-          const CircleAvatar(radius: 17, backgroundColor: Color(0xFF6D28D9), child: Icon(Icons.auto_awesome, size: 18, color: Colors.white)),
-          const SizedBox(width: 10),
-          Expanded(
-            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              const Text('Nhập vật liệu qua AI', style: TextStyle(fontSize: 16.5, fontWeight: FontWeight.w600)),
-              Text(widget.file.$2, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 12, color: scheme.outline)),
-            ]),
+    final s = _c.session;
+    final msgs = s.messages;
+    final qs = _lastQuestions;
+    final files = _c.files.value;
+    return AiChatScaffold(
+      title: 'Nhập vật liệu qua AI',
+      subtitle: files.isEmpty ? 'Chưa có tài liệu' : '${files.length} tài liệu${_c.reading ? ' · đang đọc' : ''}',
+      actions: [
+        IconButton(
+          key: const Key('ai-history'),
+          tooltip: 'Phiên nhập',
+          onPressed: _history,
+          icon: Icon(Icons.history_rounded, size: 22.sp, color: ColorName.gray55),
+        ),
+        if (files.isNotEmpty)
+          // Gọn để thanh đầu không tràn trên màn hẹp: biểu tượng tài liệu + số file.
+          IconButton(
+            key: const Key('ai-docs'),
+            tooltip: 'Tài liệu (${files.length})',
+            onPressed: _openDocs,
+            icon: Badge(
+              label: Text('${files.length}'),
+              backgroundColor: ColorName.primary,
+              child: Icon(Icons.folder_open_outlined, size: 22.sp, color: ColorName.primary),
+            ),
           ),
-        ]),
-      ),
-      body: Column(children: [
-        if (s != null) _TableStrip(session: s, onOpen: _preview, onOpenSource: _openSource),
-        Expanded(
-          child: ListView(controller: _scroll, padding: const EdgeInsets.fromLTRB(12, 12, 12, 12), children: [
-            _SystemNote(text: 'Bạn tải lên "${widget.file.$2}". AI chỉ ghép cột và điền theo lời bạn; giá phải lấy từ file, '
-                'từ con số bạn nói, hoặc giá tham khảo Sở XD. Mọi thứ hiện ở bảng để bạn soát trước khi nhập.'),
-            for (final (i, m) in msgs.indexed)
-              _Bubble(
-                message: m,
-                // Chỉ tin AI mới nhất (chưa trả lời) mới chọn được đáp án ngay dưới câu hỏi.
-                answers: i == msgs.length - 1 && lastQuestions.isNotEmpty
-                    ? _QuestionAnswers(answers: _answers, otherFor: _otherFor, onChoose: _choose, onOther: _other, onSend: () => _sendAnswers(lastQuestions))
-                    : null,
+      ],
+      body: Column(
+        children: [
+          if (s.total > 0) _TableStrip(session: s, onOpen: _preview),
+          if (_panel && !s.committed)
+            ConstrainedBox(
+              constraints: BoxConstraints(maxHeight: 0.42.sh),
+              child: ImportUploadPanel(
+                key: const Key('ai-upload-panel'),
+                controller: _c,
+                onClose: () => setState(() => _panel = false),
+                onPick: _c.canChangeFiles ? _pick : null,
+                onCamera: _camera,
               ),
-            if (_pending != null) _Bubble(message: ImportMessage(fromUser: true, text: _pending!, at: DateTime.now())),
-            if (_thinking)
-              AiPendingSwitcher(
-                child: _turn?.hasEvents ?? false
-                    ? _LiveImportTurn(key: const ValueKey('live-import'), turn: _turn!)
-                    : const _Typing(),
-              ),
-            if (_error != null)
-              Padding(
-                padding: const EdgeInsets.only(top: 8),
-                child: Material(
-                  color: scheme.errorContainer,
-                  borderRadius: BorderRadius.circular(12),
-                  child: ListTile(
-                    leading: Icon(Icons.error_outline, color: scheme.onErrorContainer),
-                    title: Text(_error!, style: TextStyle(color: scheme.onErrorContainer)),
-                    trailing: s == null ? TextButton(onPressed: _start, child: const Text('Thử lại')) : null,
-                  ),
+            ),
+          if (_resume case final r? when msgs.isEmpty && files.isEmpty)
+            ImportResumeCard(session: r, onOpen: () => _openSession(r.id)),
+          Expanded(
+            child: ListView(
+              key: const Key('ai-import-list'),
+              controller: _scroll,
+              padding: EdgeInsets.fromLTRB(14.w, 10.h, 14.w, 12.h),
+              children: [
+                const AiSystemNote(
+                  text:
+                      'AI chỉ ghép cột và điền theo lời bạn; giá phải lấy từ file, từ con số bạn nói, hoặc giá tham '
+                      'khảo Sở XD. Mọi thứ hiện ở bảng để bạn soát trước khi nhập.',
                 ),
-              ),
-            if (s != null && s.ready && !_thinking) _ReadyCard(session: s, onOpen: _preview),
-          ]),
-        ),
-        _Composer(
-          controller: _input,
-          focusNode: _focus,
-          enabled: s != null && !_thinking && !s.committed,
-          answering: _otherFor != null && _otherFor! < lastQuestions.length ? lastQuestions[_otherFor!].text : null,
-          onCancelAnswer: () => setState(() {
-            _otherFor = null;
-            _input.clear();
-          }),
-          onSend: (t) => _submitInput(lastQuestions, t),
-        ),
-      ]),
+                if (msgs.isEmpty && files.isEmpty)
+                  const AiMessageBubble(
+                    text:
+                        'Chào bạn. Tải bảng giá (Excel, CSV, PDF hoặc ảnh chụp) để mình đọc và ghép cột, hoặc hỏi mình '
+                        'về cách nhập vật liệu trước.',
+                  ),
+                for (final (i, m) in msgs.indexed)
+                  AiMessageBubble(
+                    key: ValueKey('ai-msg-$i'),
+                    fromUser: m.fromUser,
+                    text: m.text,
+                    at: m.at,
+                    children: _questions(i, m, qs),
+                  ),
+                if (_c.pending case final p?) AiMessageBubble(fromUser: true, text: p.text, at: p.at),
+                if (_c.busy)
+                  AiLiveTurn(turn: _c.turn, typingLabel: _c.reading ? 'AI đang đọc tài liệu…' : 'AI đang trả lời…'),
+                if (_c.error case final e?) AiSystemNote(text: e, icon: Icons.error_outline),
+                if (s.ready && !_c.busy)
+                  AiResultCard(
+                    key: const Key('ai-ready'),
+                    title: 'Bảng đã sẵn sàng',
+                    icon: Icons.task_alt,
+                    action: AppButton(
+                      key: const Key('ai-open-table'),
+                      title: 'Xem bảng & nhập',
+                      height: 42,
+                      style: const AppButtonStyle(backgroundColor: ColorName.primary, radius: 30),
+                      onPressed: _preview,
+                    ),
+                    child: AppText(
+                      '${s.okCount}/${s.total} dòng nhập được. Xem lại bảng rồi bấm Nhập.',
+                      fontSize: 13,
+                      textAlign: TextAlign.left,
+                      textColor: ColorName.gray55,
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        ],
+      ),
+      composer: AiComposer(
+        controller: _input,
+        focusNode: _focus,
+        enabled: !_c.busy && !s.committed,
+        hintText: files.isEmpty
+            ? 'Hỏi về vật liệu, định dạng file…'
+            : 'VD: dòng gạch chống trơn giá 150k · bỏ các dòng sơn',
+        onAttach: s.committed ? null : () => setState(() => _panel = true),
+        answering: _otherFor != null && _otherFor! < qs.length ? qs[_otherFor!].text : null,
+        onCancelAnswer: () => setState(() {
+          _otherFor = null;
+          _input.clear();
+        }),
+        onSend: _submit,
+      ),
     );
   }
 }
 
-/// Dải trên cùng: tình trạng bảng (bao nhiêu dòng nhập được), bấm xem bảng hoặc xem file gốc.
+/// Dải trên cùng: bao nhiêu dòng nhập được, bấm xem bảng.
 class _TableStrip extends StatelessWidget {
-  const _TableStrip({required this.session, required this.onOpen, required this.onOpenSource});
+  const _TableStrip({required this.session, required this.onOpen});
   final ImportSession session;
   final VoidCallback onOpen;
-  final VoidCallback onOpenSource;
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
     final s = session;
     final frac = s.total == 0 ? 0.0 : s.okCount / s.total;
     return Material(
-      color: scheme.surfaceContainerLow,
+      color: ColorName.grayF3,
       child: InkWell(
-        onTap: s.total == 0 ? (s.hasSource ? onOpenSource : null) : onOpen,
+        key: const Key('ai-table-strip'),
+        onTap: onOpen,
         child: Padding(
-          padding: const EdgeInsets.fromLTRB(16, 10, 8, 10),
-          child: Row(children: [
-            Icon(Icons.table_chart_outlined, color: scheme.primary),
-            const SizedBox(width: 10),
-            Expanded(
-              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text(s.total == 0 ? 'Chưa dựng được bảng' : '${s.okCount}/${s.total} dòng nhập được', style: const TextStyle(fontWeight: FontWeight.w600)),
-                const SizedBox(height: 5),
-                ClipRRect(
-                  borderRadius: BorderRadius.circular(4),
-                  child: LinearProgressIndicator(
-                    value: frac,
-                    minHeight: 6,
-                    backgroundColor: scheme.surfaceContainerHighest,
-                    color: frac == 1 ? const Color(0xFF16A34A) : const Color(0xFFF59E0B),
-                  ),
+          padding: EdgeInsets.fromLTRB(16.w, 8.h, 8.w, 8.h),
+          child: Row(
+            children: [
+              Icon(Icons.table_chart_outlined, color: ColorName.primary, size: 22.sp),
+              SizedBox(width: 10.w),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  spacing: 5.h,
+                  children: [
+                    AppText(
+                      '${s.okCount}/${s.total} dòng nhập được',
+                      fontSize: 13.5,
+                      fontWeight: FontWeight.w600,
+                      textAlign: TextAlign.left,
+                    ),
+                    ClipRRect(
+                      borderRadius: BorderRadius.circular(4.r),
+                      child: LinearProgressIndicator(
+                        value: frac,
+                        minHeight: 6,
+                        backgroundColor: ColorName.grayE8,
+                        color: frac == 1 ? const Color(0xFF16A34A) : const Color(0xFFF59E0B),
+                      ),
+                    ),
+                  ],
                 ),
-              ]),
-            ),
-            const SizedBox(width: 8),
-            if (s.total == 0)
-              TextButton(
-                key: const Key('ai-open-source'),
-                onPressed: s.hasSource ? onOpenSource : null,
-                child: const Text('Xem file gốc'),
-              )
-            else ...[
-              if (s.hasSource)
-                IconButton(
-                  key: const Key('ai-open-source'),
-                  tooltip: 'File gốc',
-                  onPressed: onOpenSource,
-                  icon: const Icon(Icons.description_outlined),
-                ),
-              TextButton(onPressed: onOpen, child: const Text('Xem bảng')),
-            ],
-          ]),
-        ),
-      ),
-    );
-  }
-}
-
-class _SystemNote extends StatelessWidget {
-  const _SystemNote({required this.text});
-  final String text;
-
-  @override
-  Widget build(BuildContext context) => Padding(
-        padding: const EdgeInsets.only(bottom: 12),
-        child: Container(
-          padding: const EdgeInsets.all(10),
-          decoration: BoxDecoration(color: Theme.of(context).colorScheme.surfaceContainerHighest.withValues(alpha: 0.5), borderRadius: BorderRadius.circular(10)),
-          child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Icon(Icons.shield_outlined, size: 16, color: Theme.of(context).colorScheme.outline),
-            const SizedBox(width: 8),
-            Expanded(child: Text(text, style: TextStyle(fontSize: 12.5, color: Theme.of(context).colorScheme.outline))),
-          ]),
-        ),
-      );
-}
-
-/// C6 [5]: trạng thái trả lời các câu hỏi của tin AI mới nhất (màn giữ, bong bóng chỉ hiện).
-class _QuestionAnswers {
-  const _QuestionAnswers({required this.answers, required this.otherFor, required this.onChoose, required this.onOther, required this.onSend});
-  final Map<int, String> answers;
-  final int? otherFor;
-  final void Function(int index, String option) onChoose;
-  final ValueChanged<int> onOther;
-  final VoidCallback onSend;
-}
-
-class _Bubble extends StatelessWidget {
-  const _Bubble({required this.message, this.answers});
-  final ImportMessage message;
-  final _QuestionAnswers? answers;
-
-  @override
-  Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    final me = message.fromUser;
-    final time = '${message.at.hour.toString().padLeft(2, '0')}:${message.at.minute.toString().padLeft(2, '0')}';
-    final bubble = Container(
-      constraints: const BoxConstraints(maxWidth: 560),
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-      decoration: BoxDecoration(
-        color: me ? scheme.primary : scheme.surfaceContainerHigh,
-        borderRadius: BorderRadius.only(
-          topLeft: const Radius.circular(16),
-          topRight: const Radius.circular(16),
-          bottomLeft: Radius.circular(me ? 16 : 4),
-          bottomRight: Radius.circular(me ? 4 : 16),
-        ),
-      ),
-      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        SelectableText(message.text, style: TextStyle(color: me ? scheme.onPrimary : scheme.onSurface, height: 1.4, fontSize: 14.5)),
-        for (final (i, q) in message.questions.indexed) ...[
-          Padding(
-            padding: const EdgeInsets.only(top: 10),
-            child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              answers?.answers[i] != null
-                  ? const Icon(Icons.check_circle, size: 16, color: Color(0xFF16A34A))
-                  : Icon(Icons.help_outline, size: 16, color: scheme.primary),
-              const SizedBox(width: 6),
-              Expanded(child: Text(q.text, style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13.5))),
-            ]),
-          ),
-          if (answers case final a?) _Choices(index: i, question: q, state: a),
-        ],
-        if (answers case final a? when message.questions.isNotEmpty)
-          Padding(
-            padding: const EdgeInsets.only(top: 10),
-            child: FilledButton.icon(
-              key: const Key('ai-send-answers'),
-              onPressed: a.answers.isEmpty ? null : a.onSend,
-              icon: const Icon(Icons.send_rounded, size: 16),
-              label: Text('Gửi trả lời (đã trả lời ${a.answers.length}/${message.questions.length})'),
-            ),
-          ),
-        if (message.dropped.isNotEmpty)
-          Theme(
-            data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
-            child: ExpansionTile(
-              tilePadding: EdgeInsets.zero,
-              dense: true,
-              leading: const Icon(Icons.filter_alt_off_outlined, size: 16, color: Color(0xFFB45309)),
-              title: Text('Hệ thống đã bỏ ${message.dropped.length} gợi ý không hợp lệ của AI',
-                  style: const TextStyle(fontSize: 12.5, color: Color(0xFFB45309))),
-              children: [for (final d in message.dropped) Align(alignment: Alignment.centerLeft, child: Text('• $d', style: const TextStyle(fontSize: 12)))],
-            ),
-          ),
-      ]),
-    );
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 5),
-      child: Row(
-        mainAxisAlignment: me ? MainAxisAlignment.end : MainAxisAlignment.start,
-        crossAxisAlignment: CrossAxisAlignment.end,
-        children: [
-          if (!me) ...[
-            const CircleAvatar(radius: 14, backgroundColor: Color(0xFFEDE9FE), child: Icon(Icons.auto_awesome, size: 15, color: Color(0xFF6D28D9))),
-            const SizedBox(width: 8),
-          ],
-          Flexible(
-            child: Column(crossAxisAlignment: me ? CrossAxisAlignment.end : CrossAxisAlignment.start, children: [
-              bubble,
-              Padding(padding: const EdgeInsets.only(top: 2, left: 4, right: 4), child: Text(time, style: TextStyle(fontSize: 11, color: scheme.outline))),
-            ]),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-/// C5 [8]: lượt AI đang chạy: bước → suy nghĩ → lời nhắn chạy dần → khung xương bảng nhập (bảng không chạy dần).
-class _LiveImportTurn extends StatelessWidget {
-  const _LiveImportTurn({super.key, required this.turn});
-  final AssistantTurnController turn;
-
-  @override
-  Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.symmetric(vertical: 6),
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        if (turn.steps.isNotEmpty) AiProgressSteps(steps: turn.steps),
-        if (turn.thinking.isNotEmpty) ...[
-          const SizedBox(height: 6),
-          AiThinkingPanel(text: turn.thinking, seconds: turn.thinkingSeconds),
-        ],
-        if (turn.text.isNotEmpty) ...[
-          const SizedBox(height: 8),
-          AiStreamingText(text: turn.text, streaming: !turn.done),
-        ],
-        if (turn.pending.contains('import_table')) ...[
-          const SizedBox(height: 8),
-          // Cột như bảng xem trước: dòng · tên (+ quy cách) · nhóm · đơn giá.
-          const AiSkeletonTable(text: 'Đang dựng bảng vật liệu…', rows: 4, columns: [0.10, 0.42, 0.20, 0.16]),
-        ],
-      ],
-    ),
-  );
-}
-
-class _Typing extends StatefulWidget {
-  const _Typing();
-  @override
-  State<_Typing> createState() => _TypingState();
-}
-
-class _TypingState extends State<_Typing> with SingleTickerProviderStateMixin {
-  late final _c = AnimationController(vsync: this, duration: const Duration(milliseconds: 1100))..repeat();
-
-  @override
-  void dispose() {
-    _c.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 6),
-      child: Row(children: [
-        const CircleAvatar(radius: 14, backgroundColor: Color(0xFFEDE9FE), child: Icon(Icons.auto_awesome, size: 15, color: Color(0xFF6D28D9))),
-        const SizedBox(width: 8),
-        Container(
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-          decoration: BoxDecoration(color: scheme.surfaceContainerHigh, borderRadius: BorderRadius.circular(16)),
-          child: AnimatedBuilder(
-            animation: _c,
-            builder: (_, _) => Row(mainAxisSize: MainAxisSize.min, children: [
-              for (var i = 0; i < 3; i++)
-                Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 2),
-                  child: Opacity(
-                    opacity: 0.3 + 0.7 * (((_c.value * 3 - i) % 3) < 1 ? 1 : 0),
-                    child: CircleAvatar(radius: 3.5, backgroundColor: scheme.outline),
-                  ),
-                ),
-              const SizedBox(width: 8),
-              Text('AI đang đọc bảng…', style: TextStyle(fontSize: 12.5, color: scheme.outline)),
-            ]),
-          ),
-        ),
-      ]),
-    );
-  }
-}
-
-class _ReadyCard extends StatelessWidget {
-  const _ReadyCard({required this.session, required this.onOpen});
-  final ImportSession session;
-  final VoidCallback onOpen;
-
-  @override
-  Widget build(BuildContext context) => Padding(
-        padding: const EdgeInsets.only(top: 10),
-        child: Container(
-          padding: const EdgeInsets.all(14),
-          decoration: BoxDecoration(
-            gradient: const LinearGradient(colors: [Color(0xFFDCFCE7), Color(0xFFECFDF5)]),
-            borderRadius: BorderRadius.circular(14),
-            border: Border.all(color: const Color(0xFF86EFAC)),
-          ),
-          child: Row(children: [
-            const Icon(Icons.task_alt, color: Color(0xFF15803D), size: 30),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                const Text('Bảng đã sẵn sàng', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 15)),
-                Text('${session.okCount}/${session.total} dòng nhập được. Xem lại bảng rồi bấm Nhập.', style: const TextStyle(fontSize: 13)),
-              ]),
-            ),
-            FilledButton.icon(
-              key: const Key('ai-open-table'),
-              style: FilledButton.styleFrom(backgroundColor: const Color(0xFF15803D)),
-              onPressed: onOpen,
-              icon: const Icon(Icons.table_view, size: 18),
-              label: const Text('Xem bảng & nhập'),
-            ),
-          ]),
-        ),
-      );
-}
-
-/// C6 [5]: lựa chọn ngay dưới 1 câu hỏi (chọn 1, bấm lại = bỏ) + "Khác…" để gõ ở ô nhập bên dưới.
-class _Choices extends StatelessWidget {
-  const _Choices({required this.index, required this.question, required this.state});
-  final int index;
-  final ImportQuestion question;
-  final _QuestionAnswers state;
-
-  @override
-  Widget build(BuildContext context) {
-    final picked = state.answers[index];
-    final custom = picked != null && !question.options.contains(picked);
-    return Padding(
-      padding: const EdgeInsets.only(top: 6, left: 22),
-      child: Wrap(spacing: 6, runSpacing: 6, children: [
-        for (final (k, o) in question.options.indexed)
-          ChoiceChip(
-            key: Key('ai-choice-$index-$k'),
-            label: Text(o),
-            selected: picked == o,
-            visualDensity: VisualDensity.compact,
-            onSelected: (_) => state.onChoose(index, o),
-          ),
-        ChoiceChip(
-          key: Key('ai-other-$index'),
-          avatar: const Icon(Icons.edit_outlined, size: 16),
-          label: Text(custom ? (picked.length > 40 ? '${picked.substring(0, 40)}…' : picked) : 'Khác…'),
-          selected: custom || state.otherFor == index,
-          visualDensity: VisualDensity.compact,
-          onSelected: (_) => state.onOther(index),
-        ),
-      ]),
-    );
-  }
-}
-
-class _Composer extends StatelessWidget {
-  const _Composer({
-    required this.controller,
-    required this.focusNode,
-    required this.enabled,
-    required this.onSend,
-    required this.onCancelAnswer,
-    this.answering,
-  });
-  final TextEditingController controller;
-  final FocusNode focusNode;
-  final bool enabled;
-  final ValueChanged<String> onSend;
-  final VoidCallback onCancelAnswer;
-
-  /// C6 [5]: đang gõ câu trả lời "Khác…" cho câu hỏi này (null = gõ tự do).
-  final String? answering;
-
-  @override
-  Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    return SafeArea(
-      top: false,
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(12, 8, 12, 10),
-        child: Column(mainAxisSize: MainAxisSize.min, children: [
-          if (answering != null)
-            Container(
-              key: const Key('ai-answering'),
-              margin: const EdgeInsets.only(bottom: 6),
-              padding: const EdgeInsets.only(left: 12),
-              decoration: BoxDecoration(color: scheme.primaryContainer, borderRadius: BorderRadius.circular(10)),
-              child: Row(children: [
-                Icon(Icons.subdirectory_arrow_right, size: 16, color: scheme.onPrimaryContainer),
-                const SizedBox(width: 6),
-                Expanded(
-                  child: Text('Trả lời: $answering', maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 12.5, color: scheme.onPrimaryContainer)),
-                ),
-                IconButton(
-                  key: const Key('ai-answering-cancel'),
-                  tooltip: 'Huỷ',
-                  visualDensity: VisualDensity.compact,
-                  onPressed: onCancelAnswer,
-                  icon: const Icon(Icons.close, size: 18),
-                ),
-              ]),
-            ),
-          Row(children: [
-          Expanded(
-            child: TextField(
-              key: const Key('ai-input'),
-              controller: controller,
-              focusNode: focusNode,
-              enabled: enabled,
-              minLines: 1,
-              maxLines: 4,
-              textInputAction: TextInputAction.send,
-              onSubmitted: onSend,
-              decoration: InputDecoration(
-                hintText: answering != null ? 'Gõ câu trả lời rồi bấm ✓' : 'VD: dòng gạch chống trơn giá 150k · bỏ các dòng sơn · lấy giá Sở XD cho dòng thiếu giá',
-                hintMaxLines: 2,
-                filled: true,
-                fillColor: scheme.surfaceContainerHigh,
-                contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-                border: OutlineInputBorder(borderRadius: BorderRadius.circular(24), borderSide: BorderSide.none),
               ),
-            ),
+              TextButton(
+                onPressed: onOpen,
+                child: const AppText('Xem bảng', fontSize: 13, textColor: ColorName.primary),
+              ),
+            ],
           ),
-          const SizedBox(width: 8),
-          IconButton.filled(
-            key: const Key('ai-send'),
-            tooltip: answering != null ? 'Xong' : 'Gửi',
-            onPressed: enabled ? () => onSend(controller.text) : null,
-            icon: Icon(answering != null ? Icons.check_rounded : Icons.send_rounded),
-          ),
-          ]),
-        ]),
+        ),
       ),
     );
   }

@@ -1,11 +1,14 @@
 import type { AssistantStreamEvent } from '../clients/python.js';
 import type { ChatMessageDto } from '../modules/chats/chats.service.js';
+import type { ImportFileView } from '../modules/material-imports/import-files.js';
 
 /**
  * E7 [4]: sự kiện đẩy xuống app qua WebSocket (ADR-0015). Gửi tin vẫn đi HTTP.
  * Hub dùng chung cho mọi sự kiện realtime của 1 người dùng (chat thợ↔khách, tiến trình trợ lý AI C5…).
  */
 export type ChatEvent =
+  /** C6 [1]: trạng thái file chỉ gửi cho thợ chủ phiên nhập. */
+  | { type: 'import.file'; scope: 'import'; importId: string; file: ImportFileView; removed?: boolean }
   | { type: 'message.new'; conversationId: string; message: ChatMessageDto }
   | { type: 'conversation.read'; conversationId: string; uid: string; lastReadSeq: number }
   | { type: 'typing'; conversationId: string; uid: string }

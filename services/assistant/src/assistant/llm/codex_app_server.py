@@ -17,7 +17,7 @@ from queue import Empty, Queue
 
 from pydantic_core import from_json
 
-from .base import Completion, LLMError, LLMProvider, Message, StreamEvent, ToolCall, ToolSpec
+from .base import Completion, LLMError, LLMProvider, Message, StreamEvent, ToolCall, ToolSpec, short_request
 
 _BLOCKED = {"commandExecution", "fileChange", "webSearch", "mcpToolCall", "dynamicToolCall"}
 _RULES = (
@@ -307,7 +307,8 @@ class CodexAppServerProvider(LLMProvider):
                 thread, new_messages = self._thread(server, system, messages, tools, deadline)
                 result = server.call("turn/start", {
                     "threadId": thread, "input": _inputs(new_messages), "model": self.model,
-                    "effort": self.effort, "outputSchema": schema, "approvalPolicy": "never",
+                    "effort": "low" if short_request(tools) else self.effort,
+                    "outputSchema": schema, "approvalPolicy": "never",
                     "sandboxPolicy": {"type": "readOnly", "networkAccess": False},
                 }, deadline)
                 turn = result["turn"]["id"]

@@ -117,6 +117,62 @@ async function waitFor<T>(fn: () => T | undefined, ms = 1000): Promise<T> {
   }
 }
 
+describe('C6 [3]: chuyển blocked từ NDJSON qua WebSocket và lưu câu từ chối', () => {
+  it.each([
+    { scope: 'chat', message: 'Mình chỉ hỗ trợ gợi ý vật liệu hoàn thiện cho dự án này.' },
+    { scope: 'import', message: 'Mình chỉ hỗ trợ về vật liệu và nhập bảng giá vật liệu.' },
+  ])('$scope: xả chữ tạm, gửi riêng blocked trước done, chỉ lưu lời từ chối', async ({ scope, message }) => {
+    const chat = scope === 'chat';
+    const response = {
+      message, questions: [], dropped: [], prompt_version: 'test', model: 'fake',
+      ...(chat ? { stage: 'gather', proposal: null } : { scope: 'out', ready: false, mappings: [], patches: [], excluded: [] }),
+    };
+    const lines = [
+      { type: 'thinking', delta: 'Suy nghĩ tạm' },
+      { type: 'text', delta: 'Bản ' },
+      { type: 'text', delta: 'nháp' },
+      { type: 'blocked', message },
+      { type: 'final', response },
+    ].map((e) => JSON.stringify(e) + '\n').join('');
+    const py = createPythonServices(loadConfig({}), ndjson([lines]));
+    const app = await testApp({ python: {
+      assistantChatStream: py.assistantChatStream,
+      assistantMaterialImportStream: py.assistantMaterialImportStream,
+    } });
+    const tho = await connect(app, THO);
+    try {
+      const base = chat ? '/v1/assistant/conversations' : '/v1/me/materials/imports';
+      const create = chat ? `/v1/projects/${(await setupEstimate(app)).project.id}/assistant/conversations` : base;
+      const { id } = (await post(app, create, THO)).json();
+      const url = `${base}/${id}`;
+      const sent = await post(app, `${url}/messages`, THO, { text: 'Kể chuyện cười' });
+      expect(sent.statusCode).toBe(200);
+      const done = await waitFor(() => tho.events.find((e) => e.type === 'assistant.done'));
+      const target = { scope, turnId: done.turnId, ...(chat ? { conversationId: id } : { importId: id }) };
+      expect(tho.events.filter((e) => e.type.startsWith('assistant.'))).toEqual([
+        { ...target, type: 'assistant.progress', seq: 1, event: { type: 'thinking', delta: 'Suy nghĩ tạm' } },
+        { ...target, type: 'assistant.progress', seq: 2, event: { type: 'text', delta: 'Bản nháp' } },
+        { ...target, type: 'assistant.progress', seq: 3, event: { type: 'blocked', message } },
+        { ...target, type: 'assistant.done' },
+      ]);
+
+      const saved = (await app.inject({ url, headers: THO })).json();
+      expect(saved.messages).toMatchObject([{ role: 'user', text: 'Kể chuyện cười' }, { role: 'assistant' }]);
+      expect(JSON.stringify(saved.messages)).not.toMatch(/Suy nghĩ tạm|Bản nháp/);
+      if (chat) {
+        expect(saved.messages[1].contents).toEqual([{ type: 'text', text: message }]);
+        expect(saved.proposal).toEqual([]);
+      } else {
+        expect(saved.messages[1]).toEqual({ role: 'assistant', text: message, at: expect.any(String) });
+        expect(saved.rows).toEqual([]);
+      }
+    } finally {
+      tho.ws.terminate();
+      await app.close();
+    }
+  });
+});
+
 describe('C5 [4]: gửi tin trợ lý phát tiến trình cho thợ', () => {
   it('thợ nhận progress đúng thứ tự rồi done; khách không nhận; dữ liệu lưu như luồng không stream', async () => {
     const app = await testApp();

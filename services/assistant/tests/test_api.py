@@ -5,14 +5,13 @@ import subprocess
 from unittest.mock import Mock
 
 import pytest
-from conftest import CTX
+from conftest import CTX, InScopeFake
 from fastapi.testclient import TestClient
 from PIL import Image
 
 from assistant import main
 from assistant.config import Settings
 from assistant.llm.base import Completion, ToolCall
-from assistant.llm.fake import FakeProvider
 
 client = TestClient(main.app)
 
@@ -55,7 +54,7 @@ def test_health_gateway_does_not_probe_codex(monkeypatch):
 
 
 def test_chat_uses_configured_provider(monkeypatch, catalog):
-    monkeypatch.setattr(main, "_provider", FakeProvider([Completion(None, [ToolCall("reply", {"stage": "gather", "message": "Chào anh"})])]))
+    monkeypatch.setattr(main, "_provider", InScopeFake([Completion(None, [ToolCall("reply", {"scope": "in", "stage": "gather", "message": "Chào anh"})])]))
     monkeypatch.setattr(main, "CatalogClient", lambda *a, **k: catalog)
     r = client.post("/chat", json={"context": CTX, "text": "hi"})
     assert r.status_code == 200 and r.json()["message"] == "Chào anh"
@@ -67,7 +66,7 @@ def test_llm_failure_is_503_with_reason(monkeypatch, catalog):
     def boom(*_a):
         raise LLMError("Gemini trả 503: quá tải", retryable=True)
 
-    monkeypatch.setattr(main, "_provider", FakeProvider(boom))
+    monkeypatch.setattr(main, "_provider", InScopeFake(boom))
     monkeypatch.setattr(main, "CatalogClient", lambda *a, **k: catalog)
     r = client.post("/chat", json={"context": CTX, "text": "hi"})
     assert r.status_code == 503 and "quá tải" in r.json()["detail"]

@@ -2,6 +2,7 @@
   "$comment": "Tham số công cụ `reply` của trợ lý nhập vật liệu. Dạng con của OpenAPI 3 (không dùng additionalProperties) để mọi nhà cung cấp LLM dùng được.",
   "type": "object",
   "properties": {
+    "scope": {"type": "string", "enum": ["in", "out"], "description": "in khi hỗ trợ về vật liệu và nhập bảng giá, out khi từ chối"},
     "message": {"type": "string", "description": "Lời nhắn tiếng Việt cho người dùng: đã làm gì ở lượt này"},
     "questions": {
       "type": "array",
@@ -11,14 +12,25 @@
         "properties": {
           "id": {"type": "string"},
           "text": {"type": "string"},
-          "options": {"type": "array", "items": {"type": "string"}}
+          "options": {"type": "array", "items": {"type": "string"}},
+          "source_ref": {
+            "type": "object",
+            "description": "Liên kết cho câu hỏi về một dòng có nguồn xác định",
+            "properties": {
+              "file_id": {"type": "string", "description": "ID từ Nguồn của bảng"},
+              "table_index": {"type": "integer", "description": "Chỉ số bảng trong file, bắt đầu từ 0"},
+              "row": {"type": "integer", "description": "Số dòng gốc từ nhãn row, bắt đầu từ 1"}
+            },
+            "required": ["file_id", "table_index", "row"]
+          },
+          "severity": {"type": "string", "enum": ["error", "warning", "info"], "description": "Mức độ của vấn đề trên dòng"}
         },
         "required": ["id", "text", "options"]
       }
     },
     "mappings": {
       "type": "array",
-      "description": "Cách đọc từng bảng. Gửi lại ĐỦ danh sách khi có thay đổi; bỏ trống nếu giữ nguyên.",
+      "description": "Cách đọc từng bảng. Gửi lại đủ danh sách khi có thay đổi. Bỏ qua nếu chưa có bảng hoặc giữ nguyên.",
       "items": {
         "type": "object",
         "properties": {
@@ -67,5 +79,5 @@
     },
     "ready": {"type": "boolean", "description": "true khi bảng đã sẵn sàng để người dùng xem lần cuối và bấm Nhập"}
   },
-  "required": ["message", "ready"]
+  "required": ["scope", "message", "ready"]
 }

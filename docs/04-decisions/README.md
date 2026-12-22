@@ -23,3 +23,4 @@ Mỗi quyết định lớn một file `NNNN-ten-ngan.md` theo [mẫu](../templa
 | [0017](0017-assistant-streaming-over-ws.md) | Trợ lý AI trả lời dần: NDJSON assistant → gateway → WebSocket sẵn có; khung xương cho bảng | Đã chốt |
 | [0018](0018-codex-cli-provider.md) | Trợ lý trên máy dev dùng Codex CLI với tài khoản ChatGPT, tự chuyển sang DeepSeek khi lỗi (bổ sung ADR-0016) | Đã chốt |
 | [0019](0019-cockpit-and-ai-bridge.md) | Cockpit làm nguồn chính, DeepSeek dự phòng tự động, bridge Codex CLI bật tay | Đã chốt |
+| [0020](0020-ai-chat-kit-import-sessions-scope-guard.md) | Bộ khung chat AI dùng chung; phiên nhập nhiều file, bản gốc Cloudinary; chặn phạm vi 2 lớp cho mọi AI | Đã chốt |

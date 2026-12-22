@@ -77,6 +77,8 @@ class _FakeRepo implements CatalogRepository {
   @override
   Future<Result<ImportSession>> importSession(String id) async => throw UnimplementedError();
   @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+  @override
   Future<Result<ImportSource>> importSource(String id) async => throw UnimplementedError();
   @override
   Future<Result<ImportSession>> sendImportMessage(String id, String text) async => throw UnimplementedError();

@@ -66,8 +66,11 @@ def norm_unit(s: str) -> str:
 
 
 class Sheet(BaseModel):
+    """C6 [2]: row_numbers giữ vị trí trong bảng gốc trước khi lọc dòng trống."""
+
     name: str
     rows: list[list[str]]
+    row_numbers: list[int] | None = None
 
 
 class Tables(BaseModel):
@@ -147,14 +150,15 @@ def extract_tables(filename: str, data: bytes) -> Tables:
     budget = MAX_ROWS
     truncated = False
 
-    def take(rows: list[list[str]]) -> list[list[str]]:
+    def take(name: str, rows: list[list[str]]) -> Sheet:
+        """C6 [2]: giữ số dòng gốc song song với các dòng dùng để ghép cột."""
         nonlocal budget, truncated
-        rows = [r for r in rows if any(r)]
-        if len(rows) > budget:
+        indexed = [(n, r) for n, r in enumerate(rows, 1) if any(r)]
+        if len(indexed) > budget:
             truncated = True
-            rows = rows[:budget]
-        budget -= len(rows)
-        return rows
+            indexed = indexed[:budget]
+        budget -= len(indexed)
+        return Sheet(name=name, rows=[r for _, r in indexed], row_numbers=[n for n, _ in indexed])
 
     if kind == "xlsx":
         from openpyxl import load_workbook
@@ -164,10 +168,12 @@ def extract_tables(filename: str, data: bytes) -> Tables:
         except Exception as e:
             raise ImportFileError(f"Không mở được file Excel: {e}") from e
         for ws in wb.worksheets:
-            rows = take([[_cell(v) for v in r] for r in ws.iter_rows(values_only=True)])
-            if rows:
-                width = max(len(r) for r in rows)
-                sheets.append(Sheet(name=ws.title, rows=[r + [""] * (width - len(r)) for r in rows]))
+            sheet = take(ws.title, [[_cell(v) for v in r] for r in ws.iter_rows(values_only=True)])
+            if sheet.rows:
+                width = max(len(r) for r in sheet.rows)
+                for row in sheet.rows:
+                    row.extend([""] * (width - len(row)))
+                sheets.append(sheet)
             if budget <= 0:
                 break
     elif kind == "csv":
@@ -176,7 +182,7 @@ def extract_tables(filename: str, data: bytes) -> Tables:
             dialect = csv.Sniffer().sniff(text[:4096], delimiters=",;\t")
         except csv.Error:
             dialect = csv.excel
-        sheets.append(Sheet(name="CSV", rows=take([[_cell(c) for c in r] for r in csv.reader(io.StringIO(text), dialect)])))
+        sheets.append(take("CSV", [[_cell(c) for c in r] for r in csv.reader(io.StringIO(text), dialect)]))
     else:
         import pdfplumber
 
@@ -192,9 +198,9 @@ def extract_tables(filename: str, data: bytes) -> Tables:
                 if (page.extract_text() or "").strip():
                     any_text = True
                 for i, table in enumerate(page.extract_tables(), start=1):
-                    rows = take([[_cell(c) for c in r] for r in table])
-                    if rows:
-                        sheets.append(Sheet(name=f"Trang {no} · bảng {i}", rows=rows))
+                    sheet = take(f"Trang {no} · bảng {i}", [[_cell(c) for c in r] for r in table])
+                    if sheet.rows:
+                        sheets.append(sheet)
                 if budget <= 0:
                     break
             if not any_text:

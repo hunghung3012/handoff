@@ -109,6 +109,19 @@ def test_extract_raw_tables_for_ai_and_limits():
     assert t.kind == "xlsx" and t.sheets[0].rows[1] == ["1", "Gạch", "185k"]
     many = extract_tables("b.xlsx", xlsx([[i, "x"] for i in range(400)]))
     assert many.truncated and sum(len(s.rows) for s in many.sheets) == 300
+    assert many.sheets[0].row_numbers == list(range(1, 301))
+
+
+def test_extract_preserves_source_row_numbers():
+    """C6 [2]: dòng rỗng không vào bảng ghép cột nhưng vẫn tính khi định vị file gốc."""
+    rows = [["Tên", "Giá"], ["", ""], ["Gạch", ""]]
+    for filename, data in [
+        ("a.xlsx", xlsx(rows)), ("a.csv", "Tên,Giá\n,\nGạch,\n".encode()), ("a.pdf", _pdf_table(rows)),
+    ]:
+        response = client.post("/materials/import/extract", json={"filename": filename, "file_b64": b64(data)})
+        assert response.status_code == 200
+        sheet = response.json()["sheets"][0]
+        assert sheet["row_numbers"] == [1, 3] and len(sheet["rows"]) == 2
 
 
 def test_api_template_parse_extract_and_bad_file():

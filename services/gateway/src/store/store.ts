@@ -11,6 +11,7 @@ import type {
   Invite,
   Measurement,
   MaterialImport,
+  MaterialImportFile,
   MaterialPriceEntry,
   Photo,
   Milestone,
@@ -150,11 +151,21 @@ export interface Store {
     remove(id: string): Promise<void>;
   };
   /** Số 13: phiên nhập vật liệu từ file. */
+  /** C6 [1]: thứ tự file ổn định trong từng phiên. */
+  materialImportFiles: {
+    create(file: Omit<MaterialImportFile, 'id' | 'createdAt'>): Promise<MaterialImportFile>;
+    get(id: string): Promise<MaterialImportFile | undefined>;
+    listByImport(importId: string): Promise<MaterialImportFile[]>;
+    update(id: string, patch: Partial<MaterialImportFile>): Promise<MaterialImportFile>;
+    remove(id: string): Promise<void>;
+  };
   materialImports: {
     create(m: Omit<MaterialImport, 'id' | 'createdAt'>): Promise<MaterialImport>;
     get(id: string): Promise<MaterialImport | undefined>;
     listByContractor(contractorId: string): Promise<MaterialImport[]>;
     update(id: string, patch: Partial<MaterialImport>): Promise<MaterialImport>;
+    /** C6 [7]: xoá phiên nhập dở (file của phiên xoá theo, ON DELETE CASCADE). */
+    remove(id: string): Promise<void>;
   };
   /** G4: yêu cầu chuyển khoản VietQR. */
   transferRequests: {

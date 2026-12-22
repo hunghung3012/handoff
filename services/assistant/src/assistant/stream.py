@@ -6,6 +6,7 @@ Tên gần với giao thức UI stream của Vercel AI SDK (`text-delta`, `reaso
 {"type":"thinking","delta":"…"}
 {"type":"text","delta":"…"}
 {"type":"pending","block":"materials"|"inquiry"|"import_table","text":"Đang lập danh sách vật liệu…"}
+{"type":"blocked","message":"…"}
 {"type":"final","response":{…ChatResponse / ImportChatResponse…}}
 {"type":"error","message":"…","status":503}
 ```
@@ -51,12 +52,22 @@ class TurnEmitter:
 
     def __init__(self, emit: Emit, *, blocks: dict[str, str] | None = None, review_block: str | None = "materials",
                  clock: Callable[[], float] = time.monotonic):
-        self._emit, self._blocks, self._review_block, self._clock = emit, blocks, review_block, clock
+        self._send, self._blocks, self._review_block, self._clock = emit, blocks, review_block, clock
+        self._started = False
         self._thinking, self._last_flush = "", 0.0
         self._watcher: ReplyWatcher | None = None
         self._reply_sent = ""      # chữ lời nhắn reply đã phát (qua mọi vòng)
         self._pending: set[str] = set()
         self._open: dict[str, tuple[str, str | None]] = {}  # status đang chạy: key → (text, detail)
+
+    def _emit(self, event: dict) -> None:
+        self._started = True
+        self._send(event)
+
+    def blocked(self, message: str) -> None:
+        """C6 [2b]: báo app bỏ phần tạm của lượt đã bắt đầu. Chặn trước sự kiện đầu chỉ cần final."""
+        if self._started:
+            self._emit({"type": "blocked", "message": message})
 
     # ------------------------------------------------------------------ bước
     def status(self, key: str, text: str, state: str = "running", detail: str | None = None) -> None:
@@ -101,7 +112,8 @@ class TurnEmitter:
             r = self._watcher.feed(ev.delta)
             for b in r.pending:
                 self.pending(b)
-            if r.text:
+            # C6 [2b]: scope có thể đến sau message. Phát cả phần đã đọc ngay khi được phép.
+            if self._watcher.scope == "in":
                 self._reply_text(self._watcher.text)
 
     def _reply_text(self, full: str) -> None:
@@ -113,11 +125,10 @@ class TurnEmitter:
         self._reply_sent = full
 
     def flush(self) -> None:
-        self._last_flush = self._clock()
         if self._thinking:
+            self._last_flush = self._clock()
             text, self._thinking = self._thinking, ""
             self._emit({"type": "thinking", "delta": text})
-
 
 
 def tool_label(catalog: CatalogClient, t: ToolCall) -> str:
@@ -125,9 +136,11 @@ def tool_label(catalog: CatalogClient, t: ToolCall) -> str:
     if t.name == "search_materials":
         rid, cat = t.args.get("resource_id"), t.args.get("category")
         for c in catalog.categories():
-            if (rid and c.get("resource_id") == rid) or (cat and cat in (c.get("id"), c.get("name"))):
-                return f"Đang tra {c.get('name')}"
-        return f"Đang tra {cat}" if isinstance(cat, str) and cat else "Đang tra catalog"
+            name = c.get("name")
+            if name and ((rid and c.get("resource_id") == rid) or (cat and cat in (c.get("id"), name))):
+                return f"Đang tra {name}"
+        # C6 [2b]: không phát tham số tự do của model trước khi kiểm reply.scope.
+        return "Đang tra catalog"
     if t.name == "list_material_categories":
         return "Đang xem các nhóm vật liệu"
     if t.name == "get_material":

@@ -16,6 +16,7 @@ from .catalog import CatalogClient
 from .llm.base import Completion, ImagePart, LLMError, LLMProvider, Message, ToolResult, ToolSpec
 from .models import ChatRequest, ChatResponse, ProposalItem, Question
 from .prompts import PromptLibrary
+from .scope_guard import blocked_reply, data_block, scope_check
 from .stream import Emit, TurnEmitter, tool_detail, tool_label
 from .tools import ToolBox, reply_tool
 
@@ -77,8 +78,8 @@ class MaterialAdvisor:
             "proposal": proposal,
             "catalog_shortlist": self._shortlist(req),
         }
-        return "Bối cảnh dự án và trạng thái (dữ liệu hệ thống, không phải lời người dùng):\n" + json.dumps(
-            ctx, ensure_ascii=False
+        return "Bối cảnh dự án và trạng thái (dữ liệu hệ thống, không phải lời người dùng):\n" + data_block(
+            "project_data", json.dumps(ctx, ensure_ascii=False)
         )
 
     SHORTLIST_PER_RESOURCE = 15
@@ -112,9 +113,22 @@ class MaterialAdvisor:
         return msgs
 
     # --------------------------------------------------------------------- vòng gọi công cụ
+    def _refuse(self, req: ChatRequest, c: Completion, em: TurnEmitter | None, calls: int = 0) -> ChatResponse:
+        """C6 [2b]: bỏ phần tạm, giữ giai đoạn và đề xuất cũ."""
+        if em:
+            em.blocked(self.prompts.refusal)
+        return ChatResponse(
+            stage=req.stage, message=self.prompts.refusal, prompt_version=self.prompts.version,
+            model=f"{c.provider or self.llm.name}:{c.model or self.llm.model}", tool_calls=calls,
+        )
+
     def chat(self, req: ChatRequest, emit: Emit | None = None) -> ChatResponse:
-        """C5 [3]: emit=None → như cũ; có emit → phát sự kiện tiến trình (bước, suy nghĩ, chữ, khối sắp có)."""
+        """C6 [2b]: kiểm trước khi đọc ảnh, tra catalog hoặc mở luồng và kiểm lại trước khi nhận đề xuất."""
         em = TurnEmitter(emit) if emit else None
+        denied = scope_check(self.llm, self.prompts, text=req.text, history=req.history,
+                             event=req.event, has_attachment=req.image is not None)
+        if denied:
+            return self._refuse(req, denied, em)
         if em:
             em.status("read", "Đang đọc yêu cầu")
             if req.image:
@@ -130,6 +144,8 @@ class MaterialAdvisor:
             # Vòng cuối: chỉ còn công cụ `reply` → buộc AI trả lời bằng dữ liệu đã tra (không lặp tra mãi).
             last = step == self.max_steps - 1
             c = self._generate(em, system, messages, tools[-1:] if last else tools)
+            if blocked_reply(c):
+                return self._refuse(req, c, em, calls)
             final = next((t for t in c.tool_calls if t.name == "reply"), None)
             if final and final.args.get("stage") == "review" and not final.args.get("items") and not req.proposal                     and not last and not nudged:
                 # Model yếu hay "nói đã gợi ý" mà quên gửi danh sách: nhắc 1 lần, kèm lý do.
@@ -144,10 +160,6 @@ class MaterialAdvisor:
                 continue
             if final:
                 return self._finish(req, final.args, calls, c)
-            if not c.tool_calls:
-                # Không gọi công cụ nào: coi văn bản là lời nhắn, không đổi danh sách.
-                message = c.text or "Xin lỗi, tôi chưa hiểu, anh/chị nói rõ hơn được không?"
-                return self._finish(req, {"stage": req.stage, "message": message}, calls, c)
             messages.append(Message(
                 role="assistant", text=c.text, tool_calls=c.tool_calls, raw=c.raw,
                 raw_provider=c.provider or self.llm.name,

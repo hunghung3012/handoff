@@ -16,6 +16,7 @@ import type {
   Invite,
   Measurement,
   MaterialImport,
+  MaterialImportFile,
   MaterialPriceEntry,
   Photo,
   Milestone,
@@ -279,9 +280,43 @@ export function createMemoryStore(file?: string): Store {
         },
       };
     })(),
+    /** C6 [1]: nâng dữ liệu JSON cũ một lần, như migration 0030. */
+    materialImportFiles: (() => {
+      const t = table<MaterialImportFile>(db, 'materialImportFiles', save);
+      const rows = db.materialImportFiles! as Map<string, MaterialImportFile>;
+      const migrated = new Set([...rows.values()].map((f) => f.importId));
+      const before = rows.size;
+      for (const m of (db.materialImports?.values() ?? []) as Iterable<MaterialImport>) {
+        if (!m.document || migrated.has(m.id)) continue;
+        const file: MaterialImportFile = {
+          id: randomUUID(), importId: m.id, position: 0, name: m.filename,
+          status: 'ready', document: m.document, createdAt: m.createdAt,
+        };
+        rows.set(file.id, file);
+      }
+      if (rows.size !== before) save();
+      return {
+        ...t,
+        listByImport: async (id) => structuredClone([...rows.values()].filter((f) => f.importId === id).sort((a, b) => a.position - b.position)),
+        async remove(id) {
+          rows.delete(id);
+          save();
+        },
+      };
+    })(),
     materialImports: (() => {
       const t = table<MaterialImport>(db, 'materialImports', save);
-      return { create: t.create, get: t.get, update: t.update, listByContractor: async (cid: string) => t.all().filter((x) => x.contractorId === cid) };
+      const files = db.materialImportFiles as Map<string, MaterialImportFile> | undefined;
+      return {
+        create: t.create, get: t.get, update: t.update,
+        listByContractor: async (cid: string) => t.all().filter((x) => x.contractorId === cid),
+        // C6 [7]: như ON DELETE CASCADE của Postgres.
+        async remove(id: string) {
+          (db.materialImports as Map<string, MaterialImport>).delete(id);
+          for (const [k, f] of files ?? []) if (f.importId === id) files!.delete(k);
+          save();
+        },
+      };
     })(),
     transferRequests: (() => {
       const t = table<TransferRequest>(db, 'transferRequests', save);

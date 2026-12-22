@@ -10,7 +10,8 @@ import '../../direct_chat/data/chat_socket.dart';
 ///
 /// Lọc theo [idKey] (`conversationId` cho chat, `importId` cho nhập vật liệu) + id đang chờ. Lượt đầu tiên thấy sau
 /// [begin] là lượt của mình (`turnId`); bỏ sự kiện của lượt khác và `seq` cũ / trùng.
-class AssistantTurnController extends ChangeNotifier {
+/// C6 [4]: cung cấp [AiTurnState], xoá nội dung tạm ngay khi nhận blocked.
+class AssistantTurnController extends ChangeNotifier implements AiTurnState {
   AssistantTurnController(this.realtime, {this.idKey = 'conversationId', DateTime Function()? now})
     : _now = now ?? DateTime.now;
 
@@ -30,21 +31,32 @@ class AssistantTurnController extends ChangeNotifier {
   String _text = '';
   Set<String> _pending = const {};
   bool _done = false;
+  String? _blockedMessage;
 
   /// Đang chờ 1 lượt.
+  @override
   bool get active => _waiting;
 
   /// Đã nhận ít nhất 1 sự kiện của lượt đang chờ (chưa có thì màn hình giữ 3 chấm cũ).
   bool get hasEvents => _turnId != null;
+  @override
   List<AiStep> get steps => _steps;
+  @override
   String get thinking => _thinking;
 
   /// Số giây đã nghĩ khi phần suy nghĩ xong; null = còn đang nghĩ.
+  @override
   int? get thinkingSeconds => _thinkSeconds;
+  @override
   String get text => _text;
+  @override
   Set<String> get pending => _pending;
 
+  @override
+  String? get blockedMessage => _blockedMessage;
+
   /// Server báo hết lượt (`assistant.done`); response HTTP có thể về sau đó.
+  @override
   bool get done => _done;
 
   /// Nghe sự kiện realtime (socket dùng chung trong DI, không mở socket thứ 2); chưa nối thì nối.
@@ -73,13 +85,19 @@ class AssistantTurnController extends ChangeNotifier {
     _id = null;
     _turnId = null;
     _seq = 0;
+    _done = false;
+    _blockedMessage = null;
+    _clearPreview();
+  }
+
+  /// C6 [4]: xoá toàn bộ phần xem trước, giữ định danh và thứ tự sự kiện của lượt.
+  void _clearPreview() {
     _steps = const [];
     _thinking = '';
     _thinkStart = null;
     _thinkSeconds = null;
     _text = '';
     _pending = const {};
-    _done = false;
   }
 
   void _onEvent(Map<String, dynamic> e) {
@@ -105,8 +123,16 @@ class AssistantTurnController extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// C6 [4]: sau blocked chỉ chờ assistant.done và kết quả HTTP.
   void _apply(Map<String, dynamic> ev) {
+    if (_blockedMessage != null) return;
     switch (ev['type']) {
+      case 'blocked':
+        _clearPreview();
+        final message = ev['message'];
+        _blockedMessage = message is String && message.trim().isNotEmpty
+            ? message
+            : 'Yêu cầu này nằm ngoài phạm vi hỗ trợ.';
       case 'thinking':
         _thinkStart ??= _now();
         _thinkSeconds = null;

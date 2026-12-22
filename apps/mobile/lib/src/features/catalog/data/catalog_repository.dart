@@ -110,6 +110,40 @@ class CatalogRepository {
   Future<Result<ImportSession>> importSession(String id) =>
       _api.get('/v1/me/materials/imports/$id', (j) => ImportSession.fromJson(j as Json));
 
+  /// C6 [7]: phiên nhập qua AI của thợ (`open` đang dở, `done` đã nhập), mới nhất trước.
+  Future<Result<List<ImportSessionSummary>>> aiImports({String? status}) => _api.get(
+    '/v1/me/materials/imports${status == null ? '' : '?status=$status'}',
+    (j) => [for (final x in j['items'] as List) ImportSessionSummary.fromJson(x as Json)],
+  );
+
+  /// C6 [7]: xoá phiên nhập dở (file gốc xoá theo).
+  Future<Result<void>> deleteAiImport(String id) => _api.delete('/v1/me/materials/imports/$id');
+
+  /// C6 [5]: mở chat ngay cả khi chưa có tài liệu.
+  Future<Result<ImportSession>> createAiImport() => _api.post(
+    '/v1/me/materials/imports', const {'mode': 'ai'}, (j) => ImportSession.empty(j['id'] as String),
+  );
+
+  static List<ImportFile> _files(dynamic j) =>
+      [for (final item in j['items'] as List) ImportFile.fromJson(item as Json)];
+
+  /// C6 [5]: một đợt tải tạo một lượt AI nền, tiến độ từ Dio tính trên cả multipart.
+  Future<Result<List<ImportFile>>> uploadImportFiles(String id, List<(Uint8List, String)> files,
+      {void Function(double)? onProgress}) => _api.upload(
+    '/v1/me/materials/imports/$id/files', fields: const {}, files: files, parse: _files, onProgress: onProgress,
+  );
+
+  /// C6 [5]: trạng thái file khi mở lưới hoặc mất socket.
+  Future<Result<List<ImportFile>>> importFiles(String id) => _api.get('/v1/me/materials/imports/$id/files', _files);
+
+  /// C6 [5]: URL ký mới và dữ liệu riêng từng file.
+  Future<Result<ImportFile>> importFile(String id, String fileId) =>
+      _api.get('/v1/me/materials/imports/$id/files/$fileId', (j) => ImportFile.fromJson(j as Json));
+
+  /// C6 [5]: gateway dựng lại bảng sau khi xoá.
+  Future<Result<void>> deleteImportFile(String id, String fileId) =>
+      _api.delete('/v1/me/materials/imports/$id/files/$fileId');
+
   /// C6 [4]: lấy các bảng thô của file gốc để xem đối chiếu.
   Future<Result<ImportSource>> importSource(String id) =>
       _api.get('/v1/me/materials/imports/$id/source', (j) => ImportSource.fromJson(j as Json));

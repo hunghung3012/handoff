@@ -87,6 +87,11 @@ export const fakePython: PythonServices = {
     if (j.bad) throw new AppError('VALIDATION_ERROR', j.bad);
     return { kind: 'xlsx', sheet: 'Vật liệu', rows: j.rows ?? [], errors: j.errors ?? [] };
   },
+  // C6 [5b]: giả assistant đọc ảnh: 1 bảng 2 dòng, 1 ô không chắc.
+  assistantReadImageTable: async ({ filename }) => ({
+    kind: 'image', truncated: false, model: 'fake:1', note: null,
+    sheets: [{ name: 'Ảnh', rows: [['Tên hàng', 'Đơn giá'], [`Gạch từ ${filename}`, '185.000']], row_numbers: [1, 2], uncertain: [[1, 1]] }],
+  }),
   materialImportExtract: async ({ file_b64 }) => {
     const j = JSON.parse(Buffer.from(file_b64, 'base64').toString('utf8')) as { sheets: object[] };
     return { kind: 'xlsx', sheets: j.sheets, truncated: false };

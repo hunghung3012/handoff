@@ -10,13 +10,42 @@ qua HTTP. Ảnh được tải lên trước, sau đó gửi cùng danh sách ID
 
 `assistant.service.ts` `send()` gọi `python.assistantChatStream` (NDJSON `/chat/stream`), mỗi sự kiện đẩy xuống socket
 của **thợ** qua cùng `ChatHub`: `{type:"assistant.progress", scope:"chat", conversationId, turnId, seq, event}`
-(`event` = `status` / `thinking` / `text` / `pending` của assistant; `text` và `thinking` gom 100 ms), hết lượt (xong
+(`event` = `status` / `thinking` / `text` / `pending` / `blocked` của assistant, `text` và `thinking` gom 100 ms), hết lượt (xong
 hoặc lỗi) `{type:"assistant.done", scope, conversationId, turnId}`. POST `/v1/assistant/conversations/:id/messages` trả
 và lưu y như trước (WS chỉ để xem trước). Khách không nhận sự kiện trợ lý.
-Nhập vật liệu qua AI (C6) dùng y như vậy với `scope:"import"`, `importId` (NDJSON `/material-import/chat/stream`), thêm
-bước `status` "Đang kiểm giá" lúc estimator dựng bảng; cả lượt đầu (tải file lên) lẫn các lượt sau.
+Nhập vật liệu qua AI (C6) dùng y như vậy với `scope:"import"`, `importId` (NDJSON `/material-import/chat/stream`).
+Chỉ gửi trạng thái "Đang kiểm giá" khi gọi estimator dựng bảng.
+
+Khi assistant chặn một lượt đã phát tiến trình, gateway đẩy hết phần đang gom rồi chuyển nguyên
+`event: {"type":"blocked","message":"<câu từ chối>"}` qua WebSocket. App cần bỏ chữ tạm và khung suy nghĩ
+của đúng `turnId` và chỉ hiện câu từ chối.
+`blocked` không kết thúc luồng. Gateway vẫn đọc `final` để lưu tin trợ lý và gửi `assistant.done` khi xong.
+Các sự kiện tiến trình, kể cả `thinking`, chỉ đi qua bộ nhớ tạm và WebSocket, không ghi vào lịch sử.
+
+### Lượt nhập vật liệu (C6 [3])
+
+- `POST /v1/me/materials/imports/:id/messages` nhận `{"text":"Sơn dùng đơn vị nào?"}` và trả phiên đã cập nhật.
+  Khi chưa có dữ liệu, assistant trả lời về vật liệu kèm gợi ý tải file. Gateway lưu tin người dùng và lời cuối,
+  bỏ qua `materialImportApply`, giữ `rows: []` và `ready: false`.
+- Sau khi mọi file đã đọc xong, nếu có tài liệu, lượt nền gửi `event: "start"`, lịch sử, toàn bộ bảng hiện tại
+  và `new_files: [{file_id, file_name}]`. Danh sách này chỉ gồm file mới đọc thành công, theo thứ tự tải,
+  không lặp theo số bảng. Gateway giữ danh sách trong `aiState` đến khi lưu kết quả hợp lệ, loại file đã xoá.
+  Các sự kiện `import.file` đi trước `assistant.progress`. Sau khi lưu kết quả hoặc lỗi, gateway phát `assistant.done`.
+- Nếu nhận `blocked` hoặc `final.response.scope="out"`, gateway lưu câu từ chối như tin AI, giữ bảng và
+  trạng thái ghép cột, sửa ô, bỏ dòng trước đó. Lượt này không gọi estimator và trả `ready: false`.
 
 Chạy: `pnpm dev` (port 8080). Test: `pnpm test`. Kiểu: `pnpm typecheck`.
+
+## Nhập vật liệu qua AI: phiên nhiều file (C6, ADR-0020)
+
+`material-imports/` + `import-files.ts`: `POST /v1/me/materials/imports` không file → phiên rỗng (dùng lại phiên rỗng
+cũ), trả `{id}` ngay. `POST …/:id/files` (multipart nhiều file xlsx/csv/pdf/png/jpg/heic, ≤ `MATERIAL_IMPORT_MAX_BYTES`)
+lưu bản gốc lên Cloudinary rồi trả danh sách ngay (`storage_url` ký, `thumbnail_url` cho pdf/ảnh); chạy nền: đọc
+từng file (Excel/CSV/PDF qua estimator `/materials/import/extract`, ảnh qua assistant `/material-import/read-image`)
+→ `status` `uploaded → extracting → ready | failed`, WS `import.file` → đọc xong cả đợt thì lượt AI nền.
+`GET …/:id/files`, `GET …/files/:fileId` (kèm `document`), `DELETE …/files/:fileId`, `GET …/:id/source` (bảng gộp).
+Phiên dở (C6 [7]): `GET /v1/me/materials/imports?status=open|done`, `DELETE …/:id` (chỉ phiên chưa nhập, xoá bản gốc).
+`POST …/:id/messages` chạy được cả khi chưa có file; tin từ chối (ngoài phạm vi) lưu như tin AI thường.
 
 ## Cấu trúc
 ```

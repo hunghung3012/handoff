@@ -626,6 +626,23 @@ export interface ImportMessage {
   dropped?: string[];
 }
 
+/** C6 [1]: file của phiên nhập. File cũ chỉ có bảng đã đọc, không có bản gốc trên Cloudinary. */
+export interface MaterialImportFile {
+  id: string;
+  importId: string;
+  position: number;
+  name: string;
+  mime?: string;
+  sizeBytes?: number;
+  storageUrl?: string;
+  storagePublicId?: string;
+  thumbnailUrl?: string;
+  status: 'uploaded' | 'extracting' | 'ready' | 'failed';
+  error?: string;
+  document?: MaterialImport['document'];
+  createdAt: string;
+}
+
 /** Số 13: 1 lần nhập vật liệu từ file (theo mẫu hoặc qua AI). Nhập xong → status committed + batch. */
 export interface MaterialImport {
   id: string;
@@ -635,7 +652,7 @@ export interface MaterialImport {
   fileSha256: string;
   status: 'open' | 'committed';
   /** Bảng thô đã đọc từ file (qua AI). */
-  document?: { kind: string; sheets: { name: string; rows: string[][] }[]; truncated: boolean };
+  document?: { kind: string; sheets: { name: string; rows: string[][] }[]; truncated: boolean } | null;
   messages: ImportMessage[];
   /** Trạng thái AI (cách ghép cột / ô sửa / dòng bỏ), dạng snake_case như API Python. */
   aiState?: { mappings: unknown[]; patches: unknown[]; excluded: string[] };

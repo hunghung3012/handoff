@@ -21,5 +21,7 @@ class FakeProvider(LLMProvider):
         if callable(self._script):
             return self._script(system, messages)
         if not self._script:
-            return Completion(text=None, tool_calls=[ToolCall("reply", {"stage": "gather", "message": "(giả)"})])
+            if len(tools) == 1 and tools[0].name == "scope_check":
+                return Completion(None, [ToolCall("scope_check", {"scope": "in", "reason": "(giả)"})])
+            return Completion(None, [ToolCall("reply", {"scope": "in", "stage": "gather", "message": "(giả)"})])
         return self._script.pop(0)

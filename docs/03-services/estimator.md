@@ -111,8 +111,9 @@ gắn tài nguyên (keo dán gạch) chỉ để xem.
   `{received_vnd, remaining_vnd, over_vnd, status: unpaid|partial|paid|overpaid}`: đối soát chuyển khoản.
 - `POST /contract/value`: `{base_vnd, change_orders_vnd[]}` → `{change_orders_vnd, total_vnd}`.
 - `GET /materials/import/template`, `POST /materials/import/parse | extract | apply` (C6): file mẫu Excel; đọc file theo mẫu
-  → dòng chuẩn hoá hoặc lỗi dòng / cột; đọc bảng thô cho AI; dựng bảng theo cách ghép cột của AI + kiểm nguồn giá
-  (file / người dùng / Sở XD). [ADR-0013](../04-decisions/0013-ai-material-import-mapping.md).
+  → dòng chuẩn hoá hoặc lỗi dòng / cột. `extract` trả từng bảng với `rows` và `row_numbers` song song để xem vị trí
+  trước khi lọc dòng trống (từ 1 trong từng sheet, bảng CSV hoặc bảng PDF). `apply` vẫn dùng vị trí trong `rows`
+  để dựng bảng và kiểm nguồn giá (file / người dùng / Sở XD). [ADR-0013](../04-decisions/0013-ai-material-import-mapping.md).
 - `POST /documents/receipt` (G4): biên nhận chuyển khoản (giao dịch ngân hàng đã khớp; cần chuyển, thực nhận, số tiền chênh lệch (VNĐ), chênh lệch Đủ/Dư/Thiếu; bằng chữ; mã SHA-256).
 - `POST /documents/quote | contract | acceptance`: dữ liệu (đã kiểm quyền, đã có số tiền) → PDF A4 tiếng Việt
   (reportlab, font Be Vietnam Pro – OFL, `services/estimator/assets/fonts`). Chỉ trình bày, không tính tiền.

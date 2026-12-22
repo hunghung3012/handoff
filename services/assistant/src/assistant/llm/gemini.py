@@ -7,7 +7,16 @@ from typing import Any
 
 import httpx
 
-from .base import Completion, LLMError, LLMProvider, Message, ToolCall, ToolSpec
+from .base import (
+    SHORT_OUTPUT_TOKENS,
+    Completion,
+    LLMError,
+    LLMProvider,
+    Message,
+    ToolCall,
+    ToolSpec,
+    short_request,
+)
 from .schema import clean_schema
 
 RETRY_STATUS = {429, 500, 503}
@@ -54,6 +63,10 @@ class GeminiProvider(LLMProvider):
         }
         if self._thinking:  # Gemini 3: low = nhanh hơn nhiều, đủ cho tra cứu + chọn vật liệu
             body["generationConfig"]["thinkingConfig"] = {"thinkingLevel": self._thinking}
+        if short_request(tools):
+            body["generationConfig"]["maxOutputTokens"] = SHORT_OUTPUT_TOKENS
+            if self._thinking:
+                body["generationConfig"]["thinkingConfig"] = {"thinkingLevel": "low"}
         if tools:
             body["tools"] = [{"functionDeclarations": [
                 {"name": t.name, "description": t.description, "parameters": clean_schema(t.parameters)} for t in tools
