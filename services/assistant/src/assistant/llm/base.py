@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from abc import ABC, abstractmethod
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from typing import Any, Literal
 
@@ -45,6 +46,14 @@ class ToolSpec:
 
 
 @dataclass
+class StreamEvent:          # C5 [1]
+    kind: Literal["text", "thinking", "tool_args"]
+    delta: str
+    tool_index: int = 0     # chỉ cho tool_args
+    tool_name: str | None = None
+
+
+@dataclass
 class Completion:
     text: str | None
     tool_calls: list[ToolCall]
@@ -68,3 +77,8 @@ class LLMProvider(ABC):
     def generate(self, system: str, messages: list[Message], tools: list[ToolSpec], *,
                  require_tool: bool = True) -> Completion:
         """1 lượt sinh. require_tool=True: buộc gọi 1 công cụ (câu trả lời cuối đi qua công cụ `reply`)."""
+
+    def generate_stream(self, system: str, messages: list[Message], tools: list[ToolSpec], *,
+                        require_tool: bool = True, on_event: Callable[[StreamEvent], None]) -> Completion:
+        """C5 [1]: sinh phát từng mẩu. Mặc định: gọi generate() rồi không phát gì (Gemini / Fake vẫn chạy)."""
+        return self.generate(system, messages, tools, require_tool=require_tool)

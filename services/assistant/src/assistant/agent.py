@@ -13,9 +13,10 @@ import logging
 import httpx
 
 from .catalog import CatalogClient
-from .llm.base import ImagePart, LLMError, LLMProvider, Message, ToolResult
+from .llm.base import Completion, ImagePart, LLMError, LLMProvider, Message, ToolResult, ToolSpec
 from .models import ChatRequest, ChatResponse, ProposalItem, Question
 from .prompts import PromptLibrary
+from .stream import Emit, TurnEmitter, tool_detail, tool_label
 from .tools import ToolBox, reply_tool
 
 log = logging.getLogger("assistant")
@@ -111,16 +112,24 @@ class MaterialAdvisor:
         return msgs
 
     # --------------------------------------------------------------------- vòng gọi công cụ
-    def chat(self, req: ChatRequest) -> ChatResponse:
+    def chat(self, req: ChatRequest, emit: Emit | None = None) -> ChatResponse:
+        """C5 [3]: emit=None → như cũ; có emit → phát sự kiện tiến trình (bước, suy nghĩ, chữ, khối sắp có)."""
+        em = TurnEmitter(emit) if emit else None
+        if em:
+            em.status("read", "Đang đọc yêu cầu")
+            if req.image:
+                em.status("image", "Đang xem ảnh")
         system = self.prompts.system_prompt(_mode(req))
         tools = [*self.tools.specs, reply_tool(self.prompts.reply_schema)]
         messages = self._messages(req)
+        if em:
+            em.done("image")
         calls = 0
         nudged = False
         for step in range(self.max_steps):
             # Vòng cuối: chỉ còn công cụ `reply` → buộc AI trả lời bằng dữ liệu đã tra (không lặp tra mãi).
             last = step == self.max_steps - 1
-            c = self.llm.generate(system, messages, tools[-1:] if last else tools, require_tool=True)
+            c = self._generate(em, system, messages, tools[-1:] if last else tools)
             final = next((t for t in c.tool_calls if t.name == "reply"), None)
             if final and final.args.get("stage") == "review" and not final.args.get("items") and not req.proposal                     and not last and not nudged:
                 # Model yếu hay "nói đã gợi ý" mà quên gửi danh sách: nhắc 1 lần, kèm lý do.
@@ -139,9 +148,29 @@ class MaterialAdvisor:
             results = []
             for t in c.tool_calls:
                 calls += 1
-                results.append(ToolResult(t, self.tools.run(t.name, t.args)))
+                key, label = f"tool{calls}:{t.name}", tool_label(self.catalog, t)
+                if em:
+                    em.status(key, label)
+                out = self.tools.run(t.name, t.args)
+                if em:
+                    em.status(key, label, "done", tool_detail(out))
+                results.append(ToolResult(t, out))
             messages.append(Message(role="tool", tool_results=results))
+            if em and any(t.name == "search_materials" for t in c.tool_calls):
+                # DeepSeek không cho thấy tham số reply dở dang → báo trước khung danh sách (app tự bỏ nếu không có).
+                em.pending("materials")
         raise LLMError(f"Trợ lý gọi công cụ quá {self.max_steps} vòng mà chưa trả lời")
+
+    def _generate(self, em: TurnEmitter | None, system: str, messages: list[Message],
+                  tools: list[ToolSpec]) -> Completion:
+        """C5 [3]: 1 lần gọi model; có emitter thì dùng generate_stream (provider không stream vẫn chạy)."""
+        if em is None:
+            return self.llm.generate(system, messages, tools, require_tool=True)
+        em.new_round()
+        c = self.llm.generate_stream(system, messages, tools, require_tool=True, on_event=em.on_llm)
+        em.flush()
+        em.done("read")
+        return c
 
     # --------------------------------------------------------------------- kiểm kết quả
     def _finish(self, req: ChatRequest, args: dict, calls: int) -> ChatResponse:

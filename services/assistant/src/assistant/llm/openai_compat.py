@@ -10,11 +10,12 @@ from __future__ import annotations
 import json
 import logging
 import time
+from collections.abc import Callable
 from typing import Any
 
 import httpx
 
-from .base import Completion, LLMError, LLMProvider, Message, ToolCall, ToolSpec
+from .base import Completion, LLMError, LLMProvider, Message, StreamEvent, ToolCall, ToolSpec
 from .schema import clean_schema
 
 log = logging.getLogger(__name__)
@@ -89,6 +90,132 @@ class OpenAICompatProvider(LLMProvider):
         again = self._parse(self._post(self._body([*msgs, c.raw, {"role": "user", "content": NUDGE}], tools)))
         again.usage = _sum_usage(c.usage, again.usage)
         return again
+
+    def generate_stream(self, system: str, messages: list[Message], tools: list[ToolSpec], *,
+                        require_tool: bool = True, on_event: Callable[[StreamEvent], None]) -> Completion:
+        """C5 [1]: sinh phát từng mẩu qua SSE; gọi on_event với từng StreamEvent.
+
+        Lỗi HTTP trước byte đầu → thử lại như _post; đứt giữa chừng → LLMError(retryable=True), không thử lại
+        (đã phát sự kiện cho người dùng). Kết quả Completion giống hệt generate() với cùng dữ liệu.
+        """
+        msgs = self._messages(system, messages)
+        body = {**self._body(msgs, tools), "stream": True, "stream_options": {"include_usage": True}}
+        c = self._parse(self._post_stream(body, on_event))
+        if not (require_tool and tools and not c.tool_calls):
+            return c
+        log.info("%s: model trả chữ không gọi công cụ (stream), nhắc gọi công cụ 1 lần", self.name)
+        body2 = {**self._body([*msgs, c.raw, {"role": "user", "content": NUDGE}], tools),
+                 "stream": True, "stream_options": {"include_usage": True}}
+        again = self._parse(self._post_stream(body2, on_event))
+        again.usage = _sum_usage(c.usage, again.usage)
+        return again
+
+    def _post_stream(self, body: dict, on_event: Callable[[StreamEvent], None]) -> dict:
+        """C5 [1]: gửi body stream=True, đọc SSE, phát StreamEvent, trả raw response dict cho _parse.
+
+        - delta.content → phát "text"; delta.reasoning_content → phát "thinking";
+        - delta.tool_calls[i] → gom theo index, phát "tool_args" mỗi khi có arguments mới.
+        """
+        # Thử lại trước byte đầu (lỗi mạng / 5xx), không thử lại sau khi đã bắt đầu phát.
+        delay = 2.0
+        for attempt in range(3):
+            try:
+                with self._client.stream(
+                    "POST", self._url,
+                    json=body,
+                    headers={"Authorization": f"Bearer {self._key}"},
+                ) as resp:
+                    if resp.status_code in RETRY_STATUS and attempt < 2:
+                        # Đọc hết body rồi mới retry để httpx không giữ kết nối.
+                        resp.read()
+                        time.sleep(delay)
+                        delay *= 2
+                        continue
+                    if resp.status_code >= 400:
+                        resp.read()
+                        raise self._http_error(httpx.Response(resp.status_code, content=resp.content,
+                                                               headers=resp.headers))
+                    return self._read_sse(resp, on_event)
+            except httpx.HTTPError as e:
+                if attempt == 2:
+                    raise LLMError(f"Không gọi được {self.name}: {type(e).__name__}", retryable=True) from e
+                time.sleep(delay)
+                delay *= 2
+        raise LLMError(f"{self.name} quá tải, thử lại sau", retryable=True)
+
+    def _read_sse(self, resp: httpx.Response, on_event: Callable[[StreamEvent], None]) -> dict:
+        """C5 [1]: đọc từng dòng SSE, gom tool_calls, phát StreamEvent, trả dict cho _parse."""
+        text_buf = ""
+        thinking_buf = ""
+        # Mỗi tool call gom theo index: (id, name, arguments_so_far)
+        tool_bufs: dict[int, dict[str, Any]] = {}
+        usage: dict = {}
+        finish_reason = "stop"
+
+        try:
+            for line in resp.iter_lines():
+                if not line.startswith("data:"):
+                    continue
+                data = line[5:].strip()
+                if data == "[DONE]":
+                    break
+                try:
+                    chunk = json.loads(data)
+                except json.JSONDecodeError:
+                    continue
+
+                # Lấy usage từ chunk cuối (stream_options include_usage).
+                if chunk.get("usage"):
+                    usage = chunk["usage"]
+
+                choices = chunk.get("choices") or []
+                if not choices:
+                    continue
+                if choices[0].get("finish_reason"):
+                    finish_reason = choices[0]["finish_reason"]
+                delta = choices[0].get("delta") or {}
+
+                # Chữ thường (message).
+                content = delta.get("content") or ""
+                if content:
+                    text_buf += content
+                    on_event(StreamEvent(kind="text", delta=content))
+
+                # Suy nghĩ (reasoning_content).
+                reasoning = delta.get("reasoning_content") or ""
+                if reasoning:
+                    thinking_buf += reasoning
+                    on_event(StreamEvent(kind="thinking", delta=reasoning))
+
+                # Tham số công cụ (tool_calls dần từng mảnh).
+                for tc in delta.get("tool_calls") or []:
+                    idx = tc.get("index", 0)
+                    if idx not in tool_bufs:
+                        tool_bufs[idx] = {"id": "", "name": "", "arguments": ""}
+                    buf = tool_bufs[idx]
+                    if tc.get("id"):
+                        buf["id"] = tc["id"]
+                    fn = tc.get("function") or {}
+                    if fn.get("name"):
+                        buf["name"] = fn["name"]
+                    args_delta = fn.get("arguments") or ""
+                    if args_delta:
+                        buf["arguments"] += args_delta
+                        on_event(StreamEvent(kind="tool_args", delta=args_delta,
+                                             tool_index=idx, tool_name=buf["name"] or None))
+        except httpx.HTTPError as e:  # đứt / quá hạn giữa chừng: không thử lại (đã phát sự kiện)
+            raise LLMError(f"{self.name} đứt kết nối giữa stream: {type(e).__name__}", retryable=True) from e
+
+        # Ráp lại raw dict giống phản hồi không-stream để _parse dùng được.
+        raw_message: dict[str, Any] = {"role": "assistant", "content": text_buf or None}
+        if thinking_buf:
+            raw_message["reasoning_content"] = thinking_buf
+        if tool_bufs:
+            raw_message["tool_calls"] = [
+                {"id": b["id"], "type": "function", "function": {"name": b["name"], "arguments": b["arguments"]}}
+                for _, b in sorted(tool_bufs.items())
+            ]
+        return {"choices": [{"message": raw_message, "finish_reason": finish_reason}], "usage": usage}
 
     def _parse(self, data: dict) -> Completion:
         choices = data.get("choices") or []

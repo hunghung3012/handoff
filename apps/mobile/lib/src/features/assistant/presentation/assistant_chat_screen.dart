@@ -8,8 +8,10 @@ import '../../../common/common.dart';
 import '../../../core/di/injector.dart';
 import '../../../core/photos/project_photos_repository.dart';
 import '../../../core/result/result.dart';
+import '../../direct_chat/data/chat_socket.dart';
 import '../data/assistant_repository.dart';
 import '../domain/assistant.dart';
+import 'assistant_turn_controller.dart';
 import 'proposal_editor_screen.dart';
 import 'widgets/inquiry_answer_form.dart';
 
@@ -47,6 +49,7 @@ class AssistantChatScreen extends StatefulWidget {
     this.repo,
     this.tasks,
     this.pickImage,
+    this.realtime,
   });
   final String projectId;
 
@@ -60,6 +63,9 @@ class AssistantChatScreen extends StatefulWidget {
 
   /// Test truyền hàm giả; mặc định image_picker.
   final Future<(List<int>, String)?> Function()? pickImage;
+
+  /// C5 [6]: kênh realtime nhận tiến trình lượt AI; mặc định socket dùng chung trong DI.
+  final ChatRealtime? realtime;
 
   @override
   State<AssistantChatScreen> createState() => _AssistantChatScreenState();
@@ -80,18 +86,38 @@ class _AssistantChatScreenState extends State<AssistantChatScreen> {
   /// Tin của thợ đang gửi (hiện ngay, trước khi AI trả lời).
   ChatMessage? _pending;
 
+  /// C5 [6]: tin AI vừa thay bubble tạm (hiện dần).
+  String? _arrivedId;
+
+  /// C5 [6]: lượt AI đang chạy (bước, suy nghĩ, chữ, khối sắp có) từ WebSocket.
+  late final _turn = AssistantTurnController(widget.realtime ?? getIt<ChatRealtime>());
+
   @override
   void initState() {
     super.initState();
     _input.addListener(() => setState(() {}));
+    _turn
+      ..attach()
+      ..addListener(_onTurn);
     _init();
   }
 
   @override
   void dispose() {
+    _turn
+      ..removeListener(_onTurn)
+      ..dispose();
     _input.dispose();
     _scroll.dispose();
     super.dispose();
+  }
+
+  /// Bubble tạm cao lên: chỉ cuộn theo khi người dùng đang ở cuối danh sách.
+  void _onTurn() {
+    if (!mounted) return;
+    final atEnd = !_scroll.hasClients || _scroll.position.pixels >= _scroll.position.maxScrollExtent - 48;
+    setState(() {});
+    if (atEnd) _toBottom(jump: true);
   }
 
   Future<void> _init() async {
@@ -194,7 +220,12 @@ class _AssistantChatScreenState extends State<AssistantChatScreen> {
     _toBottom();
     final id = await _ensureConversation();
     if (id == null) return setState(() => _pending = null);
+    _turn.begin(id);
     await _apply(() => _repo.send(id, text: t, photoId: photoId, event: event));
+    if (!mounted) return;
+    final live = _turn.hasEvents;
+    _turn.end();
+    if (live) setState(() => _arrivedId = _c?.messages.lastOrNull?.id);
   }
 
   Future<void> _attach() async {
@@ -306,19 +337,31 @@ class _AssistantChatScreenState extends State<AssistantChatScreen> {
                       controller: _scroll,
                       padding: EdgeInsets.symmetric(horizontal: 16.w, vertical: 12.h),
                       itemCount: messages.length + (_typing ? 1 : 0),
-                      itemBuilder: (_, i) => i == messages.length
-                          ? const ChatShimmerTyping()
-                          : _MessageBubble(
-                              message: messages[i],
-                              latest: i == messages.length - 1,
-                              currentResult: i == lastMaterials,
-                              busy: _typing,
-                              finalized: c?.finalized ?? false,
-                              location: widget.location,
-                              onAnswer: (t) => _send(text: t),
-                              onReview: _review,
-                              onImage: (yes) => yes ? _apply(() => _repo.image(c!.id)) : _send(event: 'image_declined'),
-                            ),
+                      itemBuilder: (_, i) {
+                        // C5 [6]: chỗ câu trả lời đang chờ: 3 chấm → bubble tạm (bước, suy nghĩ, chữ, khung xương).
+                        if (i == messages.length) {
+                          return AiPendingSwitcher(
+                            child: _turn.hasEvents
+                                ? _LiveTurn(key: const ValueKey('live-turn'), turn: _turn)
+                                : const ChatShimmerTyping(),
+                          );
+                        }
+                        final m = messages[i];
+                        final bubble = _MessageBubble(
+                          key: ValueKey(m.id),
+                          message: m,
+                          latest: i == messages.length - 1,
+                          currentResult: i == lastMaterials,
+                          busy: _typing,
+                          finalized: c?.finalized ?? false,
+                          location: widget.location,
+                          onAnswer: (t) => _send(text: t),
+                          onReview: _review,
+                          onImage: (yes) => yes ? _apply(() => _repo.image(c!.id)) : _send(event: 'image_declined'),
+                        );
+                        // Câu trả lời vừa về sau bubble tạm: hiện dần (fade 250 ms) đúng chỗ bubble tạm.
+                        return m.isUser ? bubble : _FadeIn(key: ValueKey('fade-${m.id}'), enabled: m.id == _arrivedId, child: bubble);
+                      },
                     ),
             ),
             if (c?.finalized ?? false)

@@ -49,6 +49,9 @@ lib/
   cùng). Cache stale-while-revalidate (`SwrCache`, khoá theo dự án) xoá sau mỗi lần ghi. Nhiều request của 1 màn chạy
   song song. Chi tiết dự án chỉ dựng tab khi đã có dự án (trước đây tab dựng 2 lần → tải 2 lần).
 - `AppShell` gắn 1 lần ở `MaterialApp.builder` (`app.dart`), màn hình không cần thêm widget.
+- **AI trả lời dần** (`common/widgets/ai/`, ADR-0017): `AiProgressSteps`, `AiThinkingPanel`, `AiStreamingText`,
+  `AiSkeletonTable` (khung xương bảng, tham số `rows` / `columns` / `action`), `AiSkeletonChoices`, `AiPendingSwitcher`.
+  Dùng ở chat trợ lý (C5) và nhập vật liệu qua AI (C6).
 - `context.toast('…')` cho báo ngắn tại chỗ; `downloadPdf(...)`, `vnd(...)` ở `common/utils`.
 - Đang dùng: tải ảnh đo + AI đo (theo dõi tới khi job xong), logo hồ sơ thợ, tải PDF báo giá / hợp đồng / biên bản.
 - **Tải file lên** (`common/upload/`): `UploadController` theo dõi từng file (chờ, đang tải %, xong, lỗi, huỷ),
@@ -105,6 +108,11 @@ danh sách "Đã thử" của khu vực. Ảnh mẫu tải thẳng từ gateway 
   bằng chọn / bỏ chọn (`Question.multi = true` cho chọn nhiều, `false` chọn 1), chip `"Khác…"` mở ô nhập 1 dòng, và nút
   `"Gửi trả lời"` gửi gộp các câu (câu chưa chọn ghi `"(chưa trả lời)"`). Riêng câu `confirm_brief` và `image` vẫn bấm
   là gửi ngay. Test: `test/assistant_test.dart`.
+- Trả lời dần (ADR-0017): `AssistantTurnController` nghe `ChatRealtime` (socket dùng chung, lọc `assistant.*` +
+  `conversationId`, bỏ `seq` cũ / lượt khác). Lúc chờ, chỗ 3 chấm đổi thành bubble tạm: `AiProgressSteps` →
+  `AiThinkingPanel` → `AiStreamingText` → `AiSkeletonTable` / `AiSkeletonChoices` (khi có `pending`); response về thì
+  tin thật hiện dần đúng chỗ đó. Chưa có sự kiện / mất WS: 3 chấm như cũ. Widget dùng chung ở `common/widgets/ai/`.
+  Test: `test/assistant_stream_test.dart`, `test/ai_widgets_test.dart`.
 
 ## Cửa hàng vật tư (C7)
 `features/shops/`: mục "Cửa hàng" trong tab Vật tư, chỉ dựng khi mở lần đầu (xin quyền vị trí, tốn lượt Serper).

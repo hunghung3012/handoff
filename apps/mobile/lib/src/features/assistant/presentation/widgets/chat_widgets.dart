@@ -115,6 +115,7 @@ const _eventText = {
 
 class _MessageBubble extends StatelessWidget {
   const _MessageBubble({
+    super.key,
     required this.message,
     required this.latest,
     required this.currentResult,
@@ -290,6 +291,67 @@ class _MessageBubble extends StatelessWidget {
       ),
     };
   }
+}
+
+/// C5 [6]: câu trả lời đang chạy (bubble tạm): bước → suy nghĩ → chữ chạy dần → khung xương khối sắp có.
+/// Cùng lề / bố cục với tin AI thật để khi thay không nhảy.
+class _LiveTurn extends StatelessWidget {
+  const _LiveTurn({super.key, required this.turn});
+  final AssistantTurnController turn;
+
+  @override
+  Widget build(BuildContext context) {
+    Widget gap(Widget w) => Padding(padding: EdgeInsets.only(bottom: 8.h), child: w);
+    return Padding(
+      padding: EdgeInsets.only(bottom: 12.h),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          if (turn.steps.isNotEmpty) gap(AiProgressSteps(steps: turn.steps)),
+          if (turn.thinking.isNotEmpty) gap(AiThinkingPanel(text: turn.thinking, seconds: turn.thinkingSeconds)),
+          if (turn.text.isNotEmpty) gap(AiStreamingText(text: turn.text, streaming: !turn.done)),
+          if (turn.pending.contains('materials')) gap(const AiSkeletonTable(rows: 3, action: true)),
+          if (turn.pending.contains('inquiry')) gap(const AiSkeletonChoices()),
+        ],
+      ),
+    );
+  }
+}
+
+/// C5 [6]: tin AI vừa về thay bubble tạm thì hiện dần 250 ms; còn lại hiện ngay. Không đổi bố cục / không cắt khung
+/// (form trả lời bên trong bấm được ngay).
+class _FadeIn extends StatefulWidget {
+  const _FadeIn({super.key, required this.enabled, required this.child});
+  final bool enabled;
+  final Widget child;
+
+  @override
+  State<_FadeIn> createState() => _FadeInState();
+}
+
+class _FadeInState extends State<_FadeIn> with SingleTickerProviderStateMixin {
+  late final _c = AnimationController(vsync: this, duration: const Duration(milliseconds: 250), value: 1);
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.enabled) _c.forward(from: 0);
+  }
+
+  @override
+  void didUpdateWidget(_FadeIn old) {
+    super.didUpdateWidget(old);
+    if (widget.enabled && !old.enabled) _c.forward(from: 0);
+  }
+
+  @override
+  void dispose() {
+    _c.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => FadeTransition(opacity: _c, child: widget.child);
 }
 
 /// Thẻ kết quả (app cũ: _EstimatorCard): tên + nhãn phiên bản, số to, 📍 vị trí + số khu vực, nút xem.

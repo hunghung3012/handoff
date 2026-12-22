@@ -8,6 +8,7 @@ import '../../../../common/utils/download/save_file.dart';
 import '../../../../core/di/injector.dart';
 import '../../../../core/network/api_exception.dart';
 import '../../../../core/result/result.dart';
+import '../../../direct_chat/data/chat_socket.dart';
 import '../../data/catalog_repository.dart';
 import '../../domain/material.dart';
 import '../../domain/material_import.dart';
@@ -56,7 +57,7 @@ class _ImportChoice extends StatelessWidget {
     if (f == null || !context.mounted) return false;
     if (ai) {
       return await Navigator.of(context).push<bool>(MaterialPageRoute(
-        builder: (_) => AiImportScreen(repo: repo, categories: categories, file: f),
+        builder: (_) => AiImportScreen(repo: repo, categories: categories, file: f, realtime: getIt<ChatRealtime>()),
       )) ?? false;
     }
     final r = await getIt<BackgroundTasks>().run('Đọc file ${f.$2}', (p) => repo.startImport('template', f.$1, f.$2, onProgress: p));

@@ -1,6 +1,12 @@
 import type { Config } from '../config.js';
 import { AppError } from '../shared/errors.js';
 
+/**
+ * C5 [4]: 1 sự kiện tiến trình của trợ lý (NDJSON từ `/chat/stream`, xem docs/03-services/assistant.md):
+ * `status` | `thinking` | `text` | `pending`. `final` / `error` không tới đây (thành kết quả / AppError).
+ */
+export type AssistantStreamEvent = { type: 'status' | 'thinking' | 'text' | 'pending'; [k: string]: unknown };
+
 /** Gọi service Python nội bộ (ADR-0001). Thêm service mới: thêm 1 hàm ở đây. */
 export interface PythonServices {
   estimatorHealth(): Promise<unknown>;
@@ -20,6 +26,8 @@ export interface PythonServices {
   wallCondition(body: { photo: string; grid: number }): Promise<unknown>;
   /** assistant C5: 1 lượt chat (LLM, có thể vài chục giây). Lỗi LLM → UPSTREAM_ERROR có lý do. */
   assistantChat(body: unknown): Promise<unknown>;
+  /** C5 [4]: như assistantChat nhưng nhận dần sự kiện tiến trình (onEvent); trả response cuối (giống assistantChat). */
+  assistantChatStream(body: unknown, onEvent: (e: AssistantStreamEvent) => void): Promise<unknown>;
   /** assistant C5: ảnh minh hoạ (tạm: ảnh giữ chỗ). */
   assistantImage(body: unknown): Promise<unknown>;
   /** estimator J1: bảng giá đã nạp. */
@@ -67,6 +75,8 @@ export interface PythonServices {
   materialImportApply(body: unknown): Promise<unknown>;
   /** assistant số 13: 1 lượt chat nhập vật liệu qua AI (LLM, có thể vài chục giây). */
   assistantMaterialImport(body: unknown): Promise<unknown>;
+  /** C5 [8]: như assistantMaterialImport nhưng nhận dần sự kiện tiến trình. */
+  assistantMaterialImportStream(body: unknown, onEvent: (e: AssistantStreamEvent) => void): Promise<unknown>;
   /** estimator: % hoàn thành chung theo trọng số giá trị. */
   progressOverall(body: { lines: { weight_vnd: number; percent: string }[] }): Promise<{ overall_pct: string }>;
   /** estimator: giá trị HĐ + phát sinh. */
@@ -90,17 +100,76 @@ export function createPythonServices(config: Config, fetchImpl: typeof fetch = f
       throw new AppError('UPSTREAM_ERROR', `Không gọi được ${base}${path}: ${(e as Error).message}`);
     }
     const body = await res.json().catch(() => ({}));
-    if (res.status === 422) {
-      const detail = (body as { detail?: unknown }).detail;
-      throw new AppError('VALIDATION_ERROR', typeof detail === 'string' ? detail : 'Service từ chối dữ liệu', body);
-    }
-    if (!res.ok) {
-      // Service Python trả {detail: "..."} (tiếng Việt): đưa nguyên thông điệp cho app, kèm mã HTTP để tra log.
-      const detail = (body as { detail?: unknown }).detail;
-      const msg = typeof detail === 'string' ? detail : `${path} trả ${res.status}`;
-      throw new AppError('UPSTREAM_ERROR', msg, { status: res.status, path });
-    }
+    if (!res.ok) throw upstreamError(res.status, (body as { detail?: unknown }).detail, path, body);
     return body;
+  }
+  /** Lỗi service Python → AppError (dùng chung cho JSON và luồng NDJSON). */
+  function upstreamError(status: number, detail: unknown, path: string, body?: unknown) {
+    if (status === 422) {
+      return new AppError('VALIDATION_ERROR', typeof detail === 'string' ? detail : 'Service từ chối dữ liệu', body ?? { detail });
+    }
+    // Service Python trả {detail: "..."} (tiếng Việt): đưa nguyên thông điệp cho app, kèm mã HTTP để tra log.
+    const msg = typeof detail === 'string' ? detail : `${path} trả ${status}`;
+    return new AppError('UPSTREAM_ERROR', msg, { status, path });
+  }
+  /**
+   * C5 [4]: POST rồi đọc NDJSON (1 dòng JSON / sự kiện) tới `final` → trả `response`; `error` → AppError như call().
+   * Hết luồng mà không có `final` → UPSTREAM_ERROR.
+   */
+  async function callStream(base: string, path: string, body: unknown, onEvent: (e: AssistantStreamEvent) => void,
+    timeoutMs: number): Promise<unknown> {
+    let res: Response;
+    try {
+      res = await fetchImpl(`${base}${path}`, {
+        method: 'POST',
+        body: JSON.stringify(body),
+        headers: {
+          'content-type': 'application/json',
+          ...(config.INTERNAL_KEY ? { 'x-internal-key': config.INTERNAL_KEY } : {}),
+        },
+        signal: AbortSignal.timeout(timeoutMs),
+      });
+    } catch (e) {
+      throw new AppError('UPSTREAM_ERROR', `Không gọi được ${base}${path}: ${(e as Error).message}`);
+    }
+    if (!res.ok || !res.body) {
+      const b = await res.json().catch(() => ({}));
+      throw upstreamError(res.status, (b as { detail?: unknown }).detail, path, b);
+    }
+    const reader = res.body.pipeThrough(new TextDecoderStream()).getReader();
+    let buf = '';
+    const handle = (line: string): { done: true; value: unknown } | undefined => {
+      if (!line.trim()) return undefined;
+      let ev: { type?: string; response?: unknown; message?: unknown; status?: number };
+      try {
+        ev = JSON.parse(line);
+      } catch {
+        throw new AppError('UPSTREAM_ERROR', `${path} trả dòng không phải JSON`, { path });
+      }
+      if (ev.type === 'final') return { done: true, value: ev.response };
+      if (ev.type === 'error') throw upstreamError(ev.status ?? 503, ev.message, path);
+      onEvent(ev as AssistantStreamEvent);
+      return undefined;
+    };
+    try {
+      for (;;) {
+        const { value, done } = await reader.read();
+        if (value) buf += value;
+        const lines = buf.split('\n');
+        buf = done ? '' : (lines.pop() ?? '');
+        for (const line of lines) {
+          const r = handle(line);
+          if (r) return r.value;
+        }
+        if (done) break;
+      }
+    } catch (e) {
+      if (e instanceof AppError) throw e;
+      throw new AppError('UPSTREAM_ERROR', `${path} đứt giữa chừng: ${(e as Error).message}`, { path });
+    } finally {
+      reader.cancel().catch(() => {});
+    }
+    throw new AppError('UPSTREAM_ERROR', `${path} kết thúc mà không có kết quả`, { path });
   }
   async function callPdf(base: string, path: string, body: unknown): Promise<Buffer> {
     let res: Response;
@@ -162,6 +231,8 @@ export function createPythonServices(config: Config, fetchImpl: typeof fetch = f
       call(config.ESTIMATOR_URL, '/materials/import/apply', { method: 'POST', body: JSON.stringify(body) }),
     assistantMaterialImport: (body) =>
       call(config.ASSISTANT_URL, '/material-import/chat', { method: 'POST', body: JSON.stringify(body) }, 5 * 60_000),
+    assistantMaterialImportStream: (body, onEvent) =>
+      callStream(config.ASSISTANT_URL, '/material-import/chat/stream', body, onEvent, 5 * 60_000),
     progressOverall: (body) =>
       call(config.ESTIMATOR_URL, '/progress/overall', { method: 'POST', body: JSON.stringify(body) }) as Promise<{ overall_pct: string }>,
     contractValue: (body) =>
@@ -171,6 +242,7 @@ export function createPythonServices(config: Config, fetchImpl: typeof fetch = f
     quoteDelta: (body) => call(config.ESTIMATOR_URL, '/quote/delta', { method: 'POST', body: JSON.stringify(body) }),
     assistantChat: (body) =>
       call(config.ASSISTANT_URL, '/chat', { method: 'POST', body: JSON.stringify(body) }, 5 * 60_000),
+    assistantChatStream: (body, onEvent) => callStream(config.ASSISTANT_URL, '/chat/stream', body, onEvent, 5 * 60_000),
     assistantImage: (body) =>
       call(config.ASSISTANT_URL, '/images/generate', { method: 'POST', body: JSON.stringify(body) }, 2 * 60_000),
     adminPriceTables: () => call(config.ESTIMATOR_URL, '/admin/price-tables'),

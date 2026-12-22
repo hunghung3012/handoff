@@ -68,6 +68,17 @@ Mỗi câu trả lời ghi `prompt_version` + `model` (gateway lưu vào tin nh�
   `{message, questions[], mappings[], patches[], excluded[], ready, dropped[], prompt_version, model}`. Bộ prompt riêng
   `prompts/material_import/` (manifest version riêng, 1.3.1). AI không trả bảng, không tự ra giá. Lượt nào cũng phải có
   `mappings` (đoán tốt nhất, câu hỏi đi kèm): reply thiếu → nhắc lại 1 lần; vẫn không có mappings → `ready` = false.
+- `POST /chat/stream` (C5, [ADR-0017](../04-decisions/0017-assistant-streaming-over-ws.md)): cùng body như `/chat`,
+  trả **NDJSON** (`application/x-ndjson`, 1 dòng JSON / sự kiện, `X-Accel-Buffering: no`):
+  `{"type":"status","key","text","state":"running"|"done","detail"?}` (bước: đọc yêu cầu, xem ảnh, tra từng nhóm vật
+  liệu theo tên nhóm trong catalog + số mẫu), `{"type":"thinking","delta"}` (gom ≤ 1 lần / 150 ms),
+  `{"type":"text","delta"}` (lời nhắn `reply` đọc từ JSON dở dang, không lặp qua các vòng), `{"type":"pending","block":
+  "materials"|"inquiry","text"}` (khối tổng thể sắp có, mỗi khối 1 lần), dòng cuối `{"type":"final","response":
+  ChatResponse}` hoặc `{"type":"error","status":422|503|500,"message"}` (cùng nội dung `detail` như `/chat`).
+  Provider không stream (Gemini, giả) vẫn chạy: chỉ có `status` / `pending` rồi `final`.
+- `POST /material-import/chat/stream` (C6): như `/material-import/chat`, NDJSON cùng kiểu sự kiện; bước "Đang đọc
+  file", tra giá (công cụ), `pending: import_table` ngay đầu lượt khi file có bảng (lượt nào cũng ghép cột), lời nhắn
+  chạy dần từ `message` của `reply`.
 - `POST /images/generate` `{context, proposal[], material_names}` → `{image_b64, generator, placeholder, caption}`.
   Interface `ImageGenerator`; **tạm** `PlaceholderImageGenerator` (ảnh tổng hợp liệt kê vật liệu) để thử luồng gửi ảnh
   (hung chốt 2026-12-16). Sau: retexture C3 / AI sinh ảnh, cùng interface.

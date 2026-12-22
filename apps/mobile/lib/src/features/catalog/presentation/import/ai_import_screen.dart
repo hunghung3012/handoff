@@ -2,7 +2,10 @@ import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 
+import '../../../../common/common.dart';
 import '../../../../core/result/result.dart';
+import '../../../assistant/presentation/assistant_turn_controller.dart';
+import '../../../direct_chat/data/chat_socket.dart';
 import '../../data/catalog_repository.dart';
 import '../../domain/material.dart';
 import '../../domain/material_import.dart';
@@ -12,10 +15,13 @@ import 'import_source_screen.dart';
 /// Nhập vật liệu qua AI: tải file → AI đọc bảng, ghép cột, hỏi chỗ thiếu → người dùng trả lời / yêu cầu sửa
 /// (điền giá, đổi nhóm, bỏ dòng…) → AI báo sẵn sàng → "Xem bảng & nhập". Pop(true) khi đã nhập.
 class AiImportScreen extends StatefulWidget {
-  const AiImportScreen({super.key, required this.repo, required this.categories, required this.file});
+  const AiImportScreen({super.key, required this.repo, required this.categories, required this.file, this.realtime});
   final CatalogRepository repo;
   final List<MaterialCategory> categories;
   final (Uint8List, String) file;
+
+  /// C5 [8]: kênh realtime nhận tiến trình lượt AI (null = chỉ 3 chấm như cũ).
+  final ChatRealtime? realtime;
 
   @override
   State<AiImportScreen> createState() => _AiImportScreenState();
@@ -36,14 +42,32 @@ class _AiImportScreenState extends State<AiImportScreen> {
   final _input = TextEditingController();
   final _scroll = ScrollController();
 
+  /// C5 [8]: lượt AI đang chạy (bước, suy nghĩ, chữ, khung xương bảng) từ WebSocket.
+  late final AssistantTurnController? _turn = switch (widget.realtime) {
+    final rt? => AssistantTurnController(rt, idKey: 'importId'),
+    null => null,
+  };
+
   @override
   void initState() {
     super.initState();
+    _turn
+      ?..attach()
+      ..addListener(_onTurn);
     _start();
+  }
+
+  void _onTurn() {
+    if (!mounted) return;
+    setState(() {});
+    _toBottom();
   }
 
   @override
   void dispose() {
+    _turn
+      ?..removeListener(_onTurn)
+      ..dispose();
     _input.dispose();
     _focus.dispose();
     _scroll.dispose();
@@ -55,7 +79,9 @@ class _AiImportScreenState extends State<AiImportScreen> {
       _thinking = true;
       _error = null;
     });
+    _turn?.begin(null); // id phiên nhập có sau khi POST trả về
     final r = await widget.repo.startImport('ai', widget.file.$1, widget.file.$2);
+    _turn?.end();
     if (!mounted) return;
     setState(() {
       _thinking = false;
@@ -81,7 +107,9 @@ class _AiImportScreenState extends State<AiImportScreen> {
       _otherFor = null;
     });
     _toBottom();
+    _turn?.begin(s.id);
     final r = await widget.repo.sendImportMessage(s.id, text.trim());
+    _turn?.end();
     if (!mounted) return;
     setState(() {
       _thinking = false;
@@ -201,7 +229,12 @@ class _AiImportScreenState extends State<AiImportScreen> {
                     : null,
               ),
             if (_pending != null) _Bubble(message: ImportMessage(fromUser: true, text: _pending!, at: DateTime.now())),
-            if (_thinking) const _Typing(),
+            if (_thinking)
+              AiPendingSwitcher(
+                child: _turn?.hasEvents ?? false
+                    ? _LiveImportTurn(key: const ValueKey('live-import'), turn: _turn!)
+                    : const _Typing(),
+              ),
             if (_error != null)
               Padding(
                 padding: const EdgeInsets.only(top: 8),
@@ -404,6 +437,36 @@ class _Bubble extends StatelessWidget {
       ),
     );
   }
+}
+
+/// C5 [8]: lượt AI đang chạy: bước → suy nghĩ → lời nhắn chạy dần → khung xương bảng nhập (bảng không chạy dần).
+class _LiveImportTurn extends StatelessWidget {
+  const _LiveImportTurn({super.key, required this.turn});
+  final AssistantTurnController turn;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.symmetric(vertical: 6),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        if (turn.steps.isNotEmpty) AiProgressSteps(steps: turn.steps),
+        if (turn.thinking.isNotEmpty) ...[
+          const SizedBox(height: 6),
+          AiThinkingPanel(text: turn.thinking, seconds: turn.thinkingSeconds),
+        ],
+        if (turn.text.isNotEmpty) ...[
+          const SizedBox(height: 8),
+          AiStreamingText(text: turn.text, streaming: !turn.done),
+        ],
+        if (turn.pending.contains('import_table')) ...[
+          const SizedBox(height: 8),
+          // Cột như bảng xem trước: dòng · tên (+ quy cách) · nhóm · đơn giá.
+          const AiSkeletonTable(text: 'Đang dựng bảng vật liệu…', rows: 4, columns: [0.10, 0.42, 0.20, 0.16]),
+        ],
+      ],
+    ),
+  );
 }
 
 class _Typing extends StatefulWidget {

@@ -15,9 +15,10 @@ from typing import Literal
 from pydantic import BaseModel, Field
 
 from .catalog import CatalogClient
-from .llm.base import LLMError, LLMProvider, Message, ToolResult
+from .llm.base import Completion, LLMError, LLMProvider, Message, ToolResult, ToolSpec
 from .models import Question, Turn
 from .prompts import PromptLibrary
+from .stream import Emit, TurnEmitter, tool_detail, tool_label
 from .tools import ToolBox, reply_tool
 
 log = logging.getLogger("assistant")
@@ -136,17 +137,26 @@ class MaterialImporter:
         msgs.append(Message(role="user", text=f"{self._context(req)}\n\nNgười dùng: {user}"))
         return msgs
 
-    def chat(self, req: ImportChatRequest) -> ImportChatResponse:
-        """C6 [2]: vòng gọi công cụ tới khi có reply; nhắc 1 lần nếu AI quên mappings khi chưa có mappings nào."""
+    def chat(self, req: ImportChatRequest, emit: Emit | None = None) -> ImportChatResponse:
+        """C6 [2]: vòng gọi công cụ tới khi có reply; nhắc 1 lần nếu AI quên mappings khi chưa có mappings nào.
+
+        C5 [8]: có emit → phát bước (đọc file, tra giá), suy nghĩ, lời nhắn chạy dần và `pending: import_table`
+        (bảng xem trước không chạy dần: lượt nào cũng ghép cột nên báo ngay khi file có bảng).
+        """
+        em = TurnEmitter(emit, blocks={"mappings": "import_table"}, review_block=None) if emit else None
+        if em:
+            em.status("read", "Đang đọc file")
         system = self.prompts.system_prompt()
         tools = [*self.tools.specs, reply_tool(self.prompts.reply_schema)]
         messages = self._messages(req)
         calls = 0
         nudged = False
         has_table = any(len(s.rows) >= 2 for s in req.document.sheets)
+        if em and has_table:
+            em.pending("import_table")
         for step in range(self.max_steps):
             last = step == self.max_steps - 1
-            c = self.llm.generate(system, messages, tools[-1:] if last else tools, require_tool=True)
+            c = self._generate(em, system, messages, tools[-1:] if last else tools)
             final = next((t for t in c.tool_calls if t.name == "reply"), None)
             if final and not final.args.get("mappings") and not req.mappings and has_table and not last and not nudged:
                 nudged = True
@@ -163,9 +173,26 @@ class MaterialImporter:
             results = []
             for t in c.tool_calls:
                 calls += 1
-                results.append(ToolResult(t, self.tools.run(t.name, t.args)))
+                key, label = f"tool{calls}:{t.name}", tool_label(self.catalog, t)
+                if em:
+                    em.status(key, label)
+                out = self.tools.run(t.name, t.args)
+                if em:
+                    em.status(key, label, "done", tool_detail(out))
+                results.append(ToolResult(t, out))
             messages.append(Message(role="tool", tool_results=results))
         raise LLMError(f"Trợ lý gọi công cụ quá {self.max_steps} vòng mà chưa trả lời")
+
+    def _generate(self, em: TurnEmitter | None, system: str, messages: list[Message],
+                  tools: list[ToolSpec]) -> Completion:
+        """C5 [8]: như MaterialAdvisor._generate (provider không stream vẫn chạy)."""
+        if em is None:
+            return self.llm.generate(system, messages, tools, require_tool=True)
+        em.new_round()
+        c = self.llm.generate_stream(system, messages, tools, require_tool=True, on_event=em.on_llm)
+        em.flush()
+        em.done("read")
+        return c
 
     # --------------------------------------------------------------------- kiểm + gộp trạng thái
     def _finish(self, req: ImportChatRequest, args: dict, calls: int) -> ImportChatResponse:
