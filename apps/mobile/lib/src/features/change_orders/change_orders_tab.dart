@@ -4,10 +4,13 @@ import 'package:flutter_screenutil/flutter_screenutil.dart';
 import '../../common/common.dart';
 import '../../core/di/injector.dart';
 import '../../core/photos/project_photos_repository.dart';
+import '../../core/result/result.dart';
+import '../estimates/data/estimates_repository.dart' show Json;
 import '../estimates/presentation/estimates_tab.dart' show surfaceLabel;
 import 'change_order_page.dart';
-import '../estimates/data/estimates_repository.dart' show Json;
+import 'change_order_qr.dart';
 import 'change_orders_repository.dart';
+import 'manual_change_order_page.dart';
 
 export 'change_orders_repository.dart';
 
@@ -20,8 +23,9 @@ const coStatus = <String, (String, Color)>{
   'cancelled': ('Đã huỷ', Color(0xFF6B7280)),
 };
 
-/// F3: tab Phát sinh (app cũ: ChangeOrderTab). Thẻ từng phát sinh (lý do, số dòng, chênh lệch do estimator tính)
-/// + nút theo vai: thợ gửi / huỷ, khách duyệt / từ chối. "Phát sinh mới" mở trang lập (app cũ: ChangeOrderPage).
+enum _Kind { manual, items }
+
+/// F3, G4 [5]: lập phát sinh theo hạng mục để khách duyệt hoặc nhập số tiền để thợ Xuất.
 class ChangeOrdersTab extends StatefulWidget {
   const ChangeOrdersTab({
     super.key,
@@ -46,6 +50,7 @@ class ChangeOrdersTab extends StatefulWidget {
 }
 
 class ChangeOrdersTabState extends State<ChangeOrdersTab> {
+  String? _exporting;
   late final _repo = widget.repo ?? getIt<ChangeOrdersRepository>();
   late final _loader = AsyncLoader<List<Json>>(
     () => _repo.list(widget.projectId),
@@ -90,14 +95,86 @@ class ChangeOrdersTabState extends State<ChangeOrdersTab> {
     if (yes) await _act(c, action, ok);
   }
 
-  /// Mở trang lập phát sinh; lưu nháp xong tải lại.
+  /// G4 [5]: chọn cách lập ở cả nút trong tab và menu của dự án.
   Future<void> openCreate() async {
+    if (!widget.isContractor || !widget.canCreate) return;
+    final kind = await AppBottomSheet.show<_Kind>(
+      context,
+      builder: (ctx) => AppBottomSheet(
+        title: 'Phát sinh mới',
+        child: SingleChildScrollView(
+          child: Column(
+            children: [
+              ListTile(
+                key: const Key('co-new-manual'),
+                leading: const Icon(Icons.qr_code_rounded, color: ColorName.primary),
+                title: const AppText('Nhập số tiền', textAlign: TextAlign.left, fontWeight: FontWeight.w600),
+                subtitle: const Text('Lưu nháp rồi xuất mã QR cho khách chuyển khoản.'),
+                trailing: const Icon(Icons.chevron_right),
+                onTap: () => Navigator.pop(ctx, _Kind.manual),
+              ),
+              const Divider(height: 1, color: ColorName.grayF0),
+              ListTile(
+                key: const Key('co-new-items'),
+                leading: const Icon(Icons.list_alt_rounded, color: ColorName.primary),
+                title: const AppText('Theo hạng mục', textAlign: TextAlign.left, fontWeight: FontWeight.w600),
+                subtitle: const Text('Thêm hoặc bớt hạng mục rồi gửi khách duyệt.'),
+                trailing: const Icon(Icons.chevron_right),
+                onTap: () => Navigator.pop(ctx, _Kind.items),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+    if (!mounted || kind == null) return;
+    if (kind == _Kind.manual) return _openManual();
     final saved = await Navigator.of(context).push<bool>(
       MaterialPageRoute(
         builder: (_) => ChangeOrderPage(projectId: widget.projectId, signedQuoteId: widget.signedQuoteId),
       ),
     );
-    if (saved == true) await _loader.load();
+    if (mounted && saved == true) await _loader.load();
+  }
+
+  /// G4 [5]: dùng chung form cho nháp mới và nháp đã lưu.
+  Future<void> _openManual([Json? draft]) async {
+    final saved = await Navigator.of(context).push<bool>(
+      MaterialPageRoute(
+        builder: (_) => ManualChangeOrderPage(projectId: widget.projectId, repo: _repo, draft: draft),
+      ),
+    );
+    if (mounted && saved == true) await _loader.load();
+  }
+
+  /// G4 [5]: chỉ xuất sau khi thợ xác nhận khoản cộng vào hợp đồng.
+  Future<void> _export(Json draft) async {
+    if (_exporting != null) return;
+    final id = draft['id'] as String;
+    final amount = draft['deltaVnd'] as int;
+    var confirmed = false;
+    await showDialog<void>(
+      context: context,
+      builder: (_) => AppCupertinoAlertDialog(
+        title: 'Xuất phát sinh?',
+        content: 'Khoản ${vnd(amount)} sẽ cộng vào giá trị hợp đồng và hiện mã QR cho khách. Không cần khách duyệt.',
+        submitButtonTitle: 'Xuất & tạo QR',
+        onSubmit: () => confirmed = true,
+      ),
+    );
+    if (!mounted || !confirmed || _exporting != null) return;
+    setState(() => _exporting = id);
+    final result = await _repo.export(id);
+    if (!mounted) return;
+    setState(() => _exporting = null);
+    switch (result) {
+      case Err(:final error):
+        context.toast(error.message);
+      case Ok(:final value):
+        widget.onChanged?.call();
+        _loader.load();
+        await showChangeOrderQr(context, _repo, value['transferRequestId'] as String, value['deltaVnd'] as int? ?? amount);
+    }
   }
 
   @override
@@ -107,7 +184,7 @@ class ChangeOrdersTabState extends State<ChangeOrdersTab> {
     builder: (_, items) => ListView(
       padding: tabListPadding(),
       children: [
-        if (widget.canCreate)
+        if (widget.isContractor && widget.canCreate)
           Padding(
             padding: EdgeInsets.only(bottom: 12.h),
             child: Align(
@@ -128,8 +205,7 @@ class ChangeOrdersTabState extends State<ChangeOrdersTab> {
           const TabPlaceholder(
             icon: Icons.add_road_outlined,
             title: 'Chưa có phát sinh',
-            message:
-                'Phát sinh lập sau khi ký hợp đồng: thêm / bớt hạng mục, khách duyệt mới cộng vào giá trị hợp đồng.',
+            message: 'Các khoản phát sinh sau khi ký hợp đồng sẽ hiện ở đây.',
           ),
         for (final c in items) ...[_card(c), SizedBox(height: 12.h)],
       ],
@@ -137,6 +213,7 @@ class ChangeOrdersTabState extends State<ChangeOrdersTab> {
   );
 
   Widget _card(Json c) {
+    if (c['kind'] == 'manual') return _manualCard(c);
     final st = c['status'] as String;
     final s = coStatus[st] ?? (st, ColorName.gray77);
     final d = (c['deltaVnd'] as num?) ?? 0;
@@ -242,6 +319,74 @@ class ChangeOrdersTabState extends State<ChangeOrdersTab> {
           if (buttons.isNotEmpty) ...[
             SizedBox(height: 16.h),
             for (final (i, b) in buttons.indexed) ...[if (i > 0) SizedBox(height: 8.h), b],
+          ],
+        ],
+      ),
+    );
+  }
+
+  /// G4 [5]: nháp nhập số tiền có thao tác Xuất riêng, không gửi khách duyệt.
+  Widget _manualCard(Json c) {
+    final id = c['id'] as String;
+    final status = c['status'] as String;
+    final (label, color) = coStatus[status] ?? (status, ColorName.gray77);
+    final photos = AttachedPhoto.listFrom(c['photos']);
+    return SectionCard(
+      key: Key('co-$id'),
+      title: c['title'] as String? ?? 'Phát sinh #${c['seq']}',
+      trailing: StatusPill(label: label, color: color),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          AppText(c['reason'] as String, textAlign: TextAlign.left, fontSize: 16),
+          if (photos.isNotEmpty) ...[SizedBox(height: 12.h), PhotoThumbs(photos: photos)],
+          SizedBox(height: 14.h),
+          AppText(
+            vnd(c['deltaVnd'] as int),
+            fontSize: 20,
+            fontWeight: FontWeight.w700,
+            textAlign: TextAlign.left,
+            maxLines: 1,
+            enableAutoResize: true,
+          ),
+          if (widget.isContractor && status == 'draft') ...[
+            SizedBox(height: 16.h),
+            Row(
+              children: [
+                Expanded(
+                  child: AppButton(
+                    key: Key('co-edit-$id'),
+                    title: 'Sửa',
+                    height: 40,
+                    buttonType: ButtonType.outline,
+                    isButtonDisabled: _exporting == id,
+                    onPressed: () => _openManual(c),
+                  ),
+                ),
+                SizedBox(width: 10.w),
+                Expanded(
+                  child: AppButton(
+                    key: Key('co-cancel-$id'),
+                    title: 'Huỷ',
+                    height: 40,
+                    buttonType: ButtonType.outline,
+                    style: const AppButtonStyle(borderColor: Colors.red, textColor: Colors.red),
+                    isButtonDisabled: _exporting == id,
+                    onPressed: () => _confirm(c, 'cancel', 'Huỷ phát sinh?', 'Phát sinh #${c['seq']} sẽ bị huỷ.', 'Đã huỷ', danger: true),
+                  ),
+                ),
+              ],
+            ),
+            SizedBox(height: 10.h),
+            AppButton(
+              key: Key('co-export-$id'),
+              title: 'Xuất & tạo QR',
+              prefixIcon: const Icon(Icons.qr_code_rounded, color: ColorName.white),
+              spacing: 8,
+              isLoading: _exporting == id,
+              isButtonDisabled: _exporting != null,
+              onPressed: () => _export(c),
+            ),
           ],
         ],
       ),
