@@ -1,5 +1,6 @@
 """Nhập vật liệu qua AI: prompt riêng có version, kiểm ghép cột / ô sửa của AI, gộp trạng thái giữa các lượt."""
 
+import pytest
 from fastapi.testclient import TestClient
 
 from assistant import main
@@ -20,6 +21,20 @@ DOC = {"filename": "bao-gia.xlsx", "kind": "xlsx", "sheets": [{"name": "BG", "ro
 
 def reply(**args):
     return Completion(text=None, tool_calls=[ToolCall("reply", args)])
+
+
+@pytest.mark.parametrize("via_reply", [True, False])
+def test_import_model_after_nudge(catalog, via_reply):
+    """C5 [5]: khi phải nhắc ghép cột, dùng model trả lời sau lời nhắc, kể cả khi stream."""
+    first = reply(message="Thiếu cột")
+    first.provider, first.model = "codex", "astra"
+    final = reply(message="Cần bổ sung") if via_reply else Completion("Cần bổ sung", [])
+    final.provider, final.model = "gateway", "deepseek-v4.1-flash"
+    llm = FakeProvider([first, final])
+    req = ImportChatRequest(document=DOC, event="start")
+    r = MaterialImporter(llm, LIB, catalog).chat(req, emit=lambda event: None)
+    assert len(llm.calls) == 2 and r.message == "Cần bổ sung"
+    assert r.model == "gateway:deepseek-v4.1-flash"
 
 
 def test_prompt_library_is_versioned_and_separate():
@@ -48,6 +63,7 @@ def test_first_turn_maps_columns_and_drops_invalid_parts(catalog):
         ready=False,
     )])
     r = MaterialImporter(llm, LIB, catalog).chat(ImportChatRequest(document=DOC, event="start"))
+    assert r.model == "fake:fake-1"
     assert r.prompt_version == "material-import/1.3.1" and r.questions[0].options == ["Tôi nhập giá", "Lấy giá Sở XD"]
     assert len(r.mappings) == 1 and r.mappings[0].columns == {"name": 1, "unit": 2, "unit_price": 3}
     assert [(p.ref, p.field) for p in r.patches] == [("BG!R2", "brand")]

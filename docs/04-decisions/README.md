@@ -21,3 +21,4 @@ Mỗi quyết định lớn một file `NNNN-ten-ngan.md` theo [mẫu](../templa
 | [0015](0015-direct-chat-postgres-websocket.md) | Nhắn tin thợ ↔ khách: Postgres + WebSocket của gateway, theo cặp thợ–khách | Đã chốt |
 | [0016](0016-llm-gateway-openai-compatible.md) | Não trợ lý AI mặc định qua cổng OpenAI-compatible (vibi.top, DeepSeek), bổ sung ADR-0010 | Đã chốt |
 | [0017](0017-assistant-streaming-over-ws.md) | Trợ lý AI trả lời dần: NDJSON assistant → gateway → WebSocket sẵn có; khung xương cho bảng | Đã chốt |
+| [0018](0018-codex-cli-provider.md) | Trợ lý trên máy dev dùng Codex CLI với tài khoản ChatGPT, tự chuyển sang DeepSeek khi lỗi (bổ sung ADR-0016) | Đã chốt |

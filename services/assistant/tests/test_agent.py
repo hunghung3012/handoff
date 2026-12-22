@@ -2,6 +2,7 @@
 
 import base64
 
+import pytest
 from conftest import CTX
 
 from assistant.agent import MaterialAdvisor
@@ -21,6 +22,18 @@ def reply(**args):
 def advisor(catalog, script):
     llm = FakeProvider(script)
     return MaterialAdvisor(llm, LIB, catalog), llm
+
+
+@pytest.mark.parametrize("via_reply", [True, False])
+def test_model_from_final_completion(catalog, via_reply):
+    """C5 [5]: Codex tra cứu, gateway trả lời bằng reply hoặc chữ thường."""
+    search = Completion(None, [ToolCall("list_material_categories", {})], provider="codex", model="astra")
+    final = reply(stage="gather", message="Đã tra") if via_reply else Completion("Đã tra", [])
+    final.provider, final.model = "gateway", "deepseek-v4.1-flash"
+    a, _ = advisor(catalog, [search, final])
+    r = a.chat(ChatRequest(context=CTX, text="Có những nhóm nào?"))
+    assert r.tool_calls == 1 and r.message == "Đã tra"
+    assert r.model == "gateway:deepseek-v4.1-flash"
 
 
 def test_gather_asks_questions_with_options(catalog):

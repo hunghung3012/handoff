@@ -54,6 +54,7 @@ def no_sleep(monkeypatch):
 def test_body_auto_tool_choice_clean_schema():
     p, sent = make([tool_msg()])
     c = p.generate("SYS", [Message(role="user", text="hỏi")], TOOLS, require_tool=True)
+    assert (c.provider, c.model) == ("gateway", "m-1")
     b = sent[0]
     assert b["model"] == "m-1" and b["stream"] is False
     assert b["messages"][0] == {"role": "system", "content": "SYS"}

@@ -11,10 +11,17 @@ class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
 
     internal_key: str = ""
-    llm_provider: Literal["gemini", "gateway", "fake"] = "gateway"
+    llm_provider: Literal["gemini", "gateway", "codex", "fake"] = "gateway"
     # Ghim phiên bản (hung chốt 2026-12-16): kết quả ổn định khi demo / bảo vệ. C5 [5]: mặc định qua cổng (ADR-0016).
     llm_model: str = "deepseek-v4.1-flash"
     llm_timeout_s: float = 120.0
+    # C5 [4]: Codex CLI và model dự phòng qua cùng cấu hình cổng LLM_GATEWAY_*.
+    codex_bin: str = "codex"
+    codex_model: str = "gpt-6.3-astra"
+    codex_reasoning_effort: Literal["low", "medium", "high"] = "low"
+    codex_turn_timeout_s: float = 120.0
+    llm_fallback_provider: Literal["gateway", "none"] = "gateway"
+    llm_fallback_model: str = "deepseek-v4.1-flash"
     # Chỉ Gemini: mức suy nghĩ (Gemini 3: minimal | low | medium | high). Trống = mặc định của model.
     llm_thinking: str | None = "low"
     gemini_api_key: str = ""
@@ -23,7 +30,7 @@ class Settings(BaseSettings):
     llm_gateway_api_key: str = ""
     llm_gateway_base_url: str = ""
     # Các model key cho phép (khớp màn "Model Limits"). Sai tên → báo lỗi lúc khởi động, không đợi lượt chat.
-    llm_gateway_models: list[str] = ["claude-haiku-5-5", "deepseek-v4.1-flash", "gpt-6-luna"]
+    llm_gateway_models: list[str] = ["deepseek-v4.1-flash", "gpt-6-luna"]
     # none = tắt suy nghĩ (nhanh, khuyên dùng). low|high|max = bật (chậm hơn, phải gửi lại reasoning_content).
     llm_reasoning_effort: Literal["none", "low", "high", "max"] = "none"
     estimator_url: str = "http://localhost:8001"

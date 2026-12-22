@@ -45,13 +45,14 @@ class OpenAICompatProvider(LLMProvider):
         self._client = client or httpx.Client(timeout=timeout_s)
 
     def _messages(self, system: str, messages: list[Message]) -> list[dict]:
+        """C5 [2]: dựng lại tin nhắn khi raw thuộc nhà cung cấp khác."""
         out: list[dict] = [{"role": "system", "content": system}]
         for m in messages:
             if m.role == "tool":
                 out += [{"role": "tool", "tool_call_id": r.call.id,
                          "content": json.dumps(r.content, ensure_ascii=False)} for r in m.tool_results]
             elif m.role == "assistant":
-                if m.raw is not None:
+                if m.raw is not None and m.raw_provider in (None, self.name):
                     out.append(m.raw)  # nguyên văn: giữ reasoning_content + tool_calls (thinking cần gửi lại)
                     continue
                 msg: dict[str, Any] = {"role": "assistant", "content": m.text}
@@ -218,6 +219,7 @@ class OpenAICompatProvider(LLMProvider):
         return {"choices": [{"message": raw_message, "finish_reason": finish_reason}], "usage": usage}
 
     def _parse(self, data: dict) -> Completion:
+        """C5 [4]: gắn nhà cung cấp và model của cổng cho cả phản hồi thường và stream."""
         choices = data.get("choices") or []
         message = choices[0].get("message") if choices else None
         if not message:
@@ -235,7 +237,7 @@ class OpenAICompatProvider(LLMProvider):
             calls.append(ToolCall(name=fn.get("name", ""), args=args, id=fc.get("id", "")))
         message.setdefault("role", "assistant")
         return Completion(text=message.get("content") or None, tool_calls=calls, raw=message,
-                          usage=data.get("usage") or {})
+                          usage=data.get("usage") or {}, provider=self.name, model=self.model)
 
     def _post(self, body: dict) -> dict:
         delay = 2.0

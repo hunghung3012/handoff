@@ -1,15 +1,26 @@
-# services/assistant (Python): trợ lý AI gợi ý vật liệu (C5)
+# services/assistant (Python): trợ lý AI gợi ý và nhập vật liệu (C5, C6)
 
 Chạy: `uv run uvicorn assistant.main:app --port 8003` (`scripts/dev.ps1` tự bật, nạp key của nhà cung cấp từ
 `.secrets/local.env`). Test: `uv run pytest` (não giả, không gọi mạng); `uv run pytest -m live -s` gọi LLM thật.
 
 ## Vì sao tách service
-LLM chậm (vài giây đến vài chục giây/lượt), có quota, đổi nhà cung cấp được. Gateway giữ hội thoại + quyền; estimator
-giữ catalog + tiền; assistant **không lưu gì**, nhận bối cảnh mỗi lượt ([ADR-0010](../04-decisions/0010-llm-provider-and-prompts.md)).
+Gateway giữ hội thoại và quyền truy cập. Estimator giữ catalog và tính tiền. Assistant nhận bối cảnh mỗi lượt
+và gọi nhà cung cấp qua [interface chung](../04-decisions/0010-llm-provider-and-prompts.md). Khi chọn Codex,
+CLI lưu thread của lượt chat trong lịch sử Codex trên máy dev.
 
 ## Thay "não" (nhà cung cấp LLM)
-- `src/assistant/llm/base.py`: `LLMProvider.generate(system, messages, tools, require_tool)` → `Completion(text, tool_calls)`.
-  Kiểu tin nhắn / công cụ trung lập (`Message`, `ToolSpec`, `ToolCall`, `ImagePart`).
+- `src/assistant/llm/base.py` định nghĩa `generate` và `generate_stream`. Cả hai trả `Completion` gồm nội dung,
+  lời gọi công cụ và thông tin nhà cung cấp. C5 và C6 ghi `model` theo phản hồi cuối (`reply` hoặc chữ thường),
+  ví dụ `codex:gpt-6.3-astra` hoặc `gateway:deepseek-v4.1-flash`. Nếu thiếu thông tin, agent dùng tên và model
+  đã cấu hình của provider.
+- `llm/codex_app_server.py` ([ADR-0018](../04-decisions/0018-codex-cli-provider.md)) dùng phiên ChatGPT của
+  Codex CLI trên máy dev. Một tiến trình `codex app-server` xử lý tuần tự. Các vòng tra cứu cùng lượt dùng lại
+  thread còn sống. `outputSchema` giới hạn tên công cụ, service kiểm tra `args_json` rồi gọi công cụ.
+  Khi stream, `ReplyWatcher` đọc dần tham số của `reply` để hiện lời nhắn và khung chờ. JSON thô không gửi ra app.
+- `llm/fallback.py` chuyển sang gateway nếu Codex báo `LLMError`, kể cả thiếu CLI, chưa đăng nhập, hết hạn mức
+  hoặc quá giờ. Gateway nhận cùng lịch sử. Khi `Message.raw_provider` khác tên provider đích, provider dựng lại
+  tin từ chữ và lời gọi công cụ. Các vòng còn lại của lượt tiếp tục qua gateway. Lượt mới thử lại Codex.
+  Nếu cả hai lỗi, service trả lỗi gateway kèm lý do Codex thất bại.
 - `llm/gemini.py`: Gemini REST `generateContent` + function calling (`toolConfig.mode = ANY`), gửi lại nguyên văn
   `content` của model (Gemini 3 cần `thoughtSignature`), thử lại 429/500/503 (2 s, 4 s).
 - `llm/openai_compat.py` (mặc định, [ADR-0016](../04-decisions/0016-llm-gateway-openai-compatible.md)): `OpenAICompatProvider`,
@@ -22,16 +33,52 @@ giữ catalog + tiền; assistant **không lưu gì**, nhận bối cảnh mỗi
 
 | Biến | Ý nghĩa |
 |---|---|
-| `LLM_PROVIDER` | `gateway` (mặc định) \| `gemini` (dự phòng) \| `fake` (test) |
-| `LLM_MODEL` | `deepseek-v4.1-flash` (mặc định) \| `claude-haiku-5-5` \| `gpt-6-luna`; Gemini: `gemini-3.5-flash-lite`. Ghim phiên bản |
+| `LLM_PROVIDER` | `gateway` (mặc định trong file mẫu) \| `codex` (máy dev đã đăng nhập) \| `gemini` \| `fake` (test) |
+| `LLM_MODEL` | Model khi chọn gateway hoặc Gemini. Gateway mặc định dùng `deepseek-v4.1-flash`, có thể chọn `gpt-6-luna`. |
+| `CODEX_BIN` | Tên lệnh `codex` trong PATH hoặc đường dẫn đầy đủ đến CLI |
+| `CODEX_MODEL` | Model chính khi chọn Codex, mặc định `gpt-6.3-astra` |
+| `CODEX_REASONING_EFFORT` | `low` (mặc định) \| `medium` \| `high` |
+| `CODEX_TURN_TIMEOUT_S` | Mặc định 120 giây cho mỗi lần gọi Codex. Một lượt chat có thể gọi nhiều lần. |
+| `LLM_FALLBACK_PROVIDER` | Chỉ áp dụng khi chọn Codex. `gateway` (mặc định) tự chuyển khi lỗi, `none` tắt dự phòng. |
+| `LLM_FALLBACK_MODEL` | Model dự phòng của gateway, mặc định `deepseek-v4.1-flash`, độc lập với `LLM_MODEL` |
 | `LLM_GATEWAY_API_KEY`, `LLM_GATEWAY_BASE_URL` | key + base URL của cổng, chỉ ở `.secrets/local.env` |
-| `LLM_GATEWAY_MODELS` | các model key cho phép; `LLM_MODEL` không có trong đây → lỗi ngay khi tạo provider |
-| `LLM_REASONING_EFFORT` | `none` (mặc định, nhanh) \| `low` \| `high` \| `max` |
+| `LLM_GATEWAY_MODELS` | Danh sách model được phép qua cổng. Factory kiểm tra `LLM_MODEL` khi dùng gateway chính hoặc `LLM_FALLBACK_MODEL` khi dùng gateway dự phòng. |
+| `LLM_REASONING_EFFORT` | Chỉ gateway. `none` (mặc định, nhanh) \| `low` \| `high` \| `max` |
 | `LLM_THINKING` | chỉ Gemini (`low`) |
 
-Đổi model: sửa 1 dòng `LLM_MODEL` trong `services/assistant/.env`. Quay lại Gemini: `LLM_PROVIDER=gemini` +
-`LLM_MODEL=gemini-3.5-flash-lite`. `/health` trả `provider`, `model`, `configured` (gateway: có key **và** base URL;
-gemini: có key; fake: luôn đúng).
+### Đổi nhà cung cấp
+
+Sau khi [cài CLI và đăng nhập](../setup/local-environment.md#codex-cli-trên-máy-dev), giữ nguyên các biến model
+và cấu hình cổng. Trong `services/assistant/.env`, chỉ đổi dòng `LLM_PROVIDER=gateway` thành `LLM_PROVIDER=codex`
+hoặc ngược lại, rồi khởi động lại assistant. Nếu chọn Gemini, đặt `LLM_PROVIDER=gemini`,
+`LLM_MODEL=gemini-3.5-flash-lite` và cấu hình `GEMINI_API_KEY`.
+
+### Kiểm tra bằng `GET /health`
+
+Ví dụ khi bật Codex và dự phòng qua gateway, máy tìm thấy CLI.
+
+```json
+{
+  "status": "ok",
+  "service": "assistant",
+  "provider": "codex",
+  "model": "gpt-6.3-astra",
+  "prompts": "material-advisor/1.5.0",
+  "import_prompts": "material-import/1.3.1",
+  "configured": true,
+  "fallback": {"provider": "gateway", "model": "deepseek-v4.1-flash"},
+  "codex": {"found": true, "model": "gpt-6.3-astra", "effort": "low"}
+}
+```
+
+- `provider` và `model` mô tả cấu hình chính. Xem `model` trong phản hồi chat để biết bên thực sự trả lời.
+  `fallback` là `null` nếu không bật dự phòng. Chỉ có trường `codex` khi `LLM_PROVIDER=codex`.
+- `codex.found` cho biết `shutil.which` tìm thấy CLI. Endpoint không chạy Codex, kiểm tra đăng nhập hay gọi model.
+  Với Codex, `configured=true` khi tìm thấy CLI **hoặc** đã bật gateway dự phòng và có đủ key cùng URL.
+  Với gateway, cần cả key và URL. Gemini cần key. Provider giả luôn trả `true`.
+- **Lưu ý khi bật dự phòng**. Factory tạo gateway ngay khi khởi tạo provider. Nếu tìm thấy CLI nhưng thiếu
+  key hoặc URL của cổng, `configured` vẫn có thể là `true` trong khi chat báo lỗi cấu hình. Điền đủ hai biến
+  trong `.secrets/local.env` hoặc đặt `LLM_FALLBACK_PROVIDER=none` để chỉ dùng Codex.
 
 ## Prompt (dữ liệu, không nằm trong code): `prompts/`
 | File | Nội dung |
@@ -56,7 +103,7 @@ Mỗi câu trả lời ghi `prompt_version` + `model` (gateway lưu vào tin nh�
 4. Ảnh người dùng gửi: tải URL ký (≤ 10 MB) → gửi model dạng ảnh; model ghi `observations` (ước lượng).
 
 ## API
-- `GET /health` → `{provider, model, prompts, configured}`
+- `GET /health` trả cấu hình chính, dự phòng và phiên bản prompt như ví dụ ở trên.
 - `POST /chat` `{context, history[], text?, image?{url|b64}, event?, stage, proposal[]}` →
   `{stage, message, questions[{id, text, options, multi}], proposal|null, observations, dropped[], prompt_version, model, tool_calls}`.
   `agent.py` `_finish()` giữ tối đa 4 câu hỏi, mỗi câu tối đa 6 lựa chọn (`Question.multi` mặc định `false`).

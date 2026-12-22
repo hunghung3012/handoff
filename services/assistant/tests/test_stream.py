@@ -114,7 +114,7 @@ def test_thinking_is_batched():
 
 
 def test_free_text_is_not_streamed():
-    """C5 [3] (sửa): chữ thường của model (Haiku từng viết cả JSON trả lời vào content) không tới app;
+    """C5 [3] (sửa): chữ thường của model (kể cả JSON trả lời trong content) không tới app;
     chỉ lời nhắn của reply chạy dần."""
     out: list[dict] = []
     em = TurnEmitter(out.append)

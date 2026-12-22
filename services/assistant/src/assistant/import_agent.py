@@ -160,16 +160,23 @@ class MaterialImporter:
             final = next((t for t in c.tool_calls if t.name == "reply"), None)
             if final and not final.args.get("mappings") and not req.mappings and has_table and not last and not nudged:
                 nudged = True
-                messages.append(Message(role="assistant", tool_calls=c.tool_calls, raw=c.raw))
+                messages.append(Message(
+                    role="assistant", text=c.text, tool_calls=c.tool_calls, raw=c.raw,
+                    raw_provider=c.provider or self.llm.name,
+                ))
                 messages.append(Message(role="tool", tool_results=[ToolResult(final, {
                     "error": "Thiếu mappings. Gọi lại reply, luôn kèm mappings cho mọi bảng có vật liệu "
                              "(đoán tốt nhất), câu hỏi để trong questions."})]))
                 continue
             if final:
-                return self._finish(req, final.args, calls)
+                return self._finish(req, final.args, calls, c)
             if not c.tool_calls:
-                return self._finish(req, {"message": c.text or "Xin lỗi, tôi chưa hiểu, anh/chị nói rõ hơn được không?"}, calls)
-            messages.append(Message(role="assistant", tool_calls=c.tool_calls, raw=c.raw))
+                message = c.text or "Xin lỗi, tôi chưa hiểu, anh/chị nói rõ hơn được không?"
+                return self._finish(req, {"message": message}, calls, c)
+            messages.append(Message(
+                role="assistant", text=c.text, tool_calls=c.tool_calls, raw=c.raw,
+                raw_provider=c.provider or self.llm.name,
+            ))
             results = []
             for t in c.tool_calls:
                 calls += 1
@@ -195,8 +202,11 @@ class MaterialImporter:
         return c
 
     # --------------------------------------------------------------------- kiểm + gộp trạng thái
-    def _finish(self, req: ImportChatRequest, args: dict, calls: int) -> ImportChatResponse:
-        """C6 [2]: kiểm tra và gộp trạng thái; ép ready=False nếu không có mappings hợp lệ."""
+    def _finish(self, req: ImportChatRequest, args: dict, calls: int, c: Completion) -> ImportChatResponse:
+        """C6 [2]: kiểm tra và gộp trạng thái, ép ready=False nếu không có mappings hợp lệ.
+
+        C5 [5]: ghi model của lần trả lời cuối, dù trả qua reply hay bằng chữ.
+        """
         dropped: list[str] = []
         sheets = {s.name: s for s in req.document.sheets}
         cat_ids = {c.get("id") for c in self.catalog.categories()}
@@ -234,7 +244,8 @@ class MaterialImporter:
         return ImportChatResponse(
             message=str(args.get("message") or ""), questions=questions, mappings=mappings,
             patches=list(patches.values()), excluded=excluded, ready=ready, dropped=dropped,
-            prompt_version=self.prompts.version, model=f"{self.llm.name}:{self.llm.model}", tool_calls=calls,
+            prompt_version=self.prompts.version,
+            model=f"{c.provider or self.llm.name}:{c.model or self.llm.model}", tool_calls=calls,
         )
 
     @staticmethod
