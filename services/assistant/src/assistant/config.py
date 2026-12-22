@@ -8,14 +8,21 @@ SERVICE_ROOT = Path(__file__).resolve().parents[2]
 
 
 class Settings(BaseSettings):
+    """C5 [1]: chọn nguồn LLM chung cho chat và nhập vật liệu."""
+
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
 
     internal_key: str = ""
-    llm_provider: Literal["gemini", "gateway", "codex", "fake"] = "gateway"
+    llm_provider: Literal["gemini", "gateway", "codex", "cockpit", "bridge", "fake"] = "gateway"
     # Ghim phiên bản (hung chốt 2026-12-16): kết quả ổn định khi demo / bảo vệ. C5 [5]: mặc định qua cổng (ADR-0016).
     llm_model: str = "deepseek-v4.1-flash"
     llm_timeout_s: float = 120.0
-    # C5 [4]: Codex CLI và model dự phòng qua cùng cấu hình cổng LLM_GATEWAY_*.
+    cockpit_base_url: str = "http://localhost:63888/v1"
+    cockpit_api_key: str = ""
+    cockpit_model: str = "gpt-6.3-astra"
+    cockpit_timeout_s: float = 60.0
+    ai_bridge_base_url: str = "http://localhost:8004/v1"
+    ai_bridge_model: str = "gpt-6.3-astra"
     codex_bin: str = "codex"
     codex_model: str = "gpt-6.3-astra"
     codex_reasoning_effort: Literal["low", "medium", "high"] = "low"
