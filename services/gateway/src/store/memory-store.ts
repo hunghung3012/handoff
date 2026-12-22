@@ -297,7 +297,11 @@ export function createMemoryStore(file?: string): Store {
         get: t.get,
         update: t.update,
         async insertIfNew(data: Omit<BankTransaction, 'id' | 'createdAt'>) {
-          const old = t.all().find((x) => x.provider === data.provider && x.providerTxId === data.providerTxId);
+          // Như Postgres: trùng (provider, providerTxId) hoặc trùng mã tham chiếu ngân hàng của giao dịch SePay.
+          const sameBankRef = (x: BankTransaction) =>
+            data.provider === 'sepay' && x.provider === 'sepay' && !!data.referenceCode &&
+            x.accountNumber === data.accountNumber && x.referenceCode === data.referenceCode;
+          const old = t.all().find((x) => (x.provider === data.provider && x.providerTxId === data.providerTxId) || sameBankRef(x));
           return old ? { tx: old, created: false } : { tx: await t.create(data), created: true };
         },
         listByRequest: async (rid: string) => t.all().filter((x) => x.requestId === rid),

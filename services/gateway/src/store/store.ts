@@ -166,7 +166,7 @@ export interface Store {
   };
   /** G4: giao dịch ngân hàng từ webhook. */
   bankTransactions: {
-    /** Ghi nếu (provider, providerTxId) chưa có; có rồi → trả bản cũ, created=false (webhook gửi lại). */
+    /** Ghi nếu chưa có (provider, providerTxId) và chưa có mã tham chiếu ngân hàng trùng (SePay); có rồi → bản cũ, created=false. */
     insertIfNew(t: Omit<BankTransaction, 'id' | 'createdAt'>): Promise<{ tx: BankTransaction; created: boolean }>;
     get(id: string): Promise<BankTransaction | undefined>;
     listByRequest(requestId: string): Promise<BankTransaction[]>;

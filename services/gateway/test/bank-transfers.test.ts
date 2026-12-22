@@ -269,6 +269,11 @@ describe('G4: yêu cầu chuyển khoản + đối soát tự động', () => {
     d = (await app.inject({ url: `/v1/bank-transfers/${req.id}`, headers: THO })).json();
     expect(d.request.receivedVnd).toBe(1000000);
     expect(d.transactions).toHaveLength(1);
+    // Lớp 2: cùng mã giao dịch ngân hàng (referenceCode) nhưng SePay gửi với id khác (đồng bộ lại) → vẫn không cộng.
+    expect((await hook({ ...first, id: first.id + 999 })).json()).toEqual({ success: true });
+    d = (await app.inject({ url: `/v1/bank-transfers/${req.id}`, headers: THO })).json();
+    expect(d.request.receivedVnd).toBe(1000000);
+    expect(d.transactions).toHaveLength(1);
 
     await hook(sepay(req.code.toLowerCase(), 500000));
     d = (await app.inject({ url: `/v1/bank-transfers/${req.id}`, headers: THO })).json();
