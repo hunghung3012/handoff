@@ -11,6 +11,10 @@ import type { MaterialImport, MaterialImportFile } from '../../store/types.js';
 type Input = { name: string; data: Buffer };
 type NewFile = Omit<MaterialImportFile, 'id' | 'createdAt' | 'position'>;
 type Document = NonNullable<MaterialImport['document']>;
+/** C6 [3]: các file đã đọc nhưng chưa có lượt AI thành công được lưu trong aiState của phiên. */
+export type ImportAiState = NonNullable<MaterialImport['aiState']> & {
+  new_files?: { file_id: string; file_name: string }[];
+};
 const formats = new Map([
   ['xlsx', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'],
   ['csv', 'text/csv'], ['pdf', 'application/pdf'], ['png', 'image/png'],
@@ -114,12 +118,20 @@ export function importFilesService(
     });
   }
 
-  /** C6 [1]: thay đổi nguồn làm mất hiệu lực bảng đã kiểm và cách ghép cột trước đó. */
-  async function rebuild(s: Store, id: string, list: MaterialImportFile[], hash?: string) {
+  /** C6 [3]: thay nguồn thì dựng lại bảng, giữ các file mới qua nhiều đợt tải chồng nhau tới khi AI trả lời. */
+  async function rebuild(s: Store, id: string, list: MaterialImportFile[], change: { hash?: string; extracted?: string } = {}) {
+    const previous: ImportAiState | undefined = (await s.materialImports.get(id))?.aiState;
+    const fresh = new Set(previous?.new_files?.map((f) => f.file_id));
+    if (change.extracted) fresh.add(change.extracted);
+    const aiState: ImportAiState = {
+      mappings: [], patches: [], excluded: [],
+      new_files: list.filter((f) => fresh.has(f.id) && f.status === 'ready')
+        .map((f) => ({ file_id: f.id, file_name: f.name })),
+    };
     return s.materialImports.update(id, {
       filename: list.map((f) => f.name).join(', '), document: merged(list),
-      ...(hash !== undefined ? { fileSha256: hash } : {}),
-      rows: [], errors: [], ready: false, aiState: { mappings: [], patches: [], excluded: [] },
+      ...(change.hash !== undefined ? { fileSha256: change.hash } : {}),
+      rows: [], errors: [], ready: false, aiState,
       updatedAt: new Date().toISOString(),
     });
   }
@@ -162,7 +174,7 @@ export function importFilesService(
       const { updated, list, m } = await store.transaction(async (s) => {
         const updated = await s.materialImportFiles.update(f.id, patch);
         const list = await s.materialImportFiles.listByImport(id);
-        return { updated, list, m: await rebuild(s, id, list) };
+        return { updated, list, m: await rebuild(s, id, list, { extracted: f.id }) };
       });
       publish(uid, updated);
       startTurn(m, list);
@@ -204,7 +216,7 @@ export function importFilesService(
           let position = (list.at(-1)?.position ?? -1) + 1;
           const result = [];
           for (const row of records) result.push(await s.materialImportFiles.create({ ...row, position: position++ }));
-          await rebuild(s, id, [...list, ...result], !list.length && result.length === 1 ? sha256Hex(inputs[0]!.data) : '');
+          await rebuild(s, id, [...list, ...result], { hash: !list.length && result.length === 1 ? sha256Hex(inputs[0]!.data) : '' });
           return result;
         });
         turns.delete(id);
@@ -250,7 +262,7 @@ export function importFilesService(
         const { m, list } = await store.transaction(async (s) => {
           await s.materialImportFiles.remove(fileId);
           const list = await s.materialImportFiles.listByImport(id);
-          return { list, m: await rebuild(s, id, list, '') };
+          return { list, m: await rebuild(s, id, list, { hash: '' }) };
         });
         publish(uid, f, true);
         startTurn(m, list);

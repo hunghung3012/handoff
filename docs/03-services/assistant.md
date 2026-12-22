@@ -75,7 +75,7 @@ Ví dụ khi bật Codex và dự phòng qua gateway, máy tìm thấy CLI.
   "provider": "codex",
   "model": "gpt-6.3-astra",
   "prompts": "material-advisor/1.6.0",
-  "import_prompts": "material-import/1.5.0",
+  "import_prompts": "material-import/1.6.0",
   "configured": true,
   "fallback": {"provider": "gateway", "model": "deepseek-v4.1-flash"},
   "codex": {"found": true, "model": "gpt-6.3-astra", "effort": "low"}
@@ -146,9 +146,12 @@ Test giả lập nằm ở `tests/test_scope_guard.py`. Chạy riêng các ca d�
   `context.rooms[].condition` (B6, có khi thợ đã xác nhận tình trạng khu vực): `{confirmed_at, photos, defects[{label,
   name, photos, regions, max_confidence}]}`, chỉ lỗi thợ giữ tick. Prompt 1.6.0 (`workflow.md`, mục `gather` + Tình trạng khu vực):
   tin đầu tóm tắt phòng + số đo + tình trạng, hỏi kỹ cả hướng xử lý hiện trạng (chỉ dùng công việc có trong `works`, việc ngoài catalog chỉ nhắc), chốt qua `confirm_brief` trước khi gợi ý.
-- `POST /material-import/chat` (C6, [ADR-0013](../04-decisions/0013-ai-material-import-mapping.md)) `{document, history[], text?, event?, mappings[], patches[], excluded[], preview[]}` →
-  `{message, questions[], mappings[], patches[], excluded[], ready, dropped[], prompt_version, model}`. Bộ prompt riêng
-  `prompts/material_import/` (version 1.5.0). AI không trả bảng, không tự ra giá. Khi chưa có bảng, gửi
+- `POST /material-import/chat` (C6, [ADR-0013](../04-decisions/0013-ai-material-import-mapping.md)) `{document, new_files?, history[], text?, event?, mappings[], patches[], excluded[], preview[]}` →
+  `{scope, message, questions[], mappings[], patches[], excluded[], ready, dropped[], prompt_version, model}`.
+  `scope` là `in` hoặc `out`, kể cả khi lớp 1 chặn ngay và chỉ có `final` trên luồng NDJSON.
+  Bộ prompt `prompts/material_import/` (version 1.6.0) dùng `new_files: [{file_id, file_name}]` trong thẻ
+  `<import_data>` để xác nhận file mới một lần và đọc lại toàn bộ bảng. Mặc định danh sách rỗng.
+  AI không trả bảng, không tự ra giá. Khi chưa có bảng, gửi
   `document: {}`. Trợ lý trả lời câu hỏi về vật liệu, kết bằng lời mời tải file, giữ `ready=false` và các danh sách
   ghép cột, sửa ô, bỏ dòng rỗng. Khi có bảng từ hai dòng và chưa có cách ghép cột, trợ lý nhắc model một lần nếu thiếu `mappings`.
   Mỗi bảng trong `document.sheets` có thể kèm `file_id`, `file_name`, `table_index` (từ 0 trong từng file) và

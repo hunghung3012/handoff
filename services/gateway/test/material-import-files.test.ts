@@ -59,8 +59,146 @@ async function setup(python: Partial<PythonServices> = {}, env: Record<string, s
     });
   }
   const done = () => events.filter((e) => e.type === 'assistant.done').length;
-  return { app, store, files, id, path, url, get, remove, upload, events, others, done };
+  const message = (text: string) => app.inject({ method: 'POST', url: path + '/messages', headers: THO, payload: { text } });
+  return { app, store, files, id, path, url, get, remove, upload, events, others, done, message };
 }
+
+describe('C6 [3] lượt chat và lượt nền của phiên nhập', () => {
+  const hint = 'Anh/chị có thể tải lên file Excel, CSV, PDF hoặc ảnh chụp bảng giá để tôi hỗ trợ nhập vật liệu.';
+  const refusal = 'Mình chỉ hỗ trợ về vật liệu và nhập bảng giá vật liệu.';
+  const mapping = { sheet: 'BG', first_row: 1, columns: { name: 0, unit_price: 1 }, category_id: 'gach-lat-nen' };
+  const reply = {
+    message: 'Đã đọc bảng', questions: [], dropped: [], ready: true, scope: 'in',
+    mappings: [mapping], patches: [{ ref: 'BG!R1', field: 'brand', value: 'A' }], excluded: [],
+    prompt_version: 'material-import/test', model: 'fake',
+  };
+
+  it('chưa tải file vẫn chat và lưu gợi ý tải, bỏ qua bảng kể cả khi AI trả mappings', async () => {
+    const apply = vi.fn(fakePython.materialImportApply);
+    const answer = 'Sơn dùng đơn vị lít. ' + hint;
+    const ai = vi.fn<PythonServices['assistantMaterialImportStream']>(async (_, emit) => {
+      emit({ type: 'text', delta: 'Sơn dùng đơn vị lít.' });
+      return { ...reply, message: answer };
+    });
+    const { app, id, message, events, others, store, get, path } = await setup({
+      assistantMaterialImportStream: ai, materialImportApply: apply,
+    });
+    const question = 'Sơn dùng đơn vị nào?';
+    const r = await message(question);
+    expect(r.statusCode).toBe(200);
+    expect(r.json()).toMatchObject({
+      ready: false, rows: [], hasSource: false, stats: { total: 0, ok: 0 },
+      messages: [{ role: 'user', text: question }, { role: 'assistant', text: answer }],
+    });
+    expect((await get(path)).json().messages).toEqual(r.json().messages);
+    expect(ai.mock.calls[0]![0]).toMatchObject({ text: question, history: [], document: { kind: 'empty', sheets: [] }, new_files: [] });
+    expect((await store.materialImports.get(id))?.aiState).toBeUndefined();
+    expect(apply).not.toHaveBeenCalled();
+    expect(events).toMatchObject([
+      { type: 'assistant.progress', scope: 'import', importId: id, event: { type: 'text' } },
+      { type: 'assistant.done', scope: 'import', importId: id },
+    ]);
+    expect(others).toEqual([]);
+    await app.close();
+  });
+
+  it('tải thêm giữa cuộc trò chuyện: lượt nền nhận lịch sử và toàn bộ bảng, chỉ báo file mới đúng một lần', async () => {
+    const ai = vi.fn(fakePython.assistantMaterialImport);
+    const { app, id, message, upload, remove, done, events, get, path } = await setup({ assistantMaterialImport: ai });
+    await message('Cần chuẩn bị gì?');
+    const [a] = (await upload(['a.csv'])).json().items;
+    await vi.waitFor(() => expect(done()).toBe(2));
+    expect(ai.mock.calls[1]![0]).toMatchObject({
+      event: 'start', new_files: [{ file_id: a.id, file_name: a.name }],
+      history: [{ role: 'user', text: 'Cần chuẩn bị gì?' }, { role: 'assistant' }],
+    });
+    events.length = 0;
+    const [b] = (await upload(['b.pdf'])).json().items;
+    await vi.waitFor(() => expect(done()).toBe(1));
+    const merged = { kind: 'merged', sheets: [{ file_id: a.id, name: '[1] BG' }, { file_id: b.id, name: '[2] BG' }] };
+    expect(ai.mock.calls[2]![0]).toMatchObject({
+      event: 'start', document: merged, new_files: [{ file_id: b.id, file_name: b.name }],
+    });
+    expect(events.map((e) => e.type === 'import.file' ? e.file.status : e.type === 'assistant.progress' ? e.event.key ?? e.event.block : e.type))
+      .toEqual(['uploaded', 'extracting', 'ready', 'read', 'import_table', 'read', 'apply', 'apply', 'assistant.done']);
+    const progress = events.filter((e) => e.type === 'assistant.progress');
+    expect(progress.map((e) => e.seq)).toEqual([1, 2, 3, 4, 5]);
+    expect(events.at(-1)).toMatchObject({ scope: 'import', importId: id, turnId: progress[0]!.turnId });
+    expect((await get(path)).json().messages).toHaveLength(4);
+    await message('Kiểm tra lại');
+    expect(ai.mock.calls[3]![0]).toMatchObject({ document: merged, new_files: [], text: 'Kiểm tra lại' });
+    await remove(b.id);
+    await vi.waitFor(() => expect(done()).toBe(3));
+    expect(ai.mock.calls[4]![0]).toMatchObject({ new_files: [], document: { sheets: [{ file_id: a.id }] } });
+    await app.close();
+  });
+
+  it('lượt nền bị chặn vẫn báo xong, lượt chat kế tiếp nhận lại file chưa xử lý', async () => {
+    const apply = vi.fn(fakePython.materialImportApply);
+    const ai = vi.fn<PythonServices['assistantMaterialImportStream']>()
+      .mockImplementationOnce(async (_, emit) => {
+        emit({ type: 'thinking', delta: 'Đang đọc' });
+        emit({ type: 'blocked', message: refusal });
+        return { ...reply, scope: 'out', message: refusal };
+      })
+      .mockResolvedValue({ ...reply, message: 'Tôi đã nhận thêm file a.csv.' });
+    const { app, upload, done, events, get, path, message } = await setup({
+      assistantMaterialImportStream: ai, materialImportApply: apply,
+    });
+    const [file] = (await upload(['a.csv'])).json().items;
+    await vi.waitFor(() => expect(done()).toBe(1));
+    expect(events.slice(-3)).toMatchObject([
+      { type: 'assistant.progress', event: { type: 'thinking' } },
+      { type: 'assistant.progress', event: { type: 'blocked', message: refusal } },
+      { type: 'assistant.done' },
+    ]);
+    expect(apply).not.toHaveBeenCalled();
+    expect((await get(path)).json()).toMatchObject({ messages: [{ role: 'assistant', text: refusal }], rows: [], ready: false });
+    expect((await message('Ghép lại bảng')).json().rows).toHaveLength(1);
+    expect(ai.mock.calls[1]![0]).toMatchObject({
+      new_files: [{ file_id: file.id, file_name: file.name }], mappings: [], patches: [], excluded: [],
+    });
+    expect(apply).toHaveBeenCalledOnce();
+    await app.close();
+  });
+
+  it.each(['final', 'blocked'])('từ chối qua %s: lưu lời cuối, giữ nguyên cách ghép và bảng, không lưu suy nghĩ', async (kind) => {
+    const apply = vi.fn(fakePython.materialImportApply);
+    const { app, store, id, upload, done, message, events, others } = await setup({
+      materialImportApply: apply,
+      assistantMaterialImportStream: async (body, emit) => {
+        if (!('text' in (body as object))) return reply;
+        if (kind === 'blocked') {
+          emit({ type: 'thinking', delta: 'Suy nghĩ tạm' });
+          emit({ type: 'blocked', message: refusal });
+        }
+        return { ...reply, scope: kind === 'final' ? 'out' : undefined, message: refusal,
+          mappings: [], patches: [], excluded: ['BG!R1'], questions: [{ text: 'Bỏ qua' }] };
+      },
+    });
+    await upload(['a.csv']);
+    await vi.waitFor(() => expect(done()).toBe(1));
+    const before = await store.materialImports.get(id);
+    expect(before?.rows).toHaveLength(1);
+    events.length = 0;
+    const res = await message('Kể chuyện cười');
+    expect(res.statusCode).toBe(200);
+    expect(res.json().messages.at(-1)).toEqual({ role: 'assistant', text: refusal, at: expect.any(String) });
+    const after = await store.materialImports.get(id);
+    expect(after?.aiState).toEqual(before?.aiState);
+    expect(after?.rows).toEqual(before?.rows);
+    expect(after?.ready).toBe(false);
+    expect(JSON.stringify(after)).not.toContain('Suy nghĩ tạm');
+    expect(apply).toHaveBeenCalledOnce();
+    const progress = events.filter((e) => e.type === 'assistant.progress');
+    expect(progress.map((e) => e.event)).toEqual(kind === 'blocked' ? [
+      { type: 'thinking', delta: 'Suy nghĩ tạm' }, { type: 'blocked', message: refusal },
+    ] : []);
+    expect(events.at(-1)).toMatchObject({ type: 'assistant.done', scope: 'import', importId: id });
+    expect(others).toEqual([]);
+    await app.close();
+  });
+});
 
 describe('C6 [1] phiên AI nhiều file', () => {
   it('trả bản gốc trước extract, chỉ chủ nhận tiến trình, AI và /source dùng cùng bảng gộp', async () => {
@@ -135,7 +273,9 @@ describe('C6 [1] phiên AI nhiều file', () => {
   });
 
   it('lỗi đọc riêng từng file ảnh, giữ bản gốc và vẫn chạy AI với bảng đọc được', async () => {
+    const ai = vi.fn(fakePython.assistantMaterialImport);
     const { app, get, upload, path, url, events, done } = await setup({
+      assistantMaterialImport: ai,
       materialImportExtract: async ({ filename }) => {
         if (filename.endsWith('.csv')) return doc;
         throw new AppError('VALIDATION_ERROR', 'Chưa đọc được ảnh');
@@ -145,6 +285,7 @@ describe('C6 [1] phiên AI nhiều file', () => {
     expect(res.statusCode).toBe(201);
     await vi.waitFor(() => expect(done()).toBe(1));
     const list = (await get(url)).json().items;
+    expect(ai.mock.calls[0]![0]).toMatchObject({ new_files: [{ file_id: list[3].id, file_name: 'd.csv' }] });
     for (const f of list.slice(0, 3)) {
       expect(f).toMatchObject({ status: 'failed', error: 'Chưa đọc được ảnh', thumbnail_url: expect.any(String) });
     }
@@ -217,6 +358,9 @@ describe('C6 [1] phiên AI nhiều file', () => {
     pause.release();
     await vi.waitFor(() => expect(done()).toBe(1));
     expect(ai).toHaveBeenCalledOnce();
+    expect(ai).toHaveBeenCalledWith(expect.objectContaining({
+      new_files: list.map((f: { id: string; name: string }) => ({ file_id: f.id, file_name: f.name })),
+    }));
     expect((await get(path)).json()).toMatchObject({
       ready: true, rows: [{ ref: '[1] BG!R1', name: list[0].name }, { ref: '[2] BG!R1', name: list[1].name }],
     });

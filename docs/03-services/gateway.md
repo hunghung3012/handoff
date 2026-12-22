@@ -13,14 +13,26 @@ của **thợ** qua cùng `ChatHub`: `{type:"assistant.progress", scope:"chat", 
 (`event` = `status` / `thinking` / `text` / `pending` / `blocked` của assistant, `text` và `thinking` gom 100 ms), hết lượt (xong
 hoặc lỗi) `{type:"assistant.done", scope, conversationId, turnId}`. POST `/v1/assistant/conversations/:id/messages` trả
 và lưu y như trước (WS chỉ để xem trước). Khách không nhận sự kiện trợ lý.
-Nhập vật liệu qua AI (C6) dùng y như vậy với `scope:"import"`, `importId` (NDJSON `/material-import/chat/stream`), thêm
-bước `status` "Đang kiểm giá" lúc estimator dựng bảng; cả lượt đầu (tải file lên) lẫn các lượt sau.
+Nhập vật liệu qua AI (C6) dùng y như vậy với `scope:"import"`, `importId` (NDJSON `/material-import/chat/stream`).
+Chỉ gửi trạng thái "Đang kiểm giá" khi gọi estimator dựng bảng.
 
 Khi assistant chặn một lượt đã phát tiến trình, gateway đẩy hết phần đang gom rồi chuyển nguyên
 `event: {"type":"blocked","message":"<câu từ chối>"}` qua WebSocket. App cần bỏ chữ tạm và khung suy nghĩ
-của đúng `turnId`, chỉ hiện câu từ chối, kể cả khi sau đó có bước kiểm giá của luồng nhập.
+của đúng `turnId` và chỉ hiện câu từ chối.
 `blocked` không kết thúc luồng. Gateway vẫn đọc `final` để lưu tin trợ lý và gửi `assistant.done` khi xong.
 Các sự kiện tiến trình, kể cả `thinking`, chỉ đi qua bộ nhớ tạm và WebSocket, không ghi vào lịch sử.
+
+### Lượt nhập vật liệu (C6 [3])
+
+- `POST /v1/me/materials/imports/:id/messages` nhận `{"text":"Sơn dùng đơn vị nào?"}` và trả phiên đã cập nhật.
+  Khi chưa có dữ liệu, assistant trả lời về vật liệu kèm gợi ý tải file. Gateway lưu tin người dùng và lời cuối,
+  bỏ qua `materialImportApply`, giữ `rows: []` và `ready: false`.
+- Sau khi mọi file đã đọc xong, nếu có tài liệu, lượt nền gửi `event: "start"`, lịch sử, toàn bộ bảng hiện tại
+  và `new_files: [{file_id, file_name}]`. Danh sách này chỉ gồm file mới đọc thành công, theo thứ tự tải,
+  không lặp theo số bảng. Gateway giữ danh sách trong `aiState` đến khi lưu kết quả hợp lệ, loại file đã xoá.
+  Các sự kiện `import.file` đi trước `assistant.progress`. Sau khi lưu kết quả hoặc lỗi, gateway phát `assistant.done`.
+- Nếu nhận `blocked` hoặc `final.response.scope="out"`, gateway lưu câu từ chối như tin AI, giữ bảng và
+  trạng thái ghép cột, sửa ô, bỏ dòng trước đó. Lượt này không gọi estimator và trả `ready: false`.
 
 Chạy: `pnpm dev` (port 8080). Test: `pnpm test`. Kiểu: `pnpm typecheck`.
 

@@ -95,6 +95,8 @@ def test_layer_one_stops_before_agent(monkeypatch, catalog, path, text, stream):
     assert "scope_check" in system and text in messages[0].text
     assert tools == [SCOPE_CHECK] and tools[0].short_output
     assert not result.get("proposal") and not result.get("ready")
+    if path == IMPORT:
+        assert result["scope"] == "out"
 
 
 @pytest.mark.parametrize("path", REFUSALS)
@@ -127,7 +129,7 @@ def test_layer_two_discards_reply(monkeypatch, catalog, path, stream, scope):
     if path == ADVISOR:
         assert result["proposal"] is None and result["stage"] == "review" and result["observations"] is None
     else:
-        assert result["mappings"][0]["columns"] == MAPPING["columns"]
+        assert result["scope"] == "out" and result["mappings"][0]["columns"] == MAPPING["columns"]
         assert result["patches"][0]["value"] == "A" and not result["excluded"] and not result["ready"]
 
 

@@ -9,7 +9,7 @@ import { fold } from '../../shared/text.js';
 import type { AssistantStreamEvent } from '../../clients/python.js';
 import type { ImportRow, MaterialImport } from '../../store/types.js';
 import { catalogService, recordPrice } from '../catalog/catalog.service.js';
-import { importFilesService } from './import-files.js';
+import { importFilesService, type ImportAiState } from './import-files.js';
 
 export const MessageBody = z.object({ text: z.string().trim().min(1).max(2000) });
 export const CommitBody = z.object({
@@ -17,8 +17,8 @@ export const CommitBody = z.object({
   skipRefs: z.array(z.string()).max(1000).default([]),
 });
 
-type AiState = { mappings: unknown[]; patches: unknown[]; excluded: string[] };
-type AssistantReply = AiState & {
+type AssistantReply = NonNullable<MaterialImport['aiState']> & {
+  scope?: 'in' | 'out';
   message: string;
   questions: { id: string; text: string; options: string[] }[];
   ready: boolean;
@@ -76,19 +76,42 @@ export function materialImportsService(deps: Deps, log: FastifyBaseLogger) {
     }
   }
 
+  /** C6 [3]: mọi lượt lưu lời nhắn cuối, chỉ dựng bảng khi có dữ liệu và lượt được phép. */
   async function aiTurnInner(m: MaterialImport, onEvent: (e: AssistantStreamEvent) => void, text?: string): Promise<Partial<MaterialImport>> {
     const now = new Date().toISOString();
-    const state: AiState = m.aiState ?? { mappings: [], patches: [], excluded: [] };
+    const state: ImportAiState = m.aiState ?? { mappings: [], patches: [], excluded: [] };
+    let blocked = false;
     const reply = (await python.assistantMaterialImportStream({
       region: 'ha-noi',
       document: await files.assistantDocument(m),
       history: m.messages.map((x) => ({ role: x.role, text: x.text })),
       ...(text ? { text } : { event: 'start' }),
-      ...state,
+      ...state, new_files: state.new_files ?? [],
       preview: m.rows.map((r) => ({ ref: r.ref, name: r.name, category_id: r.categoryId, unit_price_vnd: r.unitPriceVnd, issues: r.issues, notes: r.notes })),
       preview_total: m.rows.length,
       preview_ok: m.rows.filter((r) => r.ok).length,
-    }, onEvent)) as AssistantReply;
+    }, (event) => {
+      if (event.type === 'blocked') blocked = true;
+      onEvent(event);
+    })) as AssistantReply;
+    // Lớp 1 có thể chặn ngay, khi đó stream chỉ có final.
+    const refused = blocked || reply.scope === 'out';
+    const turn: Partial<MaterialImport> = {
+      promptVersion: reply.prompt_version,
+      model: reply.model,
+      messages: [
+        ...m.messages,
+        ...(text ? [{ role: 'user' as const, text, at: now }] : []),
+        {
+          role: 'assistant', text: reply.message, at: new Date().toISOString(),
+          ...(!refused && reply.questions.length ? { questions: reply.questions } : {}),
+          ...(!refused && reply.dropped.length ? { dropped: reply.dropped } : {}),
+        },
+      ],
+      updatedAt: new Date().toISOString(),
+    };
+    if (refused || !m.document?.sheets.some((s) => s.rows.length)) return { ...turn, ready: false };
+
     onEvent({ type: 'status', key: 'apply', text: 'Đang kiểm giá', state: 'running' });
     const userTexts = [...m.messages.filter((x) => x.role === 'user').map((x) => x.text), ...(text ? [text] : [])];
     const applied = camelize<{ rows: ImportRow[] }>(
@@ -102,25 +125,12 @@ export function materialImportsService(deps: Deps, log: FastifyBaseLogger) {
     );
     onEvent({ type: 'status', key: 'apply', text: 'Đang kiểm giá', state: 'done', detail: `${applied.rows.filter((r) => r.ok).length}/${applied.rows.length} dòng` });
     return {
+      ...turn,
       errors: [],
       aiState: { mappings: reply.mappings, patches: reply.patches, excluded: reply.excluded },
       rows: applied.rows,
       /** C6 [3]: chặn ready=true khi chưa có dòng nào nhập được. */
       ready: reply.ready && applied.rows.some((r) => r.ok),
-      promptVersion: reply.prompt_version,
-      model: reply.model,
-      messages: [
-        ...m.messages,
-        ...(text ? [{ role: 'user' as const, text, at: now }] : []),
-        {
-          role: 'assistant' as const,
-          text: reply.message,
-          at: new Date().toISOString(),
-          ...(reply.questions.length ? { questions: reply.questions } : {}),
-          ...(reply.dropped.length ? { dropped: reply.dropped } : {}),
-        },
-      ],
-      updatedAt: new Date().toISOString(),
     };
   }
 

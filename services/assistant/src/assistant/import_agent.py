@@ -125,9 +125,17 @@ class PreviewRow(BaseModel):
     notes: list[str] = []
 
 
+class NewFile(BaseModel):
+    """C6 [3]: file vừa đọc thành công, một mục cho mỗi file dù có nhiều bảng."""
+
+    file_id: str
+    file_name: str
+
+
 class ImportChatRequest(BaseModel):
     region: str = "ha-noi"
     document: Document = Field(default_factory=Document)
+    new_files: list[NewFile] = []
     history: list[Turn] = []
     text: str | None = Field(default=None, max_length=4000)
     event: Literal["start"] | None = None
@@ -140,6 +148,8 @@ class ImportChatRequest(BaseModel):
 
 
 class ImportChatResponse(BaseModel):
+    # C6 [3]: lớp 1 có thể chỉ gửi final, gateway cần biết có được dựng lại bảng không.
+    scope: Literal["in", "out"] = "in"
     message: str
     questions: list[ImportQuestion] = []
     #: trạng thái sau lượt này (đã gộp với trạng thái cũ)
@@ -211,6 +221,7 @@ class MaterialImporter:
             f"## Tài liệu\n{data_block('document', _doc_block(req.document))}\n\n"
         )
         state_data = (
+            f"## new_files\n{json.dumps([f.model_dump() for f in req.new_files], ensure_ascii=False)}\n\n"
             f"## Nhóm vật liệu\n{json.dumps(cats, ensure_ascii=False)}\n\n"
             f"## Trạng thái hiện tại\n{json.dumps(state, ensure_ascii=False)}\n\n"
             f"## Kết quả dựng bảng\n{json.dumps(preview, ensure_ascii=False)}"
@@ -219,8 +230,8 @@ class MaterialImporter:
 
     def _messages(self, req: ImportChatRequest) -> list[Message]:
         msgs = [Message(role=t.role, text=t.text) for t in req.history[-20:]]
-        uploaded = req.event == "start" and req.document.has_rows
-        user = req.text or ("[Người dùng vừa tải tài liệu lên, hãy đọc và ghép cột]" if uploaded else "[Tiếp tục]")
+        rebuild = req.event == "start" and req.document.has_rows
+        user = req.text or ("[Hãy đọc tài liệu hiện tại và ghép cột]" if rebuild else "[Tiếp tục]")
         msgs.append(Message(role="user", text=f"{self._context(req)}\n\nNgười dùng: {user}"))
         return msgs
 
@@ -230,7 +241,7 @@ class MaterialImporter:
         if em:
             em.blocked(self.prompts.refusal)
         return ImportChatResponse(
-            message=self.prompts.refusal, mappings=req.mappings, patches=req.patches, excluded=req.excluded,
+            scope="out", message=self.prompts.refusal, mappings=req.mappings, patches=req.patches, excluded=req.excluded,
             prompt_version=self.prompts.version, model=f"{c.provider or self.llm.name}:{c.model or self.llm.model}",
             tool_calls=calls,
         )
