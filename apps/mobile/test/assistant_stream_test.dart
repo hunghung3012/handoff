@@ -190,9 +190,9 @@ void main() {
       final rt = FakeChatRealtime();
       await t.pumpWidget(uiApp(AssistantChatScreen(projectId: 'p1', repo: repo, tasks: BackgroundTasks(), realtime: rt)));
       await t.pumpAndSettle();
-      await t.enterText(find.byKey(const Key('chat-input')), 'Phòng khách lát gạch vân đá');
+      await t.enterText(find.byKey(const Key('ai-input')), 'Phòng khách lát gạch vân đá');
       await t.pump();
-      await t.tap(find.byKey(const Key('send')));
+      await t.tap(find.byKey(const Key('ai-send')));
       await t.pump();
       return (repo, rt);
     }
@@ -224,6 +224,22 @@ void main() {
       expect(find.byKey(const Key('result-current')), findsOneWidget);
       expect(find.byKey(const Key('ai-skeleton-table')), findsNothing);
       expect(find.byKey(const Key('ai-steps')), findsNothing);
+      await t.pumpAndSettle();
+    });
+
+    testWidgets('C6 [6]: bị chặn ngoài phạm vi giữa chừng: chữ đã hiện biến mất, chỉ còn lời từ chối', (t) async {
+      final (repo, rt) = await open(t);
+      rt.emit(progress(1, {'type': 'text', 'delta': 'Bài thơ mùa xuân'}));
+      await t.pump();
+      await t.pump(const Duration(milliseconds: 300));
+      expect(find.textContaining('Bài thơ', findRichText: true), findsWidgets);
+      rt.emit(progress(2, {'type': 'blocked', 'message': 'Mình chỉ hỗ trợ gợi ý vật liệu cho dự án.'}));
+      await t.pump();
+      await t.pump(const Duration(milliseconds: 300));
+      expect(find.textContaining('Bài thơ', findRichText: true), findsNothing);
+      expect(find.textContaining('Mình chỉ hỗ trợ', findRichText: true), findsOneWidget);
+      repo.reply();
+      rt.emit(doneEv());
       await t.pumpAndSettle();
     });
 

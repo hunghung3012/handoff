@@ -116,10 +116,12 @@ danh sách "Đã thử" của khu vực. Ảnh mẫu tải thẳng từ gateway 
 
 ## Trợ lý AI vật liệu (C5)
 `features/assistant/`: `AssistantChatScreen`, `ProposalEditorScreen`, `ProposalsTab` (khách xem bản đã chốt).
-- `InquiryAnswerForm` (`presentation/widgets/inquiry_answer_form.dart`): thay chip gửi ngay ở tin `inquiry` mới nhất
-  bằng chọn / bỏ chọn (`Question.multi = true` cho chọn nhiều, `false` chọn 1), chip `"Khác…"` mở ô nhập 1 dòng, và nút
-  `"Gửi trả lời"` gửi gộp các câu (câu chưa chọn ghi `"(chưa trả lời)"`). Riêng câu `confirm_brief` và `image` vẫn bấm
-  là gửi ngay. Test: `test/assistant_test.dart`.
+- C6 [6]: màn chat dùng bộ khung chat AI chung (`AiChatScaffold`, `AiMessageBubble`, `AiQuestionBlock`, `AiComposer`,
+  `AiLiveTurn`, `AiResultCard`), cùng giao diện với nhập vật liệu qua AI. Câu hỏi ở tin AI cuối: chip chọn / bỏ chọn
+  (`Question.multi`), `"Khác…"` gõ ở ô nhập dưới cùng (ghi trả lời cho câu đó, chưa gửi), nút `"Gửi trả lời (x/y)"`
+  gửi gộp (câu chưa chọn ghi `"(chưa trả lời)"`). Riêng `confirm_brief` và `image` bấm là gửi ngay. Dòng 📍 vị trí là
+  `header` của `AiComposer`, 📎 gửi ảnh. Bị chặn ngoài phạm vi (`blocked`) thì bubble tạm chỉ còn lời từ chối.
+  `InquiryAnswerForm` cũ đã bỏ. Test: `test/assistant_test.dart`.
 - Trả lời dần (ADR-0017): `AssistantTurnController` nghe `ChatRealtime` (socket dùng chung, lọc `assistant.*` +
   `conversationId`, bỏ `seq` cũ / lượt khác). Lúc chờ, chỗ 3 chấm đổi thành bubble tạm: `AiProgressSteps` →
   `AiThinkingPanel` → `AiStreamingText` → `AiSkeletonTable` / `AiSkeletonChoices` (khi có `pending`); response về thì

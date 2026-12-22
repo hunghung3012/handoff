@@ -13,7 +13,6 @@ import '../data/assistant_repository.dart';
 import '../domain/assistant.dart';
 import 'assistant_turn_controller.dart';
 import 'proposal_editor_screen.dart';
-import 'widgets/inquiry_answer_form.dart';
 
 part 'widgets/chat_widgets.dart';
 part 'widgets/history_sheet.dart';
@@ -34,10 +33,9 @@ Future<List<ProposalLine>?> openAssistantChat(BuildContext context, String proje
       ),
     );
 
-/// C5 (thợ): chat AI gợi ý vật liệu, chép giao diện + luồng màn chat của app cũ (chatting_page):
-/// đầu trang ‹ + tiêu đề, màn trống có gợi ý bắt đầu, tin thợ là bong bóng xanh bên phải, tin AI là chữ thường
-/// (câu hỏi gạch đầu dòng), kết quả là 1 thẻ có nút "Xem danh sách" (app cũ: Review estimate), đang trả lời thì
-/// hiện khung nhấp nháy, dưới cùng là dòng vị trí + ô nhập bo tròn 📎 / gửi.
+/// C5 (thợ): chat AI gợi ý vật liệu. C6 [6]: dùng bộ khung chat AI chung (`common/widgets/ai/chat/`) như màn nhập
+/// vật liệu qua AI: bong bóng có avatar, câu hỏi trong bong bóng (chip chọn, "Khác…" gõ ở ô chat dưới cùng, nút
+/// "Gửi trả lời (x/y)"), lượt đang chạy, thẻ kết quả "Xem danh sách", dòng 📍 vị trí + 📎 ảnh ở ô nhập.
 /// Lịch sử: mở lại cuộc chat gần nhất của dự án (gateway lưu); nút đồng hồ mở danh sách cuộc cũ / cuộc mới.
 /// AI không ra số tiền (AGENTS.md luật 4): thẻ chỉ đếm vật liệu, tiền do estimator tính khi áp vào dự toán.
 class AssistantChatScreen extends StatefulWidget {
@@ -75,6 +73,7 @@ class _AssistantChatScreenState extends State<AssistantChatScreen> {
   late final _repo = widget.repo ?? getIt<AssistantRepository>();
   late final _tasks = widget.tasks ?? getIt<BackgroundTasks>();
   final _input = TextEditingController();
+  final _focus = FocusNode();
   final _scroll = ScrollController();
   Conversation? _c;
 
@@ -88,6 +87,12 @@ class _AssistantChatScreenState extends State<AssistantChatScreen> {
 
   /// C5 [6]: tin AI vừa thay bubble tạm (hiện dần).
   String? _arrivedId;
+
+  /// C6 [6]: đáp án đang chọn cho câu hỏi của tin AI cuối (theo id câu), kể cả câu tự gõ qua "Khác…".
+  final Map<String, Set<String>> _answers = {};
+
+  /// C6 [6]: câu đang trả lời "Khác…" ở ô nhập.
+  String? _otherFor;
 
   /// C5 [6]: lượt AI đang chạy (bước, suy nghĩ, chữ, khối sắp có) từ WebSocket.
   late final _turn = AssistantTurnController(widget.realtime ?? getIt<ChatRealtime>());
@@ -108,6 +113,7 @@ class _AssistantChatScreenState extends State<AssistantChatScreen> {
       ..removeListener(_onTurn)
       ..dispose();
     _input.dispose();
+    _focus.dispose();
     _scroll.dispose();
     super.dispose();
   }
@@ -148,6 +154,7 @@ class _AssistantChatScreenState extends State<AssistantChatScreen> {
     setState(() {
       _loading = false;
       if (r case Ok(:final value)) _c = value;
+      _clearAnswers();
     });
     if (r case Err(:final error)) context.toast(error.message);
     _toBottom(jump: true);
@@ -157,7 +164,13 @@ class _AssistantChatScreenState extends State<AssistantChatScreen> {
     _c = null;
     _pending = null;
     _input.clear();
+    _clearAnswers();
   });
+
+  void _clearAnswers() {
+    _answers.clear();
+    _otherFor = null;
+  }
 
   Future<void> _showHistory() async {
     unawaited(_loadHistory());
@@ -186,6 +199,7 @@ class _AssistantChatScreenState extends State<AssistantChatScreen> {
       _pending = null;
       if (r case Ok(:final value)) {
         _c = value;
+        _clearAnswers();
         _history = [
           value,
           for (final h in _history)
@@ -300,6 +314,168 @@ class _AssistantChatScreenState extends State<AssistantChatScreen> {
     if (ok) await _apply(() => _repo.finalize(c.id), typing: false);
   }
 
+  /// Câu hỏi của tin AI cuối còn trả lời được (không đang chạy, cuộc chưa chốt).
+  List<Question> get _liveQuestions {
+    final c = _c;
+    if (c == null || c.finalized || _typing || _pending != null) return const [];
+    final last = c.messages.lastOrNull;
+    if (last == null || last.isUser) return const [];
+    return [
+      for (final x in last.contents)
+        if (x is InquiryContent) ...x.questions,
+    ];
+  }
+
+  static bool _instant(Question q) => q.id == 'confirm_brief' || q.id == 'image';
+
+  /// Ô nhập: đang "Khác…" thì ghi trả lời cho câu đó (chưa gửi); còn lại gửi tin tự do.
+  void _submit(String text) {
+    final t = text.trim();
+    final q = _liveQuestions.where((q) => q.id == _otherFor).firstOrNull;
+    if (q == null) {
+      _send(text: t);
+      return;
+    }
+    setState(() {
+      // Câu chọn nhiều giữ các lựa chọn có sẵn, thay câu tự gõ cũ; câu chọn 1 chỉ còn câu tự gõ.
+      final keep = q.multi ? (_answers[q.id] ?? const <String>{}).where(q.options.contains).toSet() : <String>{};
+      if (t.isNotEmpty) keep.add(t);
+      if (keep.isEmpty) {
+        _answers.remove(q.id);
+      } else {
+        _answers[q.id] = keep;
+      }
+      _otherFor = null;
+    });
+    _input.clear();
+  }
+
+  /// Gửi 1 tin, mỗi câu thường 1 dòng "câu hỏi đáp án" (chưa chọn thì "(chưa trả lời)") như C5 [4].
+  void _sendAnswers(List<Question> qs) {
+    final lines = [
+      for (final q in qs)
+        if (!_instant(q))
+          switch (_answers[q.id]) {
+            final a? when a.isNotEmpty => '${q.text} ${a.join(', ')}',
+            _ => '${q.text} (chưa trả lời)',
+          },
+    ];
+    if (lines.isNotEmpty) _send(text: lines.join('\n'));
+  }
+
+  List<Widget> _questionBlocks(List<Question> questions, {required bool live}) {
+    final regular = questions.where((q) => !_instant(q)).toList();
+    final answered = regular.where((q) => _answers[q.id]?.isNotEmpty ?? false).length;
+    return [
+      for (final q in questions)
+        AiQuestionBlock(
+          key: ValueKey('q-${q.id}'),
+          text: q.text,
+          options: q.options,
+          multi: q.multi,
+          selected: live ? (_answers[q.id] ?? const {}) : const {},
+          onChanged: !live
+              ? null
+              : _instant(q)
+              // Xác nhận yêu cầu / ảnh: bấm là gửi ngay.
+              ? (v) => v.isEmpty ? null : _send(text: v.first)
+              : (v) => setState(() {
+                  if (v.isEmpty) {
+                    _answers.remove(q.id);
+                  } else {
+                    _answers[q.id] = v;
+                  }
+                  if (_otherFor == q.id) _otherFor = null;
+                }),
+          onOther: live && !_instant(q)
+              ? () {
+                  setState(() => _otherFor = q.id);
+                  _input.text =
+                      (_answers[q.id] ?? const <String>{}).where((v) => !q.options.contains(v)).firstOrNull ?? '';
+                  _focus.requestFocus();
+                }
+              : null,
+          otherActive: live && _otherFor == q.id,
+        ),
+      if (live && regular.isNotEmpty)
+        Align(
+          alignment: Alignment.centerLeft,
+          child: FilledButton.icon(
+            key: const Key('answer-submit'),
+            style: FilledButton.styleFrom(backgroundColor: ColorName.primary),
+            onPressed: answered == 0 ? null : () => _sendAnswers(questions),
+            icon: Icon(Icons.send_rounded, size: 16.sp),
+            label: Text('Gửi trả lời ($answered/${regular.length})'),
+          ),
+        ),
+    ];
+  }
+
+  Widget _message(ChatMessage m, {required bool latest, required bool currentResult}) {
+    if (m.isUser) {
+      return AiMessageBubble(
+        key: ValueKey(m.id),
+        fromUser: true,
+        text: m.text ?? _eventText[m.event] ?? '',
+        children: [if (m.photo case final p?) _UserPhoto(photo: p)],
+      );
+    }
+    final live = latest && !_typing && !(_c?.finalized ?? false);
+    final texts = [
+      for (final x in m.contents)
+        if (x is TextContent) x.text,
+    ];
+    final inside = <Widget>[];
+    final cards = <Widget>[];
+    for (final x in m.contents) {
+      switch (x) {
+        case TextContent():
+          break;
+        case ObservationContent(:final text):
+          inside.add(
+            AppText(
+              'Ảnh: $text',
+              textColor: ColorName.gray77,
+              fontStyle: FontStyle.italic,
+              textAlign: TextAlign.left,
+              maxLines: null,
+            ),
+          );
+        case InquiryContent(:final questions):
+          inside.addAll(_questionBlocks(questions, live: live));
+        case ImageOfferContent(:final options) when live:
+          inside.add(
+            _ImageOffer(
+              options: options,
+              onPick: (yes) => yes ? _apply(() => _repo.image(_c!.id)) : _send(event: 'image_declined'),
+            ),
+          );
+        case ImageOfferContent():
+          break;
+        case ImageContent(:final image, :final caption, :final placeholder):
+          inside.add(_GeneratedImage(image: image, caption: caption, placeholder: placeholder));
+        case MaterialsContent(:final items, :final dropped):
+          cards.add(
+            _ResultCard(
+              items: items,
+              dropped: dropped,
+              current: currentResult,
+              location: widget.location,
+              onReview: _review,
+            ),
+          );
+      }
+    }
+    return Column(
+      key: ValueKey(m.id),
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (texts.isNotEmpty || inside.isNotEmpty) AiMessageBubble(text: texts.join('\n\n'), children: inside),
+        ...cards,
+      ],
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final c = _c;
@@ -309,75 +485,61 @@ class _AssistantChatScreenState extends State<AssistantChatScreen> {
     for (final (i, m) in messages.indexed) {
       if (m.contents.any((x) => x is MaterialsContent)) lastMaterials = i;
     }
-    return Scaffold(
-      backgroundColor: Colors.white,
-      resizeToAvoidBottomInset: true,
-      appBar: AppPageHeader(
-        title: c?.title ?? (c == null ? 'Cuộc trò chuyện mới' : (c.firstUserText ?? 'Trợ lý vật liệu AI')),
-        actions: [
-          AppCircleButton(
-            key: const Key('chat-history'),
-            icon: Icon(Icons.history_rounded, size: 18.sp, color: ColorName.gray55),
-            padding: 9.w,
-            onTap: _showHistory,
-          ),
-        ],
-      ),
-      body: SafeArea(
-        top: false,
-        child: Column(
-          children: [
-            Expanded(
-              child: _loading
-                  ? const Center(child: CircularProgressIndicator())
-                  : messages.isEmpty
-                  ? _EmptyBody(onPick: (s) => _send(text: s))
-                  : ListView.builder(
-                      key: const Key('chat-list'),
-                      controller: _scroll,
-                      padding: EdgeInsets.symmetric(horizontal: 16.w, vertical: 12.h),
-                      itemCount: messages.length + (_typing ? 1 : 0),
-                      itemBuilder: (_, i) {
-                        // C5 [6]: chỗ câu trả lời đang chờ: 3 chấm → bubble tạm (bước, suy nghĩ, chữ, khung xương).
-                        if (i == messages.length) {
-                          return AiPendingSwitcher(
-                            child: _turn.hasEvents
-                                ? _LiveTurn(key: const ValueKey('live-turn'), turn: _turn)
-                                : const ChatShimmerTyping(),
-                          );
-                        }
-                        final m = messages[i];
-                        final bubble = _MessageBubble(
-                          key: ValueKey(m.id),
-                          message: m,
-                          latest: i == messages.length - 1,
-                          currentResult: i == lastMaterials,
-                          busy: _typing,
-                          finalized: c?.finalized ?? false,
-                          location: widget.location,
-                          onAnswer: (t) => _send(text: t),
-                          onReview: _review,
-                          onImage: (yes) => yes ? _apply(() => _repo.image(c!.id)) : _send(event: 'image_declined'),
-                        );
-                        // Câu trả lời vừa về sau bubble tạm: hiện dần (fade 250 ms) đúng chỗ bubble tạm.
-                        return m.isUser ? bubble : _FadeIn(key: ValueKey('fade-${m.id}'), enabled: m.id == _arrivedId, child: bubble);
-                      },
-                    ),
-            ),
-            if (c?.finalized ?? false)
-              _FinalizedBar(onNew: _newConversation)
-            else
-              ChatInputBar(
-                controller: _input,
-                busy: _typing,
-                location: widget.location,
-                hintText: 'Mô tả nhu cầu, tên vật liệu…',
-                onSend: () => _send(text: _input.text),
-                onAttach: _attach,
-              ),
-          ],
+    final answering = _liveQuestions.where((q) => q.id == _otherFor).firstOrNull;
+    final location = widget.location;
+    return AiChatScaffold(
+      title: c?.title ?? (c == null ? 'Cuộc trò chuyện mới' : (c.firstUserText ?? 'Trợ lý vật liệu AI')),
+      subtitle: 'Trợ lý vật liệu AI',
+      actions: [
+        IconButton(
+          key: const Key('chat-history'),
+          tooltip: 'Lịch sử trò chuyện',
+          onPressed: _showHistory,
+          icon: Icon(Icons.history_rounded, size: 22.sp, color: ColorName.gray55),
         ),
-      ),
+      ],
+      body: _loading
+          ? const Center(child: CircularProgressIndicator())
+          : messages.isEmpty
+          ? _EmptyBody(onPick: (s) => _send(text: s))
+          : ListView.builder(
+              key: const Key('chat-list'),
+              controller: _scroll,
+              padding: EdgeInsets.fromLTRB(14.w, 10.h, 14.w, 12.h),
+              itemCount: messages.length + (_typing ? 1 : 0),
+              itemBuilder: (_, i) {
+                // C5 [6] / C6 [6]: chỗ câu trả lời đang chờ: 3 chấm → bubble tạm (bước, suy nghĩ, chữ, khung xương).
+                if (i == messages.length) {
+                  return AiPendingSwitcher(
+                    child: _turn.hasEvents
+                        ? AiLiveTurn(key: const ValueKey('live-turn'), turn: _turn)
+                        : const AiTypingIndicator(key: Key('typing'), label: 'AI đang trả lời…'),
+                  );
+                }
+                final m = messages[i];
+                final item = _message(m, latest: i == messages.length - 1, currentResult: i == lastMaterials);
+                // Câu trả lời vừa về sau bubble tạm: hiện dần (fade 250 ms) đúng chỗ bubble tạm.
+                return m.isUser
+                    ? item
+                    : _FadeIn(key: ValueKey('fade-${m.id}'), enabled: m.id == _arrivedId, child: item);
+              },
+            ),
+      composer: (c?.finalized ?? false)
+          ? _FinalizedBar(onNew: _newConversation)
+          : AiComposer(
+              controller: _input,
+              focusNode: _focus,
+              enabled: !_typing,
+              hintText: 'Mô tả nhu cầu, tên vật liệu…',
+              header: location == null || location.isEmpty ? null : _LocationLine(location),
+              onAttach: _attach,
+              answering: answering?.text,
+              onCancelAnswer: () => setState(() {
+                _otherFor = null;
+                _input.clear();
+              }),
+              onSend: _submit,
+            ),
     );
   }
 }
