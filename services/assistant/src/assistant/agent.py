@@ -143,10 +143,11 @@ class MaterialAdvisor:
                              "catalog_shortlist / search_materials), hoặc stage = gather nếu còn thiếu thông tin."})]))
                 continue
             if final:
-                return self._finish(req, final.args, calls)
+                return self._finish(req, final.args, calls, c)
             if not c.tool_calls:
                 # Không gọi công cụ nào: coi văn bản là lời nhắn, không đổi danh sách.
-                return self._finish(req, {"stage": req.stage, "message": c.text or "Xin lỗi, tôi chưa hiểu, anh/chị nói rõ hơn được không?"}, calls)
+                message = c.text or "Xin lỗi, tôi chưa hiểu, anh/chị nói rõ hơn được không?"
+                return self._finish(req, {"stage": req.stage, "message": message}, calls, c)
             messages.append(Message(
                 role="assistant", text=c.text, tool_calls=c.tool_calls, raw=c.raw,
                 raw_provider=c.provider or self.llm.name,
@@ -179,8 +180,11 @@ class MaterialAdvisor:
         return c
 
     # --------------------------------------------------------------------- kiểm kết quả
-    def _finish(self, req: ChatRequest, args: dict, calls: int) -> ChatResponse:
-        """C5 [2]: chuẩn hoá tối đa 4 câu hỏi, mỗi câu ≤ 6 lựa chọn và giữ cờ multi."""
+    def _finish(self, req: ChatRequest, args: dict, calls: int, c: Completion) -> ChatResponse:
+        """C5 [2]: chuẩn hoá tối đa 4 câu hỏi, mỗi câu ≤ 6 lựa chọn và giữ cờ multi.
+
+        C5 [5]: lấy model từ lần trả lời cuối, kể cả khi đổi nhà cung cấp sau vòng tra cứu.
+        """
         stage = args.get("stage") if args.get("stage") in ("gather", "review", "offer_image", "done") else req.stage
         questions = []
         for q in (args.get("questions") or [])[:4]:
@@ -203,7 +207,7 @@ class MaterialAdvisor:
         return ChatResponse(
             stage=stage, message=str(args.get("message") or ""), questions=questions, proposal=proposal,
             observations=args.get("observations"), dropped=dropped, prompt_version=self.prompts.version,
-            model=f"{self.llm.name}:{self.llm.model}", tool_calls=calls,
+            model=f"{c.provider or self.llm.name}:{c.model or self.llm.model}", tool_calls=calls,
         )
 
     def _validate(self, req: ChatRequest, raw_items: list) -> tuple[list[ProposalItem], list[str]]:

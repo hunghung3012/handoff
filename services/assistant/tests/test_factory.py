@@ -1,8 +1,10 @@
 """C5 [4]: chọn nhà cung cấp theo cấu hình."""
 
+import shutil
+
 import pytest
 
-from assistant.config import Settings
+from assistant.config import SERVICE_ROOT, Settings
 from assistant.llm.codex_app_server import CodexAppServerProvider
 from assistant.llm.factory import create_provider, is_configured
 from assistant.llm.fallback import FallbackProvider
@@ -76,3 +78,28 @@ def test_is_configured():
     assert not is_configured(settings(llm_provider="gateway", llm_gateway_api_key="k", llm_gateway_base_url=""))
     assert not is_configured(settings(llm_provider="gateway", llm_gateway_api_key="", llm_gateway_base_url="u"))
     assert is_configured(settings(llm_provider="fake"))
+
+
+@pytest.mark.parametrize(("binary", "fallback", "key", "url", "expected"), [
+    ("cli", "none", "", "", True),
+    ("cli", "gateway", "", "", True),
+    (None, "gateway", "k", "u", True),
+    (None, "gateway", "k", "", False),
+    (None, "gateway", "", "u", False),
+    (None, "none", "k", "u", False),
+])
+def test_codex_configured(monkeypatch, binary, fallback, key, url, expected):
+    """C5 [5]: tìm đúng CODEX_BIN hoặc dùng cổng có đủ cấu hình khi bật dự phòng."""
+    monkeypatch.setattr(shutil, "which", lambda name: binary if name == "custom-cli" else None)
+    s = settings(llm_provider="codex", codex_bin="custom-cli", llm_fallback_provider=fallback,
+                 llm_gateway_api_key=key, llm_gateway_base_url=url)
+    assert is_configured(s) is expected
+
+
+def test_example_defaults_to_gateway():
+    """C5 [5]: chỉ một LLM_PROVIDER có hiệu lực trong mẫu, Codex là ví dụ tuỳ chọn."""
+    lines = (SERVICE_ROOT / ".env.example").read_text(encoding="utf-8").splitlines()
+    assert [line for line in lines if line.startswith("LLM_PROVIDER=")] == ["LLM_PROVIDER=gateway"]
+    assert "# LLM_PROVIDER=codex" in lines
+    assert {"CODEX_MODEL=gpt-6.3-astra", "CODEX_REASONING_EFFORT=low", "CODEX_TURN_TIMEOUT_S=120",
+            "LLM_FALLBACK_PROVIDER=gateway", "LLM_FALLBACK_MODEL=deepseek-v4.1-flash"} <= set(lines)

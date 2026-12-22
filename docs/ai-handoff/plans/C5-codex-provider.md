@@ -76,10 +76,11 @@ Commit: script + thư mục schema.
 Test: primary lỗi → secondary trả lời, `Completion.model` đúng; chuyển giữa lượt dính luôn secondary; cả 2 lỗi.
 
 ### [5] Ghi đúng model đã trả lời + cấu hình + `/health`
-- `agent.py` / `import_agent.py`: `model=f"{c.provider}:{c.model}"` của lần trả `reply` (fallback về `llm.name:llm.model` nếu None).
+- `agent.py` / `import_agent.py` ghi `model=f"{c.provider}:{c.model}"` của lần trả lời cuối (`reply` hoặc chữ thường). Nếu thiếu thông tin thì dùng `llm.name:llm.model`.
 - `config.py`: `llm_provider: Literal["gemini","gateway","codex","fake"]`; `codex_bin: str = "codex"`; `codex_model: str = "gpt-6.3-astra"` (tên thật lấy từ [0]); `codex_reasoning_effort: Literal["low","medium","high"] = "low"`; `codex_turn_timeout_s: float = 120.0`; `llm_fallback_provider: Literal["gateway","none"] = "gateway"` (dùng `LLM_GATEWAY_*` + `llm_fallback_model`); `llm_fallback_model: str = "deepseek-v4.1-flash"`. (`LLM_MODEL` vẫn là model của provider chính; với `codex` dùng `CODEX_MODEL` cho rõ.)
-- `is_configured`: codex → tìm thấy `codex_bin` (`shutil.which`); `/health` thêm `"fallback": {...}` và `"codex": {"found": bool}`. Không gọi Codex trong `/health` (tốn hạn mức).
-- `.env.example`: khối Codex (mặc định `LLM_PROVIDER=codex`), ghi rõ "chỉ chạy trên máy đã `codex login`".
+- Với Codex, `is_configured` trả về true nếu `shutil.which` tìm thấy `codex_bin` hoặc đã bật gateway dự phòng và có đủ key cùng URL.
+- `/health` trả `fallback` gồm `provider` và `model` khi bật dự phòng, còn lại là `null`. Khi chọn Codex, `model` chính là `CODEX_MODEL` và trường `codex` gồm `found`, `model`, `effort`. Không gọi Codex trong `/health`.
+- `.env.example` giữ mặc định `LLM_PROVIDER=gateway` để dùng được trên máy không có Codex. Khối Codex minh hoạ `LLM_PROVIDER=codex` và ghi rõ chỉ chạy trên máy đã `codex login`. Bước [6] bật Codex trong `.env` riêng trên máy hung.
 
 ### [6] Chạy thật trên máy hung (không commit bí mật)
 1. `services/assistant/.env`: `LLM_PROVIDER=codex`, `CODEX_MODEL=<tên đo ở [0]>`, `CODEX_REASONING_EFFORT=low`, `LLM_FALLBACK_PROVIDER=gateway`, `LLM_FALLBACK_MODEL=deepseek-v4.1-flash` (giữ các dòng `LLM_GATEWAY_*` / DeepSeek cũ).

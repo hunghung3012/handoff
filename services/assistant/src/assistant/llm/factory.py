@@ -1,3 +1,5 @@
+import shutil
+
 from ..config import Settings
 from .base import LLMProvider
 
@@ -37,10 +39,23 @@ def create_provider(s: Settings) -> LLMProvider:
     raise ValueError(f"Không có LLM_PROVIDER '{s.llm_provider}'")
 
 
-def is_configured(s: Settings) -> bool:
-    """C5 [3]: nhà cung cấp đã đủ cấu hình để gọi thật chưa (dùng cho /health và test live)."""
+def codex_found(s: Settings) -> bool:
+    """C5 [5]: chỉ tìm CLI trên máy, không chạy tiến trình hay kiểm tra đăng nhập."""
+    return shutil.which(s.codex_bin) is not None
+
+
+def is_configured(s: Settings, *, found: bool | None = None) -> bool:
+    """C5 [5]: Codex dùng được khi tìm thấy CLI hoặc có đủ key và URL cho cổng dự phòng.
+
+    /health truyền lại kết quả tìm CLI để cả hai trường dùng chung một lần kiểm tra.
+    """
     if s.llm_provider == "gemini":
         return bool(s.gemini_api_key)
+    gateway_ready = bool(s.llm_gateway_api_key and s.llm_gateway_base_url)
     if s.llm_provider == "gateway":
-        return bool(s.llm_gateway_api_key and s.llm_gateway_base_url)
+        return gateway_ready
+    if s.llm_provider == "codex":
+        if found is None:
+            found = codex_found(s)
+        return found or (s.llm_fallback_provider == "gateway" and gateway_ready)
     return True

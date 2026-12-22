@@ -9,7 +9,7 @@ from .config import get_settings
 from .images import create_image_generator
 from .import_agent import ImportChatRequest, ImportChatResponse, MaterialImporter
 from .llm.base import LLMError
-from .llm.factory import create_provider, is_configured
+from .llm.factory import codex_found, create_provider, is_configured
 from .models import ChatRequest, ChatResponse, ImageRequest, ImageResponse
 from .prompts import get_library
 from .stream import ndjson_lines
@@ -46,9 +46,23 @@ def advisor(region: str) -> MaterialAdvisor:
 
 @app.get("/health")
 def health() -> dict:
+    """C5 [5]: báo cấu hình chính và dự phòng, không khởi tạo provider hay gọi model."""
     s = get_settings()
-    return {"status": "ok", "service": "assistant", "provider": s.llm_provider, "model": s.llm_model,
-            "prompts": get_library(s.prompts_dir).version, "import_prompts": get_library(s.import_prompts_dir).version, "configured": is_configured(s)}
+    use_codex = s.llm_provider == "codex"
+    found = codex_found(s) if use_codex else None
+    result = {
+        "status": "ok", "service": "assistant", "provider": s.llm_provider,
+        "model": s.codex_model if use_codex else s.llm_model,
+        "prompts": get_library(s.prompts_dir).version,
+        "import_prompts": get_library(s.import_prompts_dir).version,
+        "configured": is_configured(s, found=found),
+        "fallback": None,
+    }
+    if use_codex:
+        result["codex"] = {"found": found, "model": s.codex_model, "effort": s.codex_reasoning_effort}
+        if s.llm_fallback_provider == "gateway":
+            result["fallback"] = {"provider": s.llm_fallback_provider, "model": s.llm_fallback_model}
+    return result
 
 
 @app.post("/chat", response_model=ChatResponse, dependencies=[Depends(require_internal_key)])
