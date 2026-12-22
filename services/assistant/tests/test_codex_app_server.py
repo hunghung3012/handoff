@@ -103,6 +103,9 @@ def test_thread_reuse(cli, source):
     provider.generate("sys", history, TOOLS[-1:])
     assert len(requests("initialize")) == 1
     assert len(requests("thread/start")) == (1 if source == "codex" else 2)
+    # Mọi turn/start (cả vòng dùng lại thread) gửi effort + model của service, không dựa vào mặc định của
+    # ~/.codex/config.toml hay lựa chọn trong app Codex (đo thật 22/12: config high + turn low → 0 token suy nghĩ).
+    assert [(t["params"]["effort"], t["params"]["model"]) for t in requests("turn/start")] == [("medium", "test-model")] * 2
     params = requests("turn/start")[-1]["params"]
     assert params["outputSchema"]["properties"]["calls"]["items"]["properties"]["name"]["enum"] == ["reply"]
     inputs = params["input"]

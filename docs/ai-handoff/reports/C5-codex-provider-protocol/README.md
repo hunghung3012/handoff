@@ -16,3 +16,16 @@ Mọi lượt: thread `ephemeral: true`, `cwd` thư mục tạm rỗng, `sandbox
 | Model sai tên | `turn/completed` `status:"failed"`, `error: {message:"The 'model-khong-co' model is not supported when using Codex with a ChatGPT account.", codexErrorInfo:"modelNotFound"}`, kèm thông báo `error`. |
 | Cuộc trong app Codex | `ephemeral: true` thì không lưu thread (không hiện trong app) — có thể dùng nếu cuộc trợ lý làm rối app; mặc định giữ `false` theo hung (chấp nhận hiện trong app). |
 | Khác | `ThreadStartParams` có `developerInstructions`, `baseInstructions`, `config`, `ephemeral`; `turn/start` có `outputSchema`, `effort`, `sandboxPolicy`, `approvalPolicy`, `model`. Có `DynamicToolCall` (server hỏi `item/tool/call`) nhưng `thread/start` 0.179.0 không có trường khai báo công cụ → dùng `outputSchema` như kế hoạch. |
+
+## Mức suy nghĩ của trợ lý có bị cấu hình người dùng đè không (đo 22/12/2026)
+Provider gửi `effort` + `model` ở **mọi** `turn/start` (`codex_app_server.py`, `generate_stream`; test `test_thread_reuse`).
+Thử thật: tạm thêm `model_reasoning_effort = "high"` vào `~/.codex/config.toml` (sao lưu, trả lại, hash khớp), cùng 1 câu đố:
+
+| Lượt | `thread/start` trả `reasoningEffort` | `turn/start.effort` | Token suy nghĩ |
+|---|---|---|---:|
+| Provider của trợ lý | `high` (lấy từ config) | `low` | **0** |
+| Đối chứng (turn không gửi effort) | `high` | (không gửi) | 24 |
+| Không đặt config | `null` | `low` | 0 |
+
+⇒ Đổi mức trong app Codex / config / cuộc Claude ↔ Codex (`--effort high`) không làm trợ lý đổi khỏi `CODEX_REASONING_EFFORT`.
+Ngược lại `CODEX_REASONING_EFFORT` chỉ nằm trong service assistant, không ghi vào `~/.codex`, nên không ảnh hưởng cuộc khác.
