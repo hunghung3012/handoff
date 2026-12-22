@@ -1,5 +1,7 @@
 import 'dart:typed_data';
 
+import '../../../core/maps/maps.dart';
+
 typedef ChatJson = Map<String, dynamic>;
 
 enum DirectSendState { sending, sent, failed }
@@ -97,7 +99,7 @@ class DirectAttachment {
   );
 }
 
-/// G4 [8]: trạng thái thanh toán tại thời điểm nhận tiền, dùng chung cho lịch sử và WebSocket.
+/// G4 [8], [3]: trạng thái thanh toán và địa điểm nhận tiền mặt, dùng chung cho lịch sử và WebSocket.
 class ChatPayment {
   ChatPayment.fromJson(ChatJson j)
     : projectId = j['projectId'] as String,
@@ -115,10 +117,12 @@ class ChatPayment {
       transactionAt = j['transactionAt'] as String,
       gateway = j['gateway'] as String?,
       referenceCode = j['referenceCode'] as String?,
-      note = j['note'] as String?;
+      note = j['note'] as String?,
+      location = Place.tryParse(j['location']);
 
   final String projectId, projectName, label, requestId, code, transactionAt;
   final String? title, gateway, referenceCode, note;
+  final Place? location;
   final bool cash, paid;
   final int amountVnd, receivedVnd, totalVnd, remainingVnd;
 

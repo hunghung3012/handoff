@@ -9,6 +9,7 @@ import 'package:flutter_svg/flutter_svg.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:handoff_mobile/src/common/common.dart' show PhotoAttachField, UploadFile;
 import 'package:handoff_mobile/src/core/di/injector.dart';
+import 'package:handoff_mobile/src/core/maps/maps.dart';
 import 'package:handoff_mobile/src/core/network/api_exception.dart';
 import 'package:handoff_mobile/src/core/photos/project_photos_repository.dart';
 import 'package:handoff_mobile/src/core/result/result.dart';
@@ -16,6 +17,7 @@ import 'package:handoff_mobile/src/features/change_orders/change_order_page.dart
 import 'package:handoff_mobile/src/features/change_orders/change_orders_tab.dart';
 import 'package:handoff_mobile/src/features/estimates/data/estimates_repository.dart' show Json;
 
+import 'helpers/cash_location.dart';
 import 'helpers/fake_api.dart';
 import 'helpers/samples.dart';
 import 'helpers/ui.dart';
@@ -133,13 +135,30 @@ Routes _paymentRoutes() => {
   },
 };
 
-/// G4 [7]: mở thẻ phát sinh trên màn hình điện thoại, dùng chung API giả cho ảnh và thanh toán.
-Future<_PaymentApi> _openPayment(WidgetTester t, Routes routes, {bool contractor = true}) async {
+/// G4 [3]: mặc định từ chối quyền, mỗi test có thể cấp toạ độ ngay hoặc trả về muộn.
+class _CashGps implements LocationService {
+  _CashGps(this.locate);
+  final Future<GeoPoint> Function()? locate;
+
+  @override
+  Future<GeoPoint> current() async => locate?.call() ?? (throw const LocationFailure('Chưa được cho phép lấy vị trí'));
+}
+
+/// G4 [7], [3]: mở thẻ phát sinh trên điện thoại với GPS và API giả.
+Future<_PaymentApi> _openPayment(
+  WidgetTester t,
+  Routes routes, {
+  bool contractor = true,
+  Future<GeoPoint> Function()? locate,
+}) async {
   await t.binding.setSurfaceSize(const Size(393, 852));
   addTearDown(() => t.binding.setSurfaceSize(null));
   await bootWithFakeApi(routes, signIn: false);
+  useOfflineMap();
   final api = _PaymentApi(routes);
   getIt
+    ..unregister<LocationService>()
+    ..registerSingleton<LocationService>(_CashGps(locate))
     ..unregister<ProjectPhotosRepository>()
     ..registerSingleton(ProjectPhotosRepository(api));
   final repo = _PayRepo(api);
@@ -363,7 +382,111 @@ void main() {
     }
   });
 
-  testWidgets('G4 [7]: nhận toàn bộ còn thiếu cần bằng chứng, tải lại lịch sử tiền mặt và chuyển khoản', (t) async {
+  const gps = GeoPoint(21.028, 105.834);
+  const address = '12 Tràng Tiền, Hà Nội';
+  const location = {'lat': 21.028, 'lng': 105.834, 'addressText': address, 'provider': 'fake'};
+  const reverse = '/v1/geo/reverse?lat=21.028&lng=105.834';
+  const cashPath = 'POST /v1/bank-transfers/REQA/cash';
+
+  testWidgets('G4 [3]: gửi địa chỉ với toạ độ GPS và mở ghim từ lịch sử tiền mặt', (t) async {
+    Json? posted;
+    var payment = _payment('REQA', 'pending', 1000000, 0, []);
+    await _openPayment(t, {
+      '/v1/projects/p1/change-orders': (_) => {
+        'items': [_manual('co3', 3, payment)],
+      },
+      reverse: (_) => {
+        'place': {...location, 'lat': 21.029, 'placeId': 'nearby'},
+      },
+      cashPath: (body) {
+        posted = body as Json;
+        return payment = _payment('REQA', 'paid', 1000000, 1000000, [
+          {..._tx('cash1', 1000000), 'method': 'cash', 'location': posted!['location']},
+        ]);
+      },
+    }, locate: () async => gps);
+    await t.tap(find.byKey(const Key('co-cash-REQA')));
+    await t.pumpAndSettle();
+    expect(find.text('📍 $address'), findsOneWidget);
+    await t.tap(find.text('Đổi'));
+    await t.pumpAndSettle();
+    expect(t.widget<LocationPickerDialog>(find.byType(LocationPickerDialog)).initial?.point, gps);
+    await t.tap(find.text('Huỷ').last);
+    await t.pumpAndSettle();
+    await t.enterText(find.byKey(const Key('co-cash-note')), 'Nhận tại nhà');
+    await t.tap(find.byKey(const Key('co-cash-save')));
+    await t.pumpAndSettle();
+    expect(posted, {'full': true, 'note': 'Nhận tại nhà', 'photoIds': [], 'location': location});
+    await checkCashLocation(t, const Place(point: gps, addressText: address));
+  });
+
+  testWidgets('G4 [3]: bỏ địa điểm tự điền thì không gửi location', (t) async {
+    Json? posted;
+    await _openPayment(t, {
+      ..._paymentRoutes(),
+      reverse: (_) => {'place': location},
+      cashPath: (body) => posted = body as Json,
+    }, locate: () async => gps);
+    await t.tap(find.byKey(const Key('co-cash-REQA')));
+    await t.pumpAndSettle();
+    await t.tap(find.text('Bỏ'));
+    await t.pumpAndSettle();
+    expect(find.text('📍 $address'), findsNothing);
+    expect(find.text('Chọn trên bản đồ'), findsOneWidget);
+    await t.enterText(find.byKey(const Key('co-cash-note')), 'Đã nhận');
+    await t.tap(find.byKey(const Key('co-cash-save')));
+    await t.pumpAndSettle();
+    expect(posted, {'full': true, 'note': 'Đã nhận', 'photoIds': []});
+  });
+
+  testWidgets('G4 [3]: xác nhận lúc GPS chưa xong, kết quả muộn không sửa giao dịch', (t) async {
+    final pending = Completer<GeoPoint>();
+    Json? posted;
+    await _openPayment(t, {
+      ..._paymentRoutes(),
+      reverse: (_) => fail('Không dò địa chỉ khi hộp nhận tiền đã đóng'),
+      cashPath: (body) => posted = body as Json,
+    }, locate: () => pending.future);
+    await t.tap(find.byKey(const Key('co-cash-REQA')));
+    await t.pumpAndSettle();
+    expect(find.text('Đang lấy vị trí…'), findsOneWidget);
+    await t.enterText(find.byKey(const Key('co-cash-note')), 'Đã nhận');
+    await t.tap(find.byKey(const Key('co-cash-save')));
+    await t.pumpAndSettle();
+    expect(find.byKey(const Key('co-cash-save')), findsNothing);
+    pending.complete(gps);
+    await t.pumpAndSettle();
+    expect(posted, {'full': true, 'note': 'Đã nhận', 'photoIds': []});
+  });
+
+  testWidgets('G4 [3]: chọn trên bản đồ khi đang đợi GPS, kết quả muộn không ghi đè', (t) async {
+    final pending = Completer<GeoPoint>();
+    final pin = MapConfig.hanoi;
+    Json? posted;
+    await _openPayment(t, {
+      ..._paymentRoutes(),
+      '/v1/geo/reverse?lat=${pin.lat}&lng=${pin.lng}': (_) => {
+        'place': {'lat': pin.lat, 'lng': pin.lng, 'addressText': 'Điểm đã chọn'},
+      },
+      reverse: (_) => {'place': location},
+      cashPath: (body) => posted = body as Json,
+    }, locate: () => pending.future);
+    await t.tap(find.byKey(const Key('co-cash-REQA')));
+    await t.pumpAndSettle();
+    await t.tap(find.text('Chọn trên bản đồ'));
+    await t.pumpAndSettle();
+    await t.tap(find.text('OK'));
+    await t.pumpAndSettle();
+    pending.complete(gps);
+    await t.pumpAndSettle();
+    expect(find.text('📍 Điểm đã chọn'), findsOneWidget);
+    await t.enterText(find.byKey(const Key('co-cash-note')), 'Đã nhận');
+    await t.tap(find.byKey(const Key('co-cash-save')));
+    await t.pumpAndSettle();
+    expect(posted!['location'], {'lat': pin.lat, 'lng': pin.lng, 'addressText': 'Điểm đã chọn'});
+  });
+
+  testWidgets('G4 [7], [3]: từ chối GPS vẫn ghi được khi có bằng chứng và tải lại lịch sử', (t) async {
     final transfer = {..._tx('t1', 1000000), 'method': 'transfer'};
     var payment = _payment('REQA', 'partial', 2000000, 1000000, [transfer]);
     Object? posted;
@@ -382,6 +505,8 @@ void main() {
     await t.tap(find.byKey(const Key('co-cash-REQA')));
     await t.pumpAndSettle();
     expect(find.text('Toàn bộ (1.000.000 đ)'), findsOneWidget);
+    expect(find.textContaining('Không lấy được vị trí'), findsOneWidget);
+    expect(find.text('Chọn trên bản đồ'), findsOneWidget);
     expect(find.text('Số tiền'), findsNothing);
     final save = find.byKey(const Key('co-cash-save'));
     final note = find.byKey(const Key('co-cash-note'));
@@ -407,11 +532,12 @@ void main() {
     expect(background('t1'), Colors.green.shade50);
   });
 
-  testWidgets('G4 [7]: nhận một phần kiểm tra giới hạn, thử lại ảnh lỗi và gửi ảnh thay ghi chú', (t) async {
+  testWidgets('G4 [7], [3]: nhận một phần, kiểm tra giới hạn và thử lại ảnh khi không dò được địa chỉ', (t) async {
     Object? posted;
     final transfer = _tx('t1', 1000000);
     var payment = _payment('REQA', 'partial', 2000000, 1000000, [transfer]);
     final api = await _openPayment(t, {
+      reverse: (_) => {'place': null},
       '/v1/projects/p1/change-orders': (_) => {
         'items': [_manual('co3', 3, payment)],
       },
@@ -428,9 +554,10 @@ void main() {
           },
         ]);
       },
-    });
+    }, locate: () async => gps);
     await t.tap(find.byKey(const Key('co-cash-REQA')));
     await t.pumpAndSettle();
+    expect(find.textContaining('Không lấy được vị trí'), findsOneWidget);
     await t.tap(find.widgetWithText(CheckboxListTile, 'Toàn bộ (1.000.000 đ)'));
     await t.pumpAndSettle();
     final amount = find.byType(TextField).first;
@@ -439,6 +566,8 @@ void main() {
       await t.enterText(amount, value);
       await t.pumpAndSettle();
       expect(find.text('Nhập từ 1 đ đến 1.000.000 đ'), findsOneWidget);
+      await t.ensureVisible(save);
+      await t.pumpAndSettle();
       await t.tap(save);
       expect(api.writes, isEmpty);
     }

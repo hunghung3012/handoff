@@ -3,6 +3,7 @@ import 'package:go_router/go_router.dart';
 
 import '../../../common/common.dart';
 import '../../../core/di/injector.dart';
+import '../../change_orders/cash_location_link.dart';
 import '../../change_orders/change_orders_repository.dart';
 import '../../change_orders/payment_receipt.dart';
 import '../domain/direct_chat.dart';
@@ -74,7 +75,7 @@ class ChatPaymentCard extends StatelessWidget {
     );
   }
 
-  /// G4 [8]: hiển thị đúng số liệu lúc nhận tiền, chỉ cho tải biên nhận khi đã đủ.
+  /// G4 [8], [3]: hiện địa điểm khi xổ tin tiền mặt, chỉ cho tải biên nhận khi đã đủ.
   Widget _details(BuildContext context) => Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
@@ -83,6 +84,7 @@ class ChatPaymentCard extends StatelessWidget {
       Text(payment.cash ? 'Tiền mặt' : 'Chuyển khoản'),
       if (payment.cash) ...[
         if (payment.note case final note?) Text(note),
+        if (payment.location case final place?) CashLocationLink(place: place),
       ] else ...[
         if (payment.gateway case final bank?) Text('Ngân hàng $bank'),
         if (payment.referenceCode case final reference?) Text('Mã giao dịch $reference'),

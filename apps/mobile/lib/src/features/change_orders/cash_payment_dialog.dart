@@ -3,6 +3,7 @@ import 'package:flutter_screenutil/flutter_screenutil.dart';
 
 import '../../common/common.dart';
 import '../../core/di/injector.dart';
+import '../../core/maps/maps.dart';
 import '../../core/photos/project_photos_repository.dart';
 import '../../core/result/result.dart';
 import 'change_orders_repository.dart';
@@ -27,7 +28,9 @@ class CashPaymentDialog extends StatefulWidget {
   State<CashPaymentDialog> createState() => _CashPaymentDialogState();
 }
 
-/// G4 [7]: giữ bằng chứng trong hộp khi gateway báo lỗi để thợ sửa và gửi lại.
+enum _LocationStatus { loading, unavailable, ready }
+
+/// G4 [7], [3]: giữ bằng chứng khi ghi lỗi, cho phép xác nhận ngay cả lúc đang dò địa điểm.
 class _CashPaymentDialogState extends State<CashPaymentDialog> {
   final _note = TextEditingController();
   late final _photos = PhotoAttachController(
@@ -48,6 +51,73 @@ class _CashPaymentDialogState extends State<CashPaymentDialog> {
   bool _saving = false;
   bool _validate = false;
   String? _error;
+  Place? _location;
+  _LocationStatus _locationStatus = _LocationStatus.loading;
+
+  @override
+  void initState() {
+    super.initState();
+    _locate();
+  }
+
+  /// G4 [3]: giữ ghim ở toạ độ GPS và không ghi đè lựa chọn thủ công khi kết quả về muộn.
+  Future<void> _locate() async {
+    Place? place;
+    try {
+      final point = await getIt<LocationService>().current();
+      if (!mounted || _locationStatus != _LocationStatus.loading) return;
+      final result = await getIt<GeocodingRepository>().reverse(point);
+      if (result case Ok(:final value)) {
+        place = value?.copyWith(point: point, source: PlaceSource.gps);
+      }
+    } on LocationFailure {
+      place = null;
+    } on Exception catch (error) {
+      debugPrint('Không lấy được địa điểm nhận tiền (${error.runtimeType}).');
+      place = null;
+    }
+    if (!mounted || _locationStatus != _LocationStatus.loading) return;
+    setState(() {
+      _location = place;
+      _locationStatus = place == null ? _LocationStatus.unavailable : _LocationStatus.ready;
+    });
+  }
+
+  /// G4 [3]: huỷ màn chọn giữ nguyên địa điểm đang có.
+  Future<void> _pickLocation() async {
+    final place = await pickLocation(context, initial: _location);
+    if (!mounted || place == null) return;
+    setState(() {
+      _location = place;
+      _locationStatus = _LocationStatus.ready;
+    });
+  }
+
+  /// G4 [3]: địa điểm là bằng chứng bổ sung, không thay thế ghi chú hoặc ảnh.
+  Widget _locationField() => Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      const AppText('Địa điểm nhận tiền', fontSize: 14, fontWeight: FontWeight.w600),
+      if (_location case final place?) ...[
+        SizedBox(height: 4.h),
+        Text('📍 ${place.addressText}'),
+        Wrap(
+          children: [
+            TextButton(onPressed: _pickLocation, child: const Text('Đổi')),
+            TextButton(onPressed: () => setState(() => _location = null), child: const Text('Bỏ')),
+          ],
+        ),
+      ] else
+        Wrap(
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: [
+            if (_locationStatus == _LocationStatus.loading) const Text('Đang lấy vị trí…'),
+            if (_locationStatus == _LocationStatus.unavailable) const Text('Không lấy được vị trí ·'),
+            TextButton(onPressed: _pickLocation, child: const Text('Chọn trên bản đồ')),
+          ],
+        ),
+    ],
+  );
 
   @override
   void dispose() {
@@ -79,6 +149,7 @@ class _CashPaymentDialogState extends State<CashPaymentDialog> {
       amountVnd: _amount,
       note: _note.text,
       photoIds: _photos.ids,
+      location: _location,
     );
     if (!mounted) return;
     switch (result) {
@@ -131,6 +202,8 @@ class _CashPaymentDialogState extends State<CashPaymentDialog> {
               SizedBox(height: 8.h),
               PhotoAttachField(controller: _photos),
               SizedBox(height: 12.h),
+              _locationField(),
+              SizedBox(height: 8.h),
               ListenableBuilder(
                 listenable: _photos,
                 builder: (_, _) {
