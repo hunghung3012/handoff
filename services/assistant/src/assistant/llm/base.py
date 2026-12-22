@@ -36,6 +36,7 @@ class Message:
     tool_results: list[ToolResult] = field(default_factory=list)
     #: dữ liệu riêng của nhà cung cấp phải gửi lại nguyên văn ở lượt sau (vd. thoughtSignature của Gemini)
     raw: Any = None
+    raw_provider: str | None = None
 
 
 @dataclass
@@ -59,6 +60,8 @@ class Completion:
     tool_calls: list[ToolCall]
     raw: Any = None
     usage: dict[str, Any] = field(default_factory=dict)
+    provider: str | None = None
+    model: str | None = None
 
 
 class LLMError(RuntimeError):

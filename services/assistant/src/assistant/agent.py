@@ -134,7 +134,10 @@ class MaterialAdvisor:
             if final and final.args.get("stage") == "review" and not final.args.get("items") and not req.proposal                     and not last and not nudged:
                 # Model yếu hay "nói đã gợi ý" mà quên gửi danh sách: nhắc 1 lần, kèm lý do.
                 nudged = True
-                messages.append(Message(role="assistant", tool_calls=c.tool_calls, raw=c.raw))
+                messages.append(Message(
+                    role="assistant", text=c.text, tool_calls=c.tool_calls, raw=c.raw,
+                    raw_provider=c.provider or self.llm.name,
+                ))
                 messages.append(Message(role="tool", tool_results=[ToolResult(final, {
                     "error": "stage = review nhưng thiếu items. Gọi lại reply với items đầy đủ (material_id lấy từ "
                              "catalog_shortlist / search_materials), hoặc stage = gather nếu còn thiếu thông tin."})]))
@@ -144,7 +147,10 @@ class MaterialAdvisor:
             if not c.tool_calls:
                 # Không gọi công cụ nào: coi văn bản là lời nhắn, không đổi danh sách.
                 return self._finish(req, {"stage": req.stage, "message": c.text or "Xin lỗi, tôi chưa hiểu, anh/chị nói rõ hơn được không?"}, calls)
-            messages.append(Message(role="assistant", tool_calls=c.tool_calls, raw=c.raw))
+            messages.append(Message(
+                role="assistant", text=c.text, tool_calls=c.tool_calls, raw=c.raw,
+                raw_provider=c.provider or self.llm.name,
+            ))
             results = []
             for t in c.tool_calls:
                 calls += 1

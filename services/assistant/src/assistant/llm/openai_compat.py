@@ -45,13 +45,14 @@ class OpenAICompatProvider(LLMProvider):
         self._client = client or httpx.Client(timeout=timeout_s)
 
     def _messages(self, system: str, messages: list[Message]) -> list[dict]:
+        """C5 [2]: dựng lại tin nhắn khi raw thuộc nhà cung cấp khác."""
         out: list[dict] = [{"role": "system", "content": system}]
         for m in messages:
             if m.role == "tool":
                 out += [{"role": "tool", "tool_call_id": r.call.id,
                          "content": json.dumps(r.content, ensure_ascii=False)} for r in m.tool_results]
             elif m.role == "assistant":
-                if m.raw is not None:
+                if m.raw is not None and m.raw_provider in (None, self.name):
                     out.append(m.raw)  # nguyên văn: giữ reasoning_content + tool_calls (thinking cần gửi lại)
                     continue
                 msg: dict[str, Any] = {"role": "assistant", "content": m.text}

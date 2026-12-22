@@ -27,9 +27,10 @@ class GeminiProvider(LLMProvider):
         self._client = client or httpx.Client(timeout=timeout_s)
 
     def _contents(self, messages: list[Message]) -> list[dict]:
+        """C5 [2]: dựng lại tin nhắn khi raw thuộc nhà cung cấp khác."""
         out = []
         for m in messages:
-            if m.role == "assistant" and m.raw is not None:
+            if m.role == "assistant" and m.raw is not None and m.raw_provider in (None, self.name):
                 out.append(m.raw)  # gửi lại nguyên văn (có thoughtSignature của Gemini 3)
                 continue
             parts: list[dict] = []

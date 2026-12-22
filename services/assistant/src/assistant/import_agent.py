@@ -160,7 +160,10 @@ class MaterialImporter:
             final = next((t for t in c.tool_calls if t.name == "reply"), None)
             if final and not final.args.get("mappings") and not req.mappings and has_table and not last and not nudged:
                 nudged = True
-                messages.append(Message(role="assistant", tool_calls=c.tool_calls, raw=c.raw))
+                messages.append(Message(
+                    role="assistant", text=c.text, tool_calls=c.tool_calls, raw=c.raw,
+                    raw_provider=c.provider or self.llm.name,
+                ))
                 messages.append(Message(role="tool", tool_results=[ToolResult(final, {
                     "error": "Thiếu mappings. Gọi lại reply, luôn kèm mappings cho mọi bảng có vật liệu "
                              "(đoán tốt nhất), câu hỏi để trong questions."})]))
@@ -169,7 +172,10 @@ class MaterialImporter:
                 return self._finish(req, final.args, calls)
             if not c.tool_calls:
                 return self._finish(req, {"message": c.text or "Xin lỗi, tôi chưa hiểu, anh/chị nói rõ hơn được không?"}, calls)
-            messages.append(Message(role="assistant", tool_calls=c.tool_calls, raw=c.raw))
+            messages.append(Message(
+                role="assistant", text=c.text, tool_calls=c.tool_calls, raw=c.raw,
+                raw_provider=c.provider or self.llm.name,
+            ))
             results = []
             for t in c.tool_calls:
                 calls += 1
