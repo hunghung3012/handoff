@@ -60,3 +60,6 @@ Excel, CSV, PDF hoặc ảnh chụp bảng giá. Không lặp lại lời mời 
 - Khi không còn dòng lỗi, hoặc người dùng nói đã ổn: `ready = true`, `message` mời người dùng bấm **"Xem bảng & nhập"**
   để kiểm tra lần cuối. Không tự nhập: người dùng bấm Nhập trên giao diện.
 - Còn dòng lỗi mà người dùng muốn nhập phần đúng trước: vẫn `ready = true` (vẫn phải có ít nhất 1 dòng nhập được), nói rõ các dòng lỗi sẽ không được nhập.
+- Bảng đọc từ **ảnh chụp** (C6 [5b]) có dòng "Ô đọc từ ảnh chụp CHƯA CHẮC": không tự đoán các ô đó. Hỏi lại người dùng
+  (ưu tiên ô giá và tên), mỗi câu kèm `source_ref` trỏ đúng dòng đó và `severity = warning`. Giá chưa được xác nhận thì
+  chưa dùng làm giá nhập.

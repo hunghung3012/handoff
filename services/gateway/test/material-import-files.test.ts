@@ -278,8 +278,10 @@ describe('C6 [1] phiên AI nhiều file', () => {
       assistantMaterialImport: ai,
       materialImportExtract: async ({ filename }) => {
         if (filename.endsWith('.csv')) return doc;
-        throw new AppError('VALIDATION_ERROR', 'Chưa đọc được ảnh');
+        throw new AppError('VALIDATION_ERROR', 'Estimator không đọc ảnh');
       },
+      // C6 [5b]: ảnh do assistant đọc; ở đây giả assistant từ chối từng ảnh.
+      assistantReadImageTable: async () => { throw new AppError('VALIDATION_ERROR', 'Chưa đọc được ảnh'); },
     });
     const res = await upload(['a.png', 'b.jpg', 'c.heic', 'd.csv']);
     expect(res.statusCode).toBe(201);
@@ -412,5 +414,36 @@ describe('C6 [1] chuyển dữ liệu cũ', () => {
       await dropSchema(store.db, schema);
       await store.close();
     }
+  });
+});
+
+describe('C6 [5b] ảnh chụp bảng giá', () => {
+  it('ảnh do assistant đọc (không qua estimator), lưu bảng nháp + ô không chắc; file khác vẫn qua estimator', async () => {
+    const extract = vi.fn(async () => doc);
+    const read = vi.fn(fakePython.assistantReadImageTable);
+    const { app, upload, get, url, done } = await setup({ materialImportExtract: extract, assistantReadImageTable: read });
+    const r = await upload(['chup.jpg', 'bg.xlsx']);
+    expect(r.statusCode).toBe(201);
+    const [img, xlsx] = r.json().items;
+    expect(img.thumbnail_url).toBeTruthy();
+    await vi.waitFor(() => expect(done()).toBeGreaterThanOrEqual(1));
+    expect(read).toHaveBeenCalledTimes(1);
+    expect(read.mock.calls[0]![0]).toMatchObject({ filename: 'chup.jpg', mime: 'image/jpeg' });
+    expect(extract).toHaveBeenCalledTimes(1);
+    const detail = (await get(`${url}/${img.id}`)).json();
+    expect(detail).toMatchObject({ status: 'ready', document: { kind: 'image', sheets: [{ name: 'Ảnh', rowNumbers: [1, 2], uncertain: [[1, 1]] }] } });
+    expect((await get(`${url}/${xlsx.id}`)).json().status).toBe('ready');
+    await app.close();
+  });
+
+  it('assistant không đọc được ảnh → file lỗi, không chặn file khác', async () => {
+    const { app, upload, get, url, done } = await setup({
+      assistantReadImageTable: async () => { throw new AppError('UPSTREAM_ERROR', 'quá tải'); },
+    });
+    const [img, xlsx] = (await upload(['chup.png', 'bg.xlsx'])).json().items;
+    await vi.waitFor(() => expect(done()).toBeGreaterThanOrEqual(1));
+    expect((await get(`${url}/${img.id}`)).json()).toMatchObject({ status: 'failed', error: 'Không đọc được file' });
+    expect((await get(`${url}/${xlsx.id}`)).json().status).toBe('ready');
+    await app.close();
   });
 });

@@ -143,11 +143,14 @@ class ImportError {
 
 /// C6 [4]: 1 bảng / sheet thô đã đọc từ file gốc.
 class ImportSheet {
-  const ImportSheet({required this.name, required this.rows, this.rowNumbers});
+  const ImportSheet({required this.name, required this.rows, this.rowNumbers, this.uncertain = const {}});
 
   final String name;
   final List<List<String>> rows;
   final List<int>? rowNumbers;
+
+  /// C6 [5b]: ô đọc từ ảnh chụp chưa chắc: (chỉ số dòng, chỉ số cột) trong [rows].
+  final Set<(int, int)> uncertain;
 
   /// C6 [5]: file có dòng trống bị bỏ khi đọc vẫn trỏ đúng số dòng gốc.
   int rowNumber(int index) => rowNumbers?[index] ?? index + 1;
@@ -155,6 +158,10 @@ class ImportSheet {
   factory ImportSheet.fromJson(Json j) => ImportSheet(
         name: j['name'] as String? ?? 'Bảng',
         rowNumbers: (j['rowNumbers'] as List?)?.cast<int>(),
+        uncertain: {
+          for (final u in (j['uncertain'] as List? ?? const []))
+            if (u is List && u.length >= 2 && u[0] is int && u[1] is int) (u[0] as int, u[1] as int),
+        },
         rows: [
           for (final r in (j['rows'] as List? ?? const []))
             [for (final c in (r as List)) '$c'],

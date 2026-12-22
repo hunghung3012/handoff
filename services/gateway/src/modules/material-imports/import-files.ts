@@ -22,6 +22,8 @@ const formats = new Map([
 ]);
 const extension = (name: string) => extname(name).slice(1).toLowerCase();
 const resource = (ext: string) => ext === 'xlsx' || ext === 'csv' ? 'raw' : 'image';
+/** C6 [5b]: ảnh chụp bảng giá do model của assistant đọc (estimator chỉ đọc Excel / CSV / PDF có chữ). */
+const isImage = (name: string) => ['png', 'jpg', 'jpeg', 'heic'].includes(extension(name));
 const pending = (f: MaterialImportFile) => f.status === 'uploaded' || f.status === 'extracting';
 
 /** C6 [2]: cùng tên bảng cho /source và apply, chỉ thêm định danh nguồn khi gửi assistant. */
@@ -161,8 +163,11 @@ export function importFilesService(
     if (!exists) return;
     let patch: Partial<MaterialImportFile>;
     try {
-      const document = camelize<Document>(await python.materialImportExtract({ filename: f.name, file_b64: data.toString('base64') }));
-      if (!Array.isArray(document?.sheets)) throw new AppError('UPSTREAM_ERROR', 'Không nhận được bảng từ estimator');
+      const raw = isImage(f.name)
+        ? await python.assistantReadImageTable({ filename: f.name, mime: f.mime ?? 'image/jpeg', image_b64: data.toString('base64') })
+        : await python.materialImportExtract({ filename: f.name, file_b64: data.toString('base64') });
+      const document = camelize<Document>(raw);
+      if (!Array.isArray(document?.sheets)) throw new AppError('UPSTREAM_ERROR', 'Không nhận được bảng của tài liệu');
       patch = { status: 'ready', document };
     } catch (err) {
       const invalid = err instanceof AppError && err.code === 'VALIDATION_ERROR';

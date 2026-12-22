@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
+import 'package:image_picker/image_picker.dart';
 
 import '../../../../common/common.dart';
 import '../../../direct_chat/data/chat_socket.dart';
@@ -23,6 +24,7 @@ class AiImportScreen extends StatefulWidget {
     required this.session,
     required this.realtime,
     this.pickFiles = pickImportFiles,
+    this.takePhoto = _takePhoto,
   });
 
   final CatalogRepository repo;
@@ -34,6 +36,14 @@ class AiImportScreen extends StatefulWidget {
 
   /// Test truyền hàm giả.
   final PickImportFiles pickFiles;
+
+  /// C6 [5b]: chụp ảnh bảng giá giấy (mặc định camera của image_picker; web mở chọn ảnh).
+  final Future<UploadFile?> Function() takePhoto;
+
+  static Future<UploadFile?> _takePhoto() async {
+    final f = await ImagePicker().pickImage(source: ImageSource.camera, maxWidth: 2400, imageQuality: 85);
+    return f == null ? null : UploadFile(f.name.isEmpty ? 'anh-chup.jpg' : f.name, await f.readAsBytes());
+  }
 
   @override
   State<AiImportScreen> createState() => _AiImportScreenState();
@@ -108,6 +118,12 @@ class _AiImportScreenState extends State<AiImportScreen> {
     final files = await widget.pickFiles();
     if (files.isEmpty || !mounted) return;
     await _c.upload(files);
+  }
+
+  Future<void> _camera() async {
+    final f = await widget.takePhoto();
+    if (f == null || !mounted) return;
+    await _c.upload([f]);
   }
 
   List<ImportQuestion> get _lastQuestions {
@@ -276,6 +292,7 @@ class _AiImportScreenState extends State<AiImportScreen> {
                 controller: _c,
                 onClose: () => setState(() => _panel = false),
                 onPick: _c.canChangeFiles ? _pick : null,
+                onCamera: _camera,
               ),
             ),
           Expanded(

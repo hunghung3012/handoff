@@ -6,6 +6,7 @@ from fastapi.responses import JSONResponse, StreamingResponse
 from .agent import AgentError, MaterialAdvisor
 from .catalog import CatalogClient, CatalogError
 from .config import get_settings
+from .image_table import ImageTables, ReadImageRequest, read_image_table
 from .images import create_image_generator
 from .import_agent import ImportChatRequest, ImportChatResponse, MaterialImporter
 from .llm.base import LLMError
@@ -119,3 +120,13 @@ def material_import_chat_stream(req: ImportChatRequest) -> StreamingResponse:
         return importer.chat(req, emit)
 
     return _ndjson(ndjson_lines(work))
+
+
+@app.post("/material-import/read-image", response_model=ImageTables, dependencies=[Depends(require_internal_key)])
+def material_import_read_image(req: ReadImageRequest) -> ImageTables:
+    """C6 [5b]: ảnh chụp bảng giá giấy → bảng nháp (cùng dạng document của estimator), ô không chắc ở `uncertain`."""
+    try:
+        return read_image_table(provider(), req)
+    except LLMError as e:
+        log.error("%s", e)
+        raise HTTPException(status_code=503, detail=f"Trợ lý AI tạm thời không đọc được ảnh: {e}") from e

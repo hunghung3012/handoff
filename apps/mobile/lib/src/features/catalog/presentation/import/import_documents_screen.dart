@@ -426,8 +426,18 @@ class _SheetTableState extends State<_SheetTable> {
                     child: AppText('R$number', fontSize: 11, textColor: ColorName.gray77, fontWeight: FontWeight.w500),
                   ),
                   for (var c = 0; c < cols; c++)
-                    SizedBox(
+                    Container(
+                      key: widget.sheet.uncertain.contains((i, c)) ? Key('import-doc-unsure-$number-$c') : null,
                       width: _colW,
+                      height: _rowH,
+                      alignment: Alignment.centerLeft,
+                      // C6 [5b]: ô đọc từ ảnh chụp chưa chắc: nền vàng + viền chấm để thợ soát lại.
+                      decoration: widget.sheet.uncertain.contains((i, c))
+                          ? BoxDecoration(
+                              color: const Color(0xFFFFF4DB),
+                              border: Border.all(color: const Color(0xFFF59E0B), width: .8),
+                            )
+                          : null,
                       child: Padding(
                         padding: EdgeInsets.symmetric(horizontal: 8.w),
                         child: Text(

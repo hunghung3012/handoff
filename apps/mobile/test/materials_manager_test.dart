@@ -491,4 +491,30 @@ void main() {
     final row = t.widget<Container>(find.byKey(const Key('import-doc-row-3')));
     expect(((row.decoration! as BoxDecoration).border! as Border).left.width, 3, reason: 'dòng được tô sáng');
   });
+
+  testWidgets('C6 [5b]: chụp bảng giá giấy tải chung luồng; ô đọc chưa chắc tô vàng trong bảng', (t) async {
+    await t.binding.setSurfaceSize(const Size(500, 1000));
+    final repo = _FakeRepo();
+    await t.pumpWidget(uiApp(AiImportScreen(
+      repo: repo, categories: const [_tile], session: ImportSession.empty('s1'), realtime: FakeChatRealtime(),
+      takePhoto: () async => UploadFile('chup.jpg', Uint8List(4)),
+    )));
+    await t.pump();
+    await t.ensureVisible(find.byKey(const Key('ai-camera')));
+    await t.pump();
+    await t.tap(find.byKey(const Key('ai-camera')));
+    await t.pump();
+    await t.pump();
+    expect(repo.uploaded, ['chup.jpg']);
+
+    repo.files = [
+      ImportFile(id: 'f0', name: 'chup.jpg', position: 0, status: ImportFileStatus.ready, document: ImportSource(
+        kind: 'image', truncated: false, sheets: [ImportSheet(name: 'Ảnh', rows: const [['Tên', 'Giá'], ['Gạch', '18?.000']], uncertain: {(1, 1)})])),
+    ];
+    await t.pumpWidget(uiApp(ImportDocumentDetailScreen(repo: repo, importId: 's1', file: repo.files.first)));
+    await t.pumpAndSettle();
+    expect(find.byKey(const Key('import-doc-unsure-2-1')), findsOneWidget);
+    expect(find.text('18?.000'), findsOneWidget);
+    await t.pump(const Duration(seconds: 6));
+  });
 }

@@ -75,7 +75,7 @@ Ví dụ khi bật Codex và dự phòng qua gateway, máy tìm thấy CLI.
   "provider": "codex",
   "model": "gpt-6.3-astra",
   "prompts": "material-advisor/1.6.0",
-  "import_prompts": "material-import/1.6.0",
+  "import_prompts": "material-import/1.7.0",
   "configured": true,
   "fallback": {"provider": "gateway", "model": "deepseek-v4.1-flash"},
   "codex": {"found": true, "model": "gpt-6.3-astra", "effort": "low"}

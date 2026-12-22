@@ -71,6 +71,8 @@ export interface PythonServices {
   materialImportParse(body: { filename: string; file_b64: string }): Promise<unknown>;
   /** estimator số 13: đọc nguyên bảng thô (cho AI). */
   materialImportExtract(body: { filename: string; file_b64: string }): Promise<unknown>;
+  /** C6 [5b]: assistant đọc ảnh chụp bảng giá giấy → bảng nháp (cùng dạng extract, thêm `uncertain`). */
+  assistantReadImageTable(body: { filename: string; mime: string; image_b64: string }): Promise<unknown>;
   /** estimator số 13: dựng bảng từ cách ghép cột của AI + kiểm nguồn giá. */
   materialImportApply(body: unknown): Promise<unknown>;
   /** assistant số 13: 1 lượt chat nhập vật liệu qua AI (LLM, có thể vài chục giây). */
@@ -227,6 +229,8 @@ export function createPythonServices(config: Config, fetchImpl: typeof fetch = f
       call(config.ESTIMATOR_URL, '/materials/import/parse', { method: 'POST', body: JSON.stringify(body) }, 60_000),
     materialImportExtract: (body) =>
       call(config.ESTIMATOR_URL, '/materials/import/extract', { method: 'POST', body: JSON.stringify(body) }, 60_000),
+    assistantReadImageTable: (body) =>
+      call(config.ASSISTANT_URL, '/material-import/read-image', { method: 'POST', body: JSON.stringify(body) }, 3 * 60_000),
     materialImportApply: (body) =>
       call(config.ESTIMATOR_URL, '/materials/import/apply', { method: 'POST', body: JSON.stringify(body) }),
     assistantMaterialImport: (body) =>

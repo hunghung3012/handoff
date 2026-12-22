@@ -41,6 +41,8 @@ class Sheet(BaseModel):
     file_name: str | None = None
     table_index: int | None = Field(default=None, ge=0)
     row_numbers: list[int] | None = None
+    #: C6 [5b]: ô đọc từ ảnh chụp chưa chắc, [chỉ số dòng, chỉ số cột] tính từ 0 trong rows.
+    uncertain: list[list[int]] = []
 
     @model_validator(mode="after")
     def check_rows(self) -> Sheet:
@@ -178,6 +180,9 @@ def _doc_block(doc: Document) -> str:
             cells = " | ".join(c[:MAX_CELL_CHARS] for c in r)
             label = f"R{i} (row={row})" if s.file_id else f"R{i}"
             out.append(f"{label}: {cells}")
+        unsure = [f"R{r + 1} cột {c}" for r, c in (u[:2] for u in s.uncertain if len(u) >= 2) if 0 <= r < len(s.rows)]
+        if unsure:
+            out.append(f"Ô đọc từ ảnh chụp CHƯA CHẮC (cần hỏi lại người dùng trước khi dùng): {', '.join(unsure[:30])}")
     return "\n".join(out)
 
 
