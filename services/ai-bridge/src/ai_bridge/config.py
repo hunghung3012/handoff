@@ -1,3 +1,5 @@
+from pathlib import Path
+
 from pydantic import Field, PositiveFloat, PositiveInt
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
@@ -9,6 +11,7 @@ class Settings(BaseSettings):
 
     internal_key: str = Field(default="", repr=False)
     codex_bin: str = Field(default="codex", min_length=1)
+    codex_home: Path = Field(default_factory=lambda: Path.home() / ".codex")
     ai_bridge_model: str = Field(default="gpt-6.3-astra", min_length=1)
     ai_bridge_idle_s: PositiveFloat = 600
     ai_bridge_concurrency: PositiveInt = 1

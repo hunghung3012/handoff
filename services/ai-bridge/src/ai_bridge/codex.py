@@ -13,7 +13,7 @@ from importlib.metadata import version
 from pathlib import Path
 
 from .config import Settings
-from .images import ImageRequest, image_result
+from .images import ImageOutput, ImageRequest
 from .openai_types import BridgeError, ChatRequest
 
 _BLOCKED = {"commandExecution", "fileChange", "webSearch", "mcpToolCall", "dynamicToolCall",
@@ -103,6 +103,8 @@ class _Server:
         self.tmp = tempfile.TemporaryDirectory(prefix="handoff-bridge-")
         binary = self.settings.codex_bin
         env = {k: v for k, v in os.environ.items() if k.upper() != "INTERNAL_KEY"}
+        if image_mode:
+            env["CODEX_HOME"] = str(self.settings.codex_home.expanduser().resolve())
         self.proc = await asyncio.create_subprocess_exec(
             shutil.which(binary) or binary, "app-server", cwd=self.tmp.name, env=env,
             stdin=asyncio.subprocess.PIPE, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.DEVNULL,
@@ -160,7 +162,7 @@ class _Server:
                 events.append(msg)
 
     async def turn(self, req: ChatRequest | ImageRequest, on_delta: DeltaHandler | None) -> dict:
-        """C5 [4]: mỗi lượt ảnh có tiến trình và thư mục riêng, chat vẫn dùng sandbox chỉ đọc."""
+        """C5 [4]: theo dõi đầu ra ảnh từ trước turn/start, chỉ nhận sự kiện đúng thread và lượt."""
         await self._connect(isinstance(req, ImageRequest))
         if isinstance(req, ImageRequest):
             instructions, inputs = req.inputs()
@@ -184,6 +186,7 @@ class _Server:
         if schema is not None:
             params["outputSchema"] = schema
         events = []
+        output = ImageOutput(self.settings.codex_home, thread, Path(self.tmp.name)) if self.image_mode else None
         result = await self._call("turn/start", params, events)
         turn = result["turn"]["id"]
         self.active = (thread, turn)
@@ -195,6 +198,8 @@ class _Server:
             method, p = msg.get("method"), msg.get("params") or {}
             if p.get("threadId") != thread or p.get("turnId", turn) != turn:
                 continue
+            if output and method in ("item/started", "item/completed"):
+                output.observe(p["item"])
             if method == "item/started" and p["item"].get("phase") == "commentary":
                 commentary.add(p["item"]["id"])
             elif method == "item/agentMessage/delta" and on_delta and p.get("itemId") not in commentary:
@@ -211,10 +216,13 @@ class _Server:
                     raise _failure(p["turn"]["error"])
                 if p["turn"]["status"] != "completed":
                     raise BridgeError(502, "interrupted", "Lượt Codex bị gián đoạn")
+                if output:
+                    for item in p["turn"].get("items") or []:
+                        output.observe(item)
                 break
         await self._call("thread/unsubscribe", {"threadId": thread})
-        if isinstance(req, ImageRequest):
-            return await image_result(Path(self.tmp.name))
+        if output:
+            return await output.result()
         return req.completion(text, _usage(tokens))
 
     def start_close(self) -> None:

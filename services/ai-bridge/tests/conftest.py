@@ -21,6 +21,7 @@ def fake_codex(tmp_path, monkeypatch):
     trace = tmp_path / "requests.jsonl"
     launch = asyncio.create_subprocess_exec
     monkeypatch.setenv("INTERNAL_KEY", "test-local")
+    monkeypatch.setenv("CODEX_HOME", str(tmp_path / "codex-home"))
 
     async def fake(binary, command, **kwargs):
         assert binary.startswith("fake-") and command == "app-server"

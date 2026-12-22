@@ -16,11 +16,41 @@ def delta(ids, text, item="answer"):
     send(method="item/agentMessage/delta", params={**ids, "itemId": item, "delta": text})
 
 
+def generated_image(scenario, ids, item):
+    """C5 [4]: mô phỏng CLI lưu PNG theo thread, có hoặc không có savedPath."""
+    root = Path(os.environ["CODEX_HOME"]) / "generated_images"
+    folder = root / ids["threadId"]
+    folder.mkdir(parents=True, exist_ok=True)
+    first = folder / "exec-a.png"
+    second = folder / "exec-b.png"
+    other = root / "other-thread" / "exec-a.png"
+    other.parent.mkdir(exist_ok=True)
+    other.write_bytes(b"\x89PNG\r\n\x1a\nother")
+    if scenario == "image_other":
+        item["savedPath"] = str(other)
+    elif scenario == "image_hardlink":
+        first.hardlink_to(other)
+    elif scenario == "image_bad_signature":
+        first.write_bytes(b"not a PNG")
+        item["savedPath"] = str(first)
+    elif scenario != "image_stale":
+        first.write_bytes(b"\x89PNG\r\n\x1a\nfirst")
+        time.sleep(0.04)
+        second.write_bytes(b"\x89PNG\r\n\x1a\nsecond")
+        if scenario in ("image_saved", "image_turn_saved"):
+            Path("out.png").write_bytes(b"\x89PNG\r\n\x1a\nlocal")
+            item["savedPath"] = str(first)
+        if scenario == "image_latest":
+            send(method="item/completed", params={**ids, "turnId": "other", "item": {
+                **item, "savedPath": str(first),
+            }})
+
+
 def image_output(scenario, ids):
-    """C5 [4]: chỉ ghi dữ liệu PNG giả trong thư mục tạm của tiến trình."""
+    """C5 [4]: mô phỏng cả thư mục thread và out.png trong cwd."""
     item = {"id": "img", "type": "imageGeneration"}
     send(method="item/started", params={**ids, "item": {**item, "status": "in_progress"}})
-    send(method="item/completed", params={**ids, "item": {**item, "status": "completed"}})
+    item["status"] = "completed"
     output = Path("out.png")
     assert not output.exists()
     if scenario == "image_bad":
@@ -29,8 +59,13 @@ def image_output(scenario, ids):
         output.mkdir()
     elif scenario == "image":
         output.write_bytes(b"\x89PNG\r\n\x1a\nfake")
+    elif scenario not in ("image_missing", "image_delayed"):
+        generated_image(scenario, ids, item)
+    if scenario != "image_turn_saved":
+        send(method="item/completed", params={**ids, "item": item})
     send(method="turn/completed", params={"threadId": ids["threadId"], "turn": {
         "id": ids["turnId"], "status": "completed", "error": None,
+        "items": [item] if scenario == "image_turn_saved" else [],
     }})
 
 
@@ -69,6 +104,8 @@ def run():
             elif method == "thread/start":
                 assert Path(req["params"]["cwd"]).samefile(Path.cwd())
                 turns += 1
+                if req["params"]["sandbox"] == "workspace-write":
+                    assert Path(os.environ["CODEX_HOME"]).resolve().is_relative_to(Path(trace).parent.resolve())
                 send(id=rid, result={"thread": {"id": f"thread-{turns}"}})
             elif method in ("thread/unsubscribe", "turn/interrupt"):
                 send(id=rid, result={})

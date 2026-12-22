@@ -30,8 +30,11 @@ Mọi endpoint nhận `Authorization: Bearer <INTERNAL_KEY>` hoặc `X-Internal-
 Hai endpoint ảnh dùng `model=gpt-image-2`, chỉ nhận `n=1` và trả `{"created":…,"data":[{"b64_json":"…"}]}`.
 Mỗi yêu cầu dùng một lượt `$imagegen` trên model Codex đã cấu hình. Lượt ảnh dùng tiến trình riêng với
 thread tạm, sandbox cho ghi trong thư mục tạm, tắt mạng trong sandbox và chặn lệnh shell như chat.
-Codex cần lưu trực tiếp `out.png` ở đó. Thiếu file hoặc sai chữ ký PNG trả 502. Bridge đóng tiến trình
-và dọn thư mục sau mỗi lượt ảnh, kể cả khi lỗi.
+Sau khi lượt kết thúc, bridge tìm PNG mới trong `$CODEX_HOME/generated_images/<threadId>/`
+(`CODEX_HOME` mặc định là `~/.codex`). Bridge ưu tiên file do `imageGeneration.savedPath` báo,
+sau đó đến PNG mới nhất của lượt, cuối cùng là `out.png` trong thư mục tạm riêng.
+Bridge kiểm tra chữ ký PNG và trả 502 nếu thiếu ảnh hoặc file không hợp lệ. Sau mỗi lượt, bridge
+đóng tiến trình và dọn thư mục tạm, giữ nguyên ảnh trong `generated_images` của Codex.
 
 Đặt `stream: true` để nhận SSE. Ghép `delta.content` hoặc nối `delta.tool_calls[].function.arguments`
 theo `index` cho tới khi có `finish_reason`. Nếu đặt `stream_options: {"include_usage": true}`, bridge gửi thêm

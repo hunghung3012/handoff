@@ -1,11 +1,14 @@
 """C5 [4]: kiểm tra hai endpoint ảnh với app-server JSONL giả."""
 
 import base64
+import os
 from pathlib import Path
 
 import pytest
 
 from ai_bridge.config import Settings
+from ai_bridge.images import ImageOutput
+from ai_bridge.openai_types import BridgeError
 
 GENERATE = "/v1/images/generations"
 EDIT = "/v1/images/edits"
@@ -15,12 +18,62 @@ SOURCE = b"\x89PNG\r\n\x1a\nsource"
 URL = "data:image/png;base64," + base64.b64encode(SOURCE).decode("ascii")
 
 
-def assert_image(response):
+def assert_image(response, expected=PNG):
     """C5 [4]: đúng một ảnh và không lộ đường dẫn máy chủ."""
     assert response.status_code == 200, response.text
     body = response.json()
     assert set(body) == {"created", "data"} and isinstance(body["created"], int)
-    assert body["data"] == [{"b64_json": base64.b64encode(PNG).decode("ascii")}]
+    assert body["data"] == [{"b64_json": base64.b64encode(expected).decode("ascii")}]
+
+
+@pytest.mark.parametrize(("scenario", "expected"), [
+    ("image_saved", b"first"), ("image_turn_saved", b"first"), ("image_latest", b"second"),
+])
+def test_thread_png(bridge, tmp_path, scenario, expected):
+    """C5 [4]: savedPath thắng file mới hơn và out.png, thiếu đường dẫn thì dùng PNG mới nhất."""
+    create, requests = bridge
+    response = create(scenario).post(GENERATE, json={"prompt": PROMPT})
+    assert_image(response, b"\x89PNG\r\n\x1a\n" + expected)
+    thread = requests("turn/start")[0]["params"]["threadId"]
+    folder = tmp_path / "codex-home" / "generated_images" / thread
+    assert (folder / "exec-a.png").exists() and (folder / "exec-b.png").exists()
+    assert not Path(requests("thread/start")[0]["params"]["cwd"]).exists()
+
+
+def test_edit_default_codex_home(bridge, monkeypatch, tmp_path):
+    """C5 [4]: không đặt CODEX_HOME thì cả CLI lẫn bridge dùng ~/.codex."""
+    create, _ = bridge
+    monkeypatch.delenv("CODEX_HOME")
+    monkeypatch.setenv("USERPROFILE", str(tmp_path))
+    monkeypatch.setenv("HOME", str(tmp_path))
+    response = create("image_latest").post(EDIT, json={"prompt": PROMPT, "image": URL})
+    assert_image(response, b"\x89PNG\r\n\x1a\nsecond")
+    assert (tmp_path / ".codex" / "generated_images" / "thread-1" / "exec-b.png").is_file()
+
+
+@pytest.mark.parametrize(("scenario", "code"), [
+    ("image_stale", "missing_image"), ("image_other", "missing_image"),
+    ("image_hardlink", "invalid_image_file"), ("image_bad_signature", "invalid_png"),
+])
+def test_reject_unrelated_or_invalid_png(bridge, tmp_path, scenario, code):
+    """C5 [4]: không trả ảnh cũ, ảnh thread khác, liên kết cứng hay file giả đuôi PNG."""
+    create, _ = bridge
+    if scenario == "image_stale":
+        stale = tmp_path / "codex-home" / "generated_images" / "thread-1" / "old.png"
+        stale.parent.mkdir(parents=True)
+        stale.write_bytes(PNG)
+        os.utime(stale, (1, 1))
+    response = create(scenario).post(GENERATE, json={"prompt": PROMPT})
+    assert response.status_code == 502
+    assert response.json()["error"]["code"] == code
+    assert "other-thread" not in response.text and str(tmp_path) not in response.text
+
+
+@pytest.mark.parametrize("thread", ["..", "../other", r"..\other", "/absolute"])
+def test_reject_thread_path(tmp_path, thread):
+    """C5 [4]: threadId không được đổi nơi đọc ảnh."""
+    with pytest.raises(BridgeError, match="thread"):
+        ImageOutput(tmp_path / "codex-home", thread, tmp_path)
 
 
 @pytest.mark.parametrize("scenario", ["image", "image_delayed"])
