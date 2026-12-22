@@ -16,8 +16,8 @@ FAKE = Path(__file__).with_name("fake_codex.py")
 
 
 @pytest.fixture
-def bridge(tmp_path, monkeypatch):
-    """C5 [4]: thay đúng lệnh mở tiến trình, giữ nguyên pipe và cơ chế timeout."""
+def fake_codex(tmp_path, monkeypatch):
+    """C5 [5]: dùng cùng CLI giả cho TestClient và server HTTP trên loopback."""
     trace = tmp_path / "requests.jsonl"
     launch = asyncio.create_subprocess_exec
     monkeypatch.setenv("INTERNAL_KEY", "test-local")
@@ -36,6 +36,12 @@ def bridge(tmp_path, monkeypatch):
         items = [json.loads(line) for line in trace.read_text(encoding="utf-8").splitlines()]
         return [item for item in items if item.get("method") == method]
 
+    return requests
+
+
+@pytest.fixture
+def bridge(fake_codex):
+    """C5 [5]: tạo TestClient với CLI giả và trả hàm đọc các yêu cầu JSONL."""
     with ExitStack() as stack:
         def create(scenario="normal", key="test-local", timeout=8, idle=600, concurrency=1, on_body=None,
                    image_timeout=8):
@@ -56,4 +62,4 @@ def bridge(tmp_path, monkeypatch):
 
             return stack.enter_context(TestClient(observe, headers={"X-Internal-Key": "test-local"}))
 
-        yield create, requests
+        yield create, fake_codex

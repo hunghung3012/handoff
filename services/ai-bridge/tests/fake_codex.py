@@ -34,6 +34,21 @@ def image_output(scenario, ids):
     }})
 
 
+def assistant_reply(scenario, params):
+    """C5 [5]: C5 tra nhóm trước khi trả lời, C6 trả cách ghép cột cho bảng thử."""
+    name = "reply"
+    if scenario == "importer":
+        args = {"message": "Đã ghép cột", "ready": False, "mappings": [
+            {"sheet": "BG", "first_row": 2, "columns": {"name": 0, "unit": 1}},
+        ]}
+    elif json.loads(params["input"][-1]["text"])["role"] == "tool":
+        args = {"stage": "gather", "message": "Bạn muốn chọn loại gạch nào?"}
+    else:
+        name, args = "list_material_categories", {}
+    return json.dumps({"calls": [{"name": name, "args_json": json.dumps(args, ensure_ascii=False)}]},
+                      ensure_ascii=False)
+
+
 def run():
     """C5 [3]: phát delta trước và sau phản hồi RPC theo kịch bản do test chọn."""
     _, scenario, trace, command = sys.argv
@@ -115,7 +130,11 @@ def run():
                     while not Path(trace).with_suffix(".go").exists():
                         time.sleep(0.01)
                 text = "Chào bạn"
-                if scenario == "stream_text":
+                if scenario in ("advisor", "importer"):
+                    text = assistant_reply(scenario, params)
+                    for start in range(0, len(text), 5):
+                        delta(ids, text[start:start + 5])
+                elif scenario == "stream_text":
                     delta(ids, " b")
                 elif scenario == "stream_tools":
                     text = json.dumps({"calls": [
