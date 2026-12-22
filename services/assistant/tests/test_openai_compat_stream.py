@@ -76,7 +76,8 @@ def run(p, require_tool=True):
 
 def test_body_has_stream_flags():
     p, sent = make(sse(c_tool(0, "reply", '{"message":"ok"}', "c0"), c_end()))
-    run(p)
+    c, _ = run(p)
+    assert (c.provider, c.model) == ("gw", "m-1")
     assert sent[0]["stream"] is True
     assert sent[0]["stream_options"] == {"include_usage": True}
     assert sent[0]["tool_choice"] == "auto"
