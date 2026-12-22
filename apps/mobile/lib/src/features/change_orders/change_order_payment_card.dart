@@ -3,8 +3,10 @@ import 'package:flutter/services.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 
 import '../../common/common.dart';
+import '../../core/maps/maps.dart';
 import '../../core/photos/project_photos_repository.dart';
 import '../estimates/data/estimates_repository.dart' show Json;
+import 'cash_location_link.dart';
 import 'change_order_qr.dart';
 import 'change_orders_repository.dart';
 import 'payment_receipt.dart';
@@ -248,7 +250,7 @@ class _TransferInstructions extends StatelessWidget {
   );
 }
 
-/// G4 [7]: phân biệt tiền mặt có bằng chứng với chuyển khoản có mã giao dịch.
+/// G4 [7], [3]: tiền mặt có bằng chứng và địa điểm tuỳ chọn, chuyển khoản có mã giao dịch.
 class _TransactionRow extends StatelessWidget {
   const _TransactionRow({required this.transaction});
   final Json transaction;
@@ -310,6 +312,7 @@ class _TransactionRow extends StatelessWidget {
               SizedBox(height: 6.h),
               AppText(note, textAlign: TextAlign.left, fontSize: 14),
             ],
+            if (Place.tryParse(tx['location']) case final place?) CashLocationLink(place: place),
             PhotoThumbs(photos: AttachedPhoto.listFrom(tx['photos'])),
           ],
         ],

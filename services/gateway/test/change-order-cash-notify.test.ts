@@ -35,6 +35,44 @@ async function setupPayment() {
   return { app, project, order, request, url, messages };
 }
 
+describe('G4 [1]: địa điểm nhận tiền mặt', () => {
+  const point = { lat: 21.028, lng: 105.834, addressText: '12 Tràng Tiền, Hà Nội' };
+
+  it('lưu địa điểm trong lịch sử, chỉ gửi toạ độ và địa chỉ vào chat, gửi địa chỉ sang biên nhận', async () => {
+    const { app, project, url, messages } = await setupPayment();
+    const location = { ...point, provider: 'fake', placeId: 'test-place' };
+    const paid = await post(app, `${url}/cash`, THO, { note: 'Đã nhận', location });
+    expect(paid.statusCode).toBe(200);
+
+    const list = await app.inject({ url: `/v1/projects/${project.id}/change-orders`, headers: KHACH });
+    const [tx] = list.json().items[0].payment.transactions;
+    expect(tx.method).toBe('cash');
+    expect(tx.location).toEqual({ ...location, source: 'map' });
+    const [message] = await messages();
+    expect(message.system.location).toEqual(point);
+
+    for (const headers of [THO, KHACH]) {
+      const pdf = await app.inject({ url: `${url}/receipt.pdf`, headers });
+      expect(pdf.statusCode).toBe(200);
+      const data = JSON.parse(pdf.body.replace('%PDF-fake receipt ', ''));
+      expect(data.transactions).toMatchObject([{ method: 'cash', location_text: point.addressText }]);
+    }
+  });
+
+  it('trả 400 khi địa điểm sai hoặc chỉ có địa điểm, vẫn ghi được khi bỏ địa điểm', async () => {
+    const { app, url, messages } = await setupPayment();
+    const note = 'Đã nhận';
+    for (const location of [{ ...point, lat: 91 }, { ...point, addressText: '   ' }]) {
+      expect((await post(app, `${url}/cash`, THO, { note, location })).statusCode).toBe(400);
+    }
+    expect((await post(app, `${url}/cash`, THO, { location: point })).statusCode).toBe(400);
+    expect(await messages()).toEqual([]);
+    expect((await post(app, `${url}/cash`, THO, { note })).statusCode).toBe(200);
+    const [message] = await messages();
+    expect(message.system).not.toHaveProperty('location');
+  });
+});
+
 describe('G4 [5]: tin thanh toán phát sinh trong lịch sử của khách', () => {
   it('nhận toàn bộ bằng tiền mặt ngay lần đầu → xác nhận đợt và tạo đúng một tin tiền mặt', async () => {
     const { app, project, order, request, url, messages } = await setupPayment();

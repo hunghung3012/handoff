@@ -176,7 +176,7 @@ class AcceptanceDoc(BaseModel):
 
 
 class ReceiptTx(BaseModel):
-    """G4 [6]: giao dịch đã khớp, dữ liệu cũ thiếu hình thức là chuyển khoản."""
+    """G4 [6], [2]: tiền mặt có thể kèm địa điểm, dữ liệu cũ thiếu hình thức là chuyển khoản."""
 
     method: Literal["transfer", "cash"] = "transfer"
     transaction_at: str
@@ -185,6 +185,7 @@ class ReceiptTx(BaseModel):
     provider_tx_id: str
     reference_code: str | None = None
     content: str
+    location_text: str | None = None
     amount_vnd: int
 
 
@@ -536,7 +537,7 @@ def render_acceptance(d: AcceptanceDoc) -> bytes:
 
 
 def render_receipt(d: ReceiptDoc) -> bytes:
-    """G4 [6]: in hình thức từng lần nhận tiền, chỉ hiện mã giao dịch cho chuyển khoản."""
+    """G4 [6], [2]: in địa điểm nếu nhận tiền mặt, mã giao dịch nếu chuyển khoản."""
     st = _styles()
     c = d.contractor
     has_cash = any(tx.method == "cash" for tx in d.transactions)
@@ -564,6 +565,9 @@ def render_receipt(d: ReceiptDoc) -> bytes:
     rows = [[Paragraph(h, st["cellb"]) for h in headers]]
     for t in d.transactions:
         cash = t.method == "cash"
+        content = _esc(t.content)
+        if cash and t.location_text:
+            content += f"<br/>Tại: {_esc(t.location_text)}"
         ref = "–"
         if not cash:
             ref = (
@@ -575,7 +579,7 @@ def render_receipt(d: ReceiptDoc) -> bytes:
             Paragraph("Tiền mặt" if cash else "Chuyển khoản", st["cell"]),
             Paragraph("–" if cash else _esc(t.gateway), st["cell"]),
             Paragraph(ref, st["cell"]),
-            Paragraph(_esc(t.content), st["cell"]),
+            Paragraph(content, st["cell"]),
             Paragraph(vnd(t.amount_vnd), st["cellr"]),
         ])
     story.append(_table(rows, [23 * mm, 25 * mm, 24 * mm, 30 * mm, 35 * mm, 33 * mm]))

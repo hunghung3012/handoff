@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:handoff_mobile/src/app.dart';
 import 'package:handoff_mobile/src/common/common.dart';
 import 'package:handoff_mobile/src/core/di/injector.dart';
+import 'package:handoff_mobile/src/core/maps/maps.dart';
 import 'package:handoff_mobile/src/core/session/session_cubit.dart';
 import 'package:handoff_mobile/src/features/change_orders/change_orders_tab.dart';
 import 'package:handoff_mobile/src/features/direct_chat/data/chat_socket.dart';
@@ -13,6 +14,7 @@ import 'package:handoff_mobile/src/features/direct_chat/presentation/chat_paymen
 import 'package:handoff_mobile/src/features/direct_chat/presentation/chat_unread_cubit.dart';
 import 'package:handoff_mobile/src/features/direct_chat/presentation/direct_chat_screen.dart';
 
+import 'helpers/cash_location.dart';
 import 'helpers/chat_fixtures.dart';
 import 'helpers/fake_api.dart';
 import 'helpers/fake_chat_realtime.dart';
@@ -36,7 +38,10 @@ ChatJson _payment(int seq, {bool cash = false}) => {
     'requestId': 'req1',
     'code': 'HD123',
     'transactionAt': '2026-12-22T05:30:00Z',
-    if (cash) 'note': 'Nhận tại công trình' else ...{'gateway': 'MB', 'referenceCode': 'FT123'},
+    if (cash) ...{
+      'note': 'Nhận tại công trình',
+      'location': {'lat': 21.028, 'lng': 105.834, 'addressText': '12 Tràng Tiền, Hà Nội'},
+    } else ...{'gateway': 'MB', 'referenceCode': 'FT123'},
   },
 };
 
@@ -85,14 +90,16 @@ void main() {
   const header = 'Đã nhận 1.500.000 đ · Phát sinh #2';
   const toast = 'Đã nhận 1.500.000 đ cho Phát sinh #2 (Nhà phố)';
 
-  testWidgets('G4 [8]: thẻ hệ thống xổ, thu, mở lại chat thì đóng và không báo lại lịch sử', (t) async {
+  testWidgets('G4 [8], [3]: xổ tin xem địa điểm, mở lại chat thì đóng và không báo lại lịch sử', (t) async {
     await _boot(t, history: [_payment(1), _payment(2, cash: true)]);
+    useOfflineMap();
     await _openChat(t);
     expect(find.byType(ChatPaymentCard), findsNWidgets(2));
     expect(find.byType(ChatBubble), findsNothing);
     expect(find.text(toast), findsNothing);
     expect(find.text('Nhà phố · 12:30 22/12/2026'), findsNWidgets(2));
     expect(find.text('Xem phát sinh'), findsNothing);
+    expect(find.textContaining('12 Tràng Tiền'), findsNothing);
     await t.tap(find.text(header));
     await t.pumpAndSettle();
     expect(find.text('Chuyển khoản'), findsOneWidget);
@@ -108,6 +115,7 @@ void main() {
     await t.pumpAndSettle();
     expect(find.text('Tiền mặt'), findsOneWidget);
     expect(find.text('Nhận tại công trình'), findsOneWidget);
+    await checkCashLocation(t, const Place(point: GeoPoint(21.028, 105.834), addressText: '12 Tràng Tiền, Hà Nội'));
     expect(find.text('Đã thanh toán đủ'), findsOneWidget);
     expect(find.text('Tải biên nhận'), findsOneWidget);
     Navigator.of(t.element(find.byType(DirectChatScreen))).pop();

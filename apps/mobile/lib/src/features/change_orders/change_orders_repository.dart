@@ -6,6 +6,7 @@ import 'package:dio/dio.dart';
 import '../../core/auth/firebase_auth_service.dart';
 import '../../core/config/app_config.dart';
 import '../../core/di/injector.dart';
+import '../../core/maps/maps.dart';
 import '../../core/network/api_client.dart';
 import '../../core/network/api_exception.dart';
 import '../../core/result/result.dart';
@@ -59,18 +60,26 @@ class ChangeOrdersRepository {
   /// G4 [5]: xuất nháp và nhận transferRequestId để mở QR.
   Future<Result<Json>> export(String id) => _api.post('/v1/change-orders/$id/export', const {}, (j) => j as Json);
 
-  /// G4 [7]: để gateway lấy số còn thiếu khi thợ xác nhận nhận toàn bộ bằng tiền mặt.
+  /// G4 [7], [3]: gateway lấy số còn thiếu khi nhận toàn bộ, chỉ gửi địa điểm nếu thợ giữ lại.
   Future<Result<Json>> recordCash(
     String requestId, {
     required bool full,
     int? amountVnd,
     String? note,
     List<String> photoIds = const [],
+    Place? location,
   }) => _api.post('/v1/bank-transfers/$requestId/cash', {
     'full': full,
     if (!full) 'amountVnd': amountVnd,
     if (note != null && note.trim().isNotEmpty) 'note': note.trim(),
     'photoIds': photoIds,
+    if (location != null)
+      'location': {
+        'lat': location.point.lat,
+        'lng': location.point.lng,
+        'addressText': location.addressText,
+        'provider': ?location.provider,
+      },
   }, (j) => j as Json);
 
   /// G4 [7]: mặc định dùng QR còn thiếu, chỉ truyền amount khi chuyển một phần.

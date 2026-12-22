@@ -155,7 +155,7 @@ export function changeOrdersService(deps: Deps) {
     return { order: co, milestone };
   }
 
-  /** G4 [2]: chỉ trả giao dịch đã khớp, kèm ghi chú và ảnh chứng từ cho tiền mặt. */
+  /** G4 [2], [1]: chỉ trả giao dịch đã khớp, kèm ghi chú, ảnh và địa điểm cho tiền mặt. */
   async function paymentFor(projectId: string, requestId: string) {
     const r = await store.transferRequests.get(requestId);
     if (!r || r.projectId !== projectId) throw new AppError('NOT_FOUND', 'Không tìm thấy yêu cầu chuyển khoản của dự án');
@@ -166,7 +166,7 @@ export function changeOrdersService(deps: Deps) {
       matched.map(async ({ transactionAt, gateway, referenceCode, providerTxId, content, amountVnd, provider, proof }) => ({
         transactionAt, gateway, referenceCode, providerTxId, content, amountVnd,
         ...(provider === 'cash'
-          ? { method: 'cash' as const, note: proof?.note, photos: await photos.views(proof?.photoIds ?? []) }
+          ? { method: 'cash' as const, note: proof?.note, photos: await photos.views(proof?.photoIds ?? []), location: proof?.location }
           : { method: 'transfer' as const }),
       })),
     );

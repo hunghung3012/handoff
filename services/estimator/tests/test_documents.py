@@ -158,6 +158,19 @@ def test_receipt_pdf():
     assert cash_row[method] == "Tiền mặt" and cash_row[ref] == "–"
     assert cash_row[header.index("Nội dung")] == cash["content"]
 
+    # G4 [2]: địa điểm nằm dưới ghi chú trong cùng ô, chỉ với tiền mặt.
+    located = {**exact, "transactions": [
+        {**body["transactions"][0], "location_text": "Hà Nội"},
+        {**cash, "content": "Cọc", "location_text": "Ô A & B"},
+    ]}
+    receipt = client.post("/documents/receipt", json=located)
+    assert receipt.status_code == 200, receipt.text
+    with pdfplumber.open(io.BytesIO(receipt.content)) as pdf:
+        header, transfer_row, cash_row = pdf.pages[0].extract_tables()[0]
+    content = header.index("Nội dung")
+    assert "Tại:" not in transfer_row[content]
+    assert cash_row[content] == "Cọc\nTại: Ô A & B"
+
     cash_only = {**exact, "contractor": None, "transactions": [{**cash, "amount_vnd": 1500000}]}
     tc = text_of(client.post("/documents/receipt", json=cash_only).content)
     assert "Bên nhận tiền: NGUYEN VAN THO" in tc and "Tiền mặt" in tc

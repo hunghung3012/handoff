@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import QRCode from 'qrcode';
 import { z } from 'zod';
 import type { Deps } from '../../deps.js';
+import { PlaceInput, toPlace } from '../../geo/place.js';
 import { projectForUser } from '../../shared/access.js';
 import type { AuthUser } from '../../shared/auth.js';
 import { snakeize } from '../../shared/case.js';
@@ -50,12 +51,13 @@ export const QrQuery = z.object({
   amount: z.string().regex(/^\d+$/).transform(Number).pipe(z.number().int().positive()).optional(),
 });
 
-/** G4 [2]: mặc định ghi nhận toàn bộ phần còn thiếu của phát sinh. */
+/** G4 [2], [1]: mặc định nhận toàn bộ phần còn thiếu, địa điểm không bắt buộc. */
 export const CashBody = z.object({
   full: z.boolean().default(true),
   amountVnd: z.number().int().positive().optional(),
   note: z.string().trim().max(500).optional(),
   photoIds: z.array(z.string().min(1)).max(5).default([]),
+  location: PlaceInput.optional(),
 });
 
 /** G4 [2]: lấy số tiền từ yêu cầu đã đối soát hoặc kiểm tra số tiền thợ nhập. */
@@ -111,6 +113,13 @@ export function bankTransfersService(
     return r;
   }
 
+  /** G4 [1]: đọc giao dịch sau khi kiểm tra quyền, trước khi lọc bằng chứng cho API hoặc biên nhận. */
+  async function requestWithTransactions(user: AuthUser, id: string) {
+    const request = await readable(user, id);
+    const transactions = (await store.bankTransactions.listByRequest(id)).sort((a, b) => a.transactionAt.localeCompare(b.transactionAt));
+    return { request, transactions };
+  }
+
   /** G4 [3]: phát sau khi ghi xong, chỉ gửi thêm tới dự án của yêu cầu đã khớp. */
   function publish(channel: string, event: TransferEvent, projectId?: string) {
     events.publish(channel, event);
@@ -122,7 +131,7 @@ export function bankTransfersService(
     publish(`user:${r.createdBy}`, { type: 'request', requestId: r.id, status: r.status }, r.projectId);
   }
 
-  /** G4 [4]: sau commit, báo SSE rồi gửi tin cho giao dịch đã khớp với phát sinh. */
+  /** G4 [4], [1]: sau commit, báo SSE và gửi tin, chỉ kèm toạ độ và địa chỉ khi nhận tiền mặt. */
   async function notifyTransaction(tx: BankTransaction, r?: TransferRequest) {
     publish(`account:${tx.accountNumber}`, {
       type: 'transaction', txId: tx.id, match: tx.match, ...(tx.requestId ? { requestId: tx.requestId } : {}),
@@ -134,6 +143,7 @@ export function bankTransfersService(
       const orders = await store.changeOrders.listByProject(r.projectId);
       const order = orders.find((o) => o.transferRequestId === r.id);
       if (!order) throw new AppError('NOT_FOUND', 'Không tìm thấy phát sinh của yêu cầu thanh toán');
+      const location = tx.proof?.location;
       await chats.postSystem(r.projectId, {
         type: 'payment',
         txId: tx.id,
@@ -149,7 +159,11 @@ export function bankTransfersService(
         code: r.code,
         transactionAt: tx.transactionAt,
         ...(tx.provider === 'cash'
-          ? { method: 'cash', note: tx.proof?.note }
+          ? {
+              method: 'cash',
+              note: tx.proof?.note,
+              ...(location ? { location: { lat: location.lat, lng: location.lng, addressText: location.addressText } } : {}),
+            }
           : { method: 'transfer', gateway: tx.gateway, referenceCode: tx.referenceCode }),
       });
     } catch (err) {
@@ -301,8 +315,7 @@ export function bankTransfersService(
     },
 
     async get(user: AuthUser, id: string) {
-      const request = await readable(user, id);
-      const transactions = (await store.bankTransactions.listByRequest(id)).sort((a, b) => a.transactionAt.localeCompare(b.transactionAt));
+      const { request, transactions } = await requestWithTransactions(user, id);
       if (request.createdBy === user.uid) return { request, transactions };
       // Ẩn payload ngân hàng và dữ liệu nội bộ của thợ. Ảnh chứng từ được trả qua danh sách phát sinh.
       return { request, transactions: transactions.filter((t) => t.match === 'matched').map(({ raw, note, proof, ...tx }) => tx) };
@@ -376,7 +389,7 @@ export function bankTransfersService(
       return out.request;
     },
 
-    /** G4 [2]: thợ ghi tiền mặt có bằng chứng cho yêu cầu gắn với phát sinh. */
+    /** G4 [2], [1]: thợ ghi tiền mặt kèm ghi chú hoặc ảnh và địa điểm nếu có. */
     async recordCash(user: AuthUser, id: string, body: z.infer<typeof CashBody>) {
       const req = await owned(user, id);
       if (!req.projectId) throw new AppError('CONFLICT', 'Chỉ ghi tiền mặt cho yêu cầu thanh toán phát sinh');
@@ -392,7 +405,9 @@ export function bankTransfersService(
         const { tx, created } = await s.bankTransactions.insertIfNew({
           provider: 'cash', providerTxId: randomUUID(), gateway: 'Tiền mặt', accountNumber: locked.bank.accountNo,
           direction: 'in', match: 'matched', requestId: locked.id, amountVnd, content: note ?? 'Tiền mặt',
-          transactionAt: new Date().toISOString(), proof: { photoIds, note, recordedBy: user.uid }, raw: { cash: true },
+          transactionAt: new Date().toISOString(),
+          proof: { photoIds, note, recordedBy: user.uid, ...(body.location ? { location: toPlace(body.location) } : {}) },
+          raw: { cash: true },
         });
         if (!created) throw new AppError('CONFLICT', 'Trùng mã giao dịch tiền mặt');
         return { tx, request: await reconcile(s, locked) };
@@ -402,11 +417,11 @@ export function bankTransfersService(
     },
 
     /**
-     * G4 [2]: biên nhận khi đã nhận đủ, kèm hình thức thanh toán từng giao dịch.
+     * G4 [2], [1]: biên nhận khi đã nhận đủ, kèm hình thức thanh toán và địa chỉ nhận tiền mặt nếu có.
      * Mã SHA-256 tính trên nội dung biên nhận (không gồm giờ in) để đối chiếu bản in với dữ liệu gốc.
      */
     async receipt(user: AuthUser, id: string): Promise<{ pdf: Buffer; filename: string }> {
-      const { request: r, transactions } = await this.get(user, id);
+      const { request: r, transactions } = await requestWithTransactions(user, id);
       if (r.status !== 'paid') throw new AppError('CONFLICT', 'Chỉ lập biên nhận khi đã nhận đủ tiền');
       const t = await store.contractors.get(r.createdBy);
       const data = {
@@ -435,6 +450,7 @@ export function bankTransfersService(
           .filter((x) => x.match === 'matched')
           .map((x) => ({
             method: x.provider === 'cash' ? 'cash' : 'transfer',
+            ...(x.provider === 'cash' && x.proof?.location ? { locationText: x.proof.location.addressText } : {}),
             transactionAt: x.transactionAt,
             gateway: x.gateway,
             provider: x.provider,

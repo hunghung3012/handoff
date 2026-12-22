@@ -33,6 +33,7 @@ export type SystemPayload = {
   gateway?: string;
   referenceCode?: string;
   note?: string;
+  location?: Pick<Place, 'lat' | 'lng' | 'addressText'>;
 };
 
 /** E7 [1]: tin đã lưu không sửa hoặc xoá. */
@@ -874,7 +875,7 @@ export interface BankTransaction {
   requestId?: string;
   match: BankTxMatch;
   note?: string;
-  proof?: { photoIds: string[]; note?: string; recordedBy: string };
+  proof?: { photoIds: string[]; note?: string; recordedBy: string; location?: Place };
   /** Payload gốc để tra soát. */
   raw: unknown;
 }
