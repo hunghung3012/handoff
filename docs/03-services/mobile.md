@@ -102,6 +102,18 @@ danh sách "Đã thử" của khu vực. Ảnh mẫu tải thẳng từ gateway 
 - Test: `test/room_condition_test.dart` (unit test `conditionsSummaryText`, thẻ tóm tắt tab Dự toán, khối tình trạng
   tab Khu vực cho thợ / khách, trang tình trạng 1 phòng).
 
+## Bộ khung chat AI + nhập vật liệu qua AI (C6, ADR-0020)
+- `common/widgets/ai/chat/`: `AiChatScaffold`, `AiMessageBubble`, `AiQuestionBlock` (chọn 1 / nhiều, "Khác…" gõ ở ô
+  dưới, chữ có `source_ref` gạch chân bấm được, màu theo mức), `AiComposer` (📎, dải file đang tải, thanh "Trả lời: …"),
+  `AiLiveTurn` (bước / suy nghĩ / chữ chạy / khung xương; sự kiện `blocked` xoá phần đã lỡ hiện, chỉ để câu từ chối),
+  `AiResultCard`, `AiSystemNote`, `AiTypingIndicator`.
+- `features/catalog/presentation/import/`: "Nhập qua AI" tạo phiên rỗng → `AiImportScreen` (vào chat ngay, panel
+  `ImportUploadPanel` mở sẵn, chọn nhiều file / "Chụp bảng giá giấy"; `AiImportController` giữ phiên, file, lượt AI).
+  Nút tài liệu (số file) → `ImportDocumentsScreen` (lưới 2 cột) → `ImportDocumentDetailScreen` (bảng theo sheet, cuộn
+  tới dòng + tô sáng khi mở từ câu hỏi, ô ảnh chụp chưa chắc tô vàng; ảnh / PDF phóng to + mở bản gốc).
+  Phiên dở: thẻ "Tiếp tục" + `ImportSessionsSheet` (Đang dở / Đã nhập, xoá). Test: `test/materials_manager_test.dart`,
+  `test/ai_chat_kit_test.dart`.
+
 ## Trợ lý AI vật liệu (C5)
 `features/assistant/`: `AssistantChatScreen`, `ProposalEditorScreen`, `ProposalsTab` (khách xem bản đã chốt).
 - `InquiryAnswerForm` (`presentation/widgets/inquiry_answer_form.dart`): thay chip gửi ngay ở tin `inquiry` mới nhất

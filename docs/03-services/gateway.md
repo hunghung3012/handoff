@@ -36,6 +36,17 @@ Các sự kiện tiến trình, kể cả `thinking`, chỉ đi qua bộ nhớ t
 
 Chạy: `pnpm dev` (port 8080). Test: `pnpm test`. Kiểu: `pnpm typecheck`.
 
+## Nhập vật liệu qua AI: phiên nhiều file (C6, ADR-0020)
+
+`material-imports/` + `import-files.ts`: `POST /v1/me/materials/imports` không file → phiên rỗng (dùng lại phiên rỗng
+cũ), trả `{id}` ngay. `POST …/:id/files` (multipart nhiều file xlsx/csv/pdf/png/jpg/heic, ≤ `MATERIAL_IMPORT_MAX_BYTES`)
+lưu bản gốc lên Cloudinary rồi trả danh sách ngay (`storage_url` ký, `thumbnail_url` cho pdf/ảnh); chạy nền: đọc
+từng file (Excel/CSV/PDF qua estimator `/materials/import/extract`, ảnh qua assistant `/material-import/read-image`)
+→ `status` `uploaded → extracting → ready | failed`, WS `import.file` → đọc xong cả đợt thì lượt AI nền.
+`GET …/:id/files`, `GET …/files/:fileId` (kèm `document`), `DELETE …/files/:fileId`, `GET …/:id/source` (bảng gộp).
+Phiên dở (C6 [7]): `GET /v1/me/materials/imports?status=open|done`, `DELETE …/:id` (chỉ phiên chưa nhập, xoá bản gốc).
+`POST …/:id/messages` chạy được cả khi chưa có file; tin từ chối (ngoài phạm vi) lưu như tin AI thường.
+
 ## Cấu trúc
 ```
 src/
