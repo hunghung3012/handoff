@@ -306,7 +306,17 @@ export function createMemoryStore(file?: string): Store {
     })(),
     materialImports: (() => {
       const t = table<MaterialImport>(db, 'materialImports', save);
-      return { create: t.create, get: t.get, update: t.update, listByContractor: async (cid: string) => t.all().filter((x) => x.contractorId === cid) };
+      const files = db.materialImportFiles as Map<string, MaterialImportFile> | undefined;
+      return {
+        create: t.create, get: t.get, update: t.update,
+        listByContractor: async (cid: string) => t.all().filter((x) => x.contractorId === cid),
+        // C6 [7]: như ON DELETE CASCADE của Postgres.
+        async remove(id: string) {
+          (db.materialImports as Map<string, MaterialImport>).delete(id);
+          for (const [k, f] of files ?? []) if (f.importId === id) files!.delete(k);
+          save();
+        },
+      };
     })(),
     transferRequests: (() => {
       const t = table<TransferRequest>(db, 'transferRequests', save);

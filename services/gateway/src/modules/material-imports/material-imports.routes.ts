@@ -48,7 +48,20 @@ export async function materialImportsRoutes(app: FastifyInstance, deps: Deps) {
     return svc.create(u.uid, mode, file.name, file.data);
   });
 
+  /** C6 [7]: phiên nhập qua AI (status = open | done; bỏ trống = tất cả). */
+  app.get<{ Querystring: { status?: string } }>('/v1/me/materials/imports', async (req) => {
+    const s = req.query.status;
+    if (s !== undefined && s !== 'open' && s !== 'done') throw new AppError('VALIDATION_ERROR', "status phải là 'open' hoặc 'done'");
+    return svc.list(requireUser(req, 'contractor').uid, s);
+  });
+
   app.get<P>('/v1/me/materials/imports/:id', async (req) => svc.get(requireUser(req, 'contractor').uid, req.params.id));
+
+  /** C6 [7]: xoá phiên nhập dở (đã nhập thì không xoá). */
+  app.delete<P>('/v1/me/materials/imports/:id', async (req, reply) => {
+    await svc.remove(requireUser(req, 'contractor').uid, req.params.id);
+    return reply.status(204).send();
+  });
 
   /** C6 [1]: trả danh sách ngay khi các bản gốc đã được lưu. */
   app.post<P>('/v1/me/materials/imports/:id/files', async (req, reply) => {

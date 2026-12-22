@@ -214,6 +214,39 @@ class ImportFile {
   );
 }
 
+/// C6 [7]: 1 dòng trong danh sách phiên nhập qua AI (đang dở / đã nhập).
+class ImportSessionSummary {
+  const ImportSessionSummary({
+    required this.id,
+    required this.done,
+    required this.updatedAt,
+    required this.fileNames,
+    required this.total,
+    required this.okCount,
+    this.lastMessage,
+  });
+
+  final String id;
+  final bool done;
+  final DateTime updatedAt;
+  final List<String> fileNames;
+  final int total;
+  final int okCount;
+  final String? lastMessage;
+
+  String get title => fileNames.isEmpty ? 'Chưa có tài liệu' : fileNames.join(', ');
+
+  factory ImportSessionSummary.fromJson(Json j) => ImportSessionSummary(
+    id: j['id'] as String,
+    done: j['status'] == 'committed',
+    updatedAt: DateTime.tryParse(j['updatedAt'] as String? ?? '')?.toLocal() ?? DateTime.now(),
+    fileNames: [for (final n in (j['fileNames'] as List? ?? const [])) '$n'],
+    total: (j['stats'] as Map?)?['total'] as int? ?? 0,
+    okCount: (j['stats'] as Map?)?['ok'] as int? ?? 0,
+    lastMessage: (j['lastMessage'] as Map?)?['text'] as String?,
+  );
+}
+
 /// 1 lần nhập vật liệu từ file (theo mẫu / qua AI).
 class ImportSession {
   const ImportSession({

@@ -149,8 +149,41 @@ export function materialImportsService(deps: Deps, log: FastifyBaseLogger) {
     files,
     template: () => python.materialImportTemplate(),
 
+    /**
+     * C6 [7]: các phiên nhập qua AI của thợ, mới nhất trước. `open` = đang dở (mở tiếp / xoá được), `done` = đã nhập.
+     * Không tự xoá theo thời gian: phiên dở giữ tới khi thợ xoá.
+     */
+    async list(uid: string, status?: 'open' | 'done') {
+      const all = (await store.materialImports.listByContractor(uid))
+        .filter((m) => m.mode === 'ai')
+        // Phiên rỗng (chưa file, chưa tin) không tính là phiên dở.
+        .filter((m) => m.status !== 'open' || m.messages.length > 0 || Boolean(m.document) || m.rows.length > 0)
+        .filter((m) => !status || (status === 'open' ? m.status === 'open' : m.status === 'committed'))
+        .sort((a, b) => (b.updatedAt ?? b.createdAt).localeCompare(a.updatedAt ?? a.createdAt));
+      return {
+        items: await Promise.all(all.map(async (m) => {
+          const names = await files.names(m.id);
+          const last = m.messages.at(-1);
+          return {
+            id: m.id, status: m.status, createdAt: m.createdAt, updatedAt: m.updatedAt ?? m.createdAt,
+            committedAt: m.committedAt ?? null, fileNames: names.length ? names : (m.filename ? [m.filename] : []),
+            stats: { total: m.rows.length, ok: m.rows.filter((r) => r.ok).length }, ready: m.ready,
+            lastMessage: last ? { role: last.role, text: last.text.slice(0, 160) } : null,
+          };
+        })),
+      };
+    },
+
+    async remove(uid: string, id: string) {
+      await files.removeSession(uid, id);
+    },
+
     /** C6 [1]: mở phiên AI ngay, không gọi estimator hay assistant. */
     async createEmpty(uid: string) {
+      // C6 [7]: dùng lại phiên rỗng (chưa file, chưa tin) để mỗi lần bấm "Nhập qua AI" không đẻ thêm phiên dở trống.
+      for (const m of await store.materialImports.listByContractor(uid)) {
+        if (m.mode === 'ai' && m.status === 'open' && !m.messages.length && !(await files.names(m.id)).length) return { id: m.id };
+      }
       const { id } = await store.materialImports.create({
         contractorId: uid, mode: 'ai', filename: '', fileSha256: '', status: 'open',
         messages: [], ready: false, rows: [], errors: [],

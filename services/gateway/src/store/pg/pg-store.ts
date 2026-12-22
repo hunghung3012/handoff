@@ -369,6 +369,9 @@ function storeOn(db: Db, schema: string, root: Kysely<any>): Store {
     materialImports: {
       ...t<any>(DEFS.materialImports),
       listByContractor: (cid: string) => t<any>(DEFS.materialImports).where('contractorId', cid),
+      async remove(id: string) {
+        if (isUuid(id)) await q().deleteFrom('material_imports').where('id', '=', id).execute();
+      },
     },
     transferRequests: {
       ...t<any>(DEFS.transferRequests),

@@ -110,6 +110,15 @@ class CatalogRepository {
   Future<Result<ImportSession>> importSession(String id) =>
       _api.get('/v1/me/materials/imports/$id', (j) => ImportSession.fromJson(j as Json));
 
+  /// C6 [7]: phiên nhập qua AI của thợ (`open` đang dở, `done` đã nhập), mới nhất trước.
+  Future<Result<List<ImportSessionSummary>>> aiImports({String? status}) => _api.get(
+    '/v1/me/materials/imports${status == null ? '' : '?status=$status'}',
+    (j) => [for (final x in j['items'] as List) ImportSessionSummary.fromJson(x as Json)],
+  );
+
+  /// C6 [7]: xoá phiên nhập dở (file gốc xoá theo).
+  Future<Result<void>> deleteAiImport(String id) => _api.delete('/v1/me/materials/imports/$id');
+
   /// C6 [5]: mở chat ngay cả khi chưa có tài liệu.
   Future<Result<ImportSession>> createAiImport() => _api.post(
     '/v1/me/materials/imports', const {'mode': 'ai'}, (j) => ImportSession.empty(j['id'] as String),

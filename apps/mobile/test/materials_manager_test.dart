@@ -93,7 +93,10 @@ class _FakeRepo implements CatalogRepository {
   @override
   Future<Result<ImportSession>> startImport(String mode, Uint8List bytes, String filename, {void Function(double)? onProgress}) async => Ok(next);
   @override
-  Future<Result<ImportSession>> importSession(String id) async => Ok(next);
+  Future<Result<ImportSession>> importSession(String id) async {
+    opened.add(id);
+    return Ok(next);
+  }
   @override
   Future<Result<ImportSource>> importSource(String id) async => Ok(sourceData);
   @override
@@ -122,6 +125,21 @@ class _FakeRepo implements CatalogRepository {
     ];
     this.files = [...this.files, ...added];
     return Ok(added);
+  }
+
+  // C6 [7]: phiên nhập dở / đã nhập.
+  List<ImportSessionSummary> sessions = const [];
+  final deleted = <String>[];
+  final opened = <String>[];
+  @override
+  Future<Result<List<ImportSessionSummary>>> aiImports({String? status}) async => Ok([
+    for (final x in sessions)
+      if (status == null || (status == 'open') == !x.done) x,
+  ]);
+  @override
+  Future<Result<void>> deleteAiImport(String id) async {
+    deleted.add(id);
+    return const Ok(null);
   }
 
   @override
@@ -516,5 +534,43 @@ void main() {
     expect(find.byKey(const Key('import-doc-unsure-2-1')), findsOneWidget);
     expect(find.text('18?.000'), findsOneWidget);
     await t.pump(const Duration(seconds: 6));
+  });
+
+  testWidgets('C6 [7]: phiên mới có thẻ Tiếp tục phiên dở; lịch sử Đang dở / Đã nhập, xoá phiên dở, mở phiên đã nhập', (t) async {
+    await t.binding.setSurfaceSize(const Size(500, 1000));
+    final repo = _FakeRepo()
+      ..sessions = [
+        ImportSessionSummary(id: 'old', done: false, updatedAt: DateTime.now().subtract(const Duration(hours: 3)),
+            fileNames: const ['bao-gia-dong-tam.xlsx'], total: 8, okCount: 5),
+        ImportSessionSummary(id: 'old2', done: false, updatedAt: DateTime(2026, 12, 20), fileNames: const ['b.pdf'], total: 0, okCount: 0),
+        ImportSessionSummary(id: 'done1', done: true, updatedAt: DateTime(2026, 12, 19), fileNames: const ['c.csv'], total: 3, okCount: 3),
+      ]
+      ..next = _session(messages: [ImportMessage(fromUser: false, text: 'Phiên cũ đây.', at: DateTime(2026, 12, 22))]);
+    await t.pumpWidget(uiApp(AiImportScreen(repo: repo, categories: const [_tile], session: ImportSession.empty('s1'), realtime: FakeChatRealtime())));
+    await t.pumpAndSettle();
+    expect(find.byKey(const Key('ai-resume')), findsOneWidget);
+    expect(find.textContaining('bao-gia-dong-tam.xlsx · 5/8 dòng · 3 giờ trước'), findsOneWidget);
+    await t.tap(find.byKey(const Key('ai-resume-open')));
+    await t.pumpAndSettle();
+    expect(repo.opened, ['old']);
+    expect(find.text('Phiên cũ đây.', findRichText: true), findsOneWidget);
+    expect(find.byKey(const Key('ai-resume')), findsNothing, reason: 'phiên đã có tin thì không gợi ý nữa');
+
+    await t.tap(find.byKey(const Key('ai-history')));
+    await t.pumpAndSettle();
+    expect(find.text('Đang dở'), findsOneWidget);
+    expect(find.text('Đã nhập'), findsOneWidget);
+    expect(find.byKey(const Key('ai-session-done1')), findsOneWidget);
+    // Phiên đã nhập không có nút xoá; phiên dở khác xoá được (có xác nhận).
+    expect(find.descendant(of: find.byKey(const Key('ai-session-done1')), matching: find.byTooltip('Xoá phiên')), findsNothing);
+    await t.tap(find.descendant(of: find.byKey(const Key('ai-session-old2')), matching: find.byTooltip('Xoá phiên')));
+    await t.pumpAndSettle();
+    await t.tap(find.text('Xoá'));
+    await t.pumpAndSettle();
+    expect(repo.deleted, ['old2']);
+    expect(find.byKey(const Key('ai-session-old2')), findsNothing);
+    await t.tap(find.byKey(const Key('ai-session-done1')));
+    await t.pumpAndSettle();
+    expect(repo.opened, ['old', 'done1']);
   });
 }

@@ -164,6 +164,8 @@ export interface Store {
     get(id: string): Promise<MaterialImport | undefined>;
     listByContractor(contractorId: string): Promise<MaterialImport[]>;
     update(id: string, patch: Partial<MaterialImport>): Promise<MaterialImport>;
+    /** C6 [7]: xoá phiên nhập dở (file của phiên xoá theo, ON DELETE CASCADE). */
+    remove(id: string): Promise<void>;
   };
   /** G4: yêu cầu chuyển khoản VietQR. */
   transferRequests: {

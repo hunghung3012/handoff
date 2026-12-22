@@ -115,6 +115,9 @@ class _SlowImportRepo implements CatalogRepository {
   }
 
   @override
+  Future<Result<List<ImportSessionSummary>>> aiImports({String? status}) async => const Ok([]);
+
+  @override
   dynamic noSuchMethod(Invocation i) => super.noSuchMethod(i);
 }
 

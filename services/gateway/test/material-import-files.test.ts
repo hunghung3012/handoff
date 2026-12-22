@@ -447,3 +447,32 @@ describe('C6 [5b] ảnh chụp bảng giá', () => {
     await app.close();
   });
 });
+
+describe('C6 [7] phiên nhập dở', () => {
+  it('liệt kê đang dở / đã nhập của riêng thợ, xoá phiên dở (dọn Cloudinary), không xoá phiên đã nhập', async () => {
+    const { app, store, files, id, upload, done, get } = await setup();
+    await upload(['bg.xlsx']);
+    await vi.waitFor(() => expect(done()).toBeGreaterThanOrEqual(1));
+    const second = (await app.inject({ method: 'POST', url: base, headers: THO })).json().id as string;
+    const committed = await store.materialImports.create({ ...legacy, document: null, status: 'committed', committedAt: '2026-12-22T00:00:00Z' });
+
+    // Phiên rỗng được dùng lại và không hiện trong danh sách phiên dở.
+    expect((await app.inject({ method: 'POST', url: base, headers: THO })).json().id).toBe(second);
+    const open = (await get(`${base}?status=open`)).json().items as { id: string; fileNames: string[] }[];
+    expect(open.map((x) => x.id)).toEqual([id]);
+    expect(open.find((x) => x.id === id)!.fileNames).toEqual(['bg.xlsx']);
+    expect((await get(`${base}?status=done`)).json().items.map((x: { id: string }) => x.id)).toEqual([committed.id]);
+    expect((await get(`${base}?status=open`, other)).json().items).toEqual([]);
+    expect((await get(`${base}?status=xx`)).statusCode).toBe(400);
+
+    const destroy = vi.spyOn(files, 'delete');
+    expect((await app.inject({ method: 'DELETE', url: `${base}/${id}`, headers: other })).statusCode).toBe(404);
+    expect((await app.inject({ method: 'DELETE', url: `${base}/${id}`, headers: THO })).statusCode).toBe(204);
+    expect(destroy).toHaveBeenCalledTimes(1);
+    expect(await store.materialImports.get(id)).toBeUndefined();
+    expect(await store.materialImportFiles.listByImport(id)).toEqual([]);
+    expect((await get(`${base}/${id}`)).statusCode).toBe(404);
+    expect((await app.inject({ method: 'DELETE', url: `${base}/${committed.id}`, headers: THO })).statusCode).toBe(409);
+    await app.close();
+  });
+});

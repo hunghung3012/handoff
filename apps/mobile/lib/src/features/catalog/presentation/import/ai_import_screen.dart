@@ -3,6 +3,7 @@ import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:image_picker/image_picker.dart';
 
 import '../../../../common/common.dart';
+import '../../../../core/result/result.dart';
 import '../../../direct_chat/data/chat_socket.dart';
 import '../../data/catalog_repository.dart';
 import '../../domain/material.dart';
@@ -10,6 +11,7 @@ import '../../domain/material_import.dart';
 import 'ai_import_controller.dart';
 import 'import_documents_screen.dart';
 import 'import_preview_screen.dart';
+import 'import_sessions_sheet.dart';
 import 'import_upload_panel.dart';
 
 /// C6 [5]: nhập vật liệu qua AI trên bộ khung chat chung. Vào thẳng khung chat (phiên rỗng đã tạo), panel
@@ -65,9 +67,13 @@ class _AiImportScreenState extends State<AiImportScreen> {
   int? _otherFor;
   late int _seen = widget.session.messages.length;
 
+  /// C6 [7]: phiên dở gần nhất (thẻ "Tiếp tục" khi đang ở phiên mới).
+  ImportSessionSummary? _resume;
+
   @override
   void initState() {
     super.initState();
+    _loadResume();
     _c.addListener(_onChange);
     _c.turn.addListener(_onTurn);
     _input.addListener(() => setState(() {}));
@@ -83,6 +89,46 @@ class _AiImportScreenState extends State<AiImportScreen> {
     _focus.dispose();
     _scroll.dispose();
     super.dispose();
+  }
+
+  /// C6 [7]: chỉ ở phiên mới (chưa tin, chưa file) mới gợi ý mở lại phiên dở.
+  Future<void> _loadResume() async {
+    final s = widget.session;
+    if (s.messages.isNotEmpty || s.hasSource || s.committed) return;
+    final r = await widget.repo.aiImports(status: 'open');
+    if (!mounted) return;
+    if (r case Ok(:final value)) {
+      setState(() => _resume = value.where((x) => x.id != s.id).firstOrNull);
+    }
+  }
+
+  /// C6 [7]: mở phiên khác (đang dở hoặc đã nhập) chồng lên màn này; phiên đó nhập xong thì đóng luôn màn này.
+  Future<void> _openSession(String id) async {
+    final r = await widget.repo.importSession(id);
+    if (!mounted) return;
+    switch (r) {
+      case Err(:final error):
+        context.toast(error.message);
+      case Ok(:final value):
+        final done = await Navigator.of(context).push<bool>(
+          MaterialPageRoute(
+            builder: (_) => AiImportScreen(
+              repo: widget.repo,
+              categories: widget.categories,
+              session: value,
+              realtime: widget.realtime,
+              pickFiles: widget.pickFiles,
+              takePhoto: widget.takePhoto,
+            ),
+          ),
+        );
+        if (done == true && mounted) Navigator.pop(context, true);
+    }
+  }
+
+  Future<void> _history() async {
+    final picked = await ImportSessionsSheet.show(context, widget.repo, currentId: _c.id);
+    if (picked != null && mounted) await _openSession(picked.id);
   }
 
   void _onChange() {
@@ -268,6 +314,12 @@ class _AiImportScreenState extends State<AiImportScreen> {
       title: 'Nhập vật liệu qua AI',
       subtitle: files.isEmpty ? 'Chưa có tài liệu' : '${files.length} tài liệu${_c.reading ? ' · đang đọc' : ''}',
       actions: [
+        IconButton(
+          key: const Key('ai-history'),
+          tooltip: 'Phiên nhập',
+          onPressed: _history,
+          icon: Icon(Icons.history_rounded, size: 22.sp, color: ColorName.gray55),
+        ),
         if (files.isNotEmpty)
           // Gọn để thanh đầu không tràn trên màn hẹp: biểu tượng tài liệu + số file.
           IconButton(
@@ -295,6 +347,8 @@ class _AiImportScreenState extends State<AiImportScreen> {
                 onCamera: _camera,
               ),
             ),
+          if (_resume case final r? when msgs.isEmpty && files.isEmpty)
+            ImportResumeCard(session: r, onOpen: () => _openSession(r.id)),
           Expanded(
             child: ListView(
               key: const Key('ai-import-list'),

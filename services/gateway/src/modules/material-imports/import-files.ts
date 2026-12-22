@@ -273,6 +273,24 @@ export function importFilesService(
         startTurn(m, list);
       });
     },
+    /** C6 [7]: xoá cả phiên nhập dở: bản gốc trên Cloudinary rồi bản ghi (file theo phiên xoá cùng). */
+    async removeSession(uid: string, id: string) {
+      await serial(id, async () => {
+        const m = await own(uid, id);
+        if (m.status !== 'open') throw new AppError('CONFLICT', 'Phiên đã nhập, không xoá được');
+        for (const f of await store.materialImportFiles.listByImport(id)) {
+          if (f.storagePublicId) {
+            await files.delete(f.storagePublicId, resource(extension(f.name))).catch((err) => log.error({ err, importId: id }, 'Không dọn được file'));
+          }
+        }
+        turns.delete(id);
+        await store.materialImports.remove(id);
+      });
+    },
+    /** C6 [7]: tên các file của phiên (cho danh sách phiên). */
+    async names(id: string) {
+      return (await store.materialImportFiles.listByImport(id)).map((f) => f.name);
+    },
     saveTurn(m: MaterialImport, patch: Partial<MaterialImport>) {
       return serial(m.id, async () => turns.get(m.id) === m ? store.materialImports.update(m.id, patch) : m);
     },
