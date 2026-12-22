@@ -3,6 +3,11 @@
 Áp dụng cho mọi file trong `docs/ai-handoff/plans/`. Kế hoạch ghi khác thì theo kế hoạch. Luật trong `AGENTS.md`
 (luật 1–11) luôn đứng trên file này.
 
+**Codex được Claude gọi qua `scripts/codex.mjs`:** Claude đã mở sẵn đúng nhánh và sẽ tự commit, push. Bỏ qua mọi lệnh git ghi
+(`checkout`, `pull`, `commit`, `push`) ở mục 1, 2, 5. Mỗi lượt chỉ làm đúng bước được giao, chạy test của phần đã sửa
+(Flutter thêm `--no-pub`), rồi báo: file đã sửa, test đã chạy, chỗ lệch kế hoạch, thư mục cần thêm quyền.
+Các luật còn lại giữ nguyên.
+
 ## 1. Trước khi code
 1. `git checkout main && git pull`. Tạo nhánh đúng tên kế hoạch ghi (mục "Nhánh"). Không làm trên `main`.
 2. Đọc hết kế hoạch + các file trong mục "Hiện trạng code" của nó. Thấy code khác mô tả (tên hàm, đường dẫn, hành vi)
