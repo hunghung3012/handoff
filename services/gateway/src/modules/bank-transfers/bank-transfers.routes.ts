@@ -1,5 +1,6 @@
-import type { FastifyInstance } from 'fastify';
+import type { FastifyInstance, FastifyReply } from 'fastify';
 import type { Deps } from '../../deps.js';
+import { projectForUser } from '../../shared/access.js';
 import { devLoginAllowed, requireUser } from '../../shared/auth.js';
 import { AppError } from '../../shared/errors.js';
 import { AssignBody, bankTransfersService, CreateTransferBody, OverpaymentBody, SimulateBody } from './bank-transfers.service.js';
@@ -8,10 +9,7 @@ import { fromSepay, SepayPayload, verifySepay } from './sepay.js';
 
 type P = { Params: { id: string } };
 
-/**
- * G4: chuyển khoản VietQR + webhook SePay (ADR-0011).
- * Bản thử nghiệm độc lập: chưa gắn đợt thanh toán / dự án, chưa có màn Flutter. Trang test: GET /dev/bank-transfers.
- */
+/** G4 [3]: chuyển khoản VietQR, webhook SePay và SSE theo thợ hoặc dự án (ADR-0011). */
 export async function bankTransfersRoutes(app: FastifyInstance, deps: Deps) {
   const svc = bankTransfersService(deps);
   const dev = devLoginAllowed(deps.config);
@@ -21,10 +19,9 @@ export async function bankTransfersRoutes(app: FastifyInstance, deps: Deps) {
   app.post('/v1/bank-transfers', async (req, reply) =>
     reply.code(201).send(await svc.create(requireUser(req, 'contractor'), CreateTransferBody.parse(req.body))),
   );
-  // SSE: đẩy thay đổi (tiền vào, đổi trạng thái) cho màn đang mở thay vì hỏi lại định kỳ.
-  // EventSource của trình duyệt không gửi được header Authorization → app dùng fetch đọc luồng (web test, Flutter http).
-  app.get('/v1/bank-transfers/events', async (req, reply) => {
-    const user = requireUser(req, 'contractor');
+
+  /** G4 [3]: hai luồng SSE dùng chung định dạng, chỉ mở sau khi đã kiểm quyền. */
+  function streamEvents(reply: FastifyReply, channels: string[]) {
     reply.hijack();
     const res = reply.raw;
     res.writeHead(200, {
@@ -35,23 +32,33 @@ export async function bankTransfersRoutes(app: FastifyInstance, deps: Deps) {
       'x-accel-buffering': 'no', // proxy (nginx, đường hầm) không gom buffer
     });
     res.write('retry: 3000\n\nevent: ready\ndata: {}\n\n');
-    const offs = svc.channels(user).map((ch) =>
+    const offs = channels.map((ch) =>
       svc.events.subscribe(ch, (e) => res.write(`event: transfer\ndata: ${JSON.stringify(e)}\n\n`)),
     );
     // Giữ kết nối qua proxy hay cắt kết nối im lặng.
     const ping = setInterval(() => res.write(': ping\n\n'), 20_000);
-    req.raw.on('close', () => {
+    res.once('close', () => {
       clearInterval(ping);
       offs.forEach((off) => off());
     });
+  }
+
+  app.get('/v1/bank-transfers/events', async (req, reply) => {
+    streamEvents(reply, svc.channels(requireUser(req, 'contractor')));
+  });
+  /** G4 [3]: người xem dự án chỉ nghe kênh dự án, không nghe toàn bộ tài khoản nhận. */
+  app.get<P>('/v1/projects/:id/payment-events', async (req, reply) => {
+    const project = await projectForUser(deps.store, requireUser(req, 'contractor', 'client'), req.params.id);
+    streamEvents(reply, [`project:${project.id}`]);
   });
   app.get('/v1/bank-transfers/unmatched', async (req) => ({ items: await svc.unmatched(requireUser(req, 'contractor')) }));
-  app.get<P>('/v1/bank-transfers/:id', async (req) => svc.get(requireUser(req, 'contractor'), req.params.id));
-  app.get<P>('/v1/bank-transfers/:id/qr.svg', async (req, reply) =>
-    reply.type('image/svg+xml').send(await svc.qrSvg(requireUser(req, 'contractor'), req.params.id)),
-  );
+  app.get<P>('/v1/bank-transfers/:id', async (req) => svc.get(requireUser(req, 'contractor', 'client'), req.params.id));
+  app.get<P>('/v1/bank-transfers/:id/qr.svg', async (req, reply) => {
+    const svg = await svc.qrSvg(requireUser(req, 'contractor', 'client'), req.params.id);
+    return reply.type('image/svg+xml').send(svg);
+  });
   app.get<P>('/v1/bank-transfers/:id/receipt.pdf', async (req, reply) => {
-    const { pdf, filename } = await svc.receipt(requireUser(req, 'contractor'), req.params.id);
+    const { pdf, filename } = await svc.receipt(requireUser(req, 'contractor', 'client'), req.params.id);
     return reply.header('content-type', 'application/pdf').header('content-disposition', `attachment; filename="${filename}"`).send(pdf);
   });
   app.post<P>('/v1/bank-transfers/:id/overpayment', async (req) =>

@@ -41,10 +41,10 @@ Cột **Trạng thái code**: `todo` / `wip` / `done` / `stub`. Cập nhật khi
 | E7 | Nhắn tin thợ ↔ khách (chữ, ảnh, ghi âm, file) | T, KH | N + Postgres + WebSocket (ADR-0015) | P2 | App cũ | wip (chữ + ảnh, realtime, đã xem) |
 | F1 | Cập nhật % tiến độ + ảnh, nhật ký | T | N + PY /progress/overall | P1 | OCE | done (ảnh tiến độ trên Cloudinary, gửi photoIds) |
 | F2 | Nhật ký thi công (giọng nói) | T | STT + LLM | P3 | OCE | todo |
-| F3 | Phát sinh: tạo → duyệt | T → KH | PY /quote/delta + /contract/value, N trạng thái | P1 | App cũ, OCE | done (giảm trừ vào đợt chưa trả, dư → thợ hoàn) |
+| F3 | Phát sinh: tạo → duyệt | T → KH | PY /quote/delta + /contract/value, N trạng thái | P1 | App cũ, OCE | done (giảm trừ vào đợt chưa trả, dư → thợ hoàn; thêm loại **nhập số tiền**: tiêu đề, nội dung, ảnh → Xuất → QR, không cần khách duyệt) |
 | G1 | Mở đợt thanh toán khi đạt mốc (ký / % tiến độ / trạng thái) | HT | N + PY /payments/schedule | P1 | OCE | done |
 | G2 | Ghi nhận đã trả / đã nhận, quá hạn 7 ngày | KH, T | N | P1 | App cũ | done |
-| G4 | Yêu cầu chuyển khoản VietQR (QR đúng số tiền + mã), tự xác nhận qua webhook ngân hàng | T → KH | N (VietQR EMVCo, webhook SePay) + PY /payments/reconcile | P2 | Mới | wip (backend + trang test `/dev/bank-transfers`: QR bù phần thiếu, sổ tiền thừa, SSE, biên nhận PDF; chưa gắn đợt thanh toán / Flutter; [ADR-0011](../04-decisions/0011-vietqr-bank-transfer-webhook.md)) |
+| G4 | Yêu cầu chuyển khoản VietQR (QR đúng số tiền + mã), tự xác nhận qua webhook ngân hàng | T → KH | N (VietQR EMVCo, webhook SePay) + PY /payments/reconcile | P2 | Mới | wip (gắn phát sinh nhập số tiền: Xuất → QR trong tab Phát sinh, đủ tiền → đợt tự "Đã nhận", lịch sử + biên nhận, SSE theo dự án; chưa gắn các đợt thường G1; trang test `/dev/bank-transfers`; [ADR-0011](../04-decisions/0011-vietqr-bank-transfer-webhook.md)) |
 | G3 | Giữ lại bảo hành (đợt 5%, đến hạn khi đóng dự án) | HT | PY | P2 | OCE | done |
 | H1 | Punch list + nhận bàn giao (→ bảo hành), đóng dự án | KH → T | N | P1 | OCE | done (ảnh lỗi / ảnh đã sửa trên Cloudinary) |
 | H2 | Biên bản nghiệm thu PDF | KH, T | N + PY /documents/acceptance | P2 | OCE | done (chưa ký điện tử) |

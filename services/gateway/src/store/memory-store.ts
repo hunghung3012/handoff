@@ -127,6 +127,7 @@ export function createMemoryStore(file?: string): Store {
     const t = table<T>(db, name, save);
     return { ...t, listByProject: async (pid: string) => t.all().filter((r) => r.projectId === pid) };
   };
+  const changeOrders = scoped<ChangeOrder>('changeOrders');
   return {
     clients: {
       ...clients,
@@ -216,7 +217,15 @@ export function createMemoryStore(file?: string): Store {
     quotes: scoped<Quote>('quotes'),
     milestones: scoped<Milestone>('milestones'),
     progressUpdates: scoped<ProgressUpdate>('progressUpdates'),
-    changeOrders: scoped<ChangeOrder>('changeOrders'),
+    changeOrders: {
+      ...changeOrders,
+      /** G4 [2]: kiểm tra và ghi liền nhau, không nhường lượt giữa hai thao tác. */
+      async updateDraft(id, patch) {
+        const current = db.changeOrders?.get(id) as ChangeOrder | undefined;
+        if (current?.status !== 'draft') throw new AppError('INVALID_TRANSITION', 'Phát sinh không còn là nháp');
+        return changeOrders.update(id, patch);
+      },
+    },
     punchItems: scoped<PunchItem>('punchItems'),
     previews: scoped<RetexturePreview>('previews'),
     roomConditions: scoped<RoomCondition>('roomConditions'),

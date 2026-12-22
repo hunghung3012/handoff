@@ -95,7 +95,10 @@ export interface Store {
   quotes: ProjectScoped<Quote>;
   milestones: ProjectScoped<Milestone>;
   progressUpdates: ProjectScoped<ProgressUpdate>;
-  changeOrders: ProjectScoped<ChangeOrder>;
+  changeOrders: ProjectScoped<ChangeOrder> & {
+    /** G4 [2]: chỉ ghi nếu vẫn là nháp, tránh hai lần Xuất cùng tạo đợt thu. */
+    updateDraft(id: string, patch: Partial<Omit<ChangeOrder, 'id' | 'projectId' | 'kind' | 'createdAt'>>): Promise<ChangeOrder>;
+  };
   punchItems: ProjectScoped<PunchItem>;
   /** H4: đánh giá thợ (tối đa 1 / dự án). */
   reviews: ProjectScoped<Review> & { listByContractor(contractorId: string): Promise<Review[]> };

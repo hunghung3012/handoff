@@ -723,6 +723,17 @@ export const MIGRATIONS: { name: string; up: (s: string) => string }[] = [
       CREATE INDEX chat_attachments_message ON ${s}.chat_attachments (message_id);
     `,
   },
+  {
+    // G4 [1]: phát sinh nhập số tiền. Các phát sinh cũ đều theo hạng mục.
+    name: '0027_manual_change_orders',
+    up: (s) => `
+      ALTER TABLE ${s}.change_orders
+        ADD COLUMN kind text NOT NULL DEFAULT 'items' CHECK (kind IN ('items','manual')),
+        ADD COLUMN title text CHECK (length(title) <= 200),
+        ADD COLUMN exported_at timestamptz,
+        ADD COLUMN transfer_request_id uuid;
+    `,
+  },
 ];
 
 /** Tạo schema nếu chưa có rồi chạy các migration chưa chạy, mỗi cái trong 1 transaction. */

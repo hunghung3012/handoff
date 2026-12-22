@@ -18,8 +18,9 @@ import { moveProject } from '../projects/projects.transitions.js';
 /** docs/01-requirements/state-machines.md#đợt-thanh-toán-payment_milestone */
 export const MILESTONE_TRANSITIONS: Transitions<MilestoneStatus> = {
   upcoming: ['due', 'waived'],
-  due: ['client_paid', 'overdue', 'waived'],
-  overdue: ['client_paid', 'waived'],
+  // G4 [3]: chỉ hệ thống chuyển thẳng sang confirmed khi đối soát chuyển khoản đủ tiền.
+  due: ['client_paid', 'overdue', 'waived', 'confirmed'],
+  overdue: ['client_paid', 'waived', 'confirmed'],
   client_paid: ['confirmed'],
 };
 
@@ -162,10 +163,11 @@ export function paymentsService(deps: Deps) {
       );
     },
 
-    /** G2: thợ xác nhận đã nhận tiền. */
+    /** G2, G4 [3]: xác nhận tay vẫn cần khách báo đã trả trước. */
     async confirm(user: AuthUser, id: string) {
       const m = await loadMilestone(id);
       await ownedProject(store, user, m.projectId);
+      if (m.status !== 'client_paid') throw new AppError('INVALID_TRANSITION', 'Chỉ xác nhận tay khi khách đã báo trả tiền');
       assertTransition(MILESTONE_TRANSITIONS, m.status, 'confirmed');
       return store.milestones.update(m.id, { status: 'confirmed', confirmedAt: new Date().toISOString() });
     },

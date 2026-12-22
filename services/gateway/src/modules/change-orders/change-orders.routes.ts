@@ -1,7 +1,7 @@
 import type { FastifyInstance } from 'fastify';
 import type { Deps } from '../../deps.js';
 import { requireUser } from '../../shared/auth.js';
-import { ChangeOrderBody, RespondBody, changeOrdersService } from './change-orders.service.js';
+import { ChangeOrderInput, RespondBody, changeOrdersService } from './change-orders.service.js';
 
 type P = { Params: { id: string } };
 
@@ -10,14 +10,16 @@ export async function changeOrdersRoutes(app: FastifyInstance, deps: Deps) {
 
   app.post<P>('/v1/projects/:id/change-orders', async (req, reply) => {
     reply.status(201);
-    return svc.create(requireUser(req, 'contractor'), req.params.id, ChangeOrderBody.parse(req.body));
+    return svc.create(requireUser(req, 'contractor'), req.params.id, ChangeOrderInput.parse(req.body));
   });
   app.get<P>('/v1/projects/:id/change-orders', async (req) => ({
     items: await svc.list(requireUser(req, 'contractor', 'client'), req.params.id),
   }));
   app.put<P>('/v1/change-orders/:id', async (req) =>
-    svc.update(requireUser(req, 'contractor'), req.params.id, ChangeOrderBody.parse(req.body)),
+    svc.update(requireUser(req, 'contractor'), req.params.id, ChangeOrderInput.parse(req.body)),
   );
+  /** G4 [2]: thợ xuất phát sinh nhập số tiền và tạo yêu cầu VietQR. */
+  app.post<P>('/v1/change-orders/:id/export', async (req) => svc.export(requireUser(req, 'contractor'), req.params.id));
   app.post<P>('/v1/change-orders/:id/send', async (req) => svc.send(requireUser(req, 'contractor'), req.params.id));
   app.post<P>('/v1/change-orders/:id/cancel', async (req) => svc.cancel(requireUser(req, 'contractor'), req.params.id));
   app.post<P>('/v1/change-orders/:id/approve', async (req) =>

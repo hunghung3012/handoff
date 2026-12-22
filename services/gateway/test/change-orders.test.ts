@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { KHACH, THO, post, setupContract, setupEstimate, testApp } from './helpers.js';
+import { KHACH, THO, post, setupContract, setupEstimate, testApp, testStore } from './helpers.js';
 
 describe('F3: phát sinh', () => {
   it('thêm hạng mục → gửi → khách duyệt → giá trị HĐ tăng + đợt thu riêng', async () => {
@@ -11,6 +11,7 @@ describe('F3: phát sinh', () => {
     });
     expect(co.statusCode).toBe(201);
     expect(co.json()).toMatchObject({ seq: 1, status: 'draft', deltaVnd: 500000, lines: [{ room: 'Phòng ngủ' }] });
+    expect((await post(app, `/v1/change-orders/${co.json().id}/export`, THO)).json().error.code).toBe('INVALID_TRANSITION');
 
     // Khách không thấy nháp; nháp sửa được.
     expect((await app.inject({ url: `/v1/projects/${project.id}/change-orders`, headers: KHACH })).json().items).toHaveLength(0);
@@ -114,5 +115,78 @@ describe('F3: phát sinh', () => {
       reason: '', lines: [{ changeType: 'add', surface: 'floor', work: 'tile', quantity: '1' }],
     });
     expect(noReason.statusCode).toBe(400);
+  });
+});
+
+describe('G4 [2]: điều kiện Xuất phát sinh nhập số tiền', () => {
+  const manual = { kind: 'manual', reason: ' Vận chuyển thêm ', amountVnd: 250000 };
+
+  it('kiểm nội dung và số tiền, không cho gửi duyệt hoặc đổi loại nháp', async () => {
+    const app = await testApp();
+    const { project } = await setupContract(app);
+    const url = `/v1/projects/${project.id}/change-orders`;
+    for (const patch of [{ reason: '  ' }, { title: 'a'.repeat(201) }, { amountVnd: 0 }, { amountVnd: 1.5 }, { amountVnd: 10_000_000_001 }]) {
+      expect((await post(app, url, THO, { ...manual, ...patch })).statusCode).toBe(400);
+    }
+    const draft = (await post(app, url, THO, manual)).json();
+    const path = `/v1/change-orders/${draft.id}`;
+    expect((await post(app, `${path}/send`, THO)).statusCode).toBe(409);
+    const changed = await app.inject({
+      method: 'PUT', url: path, headers: THO,
+      payload: { reason: 'Sơn thêm', lines: [{ changeType: 'add', surface: 'wall', work: 'paint', quantity: '2' }] },
+    });
+    expect(changed.statusCode).toBe(409);
+    expect((await app.inject({ url, headers: KHACH })).json().items).toEqual([]);
+  });
+
+  it('thiếu tài khoản → 409 trước khi ghi trạng thái, hợp đồng, đợt thu hoặc yêu cầu', async () => {
+    const store = await testStore();
+    const app = await testApp({ store });
+    const { project } = await setupContract(app);
+    const draft = (await post(app, `/v1/projects/${project.id}/change-orders`, THO, manual)).json();
+    const before = await store.projects.get(project.id);
+    const milestones = await store.milestones.listByProject(project.id);
+    const result = await post(app, `/v1/change-orders/${draft.id}/export`, THO);
+    expect(result.statusCode).toBe(409);
+    expect(result.json().error.message).toContain('VIETQR');
+    expect(await store.changeOrders.get(draft.id)).toEqual(draft);
+    expect(await store.projects.get(project.id)).toEqual(before);
+    expect(await store.milestones.listByProject(project.id)).toEqual(milestones);
+    expect(await store.transferRequests.listByCreator('tho1')).toEqual([]);
+  });
+
+  it('chỉ thợ chủ dự án được Xuất, hai lần Xuất đồng thời chỉ sinh một đợt thu và một yêu cầu', async () => {
+    const store = await testStore();
+    const app = await testApp({
+      store,
+      env: { VIETQR_BANK_BIN: '970422', VIETQR_ACCOUNT_NO: '0123456789', VIETQR_ACCOUNT_NAME: 'Tho' },
+      python: { quoteDelta: async () => { throw new Error('Không tính chênh lệch cho phát sinh nhập số tiền'); } },
+    });
+    const { project } = await setupContract(app);
+    const url = `/v1/projects/${project.id}/change-orders`;
+    const draft = (await post(app, url, THO, { ...manual, title: 'Giao hàng' })).json();
+    const path = `/v1/change-orders/${draft.id}`;
+    const updated = await app.inject({ method: 'PUT', url: path, headers: THO, payload: { ...manual, amountVnd: 300000 } });
+    expect(updated.json()).toMatchObject({
+      reason: 'Vận chuyển thêm', lines: [], warnings: [], deltaVnd: 300000, delta: { min: 300000, median: 300000, max: 300000 },
+    });
+    expect(updated.json().title).toBeUndefined();
+    const action = `${path}/export`;
+    expect((await post(app, action, KHACH)).statusCode).toBe(403);
+    expect((await post(app, action, { 'x-dev-user': 'tho2:contractor' })).statusCode).toBe(404);
+    const results = await Promise.all([post(app, action, THO), post(app, action, THO)]);
+    expect(results.map((r) => r.statusCode).sort()).toEqual([200, 409]);
+    const done = results.find((r) => r.statusCode === 200)!.json();
+    expect(done).toMatchObject({ status: 'approved', exportedAt: expect.any(String), sentAt: done.exportedAt, respondedAt: done.exportedAt });
+    expect((await store.projects.get(project.id))?.contract?.totalVnd).toBe(5148133);
+    const extra = (await store.milestones.listByProject(project.id)).filter((m) => m.changeOrderId === draft.id);
+    expect(extra).toMatchObject([{ status: 'due', amountVnd: 300000 }]);
+    expect(await store.transferRequests.listByCreator('tho1')).toMatchObject([{
+      id: done.transferRequestId, projectId: project.id, milestoneId: extra[0]!.id, description: 'Phát sinh #1: Vận chuyển thêm',
+    }]);
+    for (const headers of [THO, KHACH]) {
+      const items = (await app.inject({ url, headers })).json().items;
+      expect(items).toMatchObject([{ payment: { requestId: done.transferRequestId, status: 'pending', amountVnd: 300000, transactions: [] } }]);
+    }
   });
 });

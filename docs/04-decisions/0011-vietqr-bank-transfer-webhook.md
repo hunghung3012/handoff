@@ -29,6 +29,13 @@ thanh toán ra mã QR đúng số tiền + nội dung, server tự xác nhận k
   Tài khoản nhận qua interface `BankAccountSource` (tạm đọc `.env`, sau đọc hồ sơ thợ).
 - Trang test `GET /dev/bank-transfers` + `POST /v1/dev/bank-transfers/simulate` chỉ bật khi đăng nhập ảo được phép.
 
+## Bổ sung 22/12/2026: gắn phát sinh nhập số tiền
+- Phát sinh loại `manual` (thợ nhập số tiền, nội dung bắt buộc): **Xuất** → cộng HĐ + đợt thu + yêu cầu chuyển khoản gắn đợt,
+  không qua khách duyệt (hung chốt). Yêu cầu gắn đợt không huỷ được (điều chỉnh bằng phát sinh giảm).
+- Đối soát ra `paid` lần đầu → đợt `due | overdue → confirmed` trong cùng transaction với webhook.
+- Khách (và ai xem được dự án) xem QR / lịch sử (chỉ giao dịch đã khớp, không có payload SePay) / biên nhận.
+- SSE thêm kênh `project:<id>` (`GET /v1/projects/{id}/payment-events`); bus sự kiện dùng chung theo store.
+
 ## Hệ quả
 - Mỗi thợ phải tự liên kết tài khoản ngân hàng với SePay (bản hiện tại: 1 tài khoản chung trong `.env`).
 - Gateway phải gọi được từ internet để SePay gửi webhook (dev: đường hầm cloudflared/ngrok).
