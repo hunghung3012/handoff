@@ -240,9 +240,9 @@ export function changeOrdersService(deps: Deps) {
       return store.changeOrders.update(co.id, { status: 'cancelled' });
     },
 
-    /** G4 [2]: chỉ Xuất nháp nhập số tiền mới được chuyển thẳng draft → approved. */
+    /** G4 [2], [3]: Xuất nháp nhập số tiền, chỉ báo yêu cầu thanh toán sau khi transaction thành công. */
     async export(user: AuthUser, id: string) {
-      return store.transaction(async (s) => {
+      const result = await store.transaction(async (s) => {
         const co = await load(id, s);
         const p = await active(user, co.projectId, s);
         if (co.kind !== 'manual' || co.status !== 'draft') {
@@ -263,8 +263,11 @@ export function changeOrdersService(deps: Deps) {
           amountVnd: milestone.amountVnd,
           description: `${milestone.name}: ${summary}`,
         });
-        return s.changeOrders.update(id, { transferRequestId: request.id });
+        const order = await s.changeOrders.update(id, { transferRequestId: request.id });
+        return { order, request };
       });
+      transfers.notifyRequest(result.request);
+      return result.order;
     },
 
     async respond(user: AuthUser, id: string, to: 'approved' | 'rejected', body: z.infer<typeof RespondBody>) {

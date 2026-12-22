@@ -2,8 +2,10 @@ import { createHmac } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
 import { findPaymentCode, generatePaymentCode } from '../src/modules/bank-transfers/payment-code.js';
 import { verifySepay, vnTimeToIso } from '../src/modules/bank-transfers/sepay.js';
+import { transferEventsFor, type TransferEvent } from '../src/modules/bank-transfers/transfer-events.js';
 import { buildVietQr, crc16, parseTlv } from '../src/modules/bank-transfers/vietqr.js';
-import { KHACH, THO, testApp } from './helpers.js';
+import type { Store } from '../src/store/store.js';
+import { KHACH, THO, post, setupContract, testApp, testStore } from './helpers.js';
 
 const ENV = {
   VIETQR_BANK_BIN: '970422',
@@ -68,6 +70,97 @@ describe('G4: mã thanh toán', () => {
     expect(findPaymentCode('chuyen tien sua nha', 'HD')).toBeUndefined();
     // Dính thêm chữ phía sau → không phải mã.
     expect(findPaymentCode(`${code}X`, 'HD')).toBeUndefined();
+  });
+});
+
+describe('G4 [3]: yêu cầu chuyển khoản gắn đợt thu', () => {
+  const manual = { kind: 'manual', reason: 'Vận chuyển', amountVnd: 2000 };
+
+  it('khách của dự án được đọc, người lạ không được xem, thợ không thể huỷ hoặc xác nhận trực tiếp', async () => {
+    const app = await testApp({ env: ENV });
+    const { project } = await setupContract(app);
+    const draft = (await post(app, `/v1/projects/${project.id}/change-orders`, THO, manual)).json();
+    const order = (await post(app, `/v1/change-orders/${draft.id}/export`, THO)).json();
+    const url = `/v1/bank-transfers/${order.transferRequestId}`;
+    const other = { 'x-dev-user': 'kh2:client' };
+    for (const path of [url, `${url}/qr.svg`, `${url}/receipt.pdf`, `/v1/projects/${project.id}/payment-events`]) {
+      expect((await app.inject({ url: path, headers: other })).statusCode).toBe(404);
+    }
+    const { request } = (await app.inject({ url, headers: KHACH })).json();
+    expect((await app.inject({ url: `${url}/qr.svg`, headers: KHACH })).statusCode).toBe(200);
+    expect((await post(app, `${url}/cancel`, KHACH)).statusCode).toBe(403);
+    expect((await post(app, `${url}/cancel`, THO)).statusCode).toBe(409);
+    expect((await post(app, `/v1/milestones/${request.milestoneId}/confirm`, THO)).statusCode).toBe(409);
+    const hook = await post(app, '/v1/webhooks/sepay', APIKEY, sepay(request.code, 2000));
+    expect(hook.statusCode).toBe(200);
+    const { transactions } = (await app.inject({ url, headers: KHACH })).json();
+    expect(transactions).toHaveLength(1);
+    expect(transactions[0]).not.toHaveProperty('raw');
+    expect((await app.inject({ url: `${url}/receipt.pdf`, headers: KHACH })).statusCode).toBe(200);
+  });
+
+  it.each(['ingest', 'assign'])('%s: xác nhận một lần trong transaction và chỉ phát sự kiện sau commit', async (mode) => {
+    const base = await testStore();
+    const trace: string[] = [];
+    const store: Store = {
+      ...base,
+      async transaction(fn) {
+        const result = await base.transaction((s) => fn({
+          ...s,
+          milestones: {
+            ...s.milestones,
+            update(id, patch) {
+              if (patch.status === 'confirmed') trace.push('confirmed');
+              return s.milestones.update(id, patch);
+            },
+          },
+        }));
+        trace.push('commit');
+        return result;
+      },
+    };
+    const app = await testApp({ store, env: ENV });
+    const { project } = await setupContract(app);
+    const draft = (await post(app, `/v1/projects/${project.id}/change-orders`, THO, manual)).json();
+    const record = (e: TransferEvent) => trace.push(e.type === 'request' ? e.status : e.type);
+    const off = transferEventsFor(store).subscribe(`project:${project.id}`, record);
+    try {
+      trace.length = 0;
+      const order = (await post(app, `/v1/change-orders/${draft.id}/export`, THO)).json();
+      expect(trace).toEqual(['commit', 'pending']);
+      const req = (await store.transferRequests.get(order.transferRequestId))!;
+      const id = req.milestoneId!;
+      const simulate = (content: string, amountVnd: number) =>
+        post(app, '/v1/dev/bank-transfers/simulate', THO, { content, amountVnd });
+      trace.length = 0;
+      await simulate(req.code, 500);
+      expect(trace).toEqual(['commit', 'transaction', 'partial']);
+      expect((await store.milestones.get(id))?.status).toBe('due');
+      trace.length = 0;
+      if (mode === 'assign') {
+        await store.milestones.update(id, { status: 'overdue' });
+        const wrong = (await simulate('Sai nội dung', 1500)).json();
+        expect(trace).toEqual(['commit']);
+        trace.length = 0;
+        await post(app, `/v1/bank-transactions/${wrong.tx.id}/assign`, THO, { requestId: req.id });
+      } else {
+        await simulate(req.code, 1500);
+      }
+      expect(trace).toEqual(['confirmed', 'commit', 'transaction', 'paid']);
+      const paidAt = (await store.transferRequests.get(req.id))?.paidAt;
+      expect(paidAt).toBeTruthy();
+      const confirmed = await store.milestones.get(id);
+      expect(confirmed).toMatchObject({
+        status: 'confirmed', paidAt, confirmedAt: paidAt, paidNote: `Chuyển khoản ${req.code} (SePay)`,
+      });
+      trace.length = 0;
+      await simulate(req.code, 100);
+      expect(trace).toEqual(['commit', 'transaction', 'paid']);
+      expect(await store.milestones.get(id)).toEqual(confirmed);
+      expect((await store.transferRequests.get(req.id))?.paidAt).toBe(paidAt);
+    } finally {
+      off();
+    }
   });
 });
 
