@@ -22,13 +22,16 @@ Nhánh: `feat/C5-assistant-streaming` (đã push, chưa merge) · Base: `ad5cc8b
 - [6] `ad28e90` feat(C5): [6] màn chat trợ lý hiện lượt AI chạy dần qua WebSocket
 - [7] `27f586e` docs(C5): [7] ADR-0017; docs assistant / gateway / mobile
 - [8] `a9bfc82` feat(C5): [8] nhập vật liệu qua AI (C6) dùng lại hạ tầng trả lời dần
-- [3] `77fa016` + `78dea25`: sửa lỗi Haiku hiện JSON rồi **bỏ lại** (hung chốt 22/12 không cần sửa vì không dùng Haiku
-  nữa). Code hiện tại giống `a9bfc82`.
+- [3] `77fa016` fix(C5): [3] (sửa) không stream chữ thường của model, chỉ lời nhắn của reply → `78dea25` bỏ lại
+  (hung 22/12 "haiku ko cần fix") → `344e262` bật lại (hung cho toàn quyền làm xong; lỗi không riêng Haiku, DeepSeek dự
+  phòng cũng có thể dính).
+- [3] `88fee07` fix(C5): [3] (sửa) bước "Đang đọc yêu cầu" xong ngay khi model bắt đầu trả lời
+- [5] `3186aae` fix(C5): [5] (sửa) chữ đang chạy dùng cùng kiểu chữ với tin AI thật (Roboto w400)
 
 ## Test
 `scripts/test-all.ps1` tại `a9bfc82` → **Tất cả test xanh** (Claude chạy 20/12, ChatGPT chạy lại 21/12, cùng số):
 estimator 109 · vision 36 · assistant 138 (1 deselected live) · gateway typecheck sạch + 166 (1 skipped) ·
-gateway Postgres 167 · mobile `flutter analyze` sạch + 146. Sau revert, `uv run pytest` assistant lại 138 xanh.
+gateway Postgres 167 · mobile `flutter analyze` sạch + 146. Sau các commit (sửa) 22/12: assistant 139 xanh + ruff sạch, `flutter test` 2 file streaming xanh, rồi test-all lần cuối trước khi merge.
 
 Test mới: `services/assistant/tests/test_openai_compat_stream.py` (SSE: chữ, suy nghĩ, tham số chia mảnh / về 1 cục,
 usage, nhắc 1 lần, thử lại trước byte đầu, đứt giữa chừng, Completion giống bản không stream),
@@ -67,7 +70,6 @@ liệu → bảng thật trên app thật với DeepSeek (có test widget + ản
 - [8] `pending: import_table` phát ngay đầu lượt khi file có bảng (DeepSeek chỉ đưa tham số reply ở cuối); bước "Đang kiểm giá" phát ở gateway (estimator dựng bảng ở gateway). Lượt đầu (tải file) app chưa biết `importId` nên nhận lượt import đầu tiên rồi khoá theo id đó.
 
 ## Câu hỏi còn mở
-- **Model viết câu trả lời vào chữ thường (`content`) thì app hiện thô** (thấy với Haiku, `haiku-400-running-pending.png`): agent chuyển thẳng chữ thường của model xuống app (đúng chữ kế hoạch [3] "text thường → text"). Luồng không stream bỏ chữ này nên dữ liệu lưu không sao. Đã sửa ở `77fa016` (chỉ stream lời nhắn của `reply`) rồi bỏ lại theo hung. Lỗi không riêng Haiku: model nào trả JSON vào `content` cũng lộ. Sửa lại thì `git revert 78dea25`.
+- ~~Model viết câu trả lời vào chữ thường (`content`) thì app hiện thô~~ (thấy với Haiku, `haiku-400-running-pending.png`): **đã sửa** (`344e262`), chỉ stream lời nhắn của `reply`. Lệch kế hoạch [3] ("text thường → text") vì lý do này.
 - Haiku: lặp tra catalog tới "quá 8 vòng" (có lần tra ra 0 mẫu) và chép câu hỏi kèm `multi`/`options` vào lời nhắn — chuyện prompt / model, ngoài phạm vi; luồng không stream cũng vậy.
-- Bước "Đang đọc yêu cầu" chỉ tích xong khi lần gọi model đầu kết thúc, nên lúc chữ đang chạy vẫn còn vòng xoay (ảnh 1400 px). Có muốn đóng bước này ngay khi có sự kiện đầu của model không?
-- Chữ đang chạy (`AiStreamingText`) trông đậm hơn tin thật một chút (ảnh 1400 px); cần chỉnh cho giống hệt kiểu chữ tin thật không?
+- ~~Vòng xoay "Đang đọc yêu cầu" còn quay khi chữ đã chạy; chữ đang chạy đậm hơn tin thật~~ (ảnh 1400 px chụp trước khi sửa): **đã sửa** (`88fee07`, `3186aae`).
