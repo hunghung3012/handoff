@@ -319,7 +319,8 @@ if (PG) {
       await dropSchema(store.db, schema);
       await store.close();
     }
-  });
+    // File nhiều ca (vd. material-import-files: 17 schema) dọn lâu hơn 10 s mặc định trên máy chậm.
+  }, 120_000);
 }
 
 /** Store cho test: Postgres (schema tạm) khi TEST_STORE=postgres, còn lại RAM. */
