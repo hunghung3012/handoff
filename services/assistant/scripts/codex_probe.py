@@ -131,7 +131,7 @@ def main() -> None:
     ap.add_argument("--raw", action="store_true", help="in JSON thô từng thông báo")
     a = ap.parse_args()
     exe = shutil.which("codex")
-    print("codex:", exe, subprocess.run([exe, "--version"], capture_output=True, text=True).stdout.strip())
+    print("codex:", exe, subprocess.run([exe, "--version"], capture_output=True, text=True, check=False).stdout.strip())
     if a.schema_out:
         subprocess.run([exe, "app-server", "generate-json-schema", "--out", a.schema_out], check=True)
         print("schema →", a.schema_out)
