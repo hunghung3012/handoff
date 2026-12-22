@@ -84,6 +84,9 @@ Không được sửa: estimator (không đụng tiền), vision, ai-bridge (ch�
 ### [1] Thử Cockpit images/edits (Claude làm, không commit code)
 Gửi 1 ảnh phòng thật dọc + 1 ảnh mẫu gạch: kiểm nhận nhiều ảnh (`image[]`), giữ tỉ lệ ảnh dọc/ngang (`size=auto`?), thời gian, chất lượng
 khi "giữ nội thất". Ghi kết quả vào báo cáo, chỉnh câu lệnh mẫu ở bước [3] theo đó.
+**Đã chạy 23/12** (ảnh phòng ngủ thật 1536×1152 + mẫu gạch G01, `size=auto`): 200 sau **25,8 s**, trả 1448×1086 (giữ tỉ lệ), nhận 2 ảnh
+`image[]`; sàn đổi sang gạch, **giữ đúng toàn bộ nội thất, đồ vật, ánh sáng**, khung hình hơi cắt mép. → Dùng `size=auto`, gửi kèm ảnh mẫu
+khi có, timeout 180 s là đủ. Gateway trả ảnh về đúng kích thước ảnh gốc khi ghép trước / sau (scale, không cắt).
 
 ### [2] Assistant: bộ sinh ảnh Cockpit / bridge
 - `config.py`: `image_generator: "placeholder" | "cockpit" | "bridge"`, `cockpit_image_model` (mặc định `gpt-image-2.5`), `image_timeout_s` (180).
