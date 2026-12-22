@@ -487,9 +487,10 @@ class _AssistantChatScreenState extends State<AssistantChatScreen> {
     }
     final answering = _liveQuestions.where((q) => q.id == _otherFor).firstOrNull;
     final location = widget.location;
+    final title = c?.title ?? (c == null ? 'Cuộc trò chuyện mới' : (c.firstUserText ?? 'Trợ lý vật liệu AI'));
     return AiChatScaffold(
-      title: c?.title ?? (c == null ? 'Cuộc trò chuyện mới' : (c.firstUserText ?? 'Trợ lý vật liệu AI')),
-      subtitle: 'Trợ lý vật liệu AI',
+      title: title,
+      subtitle: title == 'Trợ lý vật liệu AI' ? null : 'Trợ lý vật liệu AI',
       actions: [
         IconButton(
           key: const Key('chat-history'),
