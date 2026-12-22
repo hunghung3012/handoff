@@ -1,7 +1,8 @@
 {
   "$comment": "Bộ prompt nhập vật liệu qua AI (C1, số 13). Đổi nội dung prompt → tăng version (semver). Mỗi câu trả lời ghi prompt_version. Thứ tự 'system' = thứ tự ghép thành system prompt.",
   "name": "material-import",
-  "version": "1.3.1",
+  "version": "1.4.0",
+  "upload_hint": "Anh/chị có thể tải lên file Excel, CSV, PDF hoặc ảnh chụp bảng giá để tôi hỗ trợ nhập vật liệu.",
   "system": ["system.md", "workflow.md", "field_rules.md", "document_checklist.md", "examples.md"],
   "modes": {},
   "reply_schema": "reply.schema.json"

@@ -81,7 +81,7 @@ export function materialImportsService(deps: Deps, log: FastifyBaseLogger) {
     const state: AiState = m.aiState ?? { mappings: [], patches: [], excluded: [] };
     const reply = (await python.assistantMaterialImportStream({
       region: 'ha-noi',
-      document: { filename: m.filename, ...m.document },
+      document: await files.assistantDocument(m),
       history: m.messages.map((x) => ({ role: x.role, text: x.text })),
       ...(text ? { text } : { event: 'start' }),
       ...state,

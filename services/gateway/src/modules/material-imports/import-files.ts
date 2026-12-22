@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { extname } from 'node:path';
 import type { FastifyBaseLogger } from 'fastify';
 import type { Deps } from '../../deps.js';
-import { camelize } from '../../shared/case.js';
+import { camelize, snakeize } from '../../shared/case.js';
 import { AppError } from '../../shared/errors.js';
 import { sha256Hex, type StoredFile } from '../../storage/file-storage.js';
 import type { Store } from '../../store/store.js';
@@ -20,15 +20,17 @@ const extension = (name: string) => extname(name).slice(1).toLowerCase();
 const resource = (ext: string) => ext === 'xlsx' || ext === 'csv' ? 'raw' : 'image';
 const pending = (f: MaterialImportFile) => f.status === 'uploaded' || f.status === 'extracting';
 
-/** C6 [1]: giữ nguyên bảng đơn, phân biệt sheet trùng tên giữa các file cho ref <sheet>!R<n>. */
-function merged(files: MaterialImportFile[]): Document | null {
+/** C6 [2]: cùng tên bảng cho /source và apply, chỉ thêm định danh nguồn khi gửi assistant. */
+function merged(files: MaterialImportFile[], withSource = false): Document | null {
   const ready = files.filter((f) => f.status === 'ready' && f.document);
-  if (ready.length <= 1) return ready[0]?.document ?? null;
+  const first = ready[0]?.document;
+  if (!first || (ready.length === 1 && !withSource)) return first ?? null;
   return {
-    kind: 'merged',
+    kind: ready.length === 1 ? first.kind : 'merged',
     truncated: ready.some((f) => f.document!.truncated),
-    sheets: ready.flatMap((f) => f.document!.sheets.map((s) => ({
-      ...s, name: `[${f.position + 1}] ${s.name}`,
+    sheets: ready.flatMap((f) => f.document!.sheets.map((s, tableIndex) => ({
+      ...s, name: ready.length === 1 ? s.name : `[${f.position + 1}] ${s.name}`,
+      ...(withSource ? { fileId: f.id, fileName: f.name, tableIndex } : {}),
     }))),
   };
 }
@@ -223,6 +225,11 @@ export function importFilesService(
 
   return {
     upload,
+    /** C6 [2]: dùng ID file thật cả khi chỉ có một file hoặc phiên cũ vừa chuyển dữ liệu. */
+    async assistantDocument(m: MaterialImport) {
+      const doc = m.document && (merged(await store.materialImportFiles.listByImport(m.id), true) ?? m.document);
+      return snakeize({ filename: m.filename, ...(doc ?? { kind: 'empty', sheets: [] }) });
+    },
     async drain() {
       while (jobs.size) await Promise.all(jobs);
     },

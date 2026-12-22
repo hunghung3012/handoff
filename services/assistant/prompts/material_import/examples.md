@@ -43,3 +43,20 @@ Người dùng: "dòng gạch chống trơn chưa có giá, lấy giá Sở Xây
 ## Ví dụ 4: xong
 Kết quả dựng bảng: 12/12 dòng nhập được. → ready true, message "Bảng đã đủ 12 vật liệu. Anh/chị bấm 'Xem bảng & nhập'
 để kiểm tra lần cuối."
+
+## Ví dụ 5 khi chưa tải file
+Người dùng hỏi "Sơn nên ghi đơn vị gì?" → `reply`
+
+```json
+{"message":"Anh/chị ghi đơn vị lít cho sơn và dùng đơn giá theo lít. Nếu đại lý báo theo thùng, hãy xác nhận lại giá theo lít trước khi nhập.","ready":false}
+```
+
+Hệ thống sẽ thêm câu mời tải file ở cuối.
+
+## Ví dụ 6 khi hai file đều có sheet "Gạch"
+Bảng `[2] Gạch` của file `Kho B.xlsx` có `file_id` là `f-b`, `table_index` là 0. Dòng `R2 (row=4)` thiếu giá.
+Dùng `[2] Gạch!R2` khi sửa ô. Trong `questions` của `reply`, trỏ đến dòng 4 của file gốc.
+
+```json
+{"id":"missing_price","text":"Gạch ở dòng 4 của Kho B.xlsx chưa có giá. Anh/chị muốn xử lý thế nào?","options":["Tôi nhập giá","Bỏ dòng này"],"source_ref":{"file_id":"f-b","table_index":0,"row":4},"severity":"error"}
+```

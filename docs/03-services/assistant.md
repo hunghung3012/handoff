@@ -75,7 +75,7 @@ Ví dụ khi bật Codex và dự phòng qua gateway, máy tìm thấy CLI.
   "provider": "codex",
   "model": "gpt-6.3-astra",
   "prompts": "material-advisor/1.5.0",
-  "import_prompts": "material-import/1.3.1",
+  "import_prompts": "material-import/1.4.0",
   "configured": true,
   "fallback": {"provider": "gateway", "model": "deepseek-v4.1-flash"},
   "codex": {"found": true, "model": "gpt-6.3-astra", "effort": "low"}
@@ -126,8 +126,13 @@ Mỗi câu trả lời ghi `prompt_version` + `model` (gateway lưu vào tin nh�
   tin đầu tóm tắt phòng + số đo + tình trạng, hỏi kỹ cả hướng xử lý hiện trạng (chỉ dùng công việc có trong `works`, việc ngoài catalog chỉ nhắc), chốt qua `confirm_brief` trước khi gợi ý.
 - `POST /material-import/chat` (C6, [ADR-0013](../04-decisions/0013-ai-material-import-mapping.md)) `{document, history[], text?, event?, mappings[], patches[], excluded[], preview[]}` →
   `{message, questions[], mappings[], patches[], excluded[], ready, dropped[], prompt_version, model}`. Bộ prompt riêng
-  `prompts/material_import/` (manifest version riêng, 1.3.1). AI không trả bảng, không tự ra giá. Lượt nào cũng phải có
-  `mappings` (đoán tốt nhất, câu hỏi đi kèm): reply thiếu → nhắc lại 1 lần; vẫn không có mappings → `ready` = false.
+  `prompts/material_import/` (version 1.4.0). AI không trả bảng, không tự ra giá. Khi chưa có bảng, gửi
+  `document: {}`. Trợ lý trả lời câu hỏi về vật liệu, kết bằng lời mời tải file, giữ `ready=false` và các danh sách
+  ghép cột, sửa ô, bỏ dòng rỗng. Khi có bảng từ hai dòng và chưa có cách ghép cột, trợ lý nhắc model một lần nếu thiếu `mappings`.
+  Mỗi bảng trong `document.sheets` có thể kèm `file_id`, `file_name`, `table_index` (từ 0 trong từng file) và
+  `row_numbers` (số dòng gốc từ 1). Câu hỏi có thể có `source_ref {file_id, table_index, row}` và
+  `severity` (`error`, `warning`, `info`). Trợ lý bỏ liên kết sai và giữ câu hỏi. Bảng cũ thiếu `row_numbers`
+  dùng số thứ tự dòng đã đọc. Tên bảng giữ tiền tố như `[2] BG` khi gộp nhiều file.
 - `POST /chat/stream` (C5, [ADR-0017](../04-decisions/0017-assistant-streaming-over-ws.md)): cùng body như `/chat`,
   trả **NDJSON** (`application/x-ndjson`, 1 dòng JSON / sự kiện, `X-Accel-Buffering: no`):
   `{"type":"status","key","text","state":"running"|"done","detail"?}` (bước: đọc yêu cầu, xem ảnh, tra từng nhóm vật

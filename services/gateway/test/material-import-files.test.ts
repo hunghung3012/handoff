@@ -69,7 +69,9 @@ describe('C6 [1] phiên AI nhiều file', () => {
     const { app, id, get, upload, files, path, url, events, others, done } = await setup({
       materialImportExtract: async ({ filename }) => {
         await pause.wait;
-        return filename.endsWith('.pdf') ? { ...doc, kind: 'pdf', truncated: true } : doc;
+        return filename.endsWith('.pdf') ? { ...doc, kind: 'pdf', truncated: true } : {
+          ...doc, sheets: [{ ...doc.sheets[0], row_numbers: [3] }],
+        };
       },
       assistantMaterialImport: ai,
     });
@@ -95,9 +97,14 @@ describe('C6 [1] phiên AI nhiều file', () => {
     await vi.waitFor(() => expect(done()).toBe(1));
     const source = (await get(path + '/source')).json();
     expect(source).toMatchObject({ kind: 'merged', truncated: true, sheets: [{ name: '[1] BG' }, { name: '[2] BG' }] });
-    expect(ai).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ event: 'start', document: { ...source, filename: 'a.xlsx, b.pdf' } }));
+    expect(ai).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ event: 'start', document: {
+      ...source, filename: 'a.xlsx, b.pdf', sheets: [
+        { name: '[1] BG', rows: doc.sheets[0]!.rows, file_id: a.id, file_name: a.name, table_index: 0, row_numbers: [3] },
+        { ...source.sheets[1], file_id: b.id, file_name: b.name, table_index: 0 },
+      ],
+    } }));
     expect((await get(path)).json().messages).toHaveLength(1);
-    expect((await get(url + '/' + a.id)).json().document).toEqual(doc);
+    expect((await get(url + '/' + a.id)).json().document.sheets[0]).toEqual({ ...doc.sheets[0], rowNumbers: [3] });
     expect((await get(url)).json().items[0]).not.toHaveProperty('document');
     for (const file of [a, b]) {
       expect(events.flatMap((e) => e.type === 'import.file' && e.file.id === file.id ? [e.file.status] : []))

@@ -10,9 +10,10 @@ from __future__ import annotations
 import json
 import logging
 import re
+from itertools import pairwise
 from typing import Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, ValidationError, model_validator
 
 from .catalog import CatalogClient
 from .llm.base import Completion, LLMError, LLMProvider, Message, ToolResult, ToolSpec
@@ -31,15 +32,68 @@ MAX_CELL_CHARS = 80
 
 
 class Sheet(BaseModel):
+    """C6 [2]: bảng được ghép cột theo R1…Rn, định vị theo số dòng trong file gốc."""
+
     name: str
     rows: list[list[str]]
+    file_id: str | None = None
+    file_name: str | None = None
+    table_index: int | None = Field(default=None, ge=0)
+    row_numbers: list[int] | None = None
+
+    @model_validator(mode="after")
+    def check_rows(self) -> Sheet:
+        """C6 [2]: file cũ dùng R1…Rn. Không nhận danh sách toạ độ thiếu hoặc đảo dòng."""
+        numbers = self.row_numbers
+        if numbers is not None and (
+            len(numbers) != len(self.rows) or any(a >= b for a, b in pairwise([0, *numbers]))
+        ):
+            raise ValueError("row_numbers phải tăng dần từ 1 trở lên và khớp với rows")
+        return self
+
+    @property
+    def source_rows(self) -> list[int] | range:
+        return self.row_numbers if self.row_numbers is not None else range(1, len(self.rows) + 1)
 
 
 class Document(BaseModel):
-    filename: str
-    kind: str
-    sheets: list[Sheet]
+    """C6 [2]: chấp nhận cả phiên trống, tài liệu cũ và nhiều file gộp."""
+
+    filename: str = ""
+    kind: str = "empty"
+    sheets: list[Sheet] = []
     truncated: bool = False
+
+    @property
+    def has_rows(self) -> bool:
+        return any(s.rows for s in self.sheets)
+
+
+class SourceRef(BaseModel):
+    """C6 [2]: bảng đánh số từ 0 trong từng file, dòng gốc từ 1 trong từng bảng."""
+
+    file_id: str = Field(min_length=1)
+    table_index: int = Field(ge=0)
+    row: int = Field(ge=1)
+
+    @classmethod
+    def checked(cls, raw: object, doc: Document) -> SourceRef | None:
+        """C6 [2]: chỉ giữ liên kết khi xác định được đúng một bảng và dòng còn trong dữ liệu."""
+        if raw is None:
+            return None
+        try:
+            ref = cls.model_validate(raw, strict=True)
+        except ValidationError:
+            return None
+        matches = [s for s in doc.sheets if (s.file_id, s.table_index) == (ref.file_id, ref.table_index)]
+        return ref if len(matches) == 1 and ref.row in matches[0].source_rows else None
+
+
+class ImportQuestion(Question):
+    """C6 [2]: bổ sung mức độ và liên kết dòng riêng cho câu hỏi nhập vật liệu."""
+
+    source_ref: SourceRef | None = Field(default=None, exclude_if=lambda v: v is None)
+    severity: Literal["error", "warning", "info"] | None = Field(default=None, exclude_if=lambda v: v is None)
 
 
 class Mapping(BaseModel):
@@ -72,7 +126,7 @@ class PreviewRow(BaseModel):
 
 class ImportChatRequest(BaseModel):
     region: str = "ha-noi"
-    document: Document
+    document: Document = Field(default_factory=Document)
     history: list[Turn] = []
     text: str | None = Field(default=None, max_length=4000)
     event: Literal["start"] | None = None
@@ -86,7 +140,7 @@ class ImportChatRequest(BaseModel):
 
 class ImportChatResponse(BaseModel):
     message: str
-    questions: list[Question] = []
+    questions: list[ImportQuestion] = []
     #: trạng thái sau lượt này (đã gộp với trạng thái cũ)
     mappings: list[Mapping]
     patches: list[Patch]
@@ -100,13 +154,41 @@ class ImportChatResponse(BaseModel):
 
 
 def _doc_block(doc: Document) -> str:
+    """C6 [2]: tách số dòng dùng cho mapping khỏi số dòng để mở tài liệu gốc."""
+    if not doc.has_rows:
+        return "Chưa có bảng dữ liệu. Người dùng đang hỏi về vật liệu hoặc cách nhập."
     out = [f"File: {doc.filename} ({doc.kind}){' — đã cắt bớt vì quá dài' if doc.truncated else ''}"]
     for s in doc.sheets:
         out.append(f"\n### Bảng \"{s.name}\" ({len(s.rows)} dòng, {max((len(r) for r in s.rows), default=0)} cột)")
-        for i, r in enumerate(s.rows, start=1):
+        if s.file_id and s.table_index is not None:
+            source = {"file_id": s.file_id, "file_name": s.file_name or doc.filename, "table_index": s.table_index}
+            out.append(f"Nguồn: {json.dumps(source, ensure_ascii=False)}")
+        for i, (row, r) in enumerate(zip(s.source_rows, s.rows, strict=True), start=1):
             cells = " | ".join(c[:MAX_CELL_CHARS] for c in r)
-            out.append(f"R{i}: {cells}")
+            label = f"R{i} (row={row})" if s.file_id else f"R{i}"
+            out.append(f"{label}: {cells}")
     return "\n".join(out)
+
+
+def _questions(raw: object, doc: Document) -> list[ImportQuestion]:
+    """C6 [2]: một liên kết sai không làm mất câu hỏi và các lựa chọn."""
+    if not isinstance(raw, list):
+        return []
+    questions = []
+    for q in raw[:3]:
+        if not isinstance(q, dict) or not q.get("text"):
+            continue
+        ref = SourceRef.checked(q.get("source_ref"), doc)
+        severity = q.get("severity")
+        if severity not in ("error", "warning", "info"):
+            severity = "info" if ref else None
+        options = q.get("options")
+        questions.append(ImportQuestion(
+            id=str(q.get("id") or len(questions)), text=str(q["text"]),
+            options=[str(o) for o in options[:5]] if isinstance(options, list) else [],
+            source_ref=ref, severity=severity,
+        ))
+    return questions
 
 
 class MaterialImporter:
@@ -133,7 +215,8 @@ class MaterialImporter:
 
     def _messages(self, req: ImportChatRequest) -> list[Message]:
         msgs = [Message(role=t.role, text=t.text) for t in req.history[-20:]]
-        user = req.text or ("[Người dùng vừa tải file lên, hãy đọc và ghép cột]" if req.event == "start" else "[Tiếp tục]")
+        uploaded = req.event == "start" and req.document.has_rows
+        user = req.text or ("[Người dùng vừa tải tài liệu lên, hãy đọc và ghép cột]" if uploaded else "[Tiếp tục]")
         msgs.append(Message(role="user", text=f"{self._context(req)}\n\nNgười dùng: {user}"))
         return msgs
 
@@ -143,15 +226,16 @@ class MaterialImporter:
         C5 [8]: có emit → phát bước (đọc file, tra giá), suy nghĩ, lời nhắn chạy dần và `pending: import_table`
         (bảng xem trước không chạy dần: lượt nào cũng ghép cột nên báo ngay khi file có bảng).
         """
-        em = TurnEmitter(emit, blocks={"mappings": "import_table"}, review_block=None) if emit else None
+        has_table = any(len(s.rows) >= 2 for s in req.document.sheets)
+        blocks = {"mappings": "import_table"} if has_table else {}
+        em = TurnEmitter(emit, blocks=blocks, review_block=None) if emit else None
         if em:
-            em.status("read", "Đang đọc file")
+            em.status("read", "Đang đọc file" if req.document.has_rows else "Đang đọc yêu cầu")
         system = self.prompts.system_prompt()
         tools = [*self.tools.specs, reply_tool(self.prompts.reply_schema)]
         messages = self._messages(req)
         calls = 0
         nudged = False
-        has_table = any(len(s.rows) >= 2 for s in req.document.sheets)
         if em and has_table:
             em.pending("import_table")
         for step in range(self.max_steps):
@@ -207,7 +291,19 @@ class MaterialImporter:
 
         C5 [5]: ghi model của lần trả lời cuối, dù trả qua reply hay bằng chữ.
         """
-        dropped: list[str] = []
+        result = ImportChatResponse(
+            message=str(args.get("message") or "").strip(),
+            questions=_questions(args.get("questions"), req.document),
+            mappings=[], patches=[], excluded=[], prompt_version=self.prompts.version,
+            model=f"{c.provider or self.llm.name}:{c.model or self.llm.model}", tool_calls=calls,
+        )
+        if not req.document.has_rows:
+            hint = self.prompts.manifest["upload_hint"]
+            if not result.message.endswith(hint):
+                result.message = f"{result.message}\n\n{hint}".strip()
+            return result
+
+        dropped = result.dropped
         sheets = {s.name: s for s in req.document.sheets}
         cat_ids = {c.get("id") for c in self.catalog.categories()}
 
@@ -229,24 +325,13 @@ class MaterialImporter:
         if args.get("excluded") is not None and isinstance(args.get("excluded"), list):
             excluded = [r for r in dict.fromkeys(str(x) for x in args["excluded"]) if self._ref_ok(r, sheets)]
 
-        questions = []
-        for q in (args.get("questions") or [])[:3]:
-            try:
-                questions.append(Question(id=str(q.get("id") or len(questions)), text=str(q["text"]),
-                                          options=[str(o) for o in (q.get("options") or [])][:5]))
-            except (KeyError, AttributeError):
-                continue
-
-        ready = bool(args.get("ready"))
+        result.mappings = mappings
+        result.patches = list(patches.values())
+        result.excluded = excluded
+        result.ready = bool(mappings and args.get("ready"))
         if not mappings:
-            ready = False
             dropped.append("Chưa ghép được cột nào nên chưa thể nhập")
-        return ImportChatResponse(
-            message=str(args.get("message") or ""), questions=questions, mappings=mappings,
-            patches=list(patches.values()), excluded=excluded, ready=ready, dropped=dropped,
-            prompt_version=self.prompts.version,
-            model=f"{c.provider or self.llm.name}:{c.model or self.llm.model}", tool_calls=calls,
-        )
+        return result
 
     @staticmethod
     def _ref_ok(ref: str, sheets: dict[str, Sheet]) -> bool:
