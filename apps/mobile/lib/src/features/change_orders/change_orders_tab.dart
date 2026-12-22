@@ -1,13 +1,17 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 
 import '../../common/common.dart';
 import '../../core/di/injector.dart';
+import '../../core/network/api_exception.dart';
 import '../../core/photos/project_photos_repository.dart';
 import '../../core/result/result.dart';
 import '../estimates/data/estimates_repository.dart' show Json;
 import '../estimates/presentation/estimates_tab.dart' show surfaceLabel;
 import 'change_order_page.dart';
+import 'change_order_payment_card.dart';
 import 'change_order_qr.dart';
 import 'change_orders_repository.dart';
 import 'manual_change_order_page.dart';
@@ -60,14 +64,73 @@ class ChangeOrdersTabState extends State<ChangeOrdersTab> {
     label: 'Tải phát sinh',
   );
 
+  TabController? _tabs;
+  int _tabIndex = -1;
+  bool _active = false;
+  StreamSubscription<Json>? _events;
+  Timer? _refresh;
+  Timer? _reconnect;
+
+  /// G4 [6]: vị trí tab Phát sinh thay đổi theo vai trò và trạng thái dự án.
   @override
-  void initState() {
-    super.initState();
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _tabs?.removeListener(_syncTab);
+    _tabs = DefaultTabController.maybeOf(context);
+    final view = context.findAncestorWidgetOfExactType<TabBarView>();
+    _tabIndex = view?.children.indexOf(widget) ?? -1;
+    _tabs?.addListener(_syncTab);
+    _syncTab();
+  }
+
+  /// G4 [6]: ngừng nghe ngay khi rời tab, kể cả khi TabBarView còn giữ widget.
+  void _syncTab() {
+    final active = _tabs == null || _tabIndex < 0 || _tabs!.index == _tabIndex;
+    if (_active == active) return;
+    _active = active;
+    if (active) {
+      _listenForPayments();
+    } else {
+      _stopListening();
+    }
+  }
+
+  /// G4 [6]: tải bù khi kết nối lại, gom các sự kiện giao dịch và yêu cầu cùng đợt.
+  void _listenForPayments() {
+    _events = _repo.paymentEvents(widget.projectId).listen(
+      (_) {
+        _refresh?.cancel();
+        _refresh = Timer(const Duration(milliseconds: 250), _loader.load);
+      },
+      onError: (Object error) {
+        if (error is ApiException && error.code == 'UNAUTHORIZED') return;
+        debugPrint('Mất kết nối thanh toán (${error.runtimeType}), thử lại sau 3 giây.');
+        _retryPayments();
+      },
+      onDone: _retryPayments,
+      cancelOnError: true,
+    );
     _loader.load();
+  }
+
+  /// G4 [6]: kết nối lại khi gateway đóng luồng hoặc mất mạng.
+  void _retryPayments() {
+    _reconnect?.cancel();
+    _reconnect = Timer(const Duration(seconds: 3), _listenForPayments);
+  }
+
+  /// G4 [6]: huỷ cả kết nối đang chờ và các lần tải đã hẹn.
+  void _stopListening() {
+    _refresh?.cancel();
+    _reconnect?.cancel();
+    _events?.cancel();
+    _events = null;
   }
 
   @override
   void dispose() {
+    _tabs?.removeListener(_syncTab);
+    _stopListening();
     _loader.dispose();
     super.dispose();
   }
@@ -173,7 +236,13 @@ class ChangeOrdersTabState extends State<ChangeOrdersTab> {
       case Ok(:final value):
         widget.onChanged?.call();
         _loader.load();
-        await showChangeOrderQr(context, _repo, value['transferRequestId'] as String, value['deltaVnd'] as int? ?? amount);
+        await showChangeOrderQr(
+          context,
+          _repo,
+          value['transferRequestId'] as String,
+          value['deltaVnd'] as int? ?? amount,
+          _loader,
+        );
     }
   }
 
@@ -325,71 +394,84 @@ class ChangeOrdersTabState extends State<ChangeOrdersTab> {
     );
   }
 
-  /// G4 [5]: nháp nhập số tiền có thao tác Xuất riêng, không gửi khách duyệt.
+  /// G4 [5][6]: thợ thao tác trên nháp, sau khi xuất hai bên dùng chung thẻ thanh toán.
   Widget _manualCard(Json c) {
     final id = c['id'] as String;
     final status = c['status'] as String;
-    final (label, color) = coStatus[status] ?? (status, ColorName.gray77);
+    final title = c['title'] as String? ?? 'Phát sinh #${c['seq']}';
     final photos = AttachedPhoto.listFrom(c['photos']);
+    final details = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        AppText(c['reason'] as String, textAlign: TextAlign.left, fontSize: 16),
+        if (photos.isNotEmpty) ...[SizedBox(height: 12.h), PhotoThumbs(photos: photos)],
+        SizedBox(height: 14.h),
+        AppText(
+          vnd(c['deltaVnd'] as int),
+          fontSize: 20,
+          fontWeight: FontWeight.w700,
+          textAlign: TextAlign.left,
+          maxLines: 1,
+          enableAutoResize: true,
+        ),
+        if (widget.isContractor && status == 'draft') ...[
+          SizedBox(height: 16.h),
+          Row(
+            children: [
+              Expanded(
+                child: AppButton(
+                  key: Key('co-edit-$id'),
+                  title: 'Sửa',
+                  height: 40,
+                  buttonType: ButtonType.outline,
+                  isButtonDisabled: _exporting == id,
+                  onPressed: () => _openManual(c),
+                ),
+              ),
+              SizedBox(width: 10.w),
+              Expanded(
+                child: AppButton(
+                  key: Key('co-cancel-$id'),
+                  title: 'Huỷ',
+                  height: 40,
+                  buttonType: ButtonType.outline,
+                  style: const AppButtonStyle(borderColor: Colors.red, textColor: Colors.red),
+                  isButtonDisabled: _exporting == id,
+                  onPressed: () => _confirm(c, 'cancel', 'Huỷ phát sinh?', 'Phát sinh #${c['seq']} sẽ bị huỷ.', 'Đã huỷ', danger: true),
+                ),
+              ),
+            ],
+          ),
+          SizedBox(height: 10.h),
+          AppButton(
+            key: Key('co-export-$id'),
+            title: 'Xuất & tạo QR',
+            prefixIcon: const Icon(Icons.qr_code_rounded, color: ColorName.white),
+            spacing: 8,
+            isLoading: _exporting == id,
+            isButtonDisabled: _exporting != null,
+            onPressed: () => _export(c),
+          ),
+        ],
+      ],
+    );
+    if (c['payment'] case final Json payment) {
+      return ChangeOrderPaymentCard(
+        key: Key('co-$id'),
+        title: title,
+        details: details,
+        payment: payment,
+        repo: _repo,
+      );
+    }
+    final (label, color) = status == 'approved'
+        ? ('Chờ thanh toán', ColorName.primary)
+        : coStatus[status] ?? (status, ColorName.gray77);
     return SectionCard(
       key: Key('co-$id'),
-      title: c['title'] as String? ?? 'Phát sinh #${c['seq']}',
+      title: title,
       trailing: StatusPill(label: label, color: color),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          AppText(c['reason'] as String, textAlign: TextAlign.left, fontSize: 16),
-          if (photos.isNotEmpty) ...[SizedBox(height: 12.h), PhotoThumbs(photos: photos)],
-          SizedBox(height: 14.h),
-          AppText(
-            vnd(c['deltaVnd'] as int),
-            fontSize: 20,
-            fontWeight: FontWeight.w700,
-            textAlign: TextAlign.left,
-            maxLines: 1,
-            enableAutoResize: true,
-          ),
-          if (widget.isContractor && status == 'draft') ...[
-            SizedBox(height: 16.h),
-            Row(
-              children: [
-                Expanded(
-                  child: AppButton(
-                    key: Key('co-edit-$id'),
-                    title: 'Sửa',
-                    height: 40,
-                    buttonType: ButtonType.outline,
-                    isButtonDisabled: _exporting == id,
-                    onPressed: () => _openManual(c),
-                  ),
-                ),
-                SizedBox(width: 10.w),
-                Expanded(
-                  child: AppButton(
-                    key: Key('co-cancel-$id'),
-                    title: 'Huỷ',
-                    height: 40,
-                    buttonType: ButtonType.outline,
-                    style: const AppButtonStyle(borderColor: Colors.red, textColor: Colors.red),
-                    isButtonDisabled: _exporting == id,
-                    onPressed: () => _confirm(c, 'cancel', 'Huỷ phát sinh?', 'Phát sinh #${c['seq']} sẽ bị huỷ.', 'Đã huỷ', danger: true),
-                  ),
-                ),
-              ],
-            ),
-            SizedBox(height: 10.h),
-            AppButton(
-              key: Key('co-export-$id'),
-              title: 'Xuất & tạo QR',
-              prefixIcon: const Icon(Icons.qr_code_rounded, color: ColorName.white),
-              spacing: 8,
-              isLoading: _exporting == id,
-              isButtonDisabled: _exporting != null,
-              onPressed: () => _export(c),
-            ),
-          ],
-        ],
-      ),
+      child: details,
     );
   }
 }

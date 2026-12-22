@@ -5,26 +5,46 @@ import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 
 import '../../common/common.dart';
+import '../estimates/data/estimates_repository.dart' show Json;
 import 'change_orders_repository.dart';
 
-/// G4 [5]: mở ngay mã VietQR của đợt thu vừa xuất.
-Future<void> showChangeOrderQr(BuildContext context, ChangeOrdersRepository repo, String requestId, int amountVnd) =>
-    AppBottomSheet.show<void>(
-      context,
-      builder: (_) => AppBottomSheet(
-        title: 'Mã QR chuyển khoản',
-        child: SingleChildScrollView(
-          padding: EdgeInsets.all(16.r),
-          child: Column(
+/// G4 [5][6]: mở VietQR ngay sau khi xuất và thay mã nếu tiền vào khi bảng vẫn mở.
+Future<void> showChangeOrderQr(
+  BuildContext context,
+  ChangeOrdersRepository repo,
+  String requestId,
+  int amountVnd,
+  AsyncLoader<List<Json>> orders,
+) => AppBottomSheet.show<void>(
+  context,
+  builder: (_) => AppBottomSheet(
+    title: 'Mã QR chuyển khoản',
+    child: SingleChildScrollView(
+      padding: EdgeInsets.all(16.r),
+      child: ValueListenableBuilder(
+        valueListenable: orders,
+        builder: (_, state, _) {
+          final payment = state.data
+              ?.map((order) => order['payment'])
+              .whereType<Json>()
+              .where((p) => p['requestId'] == requestId)
+              .firstOrNull;
+          if (payment?['status'] == 'paid') {
+            return AppText('Đã thanh toán', textColor: Colors.green.shade900, fontWeight: FontWeight.w700);
+          }
+          final amount = payment?['qrAmountVnd'] as int? ?? amountVnd;
+          return Column(
             children: [
-              AppText(vnd(amountVnd), fontSize: 22, fontWeight: FontWeight.w700),
+              AppText(vnd(amount), fontSize: 22, fontWeight: FontWeight.w700),
               SizedBox(height: 12.h),
-              ChangeOrderQr(repo: repo, requestId: requestId),
+              ChangeOrderQr(key: ValueKey(amount), repo: repo, requestId: requestId),
             ],
-          ),
-        ),
+          );
+        },
       ),
-    );
+    ),
+  ),
+);
 
 /// G4 [5]: dùng ảnh SVG từ gateway để giữ nguyên số tiền và mã thanh toán.
 class ChangeOrderQr extends StatefulWidget {
