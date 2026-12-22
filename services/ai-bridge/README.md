@@ -1,4 +1,4 @@
-# AI bridge · C5 [2]
+# AI bridge · C5 [3]
 
 Service nội bộ cho phép assistant gọi Codex CLI qua Chat Completions. Chỉ bật tay trên máy đã đăng nhập
 Codex. Mỗi lượt chat thật dùng hạn mức của tài khoản và có thể xuất hiện trong lịch sử Codex (ADR-0018).
@@ -20,9 +20,14 @@ Mọi endpoint nhận `Authorization: Bearer <INTERNAL_KEY>` hoặc `X-Internal-
 - `GET /health` trả `status`, `running` và số yêu cầu đang chờ trong `queue`. Không chạy CLI để kiểm tra đăng nhập.
 - `GET /v1/models` liệt kê model chat và `gpt-image-2`. API tạo ảnh chưa có trong bước này.
 - `POST /v1/chat/completions` nhận `model`, `messages`, ảnh data URL hoặc HTTP(S), `tools`, `tool_choice`,
-  `response_format` và `reasoning_effort` (mặc định `low`). Chỉ hỗ trợ `stream=false`. Bên gọi thực thi hàm
+  `response_format` và `reasoning_effort` (mặc định `low`). Mặc định trả JSON. Bên gọi thực thi hàm
   và gửi lại lịch sử kèm kết quả. Codex áp dụng JSON Schema qua `outputSchema`. Bridge kiểm tra cú pháp JSON,
   tên hàm và kiểu object của tham số.
+
+Đặt `stream: true` để nhận SSE. Ghép `delta.content` hoặc nối `delta.tool_calls[].function.arguments`
+theo `index` cho tới khi có `finish_reason`. Nếu đặt `stream_options: {"include_usage": true}`, bridge gửi thêm
+một sự kiện có `choices: []` và `usage` trước `data: [DONE]`. Lỗi trước mảnh đầu giữ nguyên mã HTTP.
+Lỗi khi đang phát đi qua sự kiện `error` rồi `[DONE]`, không có `finish_reason`. Hãy bỏ phần trả lời dở khi gặp lỗi.
 
 Mỗi yêu cầu mở thread riêng trong sandbox chỉ đọc. Bridge chỉ khởi động CLI khi có chat, tối đa
 `AI_BRIDGE_CONCURRENCY` tiến trình (mặc định 1). `AI_BRIDGE_TIMEOUT_S` tính cả thời gian xếp hàng

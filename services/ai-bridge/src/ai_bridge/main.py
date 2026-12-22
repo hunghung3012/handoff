@@ -11,17 +11,15 @@ from fastapi.responses import JSONResponse
 from .codex import CodexPool
 from .config import Settings
 from .openai_types import BridgeError, ChatRequest
+from .stream import ChatStream
 
 
 def _error(exc: BridgeError) -> JSONResponse:
     """C5 [2]: cùng định dạng lỗi cho xác thực, kiểm tra đầu vào và Codex."""
-    kind = {400: "invalid_request_error", 401: "authentication_error", 429: "rate_limit_error"}
     headers = {}
     if exc.retry_after is not None:
         headers["Retry-After"] = str(exc.retry_after)
-    return JSONResponse(status_code=exc.status, headers=headers, content={
-        "error": {"message": str(exc), "type": kind.get(exc.status, "server_error"), "code": exc.code},
-    })
+    return JSONResponse(status_code=exc.status, headers=headers, content=exc.payload())
 
 
 def create_app(settings: Settings) -> FastAPI:
@@ -71,11 +69,13 @@ def create_app(settings: Settings) -> FastAPI:
             for model in (settings.ai_bridge_model, "gpt-image-2")
         ]}
 
-    @api.post("/v1/chat/completions")
-    async def chat(req: ChatRequest) -> dict:
-        """C5 [2]: chỉ chuyển yêu cầu cho model chat đã cấu hình."""
+    @api.post("/v1/chat/completions", response_model=None)
+    async def chat(req: ChatRequest) -> dict | ChatStream:
+        """C5 [3]: trả JSON hoặc SSE từ cùng model chat đã cấu hình."""
         if req.model != settings.ai_bridge_model:
             raise BridgeError(400, "model_not_found", "Model chat chưa được cấu hình")
+        if req.stream:
+            return ChatStream(pool, req)
         return await pool.chat(req)
 
     return api

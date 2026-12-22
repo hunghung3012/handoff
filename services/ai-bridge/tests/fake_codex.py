@@ -11,8 +11,13 @@ def send(**message):
     print(json.dumps(message, ensure_ascii=False), flush=True)
 
 
+def delta(ids, text, item="answer"):
+    """C5 [3]: mô phỏng từng mảnh văn bản trong pipe."""
+    send(method="item/agentMessage/delta", params={**ids, "itemId": item, "delta": text})
+
+
 def run():
-    """C5 [2]: trả phản hồi RPC và sự kiện theo kịch bản do test chọn."""
+    """C5 [3]: phát delta trước và sau phản hồi RPC theo kịch bản do test chọn."""
     _, scenario, trace, command = sys.argv
     assert command == "app-server"
     assert not list(Path.cwd().iterdir())
@@ -44,7 +49,17 @@ def run():
                     continue
                 if scenario == "early":
                     send(method="item/completed", params={**ids, "item": {"type": "agentMessage", "text": "Sớm"}})
+                if scenario == "stream_text":
+                    send(method="item/started", params={**ids, "item": {
+                        "id": "note", "type": "agentMessage", "phase": "commentary",
+                    }})
+                    delta(ids, "Ghi chú riêng", "note")
+                    delta({**ids, "turnId": "other"}, "Lượt khác")
+                    delta(ids, "Chào")
                 send(id=rid, result={"turn": {"id": turn}})
+                if scenario == "stream_disconnect":
+                    delta(ids, "Đang trả lời")
+                    continue
                 if scenario == "timeout":
                     continue
                 if scenario == "crash":
@@ -55,7 +70,9 @@ def run():
                 if scenario == "approval":
                     send(id=91, method="item/commandExecution/requestApproval", params=ids)
                     continue
-                if scenario == "rate":
+                if scenario == "stream_error":
+                    delta(ids, "Đang trả lời")
+                if scenario in ("rate", "stream_error"):
                     send(method="error", params={**ids, "willRetry": False, "error": {
                         "message": "private@example.test", "codexErrorInfo": "rateLimitExceeded",
                         "data": {"retryAfterSeconds": 17},
@@ -67,11 +84,22 @@ def run():
                         "error": {"message": "private@example.test", "codexErrorInfo": "usageLimitExceeded"},
                     }})
                     continue
-                if scenario == "wait":
+                if scenario in ("wait", "stream_text"):
                     while not Path(trace).with_suffix(".go").exists():
                         time.sleep(0.01)
                 text = "Chào bạn"
-                if scenario in ("tool", "bad_args", "unknown"):
+                if scenario == "stream_text":
+                    delta(ids, " b")
+                elif scenario == "stream_tools":
+                    text = json.dumps({"calls": [
+                        {"name": "search", "args_json": json.dumps({"q": 'Gạch "mờ"\n60×60'}, ensure_ascii=False)},
+                        {"name": "reply", "args_json": json.dumps({"message": "A\\B 👍"}, ensure_ascii=False)},
+                    ]})
+                    for char in text:
+                        delta(ids, char)
+                elif scenario == "stream_changed":
+                    delta(ids, "Nội dung cũ")
+                elif scenario in ("tool", "bad_args", "unknown"):
                     names = params["outputSchema"]["properties"]["calls"]["items"]["properties"]["name"]["enum"]
                     text = json.dumps({"calls": [{
                         "name": "unknown" if scenario == "unknown" else names[0],
@@ -79,6 +107,8 @@ def run():
                     }]})
                 elif scenario == "auto":
                     text = json.dumps({"calls": [], "text": text})
+                    for char in text:
+                        delta(ids, char)
                 elif scenario == "json":
                     text = '{"ok":true}'
                 elif scenario == "json_auto":

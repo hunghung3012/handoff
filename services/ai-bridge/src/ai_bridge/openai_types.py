@@ -17,6 +17,11 @@ class BridgeError(Exception):
         super().__init__(message)
         self.status, self.code, self.retry_after = status, code, retry_after
 
+    def payload(self) -> dict:
+        """C5 [3]: cùng cấu trúc lỗi cho HTTP và SSE đã gửi header."""
+        kind = {400: "invalid_request_error", 401: "authentication_error", 429: "rate_limit_error"}
+        return {"error": {"message": str(self), "type": kind.get(self.status, "server_error"), "code": self.code}}
+
 
 Name = Annotated[str, Field(pattern=r"^[a-zA-Z0-9_-]{1,64}$")]
 
@@ -139,8 +144,14 @@ class ResponseFormat(BaseModel):
         return self
 
 
+class StreamOptions(BaseModel):
+    """C5 [3]: yêu cầu thêm thống kê token trước [DONE]."""
+
+    include_usage: bool = False
+
+
 class ChatRequest(BaseModel):
-    """C5 [2]: chỉ nhận yêu cầu không stream và tên công cụ đã khai báo."""
+    """C5 [3]: kiểm tra cùng hợp đồng cho JSON và SSE."""
 
     model: str
     messages: list[Message] = Field(min_length=1)
@@ -148,7 +159,8 @@ class ChatRequest(BaseModel):
     tool_choice: Choice | str = "auto"
     response_format: ResponseFormat = Field(default_factory=ResponseFormat)
     reasoning_effort: str = Field(default="low", min_length=1)
-    stream: Literal[False] = False
+    stream: bool = False
+    stream_options: StreamOptions | None = None
 
     @property
     def names(self) -> list[str]:
@@ -163,6 +175,8 @@ class ChatRequest(BaseModel):
 
     @model_validator(mode="after")
     def check_tools(self) -> Self:
+        if self.stream_options is not None and not self.stream:
+            raise ValueError("stream_options cần stream=true")
         declared = {t.function.name for t in self.tools}
         if len(declared) != len(self.tools) or not declared.issuperset(self.names):
             raise ValueError("Tên công cụ trùng hoặc chưa khai báo")

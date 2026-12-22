@@ -44,11 +44,22 @@ def bridge(tmp_path, monkeypatch):
         return [item for item in items if item.get("method") == method]
 
     with ExitStack() as stack:
-        def create(scenario="normal", key="test-local", timeout=8, idle=600, concurrency=1):
+        def create(scenario="normal", key="test-local", timeout=8, idle=600, concurrency=1, on_body=None):
             settings = Settings(_env_file=None, internal_key=key, codex_bin=f"fake-{scenario}",
                                 ai_bridge_model="test-model", ai_bridge_timeout_s=timeout,
                                 ai_bridge_idle_s=idle, ai_bridge_concurrency=concurrency)
-            return stack.enter_context(TestClient(create_app(settings), headers={"X-Internal-Key": "test-local"}))
+            app = create_app(settings)
+
+            async def observe(scope, receive, send):
+                """C5 [3]: xem từng mảnh ASGI trước khi TestClient gom cả phản hồi."""
+                async def forward(event):
+                    await send(event)
+                    if on_body and event["type"] == "http.response.body":
+                        on_body(event["body"])
+
+                await app(scope, receive, forward)
+
+            return stack.enter_context(TestClient(observe, headers={"X-Internal-Key": "test-local"}))
 
         yield create, requests
 
@@ -172,7 +183,8 @@ def test_json_object_rejects_array(bridge):
 
 
 @pytest.mark.parametrize("change", [
-    {"model": "gpt-image-2"}, {"messages": []}, {"stream": True}, {"tool_choice": "required"},
+    {"model": "gpt-image-2"}, {"messages": []}, {"stream_options": {"include_usage": True}},
+    {"tool_choice": "required"},
     {"tools": TOOLS, "tool_choice": "other"}, {"response_format": {"type": "json_schema"}},
     {"messages": [{"role": "tool", "content": "Thiếu id"}]},
     {"messages": [{"role": "user", "content": [{"type": "image_url", "image_url": {"url": "file:///x"}}]}]},
@@ -241,4 +253,146 @@ def test_concurrency_and_queue(bridge, tmp_path, concurrency):
             (tmp_path / "requests.go").touch()
         assert all(job.result().status_code == 200 for job in jobs)
     assert len({r["pid"] for r in requests("turn/start")}) == concurrency
+    assert client.get("/health").json()["queue"] == 0
+
+
+def stream_chunks(client, **options):
+    """C5 [3]: đọc theo ranh giới SSE và kiểm tra metadata dùng chung."""
+    response = client.post(CHAT, json={**BODY, "stream": True, **options})
+    assert response.status_code == 200
+    assert response.headers["content-type"].startswith("text/event-stream")
+    assert response.headers["x-accel-buffering"] == "no"
+    frames = response.text.split("\n\n")
+    assert frames[-2:] == ["data: [DONE]", ""]
+    assert all(frame.startswith("data: ") for frame in frames[:-2])
+    chunks = [json.loads(frame[6:]) for frame in frames[:-2]]
+    assert chunks[0]["choices"][0]["delta"] == {"role": "assistant"}
+    for chunk in chunks:
+        if "error" not in chunk:
+            assert chunk["object"] == "chat.completion.chunk" and chunk["model"] == BODY["model"]
+            assert chunk["id"] == chunks[0]["id"] and chunk["id"].startswith("chatcmpl-")
+            assert chunk["created"] == chunks[0]["created"]
+    return chunks
+
+
+def test_stream_before_completion(bridge, tmp_path):
+    """C5 [3]: Codex chỉ gửi tiếp sau khi mảnh đầu đã ra khỏi FastAPI."""
+    create, _ = bridge
+
+    def release(body):
+        if '"content":"Chào"' in body.decode():
+            (tmp_path / "requests.go").touch()
+
+    client = create("stream_text", on_body=release)
+    chunks = stream_chunks(client, stream_options={"include_usage": True})
+    assert chunks[-1]["choices"] == []
+    assert chunks[-1]["usage"] == {"prompt_tokens": 7, "completion_tokens": 4, "total_tokens": 11}
+    choices = [chunk["choices"][0] for chunk in chunks[:-1]]
+    assert all(chunk["usage"] is None for chunk in chunks[:-1])
+    assert [c["delta"]["content"] for c in choices[1:-1]] == ["Chào", " b", "ạn"]
+    assert all(c["finish_reason"] is None for c in choices[:-1])
+    assert choices[-1] == {"index": 0, "delta": {}, "finish_reason": "stop"}
+
+
+def test_stream_tool_arguments(bridge):
+    """C5 [3]: ghép hai lời gọi khi delta cắt giữa escape và cặp surrogate Unicode."""
+    create, _ = bridge
+    chunks = stream_chunks(create("stream_tools"), tools=TOOLS, tool_choice="required")
+    assert all("usage" not in c for c in chunks)
+    assert chunks[-1]["choices"][0]["finish_reason"] == "tool_calls"
+    parts = [[], []]
+    for chunk in chunks[1:-1]:
+        d = chunk["choices"][0]["delta"]
+        assert set(d) == {"tool_calls"}
+        for part in d["tool_calls"]:
+            parts[part["index"]].append(part)
+    assert parts[0][0]["id"] != parts[1][0]["id"]
+    for i, expected in enumerate([{"q": 'Gạch "mờ"\n60×60'}, {"message": "A\\B 👍"}]):
+        first, *rest = parts[i]
+        assert first["type"] == "function" and first["id"].startswith("call_")
+        assert first["function"]["name"] == TOOLS[i]["function"]["name"]
+        assert len(rest) > 1
+        assert all("id" not in p and set(p["function"]) == {"arguments"} for p in rest)
+        assert json.loads("".join(p["function"]["arguments"] for p in parts[i])) == expected
+
+
+@pytest.mark.parametrize(("scenario", "options", "expected"), [
+    ("normal", {}, "Chào bạn"),
+    ("auto", {"tools": TOOLS}, "Chào bạn"),
+    ("json", {"response_format": {"type": "json_object"}}, '{"ok":true}'),
+])
+def test_stream_text_and_completed_only(bridge, scenario, options, expected):
+    """C5 [3]: ẩn JSON bao ngoài, lấy được cả câu khi CLI không phát delta."""
+    create, _ = bridge
+    chunks = stream_chunks(create(scenario), **options)
+    assert chunks[-1]["choices"][0]["finish_reason"] == "stop"
+    texts = [c["choices"][0]["delta"]["content"] for c in chunks[1:-1]]
+    assert "".join(texts) == expected
+    if scenario == "auto":
+        assert len(texts) > 1
+
+
+def test_stream_final_tool_only(bridge):
+    """C5 [3]: lời gọi đầy đủ vẫn có id và index khi CLI không gửi mảnh nào."""
+    create, _ = bridge
+    chunks = stream_chunks(create("tool"), tools=TOOLS, tool_choice="required")
+    call = chunks[1]["choices"][0]["delta"]["tool_calls"][0]
+    assert call["index"] == 0 and call["id"]
+    assert json.loads(call["function"]["arguments"]) == {"q": "gạch"}
+    assert chunks[-1]["choices"][0]["finish_reason"] == "tool_calls"
+
+
+@pytest.mark.parametrize(("scenario", "status"), [("rate", 429), ("auth", 503), ("timeout", 504)])
+def test_stream_error_before_first_delta(bridge, scenario, status):
+    """C5 [3]: giữ mã HTTP và Retry-After nếu chưa bắt đầu SSE."""
+    create, _ = bridge
+    client = create(scenario, timeout=1.5 if scenario == "timeout" else 8)
+    r = client.post(CHAT, json={**BODY, "stream": True})
+    assert r.status_code == status and "error" in r.json()
+    if status == 429:
+        assert r.headers["Retry-After"] == "17"
+
+
+@pytest.mark.parametrize(("scenario", "code"), [
+    ("stream_error", "rate_limit_exceeded"), ("stream_changed", "invalid_response"),
+])
+def test_stream_error_after_delta(bridge, scenario, code):
+    """C5 [3]: sau khi gửi header, báo lỗi trong SSE, không báo hoàn tất thành công."""
+    create, _ = bridge
+    chunks = stream_chunks(create(scenario), stream_options={"include_usage": True})
+    assert chunks[-1]["error"]["code"] == code
+    assert "private@example.test" not in str(chunks)
+    assert all(c["choices"][0]["finish_reason"] is None for c in chunks[:-1])
+
+
+def test_stream_disconnect_interrupts_turn(bridge):
+    """C5 [3]: mô phỏng http.disconnect khi Codex đang chờ để kiểm tra thu hồi slot."""
+    create, requests = bridge
+    client = create("stream_disconnect")
+
+    async def disconnect():
+        scope = {"type": "http", "method": "POST", "path": CHAT, "query_string": b"",
+                 "headers": [(b"content-type", b"application/json"), (b"x-internal-key", b"test-local")]}
+        body = json.dumps({**BODY, "stream": True}).encode()
+        first = asyncio.Event()
+
+        async def receive():
+            nonlocal body
+            if body:
+                data, body = body, None
+                return {"type": "http.request", "body": data}
+            await first.wait()
+            return {"type": "http.disconnect"}
+
+        async def send(event):
+            if b'"content"' in event.get("body", b""):
+                first.set()
+
+        async with asyncio.timeout(5):
+            await client.app(scope, receive, send)
+        assert first.is_set()
+
+    client.portal.call(disconnect)
+    wait_for(lambda: requests("turn/interrupt"))
+    wait_for(lambda: not client.get("/health").json()["running"])
     assert client.get("/health").json()["queue"] == 0

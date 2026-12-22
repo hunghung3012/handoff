@@ -8,6 +8,7 @@ import re
 import shutil
 import tempfile
 import time
+from collections.abc import Awaitable, Callable
 from importlib.metadata import version
 
 from .config import Settings
@@ -15,6 +16,7 @@ from .openai_types import BridgeError, ChatRequest
 
 _BLOCKED = {"commandExecution", "fileChange", "webSearch", "mcpToolCall", "dynamicToolCall",
             "imageGeneration", "imageView", "collabAgentToolCall"}
+DeltaHandler = Callable[[str], Awaitable[None]]
 
 
 def _retry_after(error: dict) -> int | None:
@@ -138,7 +140,7 @@ class _Server:
         return msg
 
     async def _call(self, method: str, params: dict, events: list | None = None) -> dict:
-        """C5 [2]: giữ sự kiện của lượt đến trước phản hồi RPC turn/start."""
+        """C5 [3]: giữ cả delta đến trước phản hồi RPC turn/start."""
         self.request_id += 1
         await self._send({"id": self.request_id, "method": method, "params": params})
         while True:
@@ -146,12 +148,13 @@ class _Server:
             if msg.get("id") == self.request_id:
                 return msg["result"]
             if events is not None and msg.get("method") in (
-                "item/completed", "thread/tokenUsage/updated", "turn/completed"
+                "item/started", "item/agentMessage/delta", "item/completed",
+                "thread/tokenUsage/updated", "turn/completed",
             ):
                 events.append(msg)
 
-    async def turn(self, req: ChatRequest) -> dict:
-        """C5 [2]: tách thread theo request, không dùng lịch sử của client khác."""
+    async def turn(self, req: ChatRequest, on_delta: DeltaHandler | None) -> dict:
+        """C5 [3]: phát phần trả lời của đúng lượt, luôn kiểm tra lại kết quả cuối."""
         await self._connect()
         instructions, inputs = req.prompt()
         result = await self._call("thread/start", {
@@ -171,14 +174,21 @@ class _Server:
         turn = result["turn"]["id"]
         self.active = (thread, turn)
         text, tokens = "", {}
+        commentary = set()
         pending = iter(events)
         while True:
             msg = next(pending, None) or await self._receive()
             method, p = msg.get("method"), msg.get("params") or {}
             if p.get("threadId") != thread or p.get("turnId", turn) != turn:
                 continue
-            if method == "item/completed" and p["item"]["type"] == "agentMessage":
-                text = p["item"]["text"]
+            if method == "item/started" and p["item"].get("phase") == "commentary":
+                commentary.add(p["item"]["id"])
+            elif method == "item/agentMessage/delta" and on_delta and p.get("itemId") not in commentary:
+                await on_delta(p["delta"])
+            elif method == "item/completed" and p["item"]["type"] == "agentMessage":
+                item = p["item"]
+                if item.get("phase") != "commentary" and item.get("id") not in commentary:
+                    text = item["text"]
             elif method == "thread/tokenUsage/updated":
                 tokens = p["tokenUsage"]
             elif method == "turn/completed" and p["turn"]["id"] == turn:
@@ -236,8 +246,8 @@ class CodexPool:
         """C5 [2]: queue chỉ đếm yêu cầu chưa được cấp tiến trình."""
         return {"status": "ok", "running": any(s.running for s in self.servers), "queue": self.waiting}
 
-    async def chat(self, req: ChatRequest) -> dict:
-        """C5 [2]: hạn chung cho xếp hàng, bắt tay và sinh câu trả lời."""
+    async def chat(self, req: ChatRequest, on_delta: DeltaHandler | None = None) -> dict:
+        """C5 [3]: cùng hàng đợi, hạn chờ và vòng đời tiến trình cho JSON và SSE."""
         server = None
         success = False
         try:
@@ -252,7 +262,7 @@ class CodexPool:
                 if server.closing:
                     await asyncio.shield(server.closing)
                     server.closing = None
-                result = await server.turn(req)
+                result = await server.turn(req, on_delta)
                 success = True
                 return result
         except TimeoutError:
@@ -270,7 +280,9 @@ class CodexPool:
                         server.idle = asyncio.get_running_loop().call_later(
                             self.settings.ai_bridge_idle_s, server.start_close)
                     elif not server.closing:
-                        await server.close()
+                        # Client ngắt SSE có thể huỷ cả task đang gửi. Lượt sau phải chờ dọn xong.
+                        server.start_close()
+                        await asyncio.shield(server.closing)
                 finally:
                     self.available.put_nowait(server)
 
