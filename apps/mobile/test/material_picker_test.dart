@@ -109,6 +109,20 @@ Future<(_FakeRepo, MaterialItem? Function())> _open(WidgetTester t) async {
 }
 
 void main() {
+  testWidgets('C2 · lọc theo categoryId dù mã tài nguyên TT38 khác mã đại diện', (t) async {
+    await t.binding.setSurfaceSize(const Size(400, 810));
+    addTearDown(() => t.binding.setSurfaceSize(null));
+    final repo = _FakeRepo();
+    await t.pumpWidget(MaterialApp(home: MaterialPickerScreen(
+      categoryId: _tile.id, repo: repo, tasks: BackgroundTasks(),
+    )));
+    await t.pumpAndSettle();
+    expect(repo.queries.single.$1.category, _tile.id);
+    expect(repo.queries.single.$1.resourceId, isNull);
+    expect(find.byKey(const Key('filter-category')), findsNothing);
+    expect(find.textContaining('đ/m²'), findsWidgets);
+  });
+
   setUpAll(() {
     if (!getIt.isRegistered<BackgroundTasks>()) getIt.registerSingleton(BackgroundTasks());
   });

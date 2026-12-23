@@ -1221,6 +1221,7 @@ paths:
       responses: { "200": { description: Conversation }, "409": { description: Hội thoại đã chốt }, "502": { description: "AI lỗi / hết quota (UPSTREAM_ERROR, có lý do)" } }
   /v1/assistant/conversations/{id}/proposal:
     put:
+      description: "Chấp nhận resourceId thật của TT38 hoặc mã đại diện cũ. Trong Conversation, proposal và nội dung materials trả resourceId thật và categoryId khi có nhóm. Chỉ áp dụng cho floor, wall, ceiling."
       summary: "C5 (thợ): sửa / thêm / xoá dòng vật liệu (gửi cả danh sách); dòng đổi được đánh dấu editedByUser"
       parameters: [{ name: id, in: path, required: true, schema: { type: string } }]
       requestBody: { content: { application/json: { schema: { type: object, required: [items], properties: { items: { type: array, items: { type: object, required: [roomId, surface, work, resourceId], properties: { roomId: { type: string }, surface: { type: string }, work: { type: string }, resourceId: { type: string }, materialId: { type: string }, contractorMaterialId: { type: string }, reason: { type: string } } } } } } } } }

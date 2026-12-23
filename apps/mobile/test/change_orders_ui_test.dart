@@ -176,9 +176,11 @@ Routes _routes() => {
       {'id': 'r1', 'name': 'Phòng ngủ', 'kind': 'bedroom'},
     ],
   },
-  '/v1/projects/p1/catalog/works': (_) => {
+  '/v1/projects/p1/catalog/work-items?common=true&offset=0&limit=30': (_) => {
+    'total': 1, 'groups': [],
     'items': [
-      {'surface': 'wall', 'work': 'paint', 'normName': 'Sơn tường', 'unit': 'm2', 'materials': <Object>[]},
+      {'code': 'AK.84112', 'label': 'Sơn tường', 'unit': 'm2', 'unitPrice': 10000,
+       'surfaces': [{'surface': 'wall', 'work': 'paint'}]},
     ],
   },
   '/v1/quotes/q1': (_) => sampleQuote(status: 'approved'),
@@ -304,6 +306,10 @@ void main() {
 
     await t.enterText(find.byKey(const Key('co-reason')).first, 'Khách đổi ý');
     await t.tap(find.byKey(const Key('co-add-line')));
+    await t.pumpAndSettle();
+    await t.tap(find.text('Tường'));
+    await t.pumpAndSettle();
+    await t.tap(find.text('Thêm 1 việc'));
     await t.pumpAndSettle();
     await t.enterText(find.byKey(const Key('line-qty')).first, '8');
     await t.ensureVisible(find.byKey(const Key('line-ok')));

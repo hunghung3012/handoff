@@ -203,7 +203,7 @@ class _ProjectDetailScreenState extends State<ProjectDetailScreen> {
       _Tab.acceptance => 'Nghiệm thu',
     };
     Widget body(BuildContext ctx, _Tab t) => switch (t) {
-      _Tab.overview => OverviewTab(key: ValueKey('ov$_gen$stCode'), project: p, isContractor: isContractor),
+      _Tab.overview => OverviewTab(key: ValueKey('ov$_gen$stCode'), project: p, isContractor: isContractor, onChanged: _changed),
       _Tab.rooms => RoomsTab(
         key: ValueKey('rooms$_gen$stCode'),
         projectId: id,

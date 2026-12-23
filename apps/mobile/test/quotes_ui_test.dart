@@ -1,3 +1,4 @@
+import 'package:flutter/cupertino.dart' show CupertinoDialogAction;
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:handoff_mobile/src/core/result/result.dart';
@@ -5,6 +6,9 @@ import 'package:handoff_mobile/src/features/quotes/data/quotes_repository.dart';
 import 'package:handoff_mobile/src/features/quotes/presentation/quote_detail_screen.dart';
 import 'package:handoff_mobile/src/features/quotes/presentation/quotes_screen.dart';
 
+import 'package:handoff_mobile/src/core/network/api_exception.dart';
+import 'package:handoff_mobile/src/features/estimates/presentation/estimate_detail_screen.dart';
+import 'helpers/fake_api.dart';
 import 'helpers/samples.dart';
 import 'helpers/ui.dart';
 
@@ -29,7 +33,7 @@ class _Repo implements QuotesRepository {
   }
 
   @override
-  Future<Result<Json>> send(String id) async {
+  Future<Result<Json>> send(String id, {bool acknowledgeEstimated = false}) async {
     calls.add('send');
     return Ok(q = {...q, 'status': 'sent', 'sentAt': '2026-12-02T08:00:00Z'});
   }
@@ -50,7 +54,56 @@ class _Repo implements QuotesRepository {
   noSuchMethod(Invocation i) => throw UnimplementedError('${i.memberName}');
 }
 
+class _EstimatedRepo extends _Repo {
+  _EstimatedRepo() : super({...sampleQuote(), 'estimateId': 'e2'});
+
+  @override
+  Future<Result<Json>> send(String id, {bool acknowledgeEstimated = false}) async {
+    calls.add('send:$acknowledgeEstimated');
+    if (!acknowledgeEstimated) {
+      return const Err(ApiException('CONFLICT', 'Xem lại đơn giá', status: 409));
+    }
+    return Ok({...q, 'status': 'sent'});
+  }
+}
+
 void main() {
+  testWidgets('409 · xem đúng dự toán, chỉ gửi lại sau khi thợ xác nhận', (t) async {
+    await t.binding.setSurfaceSize(const Size(400, 810));
+    addTearDown(() => t.binding.setSurfaceSize(null));
+    final estimate = sampleEstimate(id: 'e2');
+    estimate['result']['warnings'] = List.filled(6, 'Có 5 vật tư cần xem lại đơn giá. Kiểm tra giá trước khi gửi.');
+    estimate['result']['estimatedResources'] = [
+      {
+        'id': 'v1',
+        'name': 'Gạch ước tính',
+        'unitPrice': 150000,
+        'unit': 'm2',
+        'lines': ['Lát nền'],
+      },
+    ];
+    await bootWithFakeApi({'/v1/estimates/e2': (_) => estimate}, signIn: false);
+    final repo = _EstimatedRepo();
+    await t.pumpWidget(uiApp(QuoteDetailScreen(quote: repo.q, isContractor: true, repo: repo)));
+    await t.pumpAndSettle();
+    for (final action in ['Xem lại giá', 'Vẫn gửi']) {
+      await t.tap(find.byKey(const Key('quote-send')));
+      await t.pumpAndSettle();
+      await t.tap(find.widgetWithText(CupertinoDialogAction, 'Gửi'));
+      await t.pumpAndSettle();
+      expect(find.textContaining('Gạch ước tính'), findsOneWidget);
+      expect(repo.calls, isNot(contains('send:true')));
+      await t.tap(find.text(action));
+      await t.pumpAndSettle();
+      if (action == 'Xem lại giá') {
+        expect(t.widget<EstimateDetailScreen>(find.byType(EstimateDetailScreen)).estimate['id'], 'e2');
+        Navigator.of(t.element(find.byType(EstimateDetailScreen))).pop();
+        await t.pumpAndSettle();
+      }
+    }
+    expect(repo.calls, ['send:false', 'send:false', 'send:true']);
+  });
+
   testWidgets('thợ: sửa nháp (tên, lời giới thiệu, mức giá) → Lưu → Gửi khách; tab Khách xem', (t) async {
     await t.binding.setSurfaceSize(const Size(500, 1400));
     final repo = _Repo(sampleQuote());
@@ -58,7 +111,7 @@ void main() {
     await t.pumpAndSettle();
     expect(find.text('Báo giá v1'), findsOneWidget);
     expect(find.text('Phạm vi công việc'), findsOneWidget);
-    expect(find.text('36.00 m2'), findsOneWidget);
+    expect(find.text('36.00 m²'), findsOneWidget);
 
     await t.enterText(find.byKey(const Key('quote-title')).first, 'Sơn lại phòng ngủ');
     await t.enterText(find.byKey(const Key('quote-intro')).first, 'Kính gửi anh Nam');
@@ -82,7 +135,7 @@ void main() {
     await t.pumpAndSettle();
     await t.tap(find.byKey(const Key('quote-send')));
     await t.pumpAndSettle();
-    await t.tap(find.text('Gửi'));
+    await t.tap(find.widgetWithText(CupertinoDialogAction, 'Gửi'));
     await t.pumpAndSettle();
     expect(repo.calls, ['update', 'send']);
     expect(find.byKey(const Key('quote-send')), findsNothing, reason: 'đã gửi thì không sửa / gửi lại');
@@ -97,7 +150,7 @@ void main() {
     expect(find.text('BÁO GIÁ'), findsOneWidget);
     await t.tap(find.byKey(const Key('quote-approve')));
     await t.pumpAndSettle();
-    await t.tap(find.text('Gửi'));
+    await t.tap(find.widgetWithText(CupertinoDialogAction, 'Gửi'));
     await t.pumpAndSettle();
     expect(repo.calls, ['approve']);
   });

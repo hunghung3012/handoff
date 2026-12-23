@@ -6,7 +6,8 @@ import '../../core/di/injector.dart';
 import '../../core/i18n/labels.dart';
 import '../../core/photos/project_photos_repository.dart';
 import '../../core/result/result.dart';
-import '../estimates/presentation/estimates_tab.dart' show surfaceLabel;
+import '../estimates/presentation/work_labels.dart';
+import '../estimates/presentation/work_picker_screen.dart';
 import '../estimates/data/estimates_repository.dart';
 import '../quotes/data/quotes_repository.dart' show QuotesRepository;
 import '../rooms/data/rooms_repository.dart';
@@ -60,7 +61,6 @@ class _ChangeOrderPageState extends State<ChangeOrderPage> {
   final _reason = TextEditingController();
   final _lines = <_Line>[];
   List<Room> _rooms = const [];
-  List<Json> _works = const [];
   List<Json> _quoteLines = const [];
   bool _saving = false;
 
@@ -92,15 +92,11 @@ class _ChangeOrderPageState extends State<ChangeOrderPage> {
   }
 
   Future<void> _load() async {
-    final (rooms, works) = await (
-      getIt<RoomsRepository>().list(widget.projectId),
-      getIt<EstimatesRepository>().catalog(widget.projectId),
-    ).wait;
+    final rooms = await getIt<RoomsRepository>().list(widget.projectId);
     final q = widget.signedQuoteId == null ? null : await getIt<QuotesRepository>().get(widget.signedQuoteId!);
     if (!mounted) return;
     setState(() {
       if (rooms case Ok(:final value)) _rooms = value;
-      if (works case Ok(:final value)) _works = [for (final w in value['items'] as List) w as Json];
       if (q case Ok(:final value)) _quoteLines = [for (final l in value['lines'] as List? ?? const []) l as Json];
     });
   }
@@ -124,11 +120,17 @@ class _ChangeOrderPageState extends State<ChangeOrderPage> {
   }
 
   Future<void> _addLine() async {
-    final l = await AppBottomSheet.show<_Line>(
-      context,
-      builder: (_) => _AddLineSheet(rooms: _rooms, works: _works),
-    );
-    if (l != null) setState(() => _lines.add(l));
+    final picked = await Navigator.push<List<EstimateSelection>>(context, MaterialPageRoute(
+      builder: (_) => WorkPickerScreen(projectId: widget.projectId),
+    ));
+    if (picked == null) return;
+    for (final work in picked) {
+      if (!mounted) return;
+      final line = await AppBottomSheet.show<_Line>(
+        context, builder: (_) => _AddLineSheet(rooms: _rooms, work: work),
+      );
+      if (mounted && line != null) setState(() => _lines.add(line));
+    }
   }
 
   /// App cũ: chọn dòng có sẵn từ estimate. Ở đây: dòng của báo giá đã ký (mặc định "Bớt" cả khối lượng).
@@ -159,13 +161,13 @@ class _ChangeOrderPageState extends State<ChangeOrderPage> {
                   children: [
                     Expanded(
                       child: AppText(
-                        '${l['room']} · ${surfaceLabel[l['surface']] ?? l['surface']} · ${l['label'] ?? l['normName']}',
+                        workTitle(l['room'], l['surface'], l['label'] ?? l['normName']),
                         fontWeight: FontWeight.w500,
                         textAlign: TextAlign.left,
                         maxLines: 2,
                       ),
                     ),
-                    AppText('${l['quantity']} ${l['unit']}', fontSize: 13, textColor: ColorName.gray55),
+                    AppText('${l['quantity']} ${unitLabel(l['unit'])}', fontSize: 13, textColor: ColorName.gray55),
                   ],
                 ),
               ),
@@ -245,7 +247,7 @@ class _ChangeOrderPageState extends State<ChangeOrderPage> {
                     prefixIcon: Icon(Icons.add, size: 20.sp, color: ColorName.primary),
                     buttonType: ButtonType.outline,
                     title: 'Thêm dòng',
-                    isButtonDisabled: _works.isEmpty,
+                    isButtonDisabled: _saving,
                     onPressed: _addLine,
                   ),
                 ),
@@ -305,7 +307,7 @@ class _ChangeOrderPageState extends State<ChangeOrderPage> {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           AppText(
-                            '${l.room ?? 'Chung'} · ${surfaceLabel[l.surface] ?? l.surface} · ${l.workName}',
+                            workTitle(l.room ?? 'Việc chung', l.surface, l.workName),
                             fontSize: 14,
                             fontWeight: FontWeight.w500,
                             textAlign: TextAlign.left,
@@ -313,7 +315,7 @@ class _ChangeOrderPageState extends State<ChangeOrderPage> {
                           ),
                           SizedBox(height: 2.h),
                           AppText(
-                            '${l.quantity} ${l.unit}',
+                            '${l.quantity} ${unitLabel(l.unit)}',
                             fontSize: 12,
                             textColor: ColorName.gray55,
                             textAlign: TextAlign.left,
@@ -348,9 +350,9 @@ class _ChangeOrderPageState extends State<ChangeOrderPage> {
 
 /// Sheet thêm 1 dòng (app cũ: add_change_order_item_bottom_sheet): Thêm/Bớt, khu vực, công việc, khối lượng.
 class _AddLineSheet extends StatefulWidget {
-  const _AddLineSheet({required this.rooms, required this.works});
+  const _AddLineSheet({required this.rooms, required this.work});
   final List<Room> rooms;
-  final List<Json> works;
+  final EstimateSelection work;
 
   @override
   State<_AddLineSheet> createState() => _AddLineSheetState();
@@ -359,7 +361,7 @@ class _AddLineSheet extends StatefulWidget {
 class _AddLineSheetState extends State<_AddLineSheet> {
   bool _add = true;
   Room? _room;
-  late Json _work = widget.works.first;
+  EstimateSelection get _work => widget.work;
   final _qty = TextEditingController();
 
   @override
@@ -421,32 +423,8 @@ class _AddLineSheetState extends State<_AddLineSheet> {
               for (final r in widget.rooms) _chip(r.name, _room == r, () => setState(() => _room = r)),
             ],
           ),
-          _label('Công việc'),
-          for (final w in widget.works)
-            InkWell(
-              onTap: () => setState(() => _work = w),
-              child: Padding(
-                padding: EdgeInsets.symmetric(vertical: 8.h),
-                child: Row(
-                  children: [
-                    Icon(
-                      w == _work ? Icons.radio_button_checked : Icons.radio_button_unchecked,
-                      color: w == _work ? ColorName.primary : ColorName.grayAA,
-                      size: 20.sp,
-                    ),
-                    SizedBox(width: 10.w),
-                    Expanded(
-                      child: AppText(
-                        '${surfaceLabel[w['surface']]}: ${w['label'] ?? w['normName']}',
-                        textAlign: TextAlign.left,
-                        maxLines: 2,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          _label('Khối lượng (${_work['unit'] ?? 'm²'})'),
+          _label(workTitle(_room?.name ?? 'Việc chung', _work.surface, _work.label)),
+          _label('Khối lượng (${unitLabel(_work.unit)})'),
           AppTextField(
             key: const Key('line-qty'),
             controller: _qty,
@@ -460,18 +438,20 @@ class _AddLineSheetState extends State<_AddLineSheet> {
             title: 'Thêm',
             onPressed: () {
               final q = _qty.text.trim().replaceAll(',', '.');
-              if (double.tryParse(q) == null || double.parse(q) <= 0) return context.toast('Nhập khối lượng lớn hơn 0');
+              if (!RegExp(r'^0*\d{1,2}(\.\d+)?$').hasMatch(q) || !q.contains(RegExp('[1-9]'))) {
+                return context.toast('Khối lượng phát sinh phải lớn hơn 0 và nhỏ hơn 100');
+              }
               Navigator.pop(
                 context,
                 _Line(
                   add: _add,
                   roomId: _room?.id,
                   room: _room?.name,
-                  surface: '${_work['surface']}',
-                  work: '${_work['work']}',
-                  workName: '${_work['label'] ?? _work['normName']}',
+                  surface: _work.surface,
+                  work: _work.work,
+                  workName: _work.label,
                   quantity: q,
-                  unit: '${_work['unit'] ?? 'm²'}',
+                  unit: _work.unit,
                 ),
               );
             },

@@ -9,7 +9,7 @@ import '../../core/network/api_exception.dart';
 import '../../core/photos/project_photos_repository.dart';
 import '../../core/result/result.dart';
 import '../estimates/data/estimates_repository.dart' show Json;
-import '../estimates/presentation/estimates_tab.dart' show surfaceLabel;
+import '../estimates/presentation/work_labels.dart';
 import 'cash_payment_dialog.dart';
 import 'change_order_page.dart';
 import 'change_order_payment_card.dart';
@@ -363,8 +363,9 @@ class ChangeOrdersTabState extends State<ChangeOrdersTab> {
               padding: EdgeInsets.symmetric(vertical: 6.h, horizontal: 10.w),
               color: ColorName.whiteEE,
               child: AppText(
-                '${l['changeType'] == 'add' ? '+ Thêm' : '− Bớt'} ${l['room'] ?? 'Chung'} · '
-                '${surfaceLabel[l['surface']] ?? l['surface']} · ${l['label'] ?? l['work']}: ${l['quantity']} ${l['unit'] ?? 'm²'}',
+                '${l['changeType'] == 'add' ? '+ Thêm' : '− Bớt'} '
+                '${workTitle(l['room'] ?? 'Việc chung', l['surface'], l['label'] ?? l['work'])}: '
+                '${l['quantity']} ${unitLabel(l['unit'] ?? (l['surface'] == 'other' ? '' : 'm²'))}',
                 fontSize: 13,
                 textAlign: TextAlign.left,
                 maxLines: 2,

@@ -22,7 +22,8 @@ class QuotesRepository {
   Future<Result<Json>> update(String id, {String? priceTier, Json? terms}) =>
       _api.patch('/v1/quotes/$id', {'priceTier': ?priceTier, 'terms': ?terms}, (j) => j as Json);
 
-  Future<Result<Json>> send(String id) => _api.post('/v1/quotes/$id/send', {}, (j) => j as Json);
+  Future<Result<Json>> send(String id, {bool acknowledgeEstimated = false}) =>
+      _api.post('/v1/quotes/$id/send', {if (acknowledgeEstimated) 'acknowledgeEstimated': true}, (j) => j as Json);
 
   Future<Result<Json>> revise(String id) => _api.post('/v1/quotes/$id/revise', {}, (j) => j as Json);
 

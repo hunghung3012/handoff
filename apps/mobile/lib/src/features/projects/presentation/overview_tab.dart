@@ -10,15 +10,17 @@ import '../../clients/presentation/clients_screen.dart' show ClientSheet;
 import '../../direct_chat/presentation/direct_chat_screen.dart';
 import '../../profile/profile_screen.dart';
 import '../domain/project.dart';
+import 'price_region_row.dart';
 
 /// Tab Tổng quan (app cũ: _OverviewTab): thẻ khách / thợ, giá trị dự án, giấy tờ, vị trí.
 /// Chỉ hiển thị số gateway trả (giá trị HĐ do estimator tính).
 class OverviewTab extends StatefulWidget {
-  const OverviewTab({super.key, required this.project, required this.isContractor, this.clients});
+  const OverviewTab({super.key, required this.project, required this.isContractor, this.clients, this.onChanged});
 
   final Map<String, dynamic> project;
   final bool isContractor;
   final ClientsRepository? clients;
+  final VoidCallback? onChanged;
 
   @override
   State<OverviewTab> createState() => _OverviewTabState();
@@ -114,6 +116,8 @@ class _OverviewTabState extends State<OverviewTab> {
             child: const DetailRow(icon: Icons.engineering_outlined, label: 'Thông tin liên hệ, chuyên môn, đánh giá'),
           ),
         SizedBox(height: 16.h),
+        if (widget.isContractor && p['region'] != null)
+          PriceRegionRow(project:p, onChanged:widget.onChanged),
         SectionCard(
           title: 'Giá trị dự án',
           trailing: Icon(Icons.info_outline, size: 20.sp, color: ColorName.gray77),

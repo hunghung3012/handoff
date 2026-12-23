@@ -45,6 +45,15 @@ qua HTTP. Ảnh được tải lên trước, sau đó gửi cùng danh sách ID
 
 ## Trợ lý AI trả lời dần (C5, ADR-0017)
 
+**C2 [2.4]** `work-adapter.ts` giữ tám khóa cũ trước, sau đó thêm việc hay làm có nhóm vật liệu
+theo `commonRank`. Tối đa 60 cặp bề mặt và công việc, chỉ gồm sàn, tường, trần. Gateway nhớ ánh xạ
+theo vùng trong vòng đời service. Giá sản phẩm vẫn được tra khi đọc hội thoại.
+
+Khi gửi sang assistant, mỗi nhóm dùng một mã đại diện. Khi nhận về, gateway chọn hao phí đầu tiên
+cùng nhóm trong đúng định mức của bề mặt và công việc đó. Các dòng phụ thợ đã chọn vẫn được giữ.
+Đề xuất mới lưu `resourceId` thật và `categoryId`. Đề xuất dùng mã đại diện được chuyển khi đọc,
+kể cả trong lịch sử tin nhắn.
+
 `assistant.service.ts` `send()` gọi `python.assistantChatStream` (NDJSON `/chat/stream`), mỗi sự kiện đẩy xuống socket
 của **thợ** qua cùng `ChatHub`: `{type:"assistant.progress", scope:"chat", conversationId, turnId, seq, event}`
 (`event` = `status` / `thinking` / `text` / `pending` / `blocked` của assistant, `text` và `thinking` gom 100 ms), hết lượt (xong

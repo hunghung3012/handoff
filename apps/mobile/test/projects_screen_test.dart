@@ -9,6 +9,9 @@ import 'package:handoff_mobile/src/features/projects/presentation/projects_scree
 import 'helpers/ui.dart';
 
 class _FakeRepo implements ProjectsRepository {
+  @override
+  Future<Result<Map<String, dynamic>>> priceRegion(String id, String? region) => throw UnimplementedError();
+
   final acts = <(String, String)>[];
   List<Project> items = [
     Project(

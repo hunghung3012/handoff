@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../../common/common.dart';
 import '../../../core/di/injector.dart';
 import '../data/estimates_repository.dart';
+import 'work_labels.dart';
 
 /// C4: so 2–4 phương án (dự toán) theo từng hạng mục + tổng, ở mức giá thấp / trung vị / cao.
 /// Chênh so với phương án đầu do estimator tính; app chỉ hiển thị.
@@ -100,7 +101,7 @@ class _CompareScreenState extends State<CompareScreen> {
             ]),
             for (final r in (d['rows'] as List).cast<Json>())
               TableRow(children: [
-                cell(ConstrainedBox(constraints: const BoxConstraints(maxWidth: 200), child: Text(r['label'] as String))),
+                cell(ConstrainedBox(constraints: const BoxConstraints(maxWidth: 200), child: Text(unitLabel(r['label'])))),
                 for (var i = 0; i < opts.length; i++)
                   cell(ConstrainedBox(
                     constraints: const BoxConstraints(maxWidth: 180),

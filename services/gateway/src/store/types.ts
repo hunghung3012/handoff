@@ -781,6 +781,7 @@ export type AssistantStage = 'gather' | 'review' | 'offer_image' | 'done';
 
 /** C5: 1 dòng vật liệu đề xuất (khu vực · bề mặt · công việc · tài nguyên định mức → sản phẩm). Không có tiền. */
 export interface ProposalItem {
+  categoryId?: string;
   roomId: string;
   surface: Surface;
   work: string;
