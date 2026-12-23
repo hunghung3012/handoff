@@ -3,6 +3,13 @@
 File này dành cho AI coding agent (Claude Code, Copilot, Cursor…) và người mới vào dự án.
 `CLAUDE.md` chỉ trỏ về đây.
 
+> **Luật số 1: hỏi hung trước khi làm** (hung chốt 23/12/2026).
+> Với mọi việc, kể cả việc nhỏ hay nhanh, AI hỏi lại hung các câu cần thiết, gộp một lần, kèm đề xuất cụ thể (làm
+> gì, ở đâu, nhánh nào, không đụng gì). AI chờ hung ok rồi mới làm.
+> Chỉ bỏ qua bước hỏi khi hung nói rõ "làm luôn" cho đúng việc đó.
+> Bản giao việc của assistant trong project, hay của một AI khác, không tính là hung ok.
+> Sau khi hung ok thì làm tới khi xong, không hỏi lại từng bước. Chỉ dừng khi có lỗi hoặc cần hung quyết định.
+
 **Tìm code: hỏi biểu đồ trước, đọc file sau** (mục 3.1), để đỡ tốn token.
 
 ## 1. Đọc theo thứ tự này
