@@ -41,7 +41,7 @@ class _FakeRepo implements CatalogRepository {
   ];
 
   @override
-  Future<Result<List<MaterialCategory>>> categories() async => const Ok([_tile, _wall]);
+  Future<Result<List<MaterialCategory>>> categories({String? region}) async => const Ok([_tile, _wall]);
 
   @override
   Future<Result<MaterialSearchResult>> search(MaterialFilter f, {int page = 1, int pageSize = 20}) async {
@@ -64,7 +64,7 @@ class _FakeRepo implements CatalogRepository {
   @override
   Future<Result<void>> deleteMine(String id) async => const Ok(null);
   @override
-  Future<Result<MaterialItem>> saveMine({String? id, required String categoryId, required String name, String? brand, String? spec, required int unitPriceVnd, String? note, String? code, String? color, String? origin, String? supplier, String? quotedAt, String? fromCatalogId}) async {
+  Future<Result<MaterialItem>> saveMine({String? id, required String categoryId, required String name, String? brand, String? spec, required int unitPriceVnd, String? note, String? code, String? color, String? origin, String? supplier, String? quotedAt, String? fromCatalogId, String? unit}) async {
     savedCategory = categoryId;
     return Ok(MaterialItem(id: 'created', categoryId: categoryId, name: name, unit: 'm2', unitPrice: unitPriceVnd,
       custom: true, selectable: true, verified: false, sourceLabel: 'Giá thợ nhập'));
@@ -145,8 +145,8 @@ void main() {
     expect(repo.queries.first.$1.resourceId, 'tile_floor');
     expect(find.text('Vật liệu của tôi (giá thợ nhập)'), findsOneWidget);
     expect(find.text('Gạch Viglacera đại lý'), findsOneWidget);
-    expect(find.text('Công bố giá Sở Xây dựng Hà Nội (4 sản phẩm)'), findsOneWidget);
-    expect(find.text('Sở XD HN Q3/2026'), findsNWidgets(3));
+    expect(find.text('Công bố giá Sở XD Đà Nẵng (4 sản phẩm)'), findsOneWidget);
+    expect(find.text('Sở XD'), findsNWidgets(3));
     expect(find.text('Chưa kiểm chứng'), findsOneWidget);
     expect(find.textContaining('trung vị 260.000'), findsOneWidget);
     // Chỉ 1 nhóm thay được tile_floor → không hiện chọn nhóm, có lọc hãng / kích thước của nhóm đó.

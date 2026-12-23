@@ -28,6 +28,8 @@ class MaterialCategory extends Equatable {
     this.brands = const [],
     this.sizes = const [],
     this.groupPrice,
+    this.keepUnit = false,
+    this.count = 1,
   });
 
   final String id;
@@ -43,6 +45,12 @@ class MaterialCategory extends Equatable {
   /// Khoảng giá thấp/giữa/cao của tài nguyên (mốc so sánh).
   final PriceRange? groupPrice;
 
+  /// C1 [3.1]: nhóm giữ đơn vị công bố (mỗi vật liệu 1 đơn vị riêng).
+  final bool keepUnit;
+
+  /// Số sản phẩm công bố ở khu vực đang xem.
+  final int count;
+
   factory MaterialCategory.fromJson(Json j) => MaterialCategory(
         id: j['id'] as String,
         name: j['name'] as String,
@@ -52,6 +60,8 @@ class MaterialCategory extends Equatable {
         brands: [for (final b in (j['brands'] as List? ?? const [])) b as String],
         sizes: [for (final s in (j['sizes'] as List? ?? const [])) s as String],
         groupPrice: PriceRange.tryParse(j['groupPrice']),
+        keepUnit: j['keepUnit'] as bool? ?? false,
+        count: j['count'] as int? ?? 1,
       );
 
   @override
@@ -87,6 +97,7 @@ class MaterialItem extends Equatable {
     this.createdAt,
     this.priceSource,
     this.importedVia,
+    this.region,
   });
 
   final String id;
@@ -128,6 +139,9 @@ class MaterialItem extends Equatable {
   /// Cách vào danh mục: manual | template | ai.
   final String? importedVia;
 
+  /// Khu vực của công bố giá (vật liệu Sở XD).
+  final String? region;
+
   /// Sản phẩm công bố giá (từ /v1/catalog/materials).
   factory MaterialItem.fromJson(Json j) => MaterialItem(
         id: j['id'] as String,
@@ -156,6 +170,7 @@ class MaterialItem extends Equatable {
         createdAt: j['createdAt'] as String?,
         priceSource: j['priceSource'] as String?,
         importedVia: j['importedVia'] as String?,
+        region: j['region'] as String?,
       );
 
   /// Gửi gateway khi lập dự toán: chỉ id (giá do server lấy).
@@ -234,16 +249,29 @@ bool isStalePrice(MaterialItem item, {DateTime? now}) {
 
 /// Một trang kết quả tìm kiếm: sản phẩm công bố (phân trang) + vật liệu của thợ khớp bộ lọc.
 class MaterialSearchResult {
-  const MaterialSearchResult({required this.items, required this.mine, required this.total, required this.page});
+  const MaterialSearchResult({required this.items, required this.mine, required this.total, required this.page, this.document});
   final List<MaterialItem> items;
   final List<MaterialItem> mine;
   final int total;
   final int page;
+
+  /// Văn bản công bố giá của khu vực (tiêu đề, số, ngày).
+  final Json? document;
+}
+
+/// C1 [3.3]: 3 khu vực có công bố giá, Đà Nẵng trước.
+const priceRegions = {'da-nang': 'Đà Nẵng', 'ha-noi': 'Hà Nội', 'ho-chi-minh': 'TP.HCM'};
+
+/// "23514/SXD-QLCL, 10/12/2026" từ văn bản công bố.
+String publishedDocLabel(Json? d) {
+  if (d == null) return '';
+  final day = DateTime.tryParse(d['issuedOn'] as String? ?? '');
+  return [d['docNo'] ?? d['title'], if (day != null) '${day.day}/${day.month}/${day.year}'].whereType<Object>().join(', ');
 }
 
 /// Bộ lọc màn chọn vật liệu.
 class MaterialFilter extends Equatable {
-  const MaterialFilter({this.q, this.category, this.brand, this.size, this.min, this.max, this.resourceId});
+  const MaterialFilter({this.q, this.category, this.brand, this.size, this.min, this.max, this.resourceId, this.region});
   final String? q;
   final String? category;
   final String? brand;
@@ -251,6 +279,7 @@ class MaterialFilter extends Equatable {
   final int? min;
   final int? max;
   final String? resourceId;
+  final String? region;
 
   MaterialFilter copyWith({
     String? Function()? q,
@@ -268,6 +297,7 @@ class MaterialFilter extends Equatable {
         min: min != null ? min() : this.min,
         max: max != null ? max() : this.max,
         resourceId: resourceId,
+        region: region,
       );
 
   Map<String, String> toQuery() => {
@@ -278,8 +308,9 @@ class MaterialFilter extends Equatable {
         if (min != null) 'min': '$min',
         if (max != null) 'max': '$max',
         'resourceId': ?resourceId,
+        'region': ?region,
       };
 
   @override
-  List<Object?> get props => [q, category, brand, size, min, max, resourceId];
+  List<Object?> get props => [q, category, brand, size, min, max, resourceId, region];
 }

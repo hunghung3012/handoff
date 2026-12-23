@@ -1,7 +1,7 @@
 """Nhập catalog vào Postgres.
 
     uv run --extra import python -m estimator.catalog_import.run migrate
-    uv run python -m estimator.catalog_import.run tt38
+    uv run python -m estimator.catalog_import.run tt38        (định mức TT38 + giá 3 thành phố + công bố Đà Nẵng, TP.HCM)
     uv run --extra import python -m estimator.catalog_import.run norms <parquet CWICR tiếng Việt>
     uv run --extra import python -m estimator.catalog_import.run prices
     uv run --extra import python -m estimator.catalog_import.run materials   (chỉ dựng lại danh mục vật liệu C1)
@@ -13,6 +13,7 @@ trong 1 transaction.
 
 from __future__ import annotations
 
+import gzip
 import hashlib
 import json
 import re
@@ -31,6 +32,7 @@ from .parse import grade_of
 from .prices import PriceDoc, pdf_rows, write_documents, write_price_table
 
 CONFIG = REPO_ROOT / "data" / "catalog" / "catalog.json"
+PUBLISHED = REPO_ROOT / "data" / "catalog" / "published"
 
 
 def load_config() -> dict:
@@ -105,6 +107,9 @@ def import_tt38() -> None:
             upsert_documents(cur, schema, cfg)
             upsert_documents(cur, schema, data)
             tt38.write_tt38(cur, schema, data, cfg)
+            import_published_files(cur, schema, data)
+            _ensure_category_resources(cur, schema, cfg)
+            import_materials(cur, schema, cfg)
     print(f"TT38: {len(data['works'])} việc, {len(data['resources'])} tài nguyên, "
           f"{len(data['price_tables'])} bảng giá")
 
@@ -257,31 +262,59 @@ def import_prices() -> None:
     conn.close()
 
 
+def import_published_files(cur, schema: str, data: dict) -> None:
+    """C1 [3.1]: dòng công bố giá đọc từ Excel của Sở (data/catalog/published/*.json.gz) → published_prices."""
+    docs = {d["id"]: d for d in data["documents"]}
+    out = []
+    for path in sorted(PUBLISHED.glob("*.json.gz")):
+        raw = path.read_bytes()
+        f = json.loads(gzip.decompress(raw))
+        d = docs[f["document_id"]]
+        out.append(PriceDoc(
+            id=d["id"], title=d["title"], issuer=d["issuer"], doc_no=d.get("doc_no"), issued_on=d.get("issued_on"),
+            region=f["region"], file_sha256=hashlib.sha256(raw).hexdigest(),
+            rows=[{"page": r["row"], "grp": r["grp"], "name": r["name"], "unit": r["unit"], "standard": None, "spec": None,
+                   "manufacturer": r["manufacturer"], "origin": None, "price": Decimal(r["price"]),
+                   "raw": {"ref": r["ref"], "unit_fixed": r["unit_fixed"]}} for r in f["rows"]],
+        ))
+    for x in write_documents(cur, schema, out):
+        print(f"{x['id']}: {x['rows']} dòng công bố giá")
+
+
 def import_materials(cur, schema: str, cfg: dict) -> None:
     """C1: published_prices → material_categories + materials (xoá rồi ghi lại, cùng transaction của lệnh gọi)."""
     cats = [Category.from_config(c, i) for i, c in enumerate(cfg["material_categories"])]
-    rows = [
-        PublishedRow(id=r[0], document_id=r[1], page=r[2], grp=r[3], name=r[4], unit=r[5], spec=r[6],
-                     manufacturer=r[7], price=Decimal(r[8]))
-        for r in cur.execute(
-            f"""SELECT id, document_id, page, grp, name, unit, spec, manufacturer, price_vnd
-                FROM {schema}.published_prices WHERE price_vnd IS NOT NULL ORDER BY id"""
-        ).fetchall()
-    ]
-    mats = build_materials(rows, cats)
+    # C1 [3.1]: dựng riêng từng khu vực để giá lệch được so với trung vị của chính thành phố đó.
+    by_region: dict[str | None, list[PublishedRow]] = defaultdict(list)
+    for r in cur.execute(
+        f"""SELECT p.id, p.document_id, p.page, p.grp, p.name, p.unit, p.spec, p.manufacturer, p.price_vnd, p.raw, d.region
+            FROM {schema}.published_prices p JOIN {schema}.documents d ON d.id = p.document_id
+            WHERE p.price_vnd IS NOT NULL ORDER BY p.id"""
+    ).fetchall():
+        raw = r[9] if isinstance(r[9], dict) else {}
+        by_region[r[10]].append(PublishedRow(
+            id=r[0], document_id=r[1], page=r[2], grp=r[3], name=r[4], unit=r[5], spec=r[6], manufacturer=r[7],
+            price=Decimal(r[8]), ref=raw.get("ref"), unit_fixed=bool(raw.get("unit_fixed")),
+        ))
+    mats = []
+    for region, rows in by_region.items():
+        built = build_materials(rows, cats)
+        kept = {m.published_price_id for m in built}
+        print(f"  {region or 'không rõ khu vực'}: giữ {len(kept)}/{len(rows)} dòng có giá")
+        mats.extend(built)
     cur.execute(f"DELETE FROM {schema}.materials")
     cur.execute(f"DELETE FROM {schema}.material_categories")
     cur.executemany(
-        f"INSERT INTO {schema}.material_categories (id, name, resource_id, unit, sort) VALUES (%s,%s,%s,%s,%s)",
-        [(c.id, c.name, c.resource_id, c.unit, c.sort) for c in cats],
+        f"INSERT INTO {schema}.material_categories (id, name, resource_id, unit, sort, keep_unit) VALUES (%s,%s,%s,%s,%s,%s)",
+        [(c.id, c.name, c.resource_id, c.unit, c.sort, c.keep_unit) for c in cats],
     )
     cur.executemany(
         f"""INSERT INTO {schema}.materials (id, category_id, published_price_id, document_id, page, name, brand, spec,
-              size_label, source_unit, source_price, unit, unit_price, conversion, vat_included, verified, issues, search)
-            VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)""",
+              size_label, source_unit, source_price, unit, unit_price, conversion, vat_included, verified, issues, search, source_ref)
+            VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)""",
         [(m.id, m.category_id, m.published_price_id, m.document_id, m.page, m.name, m.brand, m.spec, m.size_label,
           m.source_unit, m.source_price, m.unit, m.unit_price, m.conversion, m.vat_included, m.verified,
-          Jsonb(list(m.issues)), m.search) for m in mats],
+          Jsonb(list(m.issues)), m.search, m.source_ref) for m in mats],
     )
     for c in cats:
         ms = [m for m in mats if m.category_id == c.id]

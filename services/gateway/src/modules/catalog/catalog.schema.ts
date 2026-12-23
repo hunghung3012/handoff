@@ -19,7 +19,12 @@ export const MaterialQuery = z.object({
 });
 export type MaterialQuery = z.infer<typeof MaterialQuery>;
 
-/** Vật liệu thợ tự nhập. Đơn vị lấy theo nhóm (server), không nhận từ app. */
+export const MATERIAL_UNITS = [
+  'm', 'm2', 'm3', 'kg', 'tấn', 'lít', 'cái', 'bộ', 'viên', 'bao', 'thùng', 'lon', 'can', 'cuộn', 'cây', 'tấm', 'hộp',
+  'bóng', 'ống', 'thanh', 'cặp', 'tủ', 'cột', 'bịch', 'tuýp',
+] as const;
+
+/** Vật liệu thợ tự nhập. Đơn vị lấy theo nhóm (server), trừ nhóm giữ đơn vị công bố. */
 export const ContractorMaterialBody = z.object({
   categoryId: z.string().min(1),
   name: z.string().trim().min(1).max(200),
@@ -33,6 +38,8 @@ export const ContractorMaterialBody = z.object({
   origin: z.string().trim().max(60).optional(),
   supplier: z.string().trim().max(120).optional(),
   quotedAt: z.iso.date().optional(),
+  /** C1 [3.1]: chỉ dùng với nhóm keepUnit (dây điện, ống nước…); nhóm khác lấy đơn vị của nhóm. */
+  unit: z.enum(MATERIAL_UNITS).optional(),
 });
 export type ContractorMaterialBody = z.infer<typeof ContractorMaterialBody>;
 export const ContractorMaterialPatch = ContractorMaterialBody.partial();

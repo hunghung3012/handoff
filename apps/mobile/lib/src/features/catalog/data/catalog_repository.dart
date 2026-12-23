@@ -12,8 +12,9 @@ class CatalogRepository {
   CatalogRepository(this._api);
   final ApiClient _api;
 
-  Future<Result<List<MaterialCategory>>> categories() => _api.get(
-        '/v1/catalog/categories',
+  /// [region]: khu vực giá (da-nang, ha-noi, ho-chi-minh); bỏ trống → Đà Nẵng.
+  Future<Result<List<MaterialCategory>>> categories({String? region}) => _api.get(
+        '/v1/catalog/categories${region == null ? '' : '?region=$region'}',
         (j) => [for (final c in (j as Json)['items'] as List) MaterialCategory.fromJson(c as Json)],
       );
 
@@ -26,6 +27,7 @@ class CatalogRepository {
         mine: [for (final x in m['mine'] as List) MaterialItem.fromJson(x as Json)],
         total: m['total'] as int,
         page: m['page'] as int,
+        document: m['document'] as Json?,
       );
     });
   }
@@ -56,6 +58,7 @@ class CatalogRepository {
     String? supplier,
     String? quotedAt,
     String? fromCatalogId,
+    String? unit,
   }) {
     final body = {
       'categoryId': categoryId,
@@ -70,6 +73,7 @@ class CatalogRepository {
       if (supplier != null && supplier.isNotEmpty) 'supplier': supplier,
       if (quotedAt != null && quotedAt.isNotEmpty) 'quotedAt': quotedAt,
       'fromCatalogId': ?fromCatalogId,
+      'unit': ?unit,
     };
     parse(dynamic j) => MaterialItem.fromJson(j as Json);
     return id == null ? _api.post('/v1/me/materials', body, parse) : _api.patch('/v1/me/materials/$id', body, parse);

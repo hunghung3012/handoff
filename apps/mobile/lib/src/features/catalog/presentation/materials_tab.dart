@@ -83,6 +83,12 @@ class _PublishedTabState extends State<_PublishedTab> with AutomaticKeepAliveCli
   Timer? _debounce;
   List<MaterialCategory> _cats = const [];
   String? _cat;
+
+  /// C1 [3.3]: thành phố đang xem, nhớ trong phiên app.
+  static String _lastRegion = 'da-nang';
+  String _region = _lastRegion;
+  Json? _document;
+  int _gen = 0;
   final List<MaterialItem> _items = [];
   int _total = 0;
   int _page = 1;
@@ -105,10 +111,7 @@ class _PublishedTabState extends State<_PublishedTab> with AutomaticKeepAliveCli
   @override
   void initState() {
     super.initState();
-    widget.repo.categories().then((r) {
-      if (!mounted) return;
-      if (r case Ok(:final value)) setState(() => _cats = value);
-    });
+    _loadCats();
     _reload();
   }
 
@@ -119,6 +122,24 @@ class _PublishedTabState extends State<_PublishedTab> with AutomaticKeepAliveCli
     super.dispose();
   }
 
+  Future<void> _loadCats() async {
+    final region = _region;
+    final r = await widget.repo.categories(region: region);
+    if (!mounted || region != _region) return;
+    if (r case Ok(:final value)) setState(() => _cats = value);
+  }
+
+  void _changeRegion(String region) {
+    if (region == _region) return;
+    setState(() {
+      _region = _lastRegion = region;
+      _cat = null;
+      _document = null;
+    });
+    _loadCats();
+    _reload();
+  }
+
   Future<void> _reload() async {
     _items.clear();
     _page = 1;
@@ -126,18 +147,21 @@ class _PublishedTabState extends State<_PublishedTab> with AutomaticKeepAliveCli
   }
 
   Future<void> _more() async {
+    final gen = ++_gen;
     setState(() {
       _loading = true;
       _error = null;
     });
-    final r = await widget.repo.search(MaterialFilter(q: _q.text, category: _cat), page: _page);
-    if (!mounted) return;
+    final r = await widget.repo.search(MaterialFilter(q: _q.text, category: _cat, region: _region), page: _page);
+    // Đổi thành phố / nhóm khi đang tải: bỏ kết quả cũ.
+    if (!mounted || gen != _gen) return;
     setState(() {
       _loading = false;
       switch (r) {
         case Ok(:final value):
           _items.addAll(value.items);
           _total = value.total;
+          _document = value.document;
           _page++;
         case Err(:final error):
           _error = error.message;
@@ -151,7 +175,22 @@ class _PublishedTabState extends State<_PublishedTab> with AutomaticKeepAliveCli
     final scheme = Theme.of(context).colorScheme;
     return Column(children: [
       Padding(
-        padding: const EdgeInsets.fromLTRB(12, 12, 12, 4),
+        padding: const EdgeInsets.fromLTRB(12, 4, 12, 0),
+        child: SizedBox(
+          width: double.infinity,
+          child: Wrap(spacing: 8, children: [
+            for (final e in priceRegions.entries)
+              ChoiceChip(
+                key: Key('pub-region-${e.key}'),
+                label: Text(e.value),
+                selected: _region == e.key,
+                onSelected: (_) => _changeRegion(e.key),
+              ),
+          ]),
+        ),
+      ),
+      Padding(
+        padding: const EdgeInsets.fromLTRB(12, 8, 12, 4),
         child: TextField(
           key: const Key('pub-search'),
           controller: _q,
@@ -182,7 +221,7 @@ class _PublishedTabState extends State<_PublishedTab> with AutomaticKeepAliveCli
               },
             ),
           ),
-          for (final c in _cats)
+          for (final c in _cats.where((c) => c.count > 0))
             Padding(
               padding: const EdgeInsets.only(right: 6),
               child: ChoiceChip(
@@ -202,7 +241,9 @@ class _PublishedTabState extends State<_PublishedTab> with AutomaticKeepAliveCli
           Icon(Icons.info_outline, size: 16, color: scheme.outline),
           const SizedBox(width: 6),
           Expanded(
-            child: Text('Công bố giá vật liệu của Sở Xây dựng Hà Nội, chỉ xem. $_total sản phẩm.',
+            child: Text(
+                'Công bố giá của Sở XD ${priceRegions[_region]}'
+                '${_document == null ? '' : ' (${publishedDocLabel(_document)})'}, chưa VAT. $_total sản phẩm.',
                 style: TextStyle(fontSize: 12.5, color: scheme.outline)),
           ),
         ]),
@@ -566,7 +607,10 @@ class _Pill extends StatelessWidget {
         decoration: BoxDecoration(color: color, borderRadius: BorderRadius.circular(20)),
         child: Row(mainAxisSize: MainAxisSize.min, children: [
           if (icon != null) ...[Icon(icon, size: 12), const SizedBox(width: 3)],
-          Text(text, style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w500)),
+          Flexible(
+            child: Text(text, overflow: TextOverflow.ellipsis,
+                style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w500)),
+          ),
         ]),
       );
 }

@@ -60,9 +60,9 @@ void main() {
         {..._other, 'code': 'SA.11332', 'label': 'Phá tường'},
       ], total: 2),
     }, const WorkPickerScreen(projectId: 'p1'));
-    await t.ensureVisible(find.text('Phá dỡ (2)'));
+    await t.ensureVisible(find.text('Phá dỡ'));
     await t.pumpAndSettle();
-    await t.tap(find.text('Phá dỡ (2)'));
+    await t.tap(find.text('Phá dỡ'));
     await t.pumpAndSettle();
     expect(find.text('Tháo cửa'), findsOneWidget);
     await t.tap(find.text('Sửa chữa').first);

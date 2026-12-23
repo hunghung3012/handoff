@@ -52,6 +52,7 @@ class _ProposalEditorScreenState extends State<ProposalEditorScreen> {
   Map<String, Json> _works = {};
   Map<String, String> _resourceNames = {};
   List<Room> _rooms = const [];
+  String? _region;
 
   @override
   void initState() {
@@ -74,6 +75,7 @@ class _ProposalEditorScreenState extends State<ProposalEditorScreen> {
     if (!mounted) return;
     setState(() {
       if (w case Ok(:final value)) {
+        _region = value['region'] as String?;
         _works = {for (final x in (value['items'] as List).cast<Json>()) '${x['surface']}:${x['work']}': x};
       }
       if (c case Ok(:final value)) {
@@ -93,7 +95,7 @@ class _ProposalEditorScreenState extends State<ProposalEditorScreen> {
 
   Future<MaterialItem?> _pick(String resourceId, MaterialItem? current) =>
       widget.pick?.call(context, resourceId, current) ??
-      pickMaterial(context, resourceId: resourceId, current: current, title: _resourceNames[resourceId]);
+      pickMaterial(context, resourceId: resourceId, region: _region, current: current, title: _resourceNames[resourceId]);
 
   Future<void> _change(int i) async {
     final l = _lines[i];

@@ -231,6 +231,7 @@ def _material_view(catalog: Catalog, m: Material) -> dict:
         "source_unit": m.source_unit, "source_price": int(m.source_price), "conversion": m.conversion,
         "vat_included": m.vat_included, "verified": m.verified, "issues": list(m.issues),
         "source": {"document_id": m.document_id, "page": m.page, "label": catalog.source_label(m)},
+        "region": catalog.documents.get(m.document_id or "", {}).get("region"),
     }
 
 
@@ -240,8 +241,10 @@ def material_categories(region: str = DEFAULT_REGION) -> dict:
     catalog = get_catalog()
     table = catalog.price_table(region, None)
     items = []
+    docs = catalog.region_documents(region)
     for c in catalog.material_categories.values():
-        ms = [m for m in catalog.materials.values() if m.category_id == c.id]
+        ms = [m for m in catalog.materials.values()
+              if m.category_id == c.id and (docs is None or m.document_id in docs)]
         prices = [m.unit_price for m in ms if m.unit_price is not None]
         group = table.prices.get(c.resource_id) if table and c.resource_id else None
         items.append({
@@ -252,12 +255,15 @@ def material_categories(region: str = DEFAULT_REGION) -> dict:
             "sizes": sorted({m.size_label for m in ms if m.size_label}, key=lambda x: (len(x), x)),
             "price": {"min": int(min(prices)), "max": int(max(prices))} if prices else None,
             "group_price": {t: int(group[t]) for t in ("min", "median", "max")} if group else None,
+            "keep_unit": c.keep_unit,
         })
-    return {"region": region, "period": table.period if table else None, "items": items}
+    return {"region": region, "period": table.period if table else None, "items": items,
+            "document": catalog.published_document(region)}
 
 
 @app.get("/catalog/materials", dependencies=[Depends(require_internal_key)])
 def materials_list(
+    region: str = DEFAULT_REGION,
     category: str | None = None,
     q: Annotated[str | None, Query(max_length=100)] = None,
     brand: str | None = None,
@@ -277,6 +283,7 @@ def materials_list(
     found = search(
         list(catalog.materials.values()), q=q, category_id=category, category_ids=cats, brand=brand, size=size,
         price_min=price_min, price_max=price_max, selectable_only=selectable,
+        document_ids=catalog.region_documents(region),
     )
     return {"total": len(found), "offset": offset, "items": [_material_view(catalog, m) for m in found[offset:offset + limit]]}
 
@@ -383,7 +390,9 @@ class ImportFile(BaseModel):
 
 
 def _import_categories() -> list[CategoryRef]:
-    return [CategoryRef(id=c.id, name=c.name, unit=c.unit) for c in get_catalog().material_categories.values()]
+    # C1 [3.1]: nhóm giữ đơn vị công bố không có đơn vị cố định → không nhận nhập hàng loạt.
+    return [CategoryRef(id=c.id, name=c.name, unit=c.unit)
+            for c in get_catalog().material_categories.values() if not c.keep_unit]
 
 
 def _decode(f: ImportFile) -> bytes:

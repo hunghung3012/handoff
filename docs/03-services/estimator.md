@@ -51,6 +51,13 @@ Test `tests/test_tt38.py` đọc trực tiếp dữ liệu gốc, so 668 × 3 ch
 Sai số tối đa 3 đồng do làm tròn từng dòng.
 
 ### Danh mục vật liệu (C1)
+
+**3 khu vực (C2 [3.1–3.3]).** Lệnh `tt38` nạp luôn công bố giá Đà Nẵng và TP.HCM (tháng 11/2026) từ
+`data/catalog/published/*.json.gz`, cùng công bố Hà Nội quý III/2026 nạp bằng `prices`. Danh mục dựng riêng từng khu vực
+(`documents.region`); `/catalog/materials` và `/catalog/material-categories` nhận `region`, trả kèm văn bản nguồn.
+10 nhóm quy đổi đơn vị dùng được cho dự toán. Các nhóm `keep_unit` (dây điện, ống nước, đèn, thép…) giữ đơn vị công bố, chỉ để
+xem và thêm vào Của tôi; mỗi dòng vào nhóm đầu tiên khớp, còn lại vào "Khác". Dòng thiếu đơn vị hoặc giá ≤ 0 không hiện;
+ô đơn vị bị lệch trong bảng Đà Nẵng được đọc lại và gắn cờ chưa kiểm chứng. Import hàng loạt chỉ nhận 10 nhóm quy đổi.
 `catalog.material_categories` + `catalog.materials` (migration 0002), dựng bằng `estimator/materials.py` từ
 `published_prices` theo quy tắc `material_categories` trong `catalog.json` (regex trên "nhóm + tên"; 1 dòng có thể
 thuộc nhiều nhóm, vd. gạch ốp lát). TT38 kiểm nhóm theo `resources.category_id` và kiểm đơn vị của

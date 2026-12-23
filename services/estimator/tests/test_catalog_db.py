@@ -76,3 +76,14 @@ def test_materials_from_published_prices(catalog):
     assert "03.02/2026/CBGVL-SXD" in catalog.source_label(board)
     # Sơn bán theo kg không chọn được cho định mức tính lít.
     assert any(m.unit_price is None for m in catalog.materials.values() if m.category_id == "son-noi-that")
+
+
+def test_published_prices_three_cities(catalog):
+    """C1 [3.1-3.3]: 3 thành phố đều có danh mục, lọc theo khu vực không lẫn nhau."""
+    for region, doc in (("da-nang", "23514/SXD-QLCL"), ("ha-noi", "03.02/2026/CBGVL-SXD"), ("ho-chi-minh", "44729/TB-SXD-KTVLXD")):
+        ids = catalog.region_documents(region)
+        mats = [m for m in catalog.materials.values() if m.document_id in ids]
+        assert len(mats) > 2500 and catalog.published_document(region)["doc_no"] == doc
+        assert all(m.unit_price is None or m.unit_price > 0 for m in mats)
+        for cid in ("day-dien", "ong-nuoc", "den", "thep", "gach-lat-nen", "son-noi-that"):
+            assert any(m.category_id == cid for m in mats), (region, cid)

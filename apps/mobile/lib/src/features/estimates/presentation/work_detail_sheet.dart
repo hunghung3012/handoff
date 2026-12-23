@@ -71,9 +71,13 @@ class _WorkDetailSheetState extends State<_WorkDetailSheet> {
     widget.onChanged?.call();
   }
 
-  Future<void> _material(EstimateSelection s, Json r) async {
+  Future<void> _material(EstimateSelection s, Json r, String? region) async {
     final id = r['id'] as String;
-    final picked = await pickMaterial(context, categoryId: r['categoryId'], title: r['name'], current: s.materials[id]);
+    final picked = await pickMaterial(
+      context,
+      categoryId: r['categoryId'],
+      region: region,
+      title: r['name'], current: s.materials[id]);
     if (picked == null || !mounted) return;
     _change(() {
       s.materials[id] = picked;
@@ -91,7 +95,7 @@ class _WorkDetailSheetState extends State<_WorkDetailSheet> {
     });
   }
 
-  Widget _resource(Json r) {
+  Widget _resource(Json r, String? region) {
     final s = widget.selection;
     final id = r['id'] as String;
     final material = s?.materials[id];
@@ -122,7 +126,7 @@ class _WorkDetailSheetState extends State<_WorkDetailSheet> {
               Wrap(
                 children: [
                   if (r['kind'] == 'material' && r['categoryId'] != null)
-                    TextButton(onPressed: () => _material(s, r), child: const Text('Chọn vật liệu')),
+                    TextButton(onPressed: () => _material(s, r, region), child: const Text('Chọn vật liệu')),
                   TextButton(onPressed: () => _price(s, r), child: const Text('Sửa giá')),
                   if (edited)
                     TextButton(
@@ -164,7 +168,7 @@ class _WorkDetailSheetState extends State<_WorkDetailSheet> {
           Text(unitLabel(item['label']), style: Theme.of(context).textTheme.titleMedium),
           Text("${widget.code} · Cho 1 ${unitLabel(item['unit'])}"),
           if (item['note'] != null) Text(item['note']),
-          for (final r in item['resources'] as List) _resource(r),
+          for (final r in item['resources'] as List) _resource(r, item['region']),
         ],
       );
     },

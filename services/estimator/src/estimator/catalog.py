@@ -124,25 +124,26 @@ class Catalog:
         ).fetchall():
             cat.surface_map[f"{surface}:{work}"] = code
             cat.work_labels[f"{surface}:{work}"] = label
-        for did, title, doc_no, issued_on, url in conn.execute(
-            f"SELECT id, title, doc_no, issued_on, url FROM {schema}.documents"
+        for did, title, doc_no, issued_on, url, region, issuer in conn.execute(
+            f"SELECT id, title, doc_no, issued_on, url, region, issuer FROM {schema}.documents"
         ).fetchall():
             cat.documents[did] = {"id": did, "title": title, "doc_no": doc_no,
-                                  "issued_on": issued_on.isoformat() if issued_on else None, "url": url}
-        for cid, name, rid, unit, sort in conn.execute(
-            f"SELECT id, name, resource_id, unit, sort FROM {schema}.material_categories ORDER BY sort"
+                                  "issued_on": issued_on.isoformat() if issued_on else None, "url": url,
+                                  "region": region, "issuer": issuer}
+        for cid, name, rid, unit, sort, keep in conn.execute(
+            f"SELECT id, name, resource_id, unit, sort, keep_unit FROM {schema}.material_categories ORDER BY sort"
         ).fetchall():
-            cat.material_categories[cid] = Category(id=cid, name=name, unit=unit, match="", sort=sort, resource_id=rid)
+            cat.material_categories[cid] = Category(id=cid, name=name, unit=unit, match="", sort=sort, resource_id=rid, keep_unit=keep)
         for r in conn.execute(
             f"""SELECT id, category_id, published_price_id, document_id, page, name, brand, spec, size_label, source_unit,
-                       source_price, unit, unit_price, conversion, vat_included, verified, issues
+                       source_price, unit, unit_price, conversion, vat_included, verified, issues, source_ref
                 FROM {schema}.materials"""
         ).fetchall():
             cat.materials[r[0]] = Material(
                 id=r[0], category_id=r[1], published_price_id=r[2], document_id=r[3], page=r[4], name=r[5], brand=r[6],
                 spec=r[7], size_label=r[8], source_unit=r[9], source_price=Decimal(r[10]), unit=r[11],
                 unit_price=Decimal(r[12]) if r[12] is not None else None, conversion=r[13], vat_included=r[14],
-                verified=r[15], issues=tuple(r[16]),
+                verified=r[15], issues=tuple(r[16]), source_ref=r[17],
             )
         tables = conn.execute(f"SELECT id, region, period, as_of FROM {schema}.price_tables").fetchall()
         for tid, region, period, as_of in tables:
@@ -238,7 +239,20 @@ class Catalog:
         d = self.documents.get(m.document_id or "")
         if not d:
             return "Công bố giá"
-        return f"Công bố giá {d.get('doc_no') or d['title']}" + (f", tr. {m.page}" if m.page else "")
+        return f"Công bố giá {d.get('doc_no') or d['title']}" + (
+            f", {m.source_ref}" if m.source_ref else f", tr. {m.page}" if m.page else "")
+
+    def region_documents(self, region: str) -> set[str] | None:
+        """C1 [3.3]: công bố giá của khu vực. Chế độ files không ghi khu vực → không lọc."""
+        if self.source != "db":
+            return None
+        return {i for i, d in self.documents.items() if d.get("region") == region}
+
+    def published_document(self, region: str) -> dict | None:
+        """C1 [3.3]: công bố mới nhất có vật liệu của khu vực, để app ghi nguồn đầu danh sách."""
+        used = {m.document_id for m in self.materials.values()}
+        docs = [self.documents[i] for i in (self.region_documents(region) or ()) if i in used]
+        return max(docs, key=lambda d: d.get("issued_on") or "", default=None)
 
     def find_norm(self, surface: str, work: str, code: str | None) -> Norm | None:
         """C2 [1.4]: nhận mã tường minh, mã trong work hoặc khóa cũ theo bề mặt."""

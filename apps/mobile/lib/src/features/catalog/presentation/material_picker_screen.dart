@@ -13,11 +13,12 @@ import 'material_form_dialog.dart';
 
 /// Mở theo [categoryId] của hao phí TT38. Giữ [resourceId] cho nơi còn dùng mã đại diện.
 /// Trả vật liệu đã chọn (null nếu quay lại). [selectMode]=false: chỉ xem danh mục (vd. từ hồ sơ thợ).
-Future<MaterialItem?> pickMaterial(BuildContext context, {String? resourceId, String? categoryId, String? title, MaterialItem? current}) =>
+Future<MaterialItem?> pickMaterial(BuildContext context, {String? resourceId, String? categoryId, String? region, String? title, MaterialItem? current}) =>
     Navigator.of(context).push<MaterialItem>(MaterialPageRoute(
       builder: (_) => MaterialPickerScreen(
         resourceId: categoryId == null && current == null ? resourceId : null,
         categoryId: categoryId ?? current?.categoryId,
+        region: region,
         title: title,
         current: current,
       ),
@@ -28,6 +29,7 @@ class MaterialPickerScreen extends StatefulWidget {
     super.key,
     this.resourceId,
     this.categoryId,
+    this.region,
     this.title,
     this.current,
     this.selectMode = true,
@@ -38,6 +40,9 @@ class MaterialPickerScreen extends StatefulWidget {
 
   final String? resourceId;
   final String? categoryId;
+
+  /// C1 [3.3]: khu vực giá của dự án; bỏ trống → Đà Nẵng.
+  final String? region;
   final String? title;
   final MaterialItem? current;
   final bool selectMode;
@@ -58,7 +63,7 @@ class _MaterialPickerScreenState extends State<MaterialPickerScreen> {
   Timer? _debounce;
 
   List<MaterialCategory> _cats = [];
-  late MaterialFilter _f = MaterialFilter(resourceId: widget.resourceId, category: widget.categoryId);
+  late MaterialFilter _f = MaterialFilter(resourceId: widget.resourceId, category: widget.categoryId, region: widget.region);
   List<MaterialItem> _items = [];
   List<MaterialItem> _mine = [];
   int _total = 0;
@@ -94,7 +99,7 @@ class _MaterialPickerScreenState extends State<MaterialPickerScreen> {
   }
 
   Future<void> _init() async {
-    final r = await _tasks.run('Tải nhóm vật liệu', (_) => _repo.categories(), silent: true);
+    final r = await _tasks.run('Tải nhóm vật liệu', (_) => _repo.categories(region: widget.region), silent: true);
     if (!mounted) return;
     setState(() => r.when(ok: (v) => _cats = v, err: (e) => _error = e.message));
     await _search();
@@ -208,7 +213,7 @@ class _MaterialPickerScreenState extends State<MaterialPickerScreen> {
             if (filtered)
               TextButton.icon(
                 key: const Key('filter-clear'),
-                onPressed: () => _apply(MaterialFilter(q: _f.q, resourceId: widget.resourceId, category: widget.categoryId)),
+                onPressed: () => _apply(MaterialFilter(q: _f.q, resourceId: widget.resourceId, category: widget.categoryId, region: widget.region)),
                 icon: const Icon(Icons.filter_alt_off_outlined, size: 18),
                 label: const Text('Xoá lọc'),
               ),
@@ -254,7 +259,7 @@ class _MaterialPickerScreenState extends State<MaterialPickerScreen> {
               const _Section('Vật liệu của tôi (giá thợ nhập)'),
               for (final m in _mine) MaterialCard(item: m, current: widget.current, selectMode: widget.selectMode, onTap: () => _open(m)),
             ],
-            _Section('Công bố giá Sở Xây dựng Hà Nội ($_total sản phẩm)'),
+            _Section('Công bố giá Sở XD ${priceRegions[widget.region ?? 'da-nang'] ?? ''} ($_total sản phẩm)'),
             if (!_loading && _items.isEmpty) const ListTile(title: Text('Không có sản phẩm khớp bộ lọc.')),
             for (final m in _items) MaterialCard(item: m, current: widget.current, selectMode: widget.selectMode, onTap: () => _open(m)),
             if (_items.length < _total)
@@ -338,7 +343,7 @@ class MaterialCard extends StatelessWidget {
         title: Text(item.name, maxLines: 2, overflow: TextOverflow.ellipsis),
         subtitle: Wrap(spacing: 6, runSpacing: 2, crossAxisAlignment: WrapCrossAlignment.center, children: [
           if (item.subtitle.isNotEmpty) Text(item.subtitle),
-          _Tag(item.custom ? 'Giá thợ nhập' : 'Sở XD HN Q3/2026', color: item.custom ? scheme.tertiaryContainer : scheme.secondaryContainer),
+          _Tag(item.custom ? 'Giá thợ nhập' : 'Sở XD ${priceRegions[item.region] ?? ''}'.trim(), color: item.custom ? scheme.tertiaryContainer : scheme.secondaryContainer),
           if (item.custom && isStalePrice(item))
             _Tag('Giá cũ > 90 ngày', color: Colors.amber.shade100, icon: Icons.warning_amber_rounded),
           if (!item.verified && !item.custom)

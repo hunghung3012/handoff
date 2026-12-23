@@ -43,6 +43,7 @@ class _FakeRepo implements CatalogRepository {
   final sent = <String>[];
   final commits = <List<String>>[];
   String? savedCatalogId;
+  final regions = <String?>[];
   List<MaterialItem>? published;
   List<MaterialItem>? mineItems;
   late ImportSession next;
@@ -61,14 +62,18 @@ class _FakeRepo implements CatalogRepository {
   );
 
   @override
-  Future<Result<List<MaterialCategory>>> categories() async => const Ok([_tile]);
+  Future<Result<List<MaterialCategory>>> categories({String? region}) async => const Ok([_tile]);
   @override
-  Future<Result<MaterialSearchResult>> search(MaterialFilter f, {int page = 1, int pageSize = 20}) async => Ok(MaterialSearchResult(
+  Future<Result<MaterialSearchResult>> search(MaterialFilter f, {int page = 1, int pageSize = 20}) async {
+    regions.add(f.region);
+    return Ok(MaterialSearchResult(
         items: published ?? const [MaterialItem(id: 'p1', categoryId: 'gach-lat-nen', name: 'Gạch công bố 60x60', unit: 'm2', unitPrice: 200000, custom: false, selectable: true, verified: true, sourceLabel: 'Công bố giá')],
         mine: [],
         total: 1,
         page: 1,
       ));
+  }
+
   @override
   Future<Result<Json>> detail(String id) async => const Ok({});
   @override
@@ -81,7 +86,7 @@ class _FakeRepo implements CatalogRepository {
   @override
   Future<Result<void>> deleteMine(String id) async => const Ok(null);
   @override
-  Future<Result<MaterialItem>> saveMine({String? id, required String categoryId, required String name, String? brand, String? spec, required int unitPriceVnd, String? note, String? code, String? color, String? origin, String? supplier, String? quotedAt, String? fromCatalogId}) async {
+  Future<Result<MaterialItem>> saveMine({String? id, required String categoryId, required String name, String? brand, String? spec, required int unitPriceVnd, String? note, String? code, String? color, String? origin, String? supplier, String? quotedAt, String? fromCatalogId, String? unit}) async {
     savedCatalogId = fromCatalogId;
     return Ok(MaterialItem(id: 'new', categoryId: categoryId, name: name, unit: 'm2', unitPrice: unitPriceVnd,
         custom: true, selectable: true, verified: false, sourceLabel: 'Giá thợ nhập'));
@@ -242,6 +247,24 @@ void main() {
     await t.pumpAndSettle();
     expect(repo.savedCatalogId, 'view-only');
     expect(find.text('Gạch của tôi'), findsOneWidget);
+  });
+
+  testWidgets('C1 [3.3]: tab Sở XD đổi 3 thành phố, mỗi lần tìm đúng khu vực', (t) async {
+    await t.binding.setSurfaceSize(const Size(400, 900));
+    final repo = _FakeRepo();
+    await t.pumpWidget(MaterialApp(home: MaterialsTab(repo: repo)));
+    await t.pumpAndSettle();
+    await t.tap(find.text('Sở XD'));
+    await t.pumpAndSettle();
+    expect(find.textContaining('Sở XD Đà Nẵng'), findsWidgets);
+    await t.tap(find.byKey(const Key('pub-region-ho-chi-minh')));
+    await t.pumpAndSettle();
+    expect(find.textContaining('Sở XD TP.HCM'), findsWidgets);
+    expect(repo.regions.last, 'ho-chi-minh');
+    await t.tap(find.byKey(const Key('pub-region-da-nang')));
+    await t.pumpAndSettle();
+    expect(repo.regions.last, 'da-nang');
+    expect(t.takeException(), isNull);
   });
 
   testWidgets('C6 [2]: huỷ thêm từ Sở XD không trả sai kiểu', (t) async {
