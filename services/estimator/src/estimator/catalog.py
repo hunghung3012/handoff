@@ -7,6 +7,24 @@ from decimal import Decimal
 from pathlib import Path
 
 from .materials import Category, Material
+from .models import DEFAULT_REGION
+
+REGION_NAMES = {"ha-noi": "Hà Nội", "ho-chi-minh": "TP Hồ Chí Minh", "da-nang": "Đà Nẵng", "hai-phong": "Hải Phòng"}
+
+
+@dataclass(frozen=True)
+class WorkItem:
+    """C2 [1.5]: một mã có thể chọn trên nhiều bề mặt hoặc nhập tay."""
+
+    code: str
+    label: str
+    group: str
+    kind: str
+    unit: str
+    surfaces: tuple[str, ...]
+    common_rank: int | None
+    search: str
+    note: str | None
 
 
 @dataclass(frozen=True)
@@ -60,6 +78,9 @@ class Catalog:
         self.norms: dict[str, Norm] = {}
         self.surface_map: dict[str, str] = {}
         self.work_labels: dict[str, str] = {}
+        self.work_groups: dict[str, str] = {}
+        self.work_items: dict[str, WorkItem] = {}
+        self.resource_categories: dict[str, str | None] = {}
         self.resource_names: dict[str, str] = {}
         self.price_tables: list[PriceTable] = []
         # C1: danh mục vật liệu chọn được (theo thứ tự nhóm) + văn bản nguồn để hiện "Sở XD HN … trang …".
@@ -72,7 +93,7 @@ class Catalog:
 
     @classmethod
     def from_db(cls, conn, schema: str = "catalog") -> "Catalog":
-        """C2 [1.3]: đọc catalog và nguồn từng giá trong Postgres (ADR-0006)."""
+        """C2 [1.3–1.5]: đọc catalog, nguồn từng giá và nhóm việc trong Postgres."""
         cat = cls()
         cat.source = "db"
         res: dict[str, list[NormResource]] = {}
@@ -90,8 +111,14 @@ class Catalog:
                 other_material_pct=Decimal(om), other_machine_pct=Decimal(oh),
                 complete=not any(i.startswith("chưa ánh xạ") for i in issues), issues=tuple(issues),
             )
-        for rid, name in conn.execute(f"SELECT id, name FROM {schema}.resources").fetchall():
+        for rid, name, cid in conn.execute(f"SELECT id, name, category_id FROM {schema}.resources").fetchall():
             cat.resource_names[rid] = name
+            cat.resource_categories[rid] = cid
+        cat.work_groups = dict(conn.execute(f"SELECT id, name FROM {schema}.work_groups ORDER BY sort").fetchall())
+        for code, label, group, kind, unit, surfaces, rank, search, note in conn.execute(
+            f"SELECT norm_code, label, grp, kind, unit, surfaces, common_rank, search, note FROM {schema}.work_items"
+        ).fetchall():
+            cat.work_items[code] = WorkItem(code, label, group, kind, unit, tuple(surfaces), rank, search, note)
         for surface, work, code, label in conn.execute(
             f"SELECT surface, work, norm_code, label FROM {schema}.works"
         ).fetchall():
@@ -143,6 +170,7 @@ class Catalog:
         return cat
 
     def _load(self, data_dir: Path) -> None:
+        """C2 [1.4, 1.5]: giữ mẫu Hà Nội và dùng cùng số minh họa cho vùng mặc định."""
         self._load_materials(data_dir)
         for path in sorted((data_dir / "norms").glob("*.json")):
             raw = json.loads(path.read_text(encoding="utf-8"))
@@ -159,6 +187,12 @@ class Catalog:
                     other_material_pct=Decimal(n.get("other_material_pct", "0")),
                 )
             self.surface_map.update(raw.get("surface_map", {}))
+        self.work_groups["sample"] = "Việc mẫu"
+        for rank, norm in enumerate(self.norms.values(), 1):
+            surfaces = tuple(k.split(":")[0] for k, v in self.surface_map.items() if v == norm.code)
+            self.work_items[norm.code] = WorkItem(
+                norm.code, norm.name, "sample", "new", norm.unit, surfaces, rank, norm.name, None,
+            )
         for path in sorted((data_dir / "prices").glob("*.json")):
             raw = json.loads(path.read_text(encoding="utf-8"))
             self.price_tables.append(
@@ -174,6 +208,12 @@ class Catalog:
                     },
                 )
             )
+
+        if not any(t.region == DEFAULT_REGION for t in self.price_tables):
+            self.price_tables.extend([
+                replace(t, region=DEFAULT_REGION, source=f"Mẫu dùng chung từ Hà Nội. {t.source}")
+                for t in self.price_tables if t.region == "ha-noi" and not t.verified
+            ])
 
     def _load_materials(self, data_dir: Path) -> None:
         for path in sorted((data_dir / "materials").glob("*.json")):
@@ -201,8 +241,28 @@ class Catalog:
         return f"Công bố giá {d.get('doc_no') or d['title']}" + (f", tr. {m.page}" if m.page else "")
 
     def find_norm(self, surface: str, work: str, code: str | None) -> Norm | None:
-        code = code or self.surface_map.get(f"{surface}:{work}")
+        """C2 [1.4]: nhận mã tường minh, mã trong work hoặc khóa cũ theo bề mặt."""
+        code = code or (work if work in self.norms else self.surface_map.get(f"{surface}:{work}"))
         return self.norms.get(code) if code else None
+
+    def work_key(self, surface: str, code: str) -> str:
+        """C2 [1.5]: dùng cùng khóa chọn việc cho mã TT38 và tám việc cũ."""
+        for key, mapped in self.surface_map.items():
+            if mapped == code and key.startswith(surface + ":"):
+                return key.split(":", 1)[1]
+        return code
+
+    def work_label(self, surface: str, norm: Norm) -> str:
+        """C2 [1.4]: giữ nhãn cũ theo từng bề mặt dù gọi bằng mã."""
+        key = f"{surface}:{self.work_key(surface, norm.code)}"
+        item = self.work_items.get(norm.code)
+        return self.work_labels.get(key, item.label if item else norm.name)
+
+    def matches_category(self, rid: str, category: Category) -> bool:
+        """C2 [1.4]: nhiều cỡ dùng chung một nhóm, mẫu và TT12 vẫn tra theo resource_id."""
+        if self.work_items and rid in self.resource_categories:
+            return self.resource_categories[rid] == category.id
+        return category.resource_id == rid
 
     def price_table(self, region: str, period: str | None) -> PriceTable | None:
         """C2 [1.3]: lấy giá gần nhất cho từng tài nguyên, không vượt kỳ được yêu cầu."""

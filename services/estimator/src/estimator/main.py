@@ -2,13 +2,13 @@ import base64
 from datetime import date
 from decimal import Decimal
 from functools import lru_cache
-from typing import Annotated
+from typing import Annotated, Literal
 
 from fastapi import Depends, FastAPI, HTTPException, Query, Response
 from pydantic import BaseModel
 
 from .admin_prices import PriceImportRequest
-from .catalog import Catalog
+from .catalog import REGION_NAMES, Catalog
 from .config import get_settings
 from .documents import (
     AcceptanceDoc,
@@ -36,7 +36,7 @@ from .material_import import (
     template_xlsx,
 )
 from .materials import Material, search
-from .models import CalcRequest, CalcResponse, DeltaRequest, DeltaResponse
+from .models import DEFAULT_REGION, CalcRequest, CalcResponse, DeltaRequest, DeltaResponse
 from .money import (
     CompareRequest,
     CompareResponse,
@@ -59,6 +59,7 @@ from .money import (
     schedule,
 )
 from .security import require_internal_key
+from .work_items import list_work_items, work_detail
 
 app = FastAPI(title="Handoff estimator", version="0.1.0")
 
@@ -144,10 +145,6 @@ def _db_settings():
     return s
 
 
-# Tên hiển thị khu vực giá (id = region của bảng giá). Khu vực chưa có tên → hiện id.
-REGION_NAMES = {"ha-noi": "Hà Nội", "ho-chi-minh": "TP Hồ Chí Minh", "da-nang": "Đà Nẵng", "hai-phong": "Hải Phòng"}
-
-
 @app.get("/catalog/regions", dependencies=[Depends(require_internal_key)])
 def catalog_regions() -> dict:
     """A2: khu vực có bảng giá (thợ chọn khu vực giá mặc định), kèm kỳ giá mới nhất."""
@@ -163,7 +160,7 @@ def catalog_regions() -> dict:
 
 
 @app.get("/catalog/works", dependencies=[Depends(require_internal_key)])
-def catalog_works(region: str = "ha-noi") -> dict:
+def catalog_works(region: str = DEFAULT_REGION) -> dict:
     """C2: công việc chọn được cho từng bề mặt (surface_map) + vật liệu chính và giá hiện hành để ghi đè."""
     catalog = get_catalog()
     table = catalog.price_table(region, None)
@@ -194,6 +191,35 @@ def catalog_works(region: str = "ha-noi") -> dict:
     return {"region": region, "period": table.period if table else None, "items": items}
 
 
+@app.get("/catalog/work-items", dependencies=[Depends(require_internal_key)])
+def catalog_work_items(
+    region: str = DEFAULT_REGION,
+    q: Annotated[str | None, Query(max_length=100)] = None,
+    group: str | None = None,
+    kind: Literal["new", "repair"] | None = None,
+    common: bool = False,
+    offset: Annotated[int, Query(ge=0)] = 0,
+    limit: Annotated[int, Query(ge=1, le=100)] = 30,
+) -> dict:
+    """C2 [1.5]: tìm công việc, số lượng theo nhóm và giá trực tiếp một đơn vị."""
+    try:
+        return list_work_items(get_catalog(), region, q, group, kind, common, offset, limit)
+    except EstimateError as e:
+        raise HTTPException(status_code=422, detail=str(e)) from e
+
+
+@app.get("/catalog/work-items/{code}", dependencies=[Depends(require_internal_key)])
+def catalog_work_detail(code: str, region: str = DEFAULT_REGION) -> dict:
+    """C2 [1.5]: chi tiết hao phí và nguồn từng đơn giá của việc."""
+    try:
+        detail = work_detail(get_catalog(), region, code.upper())
+    except EstimateError as e:
+        raise HTTPException(status_code=422, detail=str(e)) from e
+    if detail is None:
+        raise HTTPException(status_code=404, detail=f"Không tìm thấy công việc '{code}'")
+    return detail
+
+
 def _material_view(catalog: Catalog, m: Material) -> dict:
     cat = catalog.material_categories.get(m.category_id)
     return {
@@ -209,7 +235,7 @@ def _material_view(catalog: Catalog, m: Material) -> dict:
 
 
 @app.get("/catalog/material-categories", dependencies=[Depends(require_internal_key)])
-def material_categories(region: str = "ha-noi") -> dict:
+def material_categories(region: str = DEFAULT_REGION) -> dict:
     """C1: nhóm vật liệu + bộ lọc (hãng, kích thước, khoảng giá) + khoảng giá thấp/giữa/cao của tài nguyên."""
     catalog = get_catalog()
     table = catalog.price_table(region, None)
@@ -247,7 +273,7 @@ def materials_list(
     catalog = get_catalog()
     cats = None
     if resource_id:
-        cats = {c.id for c in catalog.material_categories.values() if c.resource_id == resource_id}
+        cats = {c.id for c in catalog.material_categories.values() if catalog.matches_category(resource_id, c)}
     found = search(
         list(catalog.materials.values()), q=q, category_id=category, category_ids=cats, brand=brand, size=size,
         price_min=price_min, price_max=price_max, selectable_only=selectable,
@@ -256,7 +282,7 @@ def materials_list(
 
 
 @app.get("/catalog/materials/{material_id}", dependencies=[Depends(require_internal_key)])
-def material_detail(material_id: str, region: str = "ha-noi") -> dict:
+def material_detail(material_id: str, region: str = DEFAULT_REGION) -> dict:
     """C1: chi tiết 1 vật liệu + văn bản nguồn + khoảng giá nhóm để so sánh."""
     catalog = get_catalog()
     m = catalog.materials.get(material_id)
@@ -353,7 +379,7 @@ def document_receipt(d: ReceiptDoc) -> Response:
 class ImportFile(BaseModel):
     filename: str
     file_b64: str
-    region: str = "ha-noi"
+    region: str = DEFAULT_REGION
 
 
 def _import_categories() -> list[CategoryRef]:
@@ -393,7 +419,7 @@ def material_import_extract(f: ImportFile) -> Tables:
 
 
 @app.post("/materials/import/apply", response_model=ApplyResponse, dependencies=[Depends(require_internal_key)])
-def material_import_apply(req: ApplyRequest, region: str = "ha-noi") -> ApplyResponse:
+def material_import_apply(req: ApplyRequest, region: str = DEFAULT_REGION) -> ApplyResponse:
     """Nhập qua AI: dựng bảng từ file theo cách ghép cột AI đưa + kiểm nguồn từng giá (file / người dùng / Sở XD)."""
     catalog = get_catalog()
     ids = {p.catalog_material_id for p in req.patches if p.catalog_material_id}

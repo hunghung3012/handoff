@@ -48,7 +48,7 @@ class WorkCtx(BaseModel):
 
 class ProjectContext(BaseModel):
     project_name: str
-    region: str = "ha-noi"
+    region: str = "da-nang"
     address: str | None = None
     rooms: list[RoomCtx] = []
     works: list[WorkCtx] = []

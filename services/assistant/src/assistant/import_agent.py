@@ -135,7 +135,7 @@ class NewFile(BaseModel):
 
 
 class ImportChatRequest(BaseModel):
-    region: str = "ha-noi"
+    region: str = "da-nang"
     document: Document = Field(default_factory=Document)
     new_files: list[NewFile] = []
     history: list[Turn] = []

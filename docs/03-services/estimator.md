@@ -4,13 +4,13 @@ Engine dự toán theo định mức. **Nơi duy nhất tính tiền.**
 
 Chạy: `uv run uvicorn estimator.main:app --reload --port 8001`. Test: `uv run pytest`.
 
-## Công thức (bản đầu)
+## Công thức
 
-Với mỗi hạng mục có khối lượng `Q` (m²) và mã định mức `N`:
+Mỗi hạng mục có mã định mức `N` và khối lượng `Q` tính theo đơn vị của việc (m², m, cái…).
 
 - Hao phí tài nguyên `r`: `q_r = Q × coef_r(N)`
 - Thành tiền tài nguyên: `cost_r = q_r × price_r(region)` với 3 mức giá min/median/max
-- Trực tiếp phí = Σ cost_r (VL + NC + máy)
+- Trực tiếp phí = Σ cost_r (VL + NC + máy) + vật liệu khác (% VL chính) + máy khác (% máy chính)
 - Chi phí chung = trực tiếp × `overhead_pct` (mặc định 10%)
 - Lợi nhuận = (trực tiếp + chung) × `profit_pct` (8%)
 - Trước thuế = trực tiếp + chung + lợi nhuận; VAT = trước thuế × `vat_pct` (10%)
@@ -28,33 +28,34 @@ Hai nguồn, chọn bằng `CATALOG_SOURCE` trong `services/estimator/.env`:
 cd services/estimator
 uv sync --extra import
 uv run python -m estimator.catalog_import.run migrate
-uv run python -m estimator.catalog_import.run norms <VN_vi_workitems_costs_resources_DDC_CWICR.parquet>
+uv run python -m estimator.catalog_import.run tt38
 uv run python -m estimator.catalog_import.run prices      # đọc PDF trong data/raw/prices/... (gitignore)
 uv run python -m estimator.catalog_import.run materials   # chỉ dựng lại danh mục vật liệu C1 (prices cũng chạy bước này)
 ```
 
-Cấu hình nhập: `data/catalog/catalog.json` (tài liệu nguồn, ánh xạ tên tài nguyên → id, công việc theo bề mặt,
-quy tắc lấy giá, giá tạm). Bảng: `documents`, `resources`, `norms` (+ `issues`, `params`, `verified`),
-`norm_resources`, `works`, `published_prices` (mọi dòng giá nguyên văn của công bố), `price_tables`, `prices`
-(`basis` = `published` | `provisional`, `sources` = các sản phẩm đã dùng). Migration: `services/estimator/migrations/`.
+### TT38 và bảng giá vùng (C2 [1.4])
 
-Hiện có (2026-12-12):
-- **Định mức** TT 12/2021/TT-BXD Phụ lục II (bản số hoá DDC CWICR): 58 mã nhóm AK.21 trát, AK.23 trát trần, AK.31 ốp,
-  AK.51 lát, AK.66 trần thạch cao, AK.82 bả, AK.84 sơn. Tất cả `verified=false` (chưa đối chiếu văn bản gốc);
-  36 mã có ghi chú (tên trộn chữ tiêu đề bảng, dòng số không tên = tham số phân loại, vd. AK.512x0 diện tích viên
-  gạch 0,023…0,54 m²). Mã có tài nguyên chưa ánh xạ (vữa bê tông nhẹ, gạch chỉ) bị **chặn** khi tính (422).
-- **Giá vật liệu** Sở XD Hà Nội quý III/2026, văn bản 03.02/2026/CBGVL-SXD (Phụ lục 1 + 2, 6.150 dòng): khoảng giá
-  = P10 / trung vị / P90 các sản phẩm khớp quy tắc, bỏ giá lệch > 4 lần trung vị (thường ghi nhầm đơn vị thùng/lít).
-  Có: xi măng PCB30, gạch lát, gạch ốp (1 mẫu), bột bả, sơn lót/phủ nội/ngoại thất, tấm thạch cao 9 mm.
-- **Giá tạm** (`provisional`, báo giá hiện cảnh báo "Đơn giá tạm"): nhân công 3,5/7 và 4,0/7 (cần QĐ 2036/QĐ-SXD),
-  ca máy cắt gạch, máy trộn (cần QĐ 2037/QĐ-SXD), vữa (cần cấp phối), xi măng trắng, giấy ráp, khung trần thạch cao.
-- Phần máy khác (% máy chính) được tính như vật liệu khác.
+Lệnh `tt38` đọc `data/catalog/tt38/works.json` sau khi lấy cấu hình và tài liệu Hà Nội từ
+`data/catalog/catalog.json`. Migration 0003 thêm `work_items`, `work_groups` và thông tin nguồn giá.
+Một lần nạp thay TT12 bằng 668 định mức đã đối chiếu văn bản gốc (`norms.verified=true`), 412 tài nguyên
+TT38 và 1.236 bộ giá. Nếu đã nạp phiên bản trước [1.4], chạy lại `tt38` để cập nhật cờ xác minh.
+Khởi động lại estimator sau khi nạp bằng CLI để đọc lại catalog.
+
+Tám khóa và nhãn cũ nằm trong `works`. Lệnh `norms` chỉ dùng được trước khi chuyển sang TT38.
+Sau khi chuyển, `prices` cập nhật dòng công bố Hà Nội và dựng lại danh mục C1, giữ nguyên bảng giá TT38.
+Ba kỳ gốc là Đà Nẵng và TP.HCM tháng 11/2026, Hà Nội quý III/2026. J1 nạp kỳ khác, không thêm giá tạm TT12.
+Từng tài nguyên lấy giá mới nhất có trong cùng thành phố. Nếu chỉ định kỳ, estimator chỉ tra đến kỳ đó.
+
+Test `tests/test_tt38.py` đọc trực tiếp dữ liệu gốc, so 668 × 3 chi phí trực tiếp mức giữa với
+`expected-totals.json`. Các mã trong `factor_100` dùng khối lượng 100 theo đơn vị gốc trong Excel.
+Sai số tối đa 3 đồng do làm tròn từng dòng.
 
 ### Danh mục vật liệu (C1)
 `catalog.material_categories` + `catalog.materials` (migration 0002), dựng bằng `estimator/materials.py` từ
 `published_prices` theo quy tắc `material_categories` trong `catalog.json` (regex trên "nhóm + tên"; 1 dòng có thể
-thuộc nhiều nhóm, vd. gạch ốp lát). Mỗi nhóm gắn 1 tài nguyên định mức (`resource_id`) và đơn vị của nó; nhóm không
-gắn tài nguyên (keo dán gạch) chỉ để xem.
+thuộc nhiều nhóm, vd. gạch ốp lát). TT38 kiểm nhóm theo `resources.category_id` và kiểm đơn vị của
+từng tài nguyên. Nhiều cỡ gạch có thể chọn cùng nhóm sản phẩm. Dữ liệu mẫu và TT12 dùng
+`material_categories.resource_id`.
 - **Quy đổi** về đơn vị tài nguyên, lưu câu giải thích `conversion`: đ/viên|tấm ÷ diện tích (kích thước đọc từ
   tên/quy cách: "60*60 cm", "1220x2440x9mm"; số ≤ 120 không ghi đơn vị coi là cm), đ/bao|lon|thùng ÷ quy cách
   ("Bao 40 Kg", "thùng 18L"), đ/tấn ÷ 1000. **Không** đổi kg ↔ lít (cần tỉ trọng) → `unit_price = NULL`: xem được,
@@ -69,7 +70,55 @@ gắn tài nguyên (keo dán gạch) chỉ để xem.
 - `data/norms/*.json`: mã định mức → danh sách tài nguyên + hệ số. Mẫu: AK.51240 (lát nền), AK.84xxx (sơn), AK.825xx (bả). Đối chiếu văn bản gốc trước khi dùng thật.
 - `data/materials/*.json`: nhóm + vật liệu mẫu (cùng tài nguyên `tile`, `paint` của định mức mẫu) cho test C1.
 - `data/prices/*.json`: giá tài nguyên theo khu vực + quý, có `source` và `as_of`. Giá quá 180 ngày → cờ `stale`.
-- `surface_map.json`: (bề mặt, loại công việc) → mã định mức.
+- `surface_map` trong file định mức ánh xạ bề mặt và khóa cũ sang mã việc.
+- Khi chưa có bảng Đà Nẵng, chế độ `files` dùng thêm một bản trong bộ nhớ của bảng mẫu Hà Nội chưa xác minh.
+  Hai vùng có cùng số minh họa. Danh sách việc mẫu chỉ gồm các mã trong `data/norms`.
+
+## Việc và nguồn giá (C2 [1.4], [1.5])
+
+Các API nội bộ dùng `X-Internal-Key`. Vùng mặc định là `da-nang`.
+
+### Tính dự toán
+
+`POST /quote/calc` và các dòng thêm, bớt của `POST /quote/delta` nhận mã trong `work` trên mọi bề mặt.
+`norm_code` tường minh được ưu tiên. Với TT38, `floor:tile` và `floor:AK.51280` cùng trả mã AK.51280
+và nhãn cũ. Việc mới dùng nhãn `work_items.label`. Với việc nhập tay dùng `surface=other`, `work` bằng mã
+và `quantity` dương. Thiếu mã hợp lệ hoặc thiếu giá trả 422.
+
+Mỗi dòng tài nguyên trả `price_source` để hiển thị, `price_note` để tra chi tiết, `borrowed_from` là tên
+thành phố cho mượn giá và `price_basis` theo bảng sau.
+
+| Giá trị | Nguồn |
+|---|---|
+| `published` | Sở XD |
+| `borrowed` | Mượn giá thành phố khác |
+| `nearest` | Cỡ gần nhất |
+| `computed` | Tính ra, gồm cả các dòng % khác |
+| `reference` | Tham khảo tỉnh khác |
+| `estimated` | Ước tính |
+| `provisional` | Giá tạm cũ hoặc mẫu chưa xác minh |
+| `contractor` | Vật liệu tự nhập hoặc giá thợ ghi đè có lý do cho vật liệu, công, máy |
+| `catalog` | Sản phẩm chọn từ công bố Sở XD |
+
+Gộp cảnh báo theo nguồn từ `borrowed` đến `provisional`, đếm từng mã tài nguyên một lần và hiện tối đa
+5 tên. Các dòng % khác không phải tài nguyên riêng. Giá ước tính vẫn vào tổng.
+`estimated_resources[]` gồm `id, name, lines, unit, unit_price`, với danh sách nhãn việc không trùng và
+đơn giá giữa theo đồng. Chỉ những dòng thực sự còn dùng giá ước tính mới góp nhãn.
+
+### Tra cứu việc
+
+- `GET /catalog/work-items?region=&q=&group=&kind=&common=&offset=&limit=` trả
+  `{region, total, offset, limit, groups, items}`. Mặc định lấy 30 dòng từ vị trí 0, tối đa 100.
+  `kind` nhận `new` hoặc `repair`. Bỏ tham số khi muốn xem cả hai. `common=true` chỉ lấy 42 việc hay làm
+  theo `common_rank`. Khi tìm, mọi từ phải có mặt trong mã, tên, từ khóa hoặc tên nhóm sau khi bỏ dấu.
+  Ưu tiên khớp mã, nhãn chứa đủ từ, hạng hay làm rồi mã. `groups[]` trả `id, name, count` theo thứ tự nhóm,
+  áp dụng bộ lọc hiện tại trừ `group` trước khi phân trang.
+- Mỗi việc trả `code, label, group, kind, unit, surfaces, common_rank, note, unit_price, has_estimated`.
+  `surfaces[]` chứa `{surface, work}` với khóa cũ nếu có. Mảng rỗng dành cho việc nhập tay.
+  `unit_price` lấy từ `direct_cost.median` khi engine tính khối lượng 1, trước chi phí chung, lợi nhuận và VAT.
+  Danh sách và chi tiết dùng chung kết quả tính theo vùng cho mỗi lần nạp catalog.
+- `GET /catalog/work-items/{code}?region=` trả thêm `resources[]` với tên, nhóm vật liệu, hao phí, nguồn giá,
+  đơn giá và thành tiền từng dòng. Mã không tồn tại trả 404. Vùng không có giá trả 422.
 
 ## API
 - `GET /health`

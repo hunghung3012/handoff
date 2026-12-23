@@ -3,7 +3,7 @@
 from datetime import date
 from decimal import ROUND_HALF_UP, Decimal
 
-from .catalog import Catalog, Norm, NormResource
+from .catalog import REGION_NAMES, Catalog, Norm, NormResource
 from .materials import parse_size, unit_of
 from .models import (
     CalcItem,
@@ -14,6 +14,7 @@ from .models import (
     CuttingInfo,
     DeltaRequest,
     DeltaResponse,
+    EstimatedResource,
     MaterialChoice,
     Money3,
     ResourceLine,
@@ -23,6 +24,10 @@ from .tiling import cutting_plan
 
 TIERS = ("min", "median", "max")
 HUNDRED = Decimal(100)
+SOURCE_LABELS = {
+    "borrowed": "Mượn giá", "nearest": "Cỡ gần nhất", "computed": "Tính ra",
+    "reference": "Tham khảo tỉnh khác", "estimated": "Ước tính", "provisional": "Đơn giá tạm",
+}
 
 
 class EstimateError(ValueError):
@@ -48,7 +53,7 @@ def _add(*parts: Money3) -> Money3:
 def _choose_material(
     catalog: Catalog, item: CalcItem, norm: Norm, r: NormResource, choice: MaterialChoice
 ) -> tuple[Decimal, ChosenMaterial]:
-    """Vật liệu đã chọn → đơn giá dùng để tính. Sai nhóm / sai đơn vị / không quy đổi được → EstimateError rõ ràng."""
+    """C2 [1.4]: kiểm nhóm của tài nguyên và đơn vị trước khi thay giá."""
     rname = catalog.resource_names.get(r.id, r.id)
     where = f"'{rname}' của hạng mục {item.room} – {item.surface}:{item.work} ({norm.code})"
     if choice.material_id:
@@ -56,7 +61,7 @@ def _choose_material(
         if m is None:
             raise EstimateError(f"Không tìm thấy vật liệu '{choice.material_id}' (catalog có thể đã nhập lại, chọn lại)")
         cat = catalog.material_categories.get(m.category_id)
-        if cat is None or cat.resource_id != r.id:
+        if cat is None or not catalog.matches_category(r.id, cat):
             group = cat.name if cat else m.category_id
             raise EstimateError(f"'{m.name}' thuộc nhóm '{group}', không dùng cho {where}")
         if m.unit_price is None:
@@ -71,7 +76,7 @@ def _choose_material(
     c = choice.custom
     assert c is not None
     cat = catalog.material_categories.get(c.category_id)
-    if cat is None or cat.resource_id != r.id:
+    if cat is None or not catalog.matches_category(r.id, cat):
         group = cat.name if cat else c.category_id
         raise EstimateError(f"Vật liệu tự nhập '{c.name}' thuộc nhóm '{group}', không dùng cho {where}")
     if unit_of(c.unit) != unit_of(r.unit):
@@ -94,7 +99,39 @@ def _tile_plan(item: CalcItem, r: NormResource, chosen: ChosenMaterial):
     return cutting_plan(item.room_dims.length_m, item.room_dims.width_m, size)
 
 
+def _price_summary(lines: list[CalcLine], catalog: Catalog) -> tuple[list[str], list[EstimatedResource]]:
+    """C2 [1.4]: đếm từng mã một lần, giữ các nhãn việc còn dùng giá ước tính."""
+    groups: dict[str, dict[str, str]] = {}
+    estimated: dict[str, EstimatedResource] = {}
+    for line in lines:
+        for r in line.resources:
+            if r.kind in ("other_material", "other_machine") or r.price_basis not in SOURCE_LABELS:
+                continue
+            name = catalog.resource_names.get(r.id, r.id)
+            groups.setdefault(r.price_basis, {})[r.id] = name
+            if r.price_basis == "estimated":
+                if r.id not in estimated:
+                    estimated[r.id] = EstimatedResource(
+                        id=r.id, name=name, lines=[], unit=r.unit, unit_price=r.unit_price.median,
+                    )
+                if line.label not in estimated[r.id].lines:
+                    estimated[r.id].lines.append(line.label)
+    warnings = []
+    for basis, resources in groups.items():
+        names = ", ".join(list(resources.values())[:5])
+        suffix = "…" if len(resources) > 5 else ""
+        warnings.append(f"{SOURCE_LABELS[basis]} ({len(resources)} vật tư): {names}{suffix}")
+    return warnings, list(estimated.values())
+
+
 def calculate(req: CalcRequest, catalog: Catalog, today: date, stale_after_days: int) -> CalcResponse:
+    """C2 [1.4]: tính theo định mức và trả nguồn của từng giá thực dùng."""
+    result, _ = _calculate(req, catalog, today, stale_after_days)
+    return result
+
+
+def _calculate(req: CalcRequest, catalog: Catalog, today: date, stale_after_days: int) -> tuple[CalcResponse, list[str]]:
+    """C2 [1.4]: giữ riêng cảnh báo ngoài nguồn giá để có thể gộp hai phía phát sinh."""
     table = catalog.price_table(req.region, req.period)
     if table is None:
         raise EstimateError(f"Không có bảng giá cho khu vực '{req.region}' kỳ '{req.period}'")
@@ -120,6 +157,9 @@ def calculate(req: CalcRequest, catalog: Catalog, today: date, stale_after_days:
             warnings.append(f"Định mức {norm.code} chưa đối chiếu văn bản gốc")
 
         materials_in_norm = {r.id for r in norm.resources if r.kind == "material"}
+        unknown = item.price_overrides.keys() - {r.id for r in norm.resources}
+        if unknown:
+            raise EstimateError(f"Không thể ghi đè tài nguyên ngoài định mức {norm.code}: {', '.join(sorted(unknown))}")
         for rid in item.materials:
             if rid not in materials_in_norm:
                 name = catalog.resource_names.get(rid, rid)
@@ -135,6 +175,7 @@ def calculate(req: CalcRequest, catalog: Catalog, today: date, stale_after_days:
             override = item.price_overrides.get(r.id)
             chosen: ChosenMaterial | None = None
             cutting: CuttingInfo | None = None
+            borrowed_from = note = None
             if (choice := item.materials.get(r.id)) is not None:
                 price, chosen = _choose_material(catalog, item, norm, r, choice)
                 if (plan := _tile_plan(item, r, chosen)) is not None:
@@ -146,6 +187,8 @@ def calculate(req: CalcRequest, catalog: Catalog, today: date, stale_after_days:
                     qty = plan.purchased_m2
                 unit_price = {t: price for t in TIERS}
                 source = chosen.source
+                basis = "contractor" if chosen.custom else "catalog"
+                note = choice.custom.note if choice.custom else chosen.conversion
                 if (group := table.prices.get(r.id)) is not None:
                     chosen.group_unit_price = _m3(group)
                     chosen.diff_vs_median = to_vnd(qty * (price - group["median"]))
@@ -154,13 +197,24 @@ def calculate(req: CalcRequest, catalog: Catalog, today: date, stale_after_days:
             elif override:
                 unit_price = {t: getattr(override, t) for t in TIERS}
                 source = f"Thợ ghi đè: {override.reason}"
+                basis, note = "contractor", override.reason
             elif r.id in table.prices:
                 unit_price = table.prices[r.id]
-                source = f"{table.region} {table.period}"
+                origin = table.origins.get(r.id)
+                basis = origin.basis if origin else ("published" if table.verified else "provisional")
+                note = origin.note if origin else table.source
+                if origin and origin.borrowed_from:
+                    borrowed_from = REGION_NAMES.get(origin.borrowed_from, origin.borrowed_from)
                 if r.id in table.provisional:
-                    name = catalog.resource_names.get(r.id, r.id)
-                    source = f"Giá tạm: {table.provisional[r.id]}"
-                    warnings.append(f"Đơn giá tạm '{name}' (chưa có văn bản công bố): {table.provisional[r.id]}")
+                    basis, note = "provisional", table.provisional[r.id]
+                city = REGION_NAMES.get(table.region, table.region)
+                period = origin.period if origin else table.period
+                label = SOURCE_LABELS.get(basis, "Sở XD") if origin or table.verified else "Giá mẫu"
+                if borrowed_from:
+                    label += f" {borrowed_from}"
+                source = f"{label} · {city} {period}"
+                if origin and origin.doc_no:
+                    source += f" · {origin.doc_no}"
             else:
                 raise EstimateError(f"Thiếu giá cho tài nguyên '{r.id}' ({norm.code})")
             cost = _m3({t: qty * unit_price[t] for t in TIERS})
@@ -179,6 +233,9 @@ def calculate(req: CalcRequest, catalog: Catalog, today: date, stale_after_days:
                     unit_price=_m3(unit_price),
                     cost=cost,
                     price_source=source,
+                    price_basis=basis,
+                    borrowed_from=borrowed_from,
+                    price_note=note,
                     overridden=override is not None,
                     material=chosen,
                     cutting=cutting,
@@ -196,6 +253,7 @@ def calculate(req: CalcRequest, catalog: Catalog, today: date, stale_after_days:
                     unit_price=Money3(min=0, median=0, max=0),
                     cost=other,
                     price_source=f"{norm.other_material_pct}% vật liệu chính ({norm.code})",
+                    price_basis="computed",
                 )
             )
 
@@ -210,6 +268,7 @@ def calculate(req: CalcRequest, catalog: Catalog, today: date, stale_after_days:
                     unit_price=Money3(min=0, median=0, max=0),
                     cost=other_m,
                     price_source=f"{norm.other_machine_pct}% máy chính ({norm.code})",
+                    price_basis="computed",
                 )
             )
 
@@ -220,9 +279,7 @@ def calculate(req: CalcRequest, catalog: Catalog, today: date, stale_after_days:
                 work=item.work,
                 norm_code=norm.code,
                 norm_name=norm.name,
-                label=catalog.work_labels.get(f"{item.surface}:{item.work}", norm.name)
-                if catalog.surface_map.get(f"{item.surface}:{item.work}") == norm.code
-                else norm.name,
+                label=catalog.work_label(item.surface, norm),
                 quantity=str(item.quantity),
                 unit=norm.unit,
                 resources=resources,
@@ -237,7 +294,8 @@ def calculate(req: CalcRequest, catalog: Catalog, today: date, stale_after_days:
     pre_tax = _add(direct, overhead, profit)
     vat = _pct(pre_tax, m.vat_pct)
 
-    return CalcResponse(
+    price_warnings, estimated = _price_summary(lines, catalog)
+    result = CalcResponse(
         region=table.region,
         period=table.period,
         lines=lines,
@@ -251,29 +309,38 @@ def calculate(req: CalcRequest, catalog: Catalog, today: date, stale_after_days:
         ),
         markup=m,
         stale_prices=stale,
-        warnings=list(dict.fromkeys(warnings)),
+        warnings=list(dict.fromkeys(warnings)) + price_warnings,
+        estimated_resources=estimated,
     )
+    return result, warnings
 
 
 ZERO = Money3(min=0, median=0, max=0)
 
 
 def calculate_delta(req: DeltaRequest, catalog: Catalog, today: date, stale_after_days: int) -> DeltaResponse:
-    """Chênh lệch = tổng (đã gồm chung, lãi, VAT) phần thêm − tổng phần bớt, từng mức min/median/max."""
+    """C2 [1.4]: tính chênh từng mức và gộp cảnh báo giá theo cả phần thêm lẫn phần bớt."""
     if not req.add_items and not req.remove_items:
         raise EstimateError("Phát sinh phải có ít nhất 1 hạng mục thêm hoặc bớt")
+
+    warnings = []
+    lines = []
 
     def calc(items):
         if not items:
             return None
-        return calculate(
+        result, other_warnings = _calculate(
             CalcRequest(region=req.region, period=req.period, items=items, markup=req.markup),
             catalog, today, stale_after_days,
         )
+        warnings.extend(other_warnings)
+        lines.extend(result.lines)
+        return result
 
     add, remove = calc(req.add_items), calc(req.remove_items)
     a = add.totals.total if add else ZERO
     r = remove.totals.total if remove else ZERO
     delta = Money3(**{t: getattr(a, t) - getattr(r, t) for t in TIERS})
-    warnings = list(dict.fromkeys((add.warnings if add else []) + (remove.warnings if remove else [])))
-    return DeltaResponse(add=add, remove=remove, delta=delta, warnings=warnings)
+    price_warnings, _ = _price_summary(lines, catalog)
+    return DeltaResponse(add=add, remove=remove, delta=delta,
+                         warnings=list(dict.fromkeys(warnings)) + price_warnings)

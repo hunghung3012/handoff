@@ -117,7 +117,7 @@ def _write_prices(cur, schema: str, data: dict, cfg: dict) -> None:
 
 
 def write_tt38(cur, schema: str, data: dict, cfg: dict) -> None:
-    """C2 [1.2]: thay TT12 và lần nạp TT38 trước trong transaction của nơi gọi."""
+    """C2 [1.2, 1.4]: thay TT12 bằng định mức TT38 đã đối chiếu trong transaction của nơi gọi."""
     validate_tt38(data, cfg)
     doc_id, = (d["id"] for d in data["documents"] if d["kind"] == "norm")
     cur.execute(f"DELETE FROM {schema}.works")
@@ -134,8 +134,8 @@ def write_tt38(cur, schema: str, data: dict, cfg: dict) -> None:
     )
     cur.executemany(
         f"""INSERT INTO {schema}.norms
-            (code, document_id, chapter, name, unit, params, other_material_pct, other_machine_pct)
-            VALUES (%s,%s,%s,%s,%s,%s,%s,%s)""",
+            (code, document_id, chapter, name, unit, params, other_material_pct, other_machine_pct, verified)
+            VALUES (%s,%s,%s,%s,%s,%s,%s,%s,true)""",
         [(n["code"], doc_id, n["code"][:5], n["name"], n["unit"], Jsonb({"page": n["page"]}),
           Decimal(n["other_material_pct"]), Decimal(n["other_machine_pct"])) for n in data["norms"]],
     )

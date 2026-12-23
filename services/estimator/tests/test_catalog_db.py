@@ -61,7 +61,7 @@ def test_calc_with_real_catalog_warns_only_for_provisional(catalog):
     legacy.price_tables = [replace(catalog.price_table(req.region, req.period),
                                    provisional={"nhan-cong-nhom-3": "chưa có công bố"})]
     res = calculate(req, legacy, date(2026, 12, 12), 180)
-    assert any("Đơn giá tạm 'Nhân công nhóm 3'" in w for w in res.warnings)
+    assert "Đơn giá tạm (1 vật tư): Nhân công nhóm 3" in res.warnings
 
 
 def test_materials_from_published_prices(catalog):

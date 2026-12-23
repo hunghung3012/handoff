@@ -141,6 +141,8 @@ def test_tt38_replaces_tt12_and_is_repeatable(tt38_schema):
             assert conn.execute(f"SELECT count(*) FROM {schema}.{table}").fetchone()[0] == count
     cat = Catalog.from_db(conn, schema)
     assert "AK.23000110" not in cat.norms and "AK.23110" in cat.norms
+    assert all(n.verified for n in cat.norms.values())
+    assert len(cat.work_items) == 668 and len(cat.work_groups) == 12
     assert "labor_4_0" not in cat.resource_names and "cement_pcb30" in cat.resource_names
     for work in load_config()["works"]:
         key = f"{work['surface']}:{work['work']}"
