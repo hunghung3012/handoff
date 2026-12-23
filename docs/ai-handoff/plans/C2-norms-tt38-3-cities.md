@@ -1,12 +1,13 @@
-# Kế hoạch: 668 việc theo Thông tư 38/2026, giá 3 thành phố, tab Sở XD 3 thành phố
+# Kế hoạch thống nhất: 668 việc theo Thông tư 38/2026, giá 3 thành phố, tab Sở XD, mục Thị trường
 
-- Mã nghiệp vụ: C2, D2, C1, B1 · Nhánh: `feature/C2-norms-tt38-3-cities` · Người review: AI kiến trúc (thread dự án)
-- Làm theo [`../PROTOCOL.md`](../PROTOCOL.md). Codex làm từng phần [1] → [4], mỗi lượt đúng 1 phần; Claude kiểm rồi mới giao phần sau.
-- Trạng thái: **chờ hung ok, chưa được code.**
+- Mã nghiệp vụ: C2, D2, C1, B1, C8 (Thị trường) · Nhánh: `feature/C2-norms-tt38-3-cities` · Người review: AI kiến trúc (thread dự án)
+- Làm theo [`../PROTOCOL.md`](../PROTOCOL.md). Codex làm lần lượt phần [1], [2], [3], [5]; mỗi lượt đúng các bước được giao; Claude kiểm, commit rồi mới giao tiếp. Phần [4] Claude làm.
+- Codex hết lượt giữa chừng: **Claude tự làm tiếp** phần còn lại (hung chốt 24/12/2026 cho việc này).
+- Trạng thái: hung ok và cho bắt đầu ngày 24/12/2026.
 
-## 0. Prompt giao cho Codex (dùng y nguyên cho mỗi phần, thay `<n>`)
-> Đọc AGENTS.md, docs/ai-handoff/PROTOCOL.md, rồi làm đúng phần [<n>] của
-> docs/ai-handoff/plans/C2-norms-tt38-3-cities.md. Không làm ngoài phạm vi. Chỗ nào kế hoạch không ghi hoặc không khớp
+## 0. Prompt giao cho Codex (dùng y nguyên, thay `<các bước>`)
+> Đọc AGENTS.md, docs/ai-handoff/PROTOCOL.md, rồi làm đúng bước <các bước> của
+> docs/ai-handoff/plans/C2-norms-tt38-3-cities.md (phần [5] đọc thêm docs/01-requirements/features/c8-market-prices.md). Không làm ngoài phạm vi. Chỗ nào kế hoạch không ghi hoặc không khớp
 > code thì dừng và hỏi. Tiền chỉ tính ở estimator bằng Decimal. Không tự sửa con số trong file dữ liệu. Không commit.
 > Xong thì báo: file đã sửa, test đã chạy kèm kết quả, chỗ lệch kế hoạch.
 
@@ -18,6 +19,8 @@
 | Q3 | Mở màn chọn việc thấy trước **42 việc hay làm** (mục 8). 668 việc đều tìm được theo tên, mã, nhóm. |
 | Q4 | Giá ước tính vẫn tính tiền, có nhãn **"Ước tính"**, thợ sửa được. Trước khi gửi báo giá, app nhắc thợ xem lại. |
 | Q5 | Tab Sở XD có nút chọn 3 thành phố, thêm nhóm điện, nước, gỗ, mái… |
+| Q6 | Mục **Thị trường**: làm đúng [`c8-market-prices.md`](../../01-requirements/features/c8-market-prices.md). Mỗi lần bấm Tìm là tra giá mới; giá chỉ tham khảo, không tự vào dự toán. |
+| Q7 | Thứ tự mục trong tab Vật tư: **Của tôi · Thị trường · Sở XD · Cửa hàng**. |
 
 ## 2. Mục tiêu (người dùng thấy gì)
 **Tham khảo GitHub:** `datadrivenconstruction/OpenConstructionERP` (đã đánh giá trong thread): học cách tách *định mức* khỏi
@@ -42,7 +45,7 @@ nhãn nguồn giá nội bộ (mượn, ước tính), như cảnh báo hiện n
 
 ## 3. Phạm vi
 Được sửa: `services/estimator/{src,migrations,tests}`, `services/gateway/{src,test}`, `services/assistant/{src,tests}` (chỉ lọc danh sách
-việc), `apps/mobile/lib/src/features/{estimates,catalog,projects,quotes,change_orders,profile}` + test, `data/catalog/`,
+việc), `data/market-search/`, `apps/mobile/lib/src/features/{estimates,catalog,projects,quotes,change_orders,profile}` + test, `data/catalog/`,
 `packages/api-contracts/openapi.yaml`, `docs/`.
 Không được sửa: thanh toán, chữ ký, chat, vision, logic import vật liệu của thợ, con số trong `data/catalog/tt38/`.
 
@@ -60,15 +63,19 @@ Không được sửa: thanh toán, chữ ký, chat, vision, logic import vật 
 | `materials_tab.dart` `_PublishedTab` | 271 món, chữ "Hà Nội" viết cứng | thêm thành phố |
 
 ## 5. Dữ liệu (Claude chuẩn bị, Codex không sửa số)
-Claude sinh 2 file từ bảng Excel đã gửi hung (`bang-gia-668-viec-ban-2.xlsx`), commit trước phần [1]:
+Claude đã sinh từ bảng Excel gửi hung (`bang-gia-668-viec-ban-2.xlsx`) và commit trước phần [1]:
 - `data/catalog/tt38/works.json`: tài liệu nguồn; `resources[]` (id, tên, loại, đơn vị, nhóm vật liệu, giá từng thành phố
   min/median/max, `basis`, ghi chú nguồn); `norms[]` (mã, tên, đơn vị, trang, dòng định mức, % khác); `works[]` (mã, tên hiện, nhóm,
   `kind` new/repair, `surfaces`, `common_rank`, từ khoá).
-- `data/catalog/published/{da-nang,ho-chi-minh}-2026-11.json.gz`: dòng công bố giá đã đọc từ file Excel của 2 Sở.
+- `data/catalog/tt38/expected-totals.json`: tổng tiền trong Excel để đối chiếu; mã trong `factor_100` thì nhân khối lượng 100 rồi mới so.
+- `data/catalog/published/{da-nang,ho-chi-minh}-2026-11.json.gz`: 4.460 và 3.243 dòng công bố giá đã đọc từ file Excel của 2 Sở
+  (`rows[]`: `row`, `ref`, `grp`, `name`, `unit`, `manufacturer`, `price`). Nguồn hiện cho thợ lấy `ref`, không ghi "tr. <row>".
 
 Quy ước dữ liệu:
 - Đơn vị `100m2`, `100m` đổi về `m2`, `m` (chia hệ số cho 100) để thợ khỏi nhầm. File Excel vẫn theo 100.
 - Một tên vật tư nhưng khác cỡ/giá thì là 2 tài nguyên khác nhau. 8 việc cũ giữ khoá `(surface, work)` để dự toán và chat AI cũ chạy tiếp.
+- `works[].surfaces` rỗng: thợ nhập khối lượng tay (kể cả tường ngoài nhà, vì số đo phòng là mặt trong). Trong API, mỗi surface trả kèm
+  `work`: khoá cũ (`tile`, `paint`…) nếu là 1 trong 8 việc cũ, không thì chính mã định mức. Nhờ vậy cùng 1 việc không bị chọn 2 lần.
 - Mức thấp/giữa/cao: có từ 3 sản phẩm trở lên thì P10 / trung vị / P90; còn lại 3 mức bằng nhau.
 - `basis` → nhãn cho thợ: `published` Sở XD · `borrowed` Mượn giá <thành phố> · `nearest` Cỡ gần nhất · `computed` Tính ra ·
   `reference` Tham khảo tỉnh khác · `estimated` Ước tính.
@@ -109,9 +116,24 @@ Quy ước dữ liệu:
 - **[3.3]** `/catalog/materials` thêm `region`; chọn vật liệu trong dự toán lọc theo khu vực giá của dự án. App: 3 chip, chữ nguồn lấy từ
   tài liệu, bỏ chữ "Hà Nội" viết cứng.
 
+### Phần [5] Mục Thị trường (làm sau [3], trước [4])
+Yêu cầu đầy đủ ở [`c8-market-prices.md`](../../01-requirements/features/c8-market-prices.md); dưới đây là cách chia code.
+- **[5.1]** Estimator `POST /market/analyze`: nhận `[{id, title, price_vnd, seller}]`, trả cho từng món `size`, `sold_by`, `unit_clear`, `price_per_m2`
+  (Decimal, làm tròn đồng) và 1 `reference_range` của nhóm cùng đơn vị + quy cách có nhiều nơi bán nhất (≥ 3 nơi bán, bỏ giá rác và lệch > 4 lần).
+  Dùng lại `materials.parse_size`. Hàm thuần, test bằng dữ liệu mẫu.
+- **[5.2]** Gateway `services/gateway/src/market/`: interface `MarketPriceProvider` riêng + bản Serper (`POST https://google.serper.dev/shopping`,
+  `{q, gl:"vn", hl:"vi", num:40}`), **không cache**. Route `POST /v1/market/search` (chỉ thợ, giới hạn lần/phút, dùng POST để app không cache),
+  `GET /v1/market/config` (nhóm phổ biến, danh sách sàn, từ khoá, từ `data/market-search/config.json`), `GET /v1/market/recent`.
+  Bảng `market_searches(contractor_id, query, searched_at)`: tối đa 10 từ khoá mới nhất mỗi thợ, trùng thì đưa lên đầu, **không lưu giá**.
+  Mẫu dữ liệu Serper để viết bộ đọc và test: `services/gateway/test/fixtures/serper-shopping.json` (Claude để sẵn). Không gọi Serper thật trong test.
+- **[5.3]** App: feature `apps/mobile/lib/src/features/market/`, 3 màn, bộ lọc chạy trong app trên kết quả đã có. Chèn vào `materials_tab.dart` theo Q7:
+  đổi chỉ số viết cứng thành enum, giữ `initialTab` ở nơi gọi chạy đúng. Khung giá tham khảo tính trên toàn bộ kết quả, không đổi theo bộ lọc.
+- **[5.4]** `material_form_dialog.dart` nhận dữ liệu điền sẵn; món chưa rõ đơn vị để trống giá. Lưu xong nằm trong Của tôi, `via = market`.
+
 ### Phần [4] Kiểm chứng (Claude làm)
 - **[4.1]** Script so 668 × 3 = 2.004 tổng: app tính (khối lượng 1, đơn vị gốc) với file Excel. Lệch tối đa 3 đ cho 1 đơn vị (làm tròn từng dòng).
 - **[4.2]** Chạy app thật: 1 dự án mỗi thành phố, mỗi dự án có việc theo m2, việc nhập tay, việc có giá ước tính; tạo và gửi báo giá; ảnh chụp.
+- **[4.2b]** Thị trường: tìm thật 1 đến 2 lần (2 lượt Serper mỗi lần), kiểm gõ chữ và đổi bộ lọc không gọi API, màn rộng 400 và 1400.
 - **[4.3]** `scripts/test-all.ps1`, docs, báo cáo.
 
 ## 7. Test bắt buộc
@@ -119,6 +141,7 @@ Quy ước dữ liệu:
   tổng của ít nhất 20 việc × 3 thành phố khớp số trong file; tìm "op tuong", "aptomat", "AK.51280".
 - Gateway: bảng địa chỉ; dự án cũ đổi khu vực nhưng dự toán và báo giá cũ y nguyên; sửa địa chỉ với `address` và `manual`;
   việc chung không cần số đo; việc `other` thiếu số lượng → 400; tổng vẫn chỉ do estimator tính. Chạy `pnpm test:pg`.
+- Thị trường: đủ các ý ở mục 14 của `c8-market-prices.md`.
 - App: tìm, lọc nhóm, chọn, nhập số sai, nhắc giá ước tính, đổi thành phố ở tab Sở XD.
 
 ## 8. 42 việc hay làm (thứ tự hiện)
@@ -131,7 +154,7 @@ Trần, vách, mái: AK.66110 · AK.66210 · AK.77421 · AK.12222 mái tôn
 Nước: BB.42021 ống PPR · BB.91101 chậu rửa · BB.91201 bồn cầu · BB.91401 sen tắm
 
 ## 9. Docs
-ADR mới: định mức TT38 + giá theo thành phố + nhãn nguồn giá. Cập nhật `business-table.md` (B1, C1, C2, D2), `estimator.md`, `gateway.md`,
+ADR mới: định mức TT38 + giá theo thành phố + nhãn nguồn giá; ADR mới: giá thị trường qua Serper Shopping, không cache. Cập nhật `business-table.md` (B1, C1, C2, D2), `estimator.md`, `gateway.md`,
 `mobile.md`, `data/README.md`, `openapi.yaml`.
 
 ## 10. Tiêu chí xong
@@ -140,7 +163,8 @@ ADR mới: định mức TT38 + giá theo thành phố + nhãn nguồn giá. C�
 - [ ] Dự án Đà Nẵng, Hà Nội, TP.HCM mới tự lấy đúng giá; dự án cũ dùng Đà Nẵng; báo giá cũ không đổi 1 đồng.
 - [ ] Giá ước tính luôn có nhãn ở phía thợ và được nhắc trước khi gửi.
 - [ ] Tab Sở XD đổi được 3 thành phố, có báo cáo số dòng giữ/bỏ.
+- [ ] Mục Thị trường đạt danh sách kiểm ở mục 14 của `c8-market-prices.md`; không có đường nào đưa giá Thị trường thẳng vào dự toán.
 - [ ] test-all xanh, có ảnh chạy thật.
 
 ## 11. Ngoài phạm vi
-Mục "Thị trường" (đang tạm dừng) · thợ tự tạo công thức việc mới · tự cập nhật giá hằng tháng · tỉnh thứ 4.
+Lọc tỉnh thật ở Thị trường, nút "Tìm giá thị trường" ở màn Chọn vật liệu · thợ tự tạo công thức việc mới · tự cập nhật giá hằng tháng · tỉnh thứ 4.
