@@ -565,6 +565,14 @@ export interface SavedShop {
   updatedAt?: string;
 }
 
+/** C8: từ khoá thợ đã tìm ở Thị trường. Không lưu giá. */
+export interface MarketSearch {
+  id: string;
+  contractorId: string;
+  query: string;
+  searchedAt: string;
+}
+
 export interface ContractorMaterial {
   id: string;
   contractorId: string;
@@ -590,7 +598,7 @@ export interface ContractorMaterial {
   priceSource?: MaterialPriceSource;
   priceRef?: string;
   /** Vật liệu vào bằng cách nào + lô import (số 13). */
-  source?: 'manual' | 'template' | 'ai';
+  source?: 'manual' | 'template' | 'ai' | 'market';
   importBatchId?: string;
   createdAt: string;
   updatedAt?: string;
@@ -609,7 +617,7 @@ export interface MaterialPriceEntry {
   quotedAt?: string;
   supplier?: string;
   /** Giá vào bằng cách nào. */
-  via: 'manual' | 'template' | 'ai' | 'catalog';
+  via: 'manual' | 'template' | 'ai' | 'catalog' | 'market';
   importBatchId?: string;
   createdAt: string;
 }

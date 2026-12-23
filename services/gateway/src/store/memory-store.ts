@@ -3,7 +3,7 @@ import { dirname } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { AppError } from '../shared/errors.js';
 import { migrateProjectRegion } from '../shared/region.js';
-import type { Store } from './store.js';
+import { MARKET_RECENT_MAX, type Store } from './store.js';
 import type {
   AppUser,
   ChangeOrder,
@@ -15,6 +15,7 @@ import type {
   ContractorProfile,
   Estimate,
   Invite,
+  MarketSearch,
   Measurement,
   MaterialImport,
   MaterialImportFile,
@@ -280,6 +281,22 @@ export function createMemoryStore(file?: string): Store {
           db.savedShops?.delete(id);
           save();
         },
+      };
+    })(),
+    marketSearches: (() => {
+      table<MarketSearch & Row>(db, 'marketSearches', save);
+      const rows = db.marketSearches! as Map<string, MarketSearch & Row>;
+      const mine = (uid: string) =>
+        [...rows.values()].reverse().filter((x) => x.contractorId === uid).sort((a, b) => b.searchedAt.localeCompare(a.searchedAt));
+      return {
+        async record(contractorId: string, query: string, searchedAt: string) {
+          for (const x of mine(contractorId)) if (x.query.toLowerCase() === query.toLowerCase()) rows.delete(x.id);
+          const id = randomUUID();
+          rows.set(id, { id, contractorId, query, searchedAt, createdAt: searchedAt });
+          for (const x of mine(contractorId).slice(MARKET_RECENT_MAX)) rows.delete(x.id);
+          save();
+        },
+        listRecent: async (contractorId: string) => structuredClone(mine(contractorId)),
       };
     })(),
     /** C6 [1]: nâng dữ liệu JSON cũ một lần, như migration 0030. */

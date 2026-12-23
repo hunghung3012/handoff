@@ -22,6 +22,7 @@ from .documents import (
 )
 from .engine import EstimateError, calculate, calculate_delta
 from .geometry import AreasRequest, AreasResponse, GeometryError, areas
+from .market import AnalyzeRequest, AnalyzeResponse, analyze
 from .material_import import (
     ApplyRequest,
     ApplyResponse,
@@ -302,6 +303,12 @@ def material_detail(material_id: str, region: str = DEFAULT_REGION) -> dict:
     v["group_price"] = {t: int(group[t]) for t in ("min", "median", "max")} if group else None
     v["document"] = catalog.documents.get(m.document_id or "")
     return v
+
+
+@app.post("/market/analyze", response_model=AnalyzeResponse, dependencies=[Depends(require_internal_key)])
+def market_analyze(req: AnalyzeRequest) -> AnalyzeResponse:
+    """C8: đọc đơn vị, quy cách từ tên món trên mạng; giá m² ước tính và khoảng giá tham khảo."""
+    return analyze(req)
 
 
 @app.post("/payments/schedule", response_model=ScheduleResponse, dependencies=[Depends(require_internal_key)])

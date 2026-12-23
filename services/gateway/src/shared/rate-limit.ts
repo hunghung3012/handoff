@@ -4,7 +4,9 @@ import { AppError } from './errors.js';
  * Giới hạn tần suất trong RAM theo khoá (thường là uid): tối đa `limit` lần trong cửa sổ `windowMs` trượt.
  * Đủ cho 1 instance gateway; chạy nhiều instance thì thay bằng bản dùng Redis với cùng hàm `hit`.
  */
-export function createRateLimiter({ limit, windowMs, now = Date.now }: { limit: number; windowMs: number; now?: () => number }) {
+export function createRateLimiter({ limit, windowMs, now = Date.now, message = (s) => `Gọi bản đồ quá nhiều, thử lại sau ${s} giây` }: {
+  limit: number; windowMs: number; now?: () => number; message?: (retryS: number) => string;
+}) {
   const hits = new Map<string, number[]>();
   return {
     /** Ghi nhận 1 lần gọi; vượt giới hạn → RATE_LIMITED (429). */
@@ -14,7 +16,7 @@ export function createRateLimiter({ limit, windowMs, now = Date.now }: { limit: 
       if (recent.length >= limit) {
         hits.set(key, recent);
         const retryS = Math.ceil((recent[0]! + windowMs - t) / 1000);
-        throw new AppError('RATE_LIMITED', `Gọi bản đồ quá nhiều, thử lại sau ${retryS} giây`, { retryAfterS: retryS });
+        throw new AppError('RATE_LIMITED', message(retryS), { retryAfterS: retryS });
       }
       recent.push(t);
       hits.set(key, recent);

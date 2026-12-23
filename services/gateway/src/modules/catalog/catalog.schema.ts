@@ -45,5 +45,9 @@ export type ContractorMaterialBody = z.infer<typeof ContractorMaterialBody>;
 export const ContractorMaterialPatch = ContractorMaterialBody.partial();
 
 /** C6 [2]: tạo vật liệu; `fromCatalogId` = chép từ công bố giá Sở XD (giá lấy ở server, không tin giá app gửi). */
-export const ContractorMaterialCreate = ContractorMaterialBody.extend({ fromCatalogId: z.string().min(1).max(120).optional() });
+export const ContractorMaterialCreate = ContractorMaterialBody.extend({
+  fromCatalogId: z.string().min(1).max(120).optional(),
+  /** C8 [5.4]: lưu từ Thị trường (thợ đã kiểm lại giá và đơn vị trong form). Chỉ để ghi nguồn. */
+  via: z.literal('market').optional(),
+});
 export type ContractorMaterialCreate = z.infer<typeof ContractorMaterialCreate>;

@@ -1,3 +1,4 @@
+import type { MarketPriceProvider } from '../src/market/index.js';
 import { createHash, randomUUID } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import { afterAll } from 'vitest';
@@ -202,6 +203,13 @@ export const fakePython: PythonServices = {
       { id: 'keo-dan-gach', name: 'Keo dán gạch', unit: 'kg', resource_id: null, resource_name: null, count: 0, selectable_count: 0, brands: [], sizes: [], price: null, group_price: null },
     ],
   }),
+  // Giả estimator C8: món có "1220x2440" là tấm rõ đơn vị, còn lại chưa rõ.
+  marketAnalyze: async ({ items }) => ({
+    items: items.map((x) => x.title.includes('1220x2440')
+      ? { id: x.id, sold_by: 'tấm', unit_clear: true, spec: '1,22 × 2,44 m', price_per_m2: 107500, unit_prices: { 'tấm': x.price_vnd, m2: 107500 } }
+      : { id: x.id, sold_by: null, unit_clear: false, spec: null, price_per_m2: null, unit_prices: {} }),
+    reference_range: null,
+  }),
   materials: async (query) => {
     const q = new URLSearchParams(query);
     const item = { id: 'gach-lat-nen:abc', category_id: 'gach-lat-nen', name: 'Gạch lát ceramic 60*60 cm', unit: 'm2', unit_price: 158000, selectable: true, source: { label: 'Công bố giá MẪU, tr. 1' } };
@@ -337,7 +345,7 @@ export async function testStore(): Promise<Store> {
 }
 
 export async function testApp(
-  opts: { store?: Store; python?: Partial<PythonServices>; env?: Record<string, string>; shops?: ShopSearchProvider | null } = {},
+  opts: { store?: Store; python?: Partial<PythonServices>; env?: Record<string, string>; shops?: ShopSearchProvider | null; market?: MarketPriceProvider | null } = {},
 ) {
   return buildApp({
     config: loadConfig(opts.env ?? {}),
@@ -346,6 +354,7 @@ export async function testApp(
     geo: fakeGeo,
     // Không gọi Serper thật trong test: mặc định "chưa cấu hình", test C7 truyền bản giả.
     shops: opts.shops ?? null,
+    market: opts.market ?? null,
     store: opts.store ?? (await testStore()),
   });
 }

@@ -145,7 +145,7 @@ export function catalogService({ store, python, files }: Deps) {
     },
 
     async create(uid: string, body: ContractorMaterialCreate) {
-      const { fromCatalogId, ...b } = body;
+      const { fromCatalogId, via = 'manual', ...b } = body;
       const c = await category(b.categoryId);
       if (fromCatalogId) {
         // C6 [2]: chép từ Sở XD → giá công bố lấy từ estimator theo khu vực giá của thợ, nguồn giá 'catalog'.
@@ -160,8 +160,8 @@ export function catalogService({ store, python, files }: Deps) {
         await recordPrice(store, m, 'catalog');
         return view(m, [c]);
       }
-      const m = await store.contractorMaterials.create({ ...b, contractorId: uid, unit: unitFor(c, b.unit), priceSource: 'manual', source: 'manual' });
-      await recordPrice(store, m, 'manual');
+      const m = await store.contractorMaterials.create({ ...b, contractorId: uid, unit: unitFor(c, b.unit), priceSource: 'manual', source: via });
+      await recordPrice(store, m, via);
       return view(m, [c]);
     },
 

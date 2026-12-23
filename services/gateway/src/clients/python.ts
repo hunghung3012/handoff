@@ -47,6 +47,8 @@ export interface PythonServices {
   materials(query: string): Promise<unknown>;
   /** estimator C1: chi tiết 1 vật liệu. Không có → NOT_FOUND. */
   material(id: string, region: string): Promise<unknown>;
+  /** estimator C8: đọc đơn vị, quy cách từ tên món + khoảng giá tham khảo. */
+  marketAnalyze(body: { items: { id: string; title: string; price_vnd: number; seller: string }[] }): Promise<unknown>;
   /** estimator C4: so phương án theo dòng + tổng (chênh so với phương án đầu). */
   estimatesCompare(body: unknown): Promise<unknown>;
   /** estimator: chênh lệch tiền phát sinh (thêm − bớt). */
@@ -270,6 +272,7 @@ export function createPythonServices(config: Config, fetchImpl: typeof fetch = f
     },
     materialCategories: (region) =>
       call(config.ESTIMATOR_URL, `/catalog/material-categories?region=${encodeURIComponent(region)}`),
+    marketAnalyze: (body) => call(config.ESTIMATOR_URL, '/market/analyze', { method: 'POST', body: JSON.stringify(body) }),
     materials: (query) => call(config.ESTIMATOR_URL, `/catalog/materials?${query}`),
     material: async (id, region) => {
       try {
