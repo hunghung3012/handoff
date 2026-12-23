@@ -70,6 +70,8 @@ const Env = z.object({
   SEPAY_WEBHOOK_API_KEY: z.string().default(''),
   SEPAY_WEBHOOK_SECRET: z.string().default(''),
   CORS_ORIGINS: z.string().default(''),
+  // Tài liệu API (GET /v1/docs, /v1/openapi.json cho Postman): auto = bật khi đăng nhập ảo được phép (dev).
+  API_DOCS: z.enum(['auto', 'true', 'false']).default('auto'),
   LOG_LEVEL: z.string().default('info'),
 });
 

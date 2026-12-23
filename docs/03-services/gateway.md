@@ -1,5 +1,10 @@
 # services/gateway (Node.js + TypeScript)
 
+## Tài liệu API cho người test (Swagger / Postman)
+`GET /v1/docs` (Swagger UI) và `GET /v1/openapi.json` (OpenAPI 3.1). Danh sách đường dẫn tự sinh qua hook `onRoute`,
+thân request mẫu của luồng AI lấy từ zod (`modules/api-docs/`). Chỉ bật ở dev (`API_DOCS=auto|true|false`, auto =
+khi đăng nhập ảo được phép). Collection Postman + newman: `docs/api/README.md`.
+
 ## Chat E7a
 
 Module `chats` lưu cuộc chat, tin và ảnh qua Store. `ChatHub` chuyển sự kiện
