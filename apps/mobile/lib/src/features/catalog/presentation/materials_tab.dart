@@ -6,6 +6,7 @@ import 'package:image_picker/image_picker.dart';
 import '../../../common/common.dart';
 import '../../../core/di/injector.dart';
 import '../../../core/result/result.dart';
+import '../../market/presentation/market_screen.dart';
 import '../../shops/presentation/shops_screen.dart';
 import '../data/catalog_repository.dart';
 import '../domain/material.dart';
@@ -15,52 +16,71 @@ import 'material_picker_screen.dart';
 import 'material_detail_screen.dart';
 import 'material_form_dialog.dart';
 
+/// Các mục của tab Vật tư, đúng thứ tự hiện (C8).
+enum MaterialsSection {
+  mine('Của tôi'),
+  market('Thị trường'),
+  published('Sở XD'),
+  shops('Cửa hàng');
+
+  const MaterialsSection(this.label);
+  final String label;
+}
+
 /// C6 [3]: các mục vật tư trong ứng dụng chính.
 class MaterialsTab extends StatefulWidget {
-  const MaterialsTab({super.key, this.repo, this.now, this.shopsBuilder, this.initialTab = 0});
+  const MaterialsTab({super.key, this.repo, this.now, this.shopsBuilder, this.marketBuilder, this.initialTab = MaterialsSection.mine});
   final CatalogRepository? repo;
   final DateTime? now;
   final WidgetBuilder? shopsBuilder;
-  final int initialTab;
+
+  /// Dựng mục Thị trường (test thay bằng bản giả).
+  final WidgetBuilder? marketBuilder;
+  final MaterialsSection initialTab;
 
   @override
   State<MaterialsTab> createState() => _MaterialsTabState();
 }
 
 class _MaterialsTabState extends State<MaterialsTab> {
-  late int _tab = widget.initialTab;
+  late MaterialsSection _tab = widget.initialTab;
   int _revision = 0;
-  bool _shopsOpened = false;
+  /// Thị trường và Cửa hàng chỉ dựng khi mở lần đầu.
+  late final _opened = {widget.initialTab};
 
   @override
   Widget build(BuildContext context) {
     final r = widget.repo ?? getIt<CatalogRepository>();
-    void select(int index) => setState(() {
-      _tab = index;
-      if (index == 2) _shopsOpened = true;
+    void select(MaterialsSection s) => setState(() {
+      _tab = s;
+      _opened.add(s);
     });
     return Scaffold(
       appBar: AppBar(title: const Text('Vật tư')),
       body: Column(children: [
         Padding(
           padding: const EdgeInsets.all(8),
-          child: SegmentedButton<int>(
-            segments: const [
-              ButtonSegment(value: 0, label: Text('Của tôi')),
-              ButtonSegment(value: 1, label: Text('Sở XD')),
-              ButtonSegment(value: 2, label: Text('Cửa hàng')),
+          child: SegmentedButton<MaterialsSection>(
+            showSelectedIcon: false,
+            style: const ButtonStyle(padding: WidgetStatePropertyAll(EdgeInsets.symmetric(horizontal: 4))),
+            segments: [
+              for (final s in MaterialsSection.values)
+                ButtonSegment(value: s, label: FittedBox(fit: BoxFit.scaleDown, child: Text(s.label, maxLines: 1))),
             ],
             selected: {_tab},
             onSelectionChanged: (v) => select(v.first),
           ),
         ),
-        Expanded(child: IndexedStack(index: _tab, children: [
-          _MineTab(repo: r, revision: _revision, now: widget.now, onShops: () => select(2)),
+        Expanded(child: IndexedStack(index: _tab.index, children: [
+          _MineTab(repo: r, revision: _revision, now: widget.now, onShops: () => select(MaterialsSection.shops)),
+          if (_opened.contains(MaterialsSection.market))
+            widget.marketBuilder?.call(context) ?? MarketScreen(catalog: r, onSaved: () => setState(() => _revision++))
+          else const SizedBox.shrink(),
           _PublishedTab(repo: r, onAdded: () => setState(() {
             _revision++;
-            _tab = 0;
+            _tab = MaterialsSection.mine;
           })),
-          if (_shopsOpened) widget.shopsBuilder?.call(context) ?? const ShopsScreen()
+          if (_opened.contains(MaterialsSection.shops)) widget.shopsBuilder?.call(context) ?? const ShopsScreen()
           else const SizedBox.shrink(),
         ])),
       ]),
@@ -565,6 +585,7 @@ class _MyMaterialTile extends StatelessWidget {
                 Wrap(spacing: 6, runSpacing: 4, children: [
                   _Pill(priceSourceLabel[ps] ?? ps, color: ps == 'catalog' ? const Color(0xFFFFF1D6) : scheme.secondaryContainer),
                   if (m.importedVia == 'ai') const _Pill('Nhập qua AI', color: Color(0xFFEDE7FE), icon: Icons.auto_awesome),
+                  if (m.importedVia == 'market') const _Pill('Từ Thị trường', color: Color(0xFFE0F2F1), icon: Icons.travel_explore),
                   if (m.importedVia == 'template') const _Pill('Nhập từ file mẫu', color: Color(0xFFE3F2FD), icon: Icons.table_view),
                 ]),
               ]),

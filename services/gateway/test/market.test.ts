@@ -107,6 +107,16 @@ describe('C8 /v1/market', () => {
     expect(c.marketplaces.map((m: any) => m.label)).toEqual(['Shopee', 'Lazada']);
   });
 
+  it('gợi ý nhóm vật liệu theo tên món', async () => {
+    const want: [string, string][] = [
+      ['Keo dán gạch Weber 25kg', 'keo-dan-gach'], ['Sơn lót ngoại thất Dulux 18L', 'son-lot-ngoai-that'], ['Sơn Dulux Nội Thất 18L', 'son-noi-that'],
+      ['Bột bả Jotun 40kg', 'bot-ba-noi-that'], ['Gạch lát nền 60x60', 'gach-lat-nen'], ['Tấm ốp tường giả gạch men PVC', 'khac'], ['Sàn gỗ 12mm', 'khac'],
+    ];
+    const app = await testApp({ market: fakeMarket(want.map(([t]) => hit(t, 100_000, 'A'))).market });
+    const r = await post(app, '/v1/market/search', THO, { q: 'x y' });
+    expect(r.json().items.map((x: any) => x.category)).toEqual(want.map(([, c]) => c));
+  });
+
   it('lưu từ Thị trường → Của tôi, ghi nguồn market trong lịch sử giá', async () => {
     const app = await testApp();
     const r = await post(app, '/v1/me/materials', THO, { categoryId: 'gach-lat-nen', name: 'Gạch', unitPriceVnd: 185_000, via: 'market' });

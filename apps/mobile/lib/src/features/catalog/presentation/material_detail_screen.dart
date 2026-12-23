@@ -375,7 +375,7 @@ class _MaterialDetailScreenState extends State<MaterialDetailScreen> {
     final old = previous?.unitPriceVnd;
     final delta = old == null ? 0 : entry.unitPriceVnd - old;
     final percent = old == null || old <= 0 ? null : (delta.abs() * 100 + old ~/ 2) ~/ old;
-    const viaLabels = {'manual': 'Thêm tay', 'template': 'File mẫu', 'ai': 'Qua AI', 'catalog': 'Sở XD'};
+    const viaLabels = {'manual': 'Thêm tay', 'template': 'File mẫu', 'ai': 'Qua AI', 'catalog': 'Sở XD', 'market': 'Thị trường'};
     final up = delta > 0;
     final color = up ? const Color(0xFFDC2626) : const Color(0xFF16A34A);
     return Padding(

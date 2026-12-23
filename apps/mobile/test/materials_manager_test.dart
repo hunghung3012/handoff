@@ -86,7 +86,7 @@ class _FakeRepo implements CatalogRepository {
   @override
   Future<Result<void>> deleteMine(String id) async => const Ok(null);
   @override
-  Future<Result<MaterialItem>> saveMine({String? id, required String categoryId, required String name, String? brand, String? spec, required int unitPriceVnd, String? note, String? code, String? color, String? origin, String? supplier, String? quotedAt, String? fromCatalogId, String? unit}) async {
+  Future<Result<MaterialItem>> saveMine({String? id, required String categoryId, required String name, String? brand, String? spec, required int unitPriceVnd, String? note, String? code, String? color, String? origin, String? supplier, String? quotedAt, String? fromCatalogId, String? unit, String? via}) async {
     savedCatalogId = fromCatalogId;
     return Ok(MaterialItem(id: 'new', categoryId: categoryId, name: name, unit: 'm2', unitPrice: unitPriceVnd,
         custom: true, selectable: true, verified: false, sourceLabel: 'Giá thợ nhập'));

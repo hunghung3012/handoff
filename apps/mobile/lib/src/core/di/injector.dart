@@ -7,6 +7,7 @@ import '../../features/change_orders/change_orders_tab.dart';
 import '../../features/clients/data/clients_repository.dart';
 import '../../features/invites/data/invites_repository.dart';
 import '../../features/estimates/data/estimates_repository.dart';
+import '../../features/market/data/market_repository.dart';
 import '../../features/payments/data/payments_repository.dart';
 import '../../features/profile/profile_screen.dart';
 import '../../features/projects/data/projects_repository.dart';
@@ -76,6 +77,7 @@ Future<void> configureDependencies() async {
     ..registerLazySingleton(() => ProfileRepository(getIt()))
     ..registerLazySingleton(() => ShopsRepository(getIt()))
     ..registerLazySingleton(() => SavedShopsRepository(getIt()))
+    ..registerLazySingleton(() => MarketRepository(getIt()))
     // E7 [6]: WebSocket chat (start sau đăng nhập, stop khi đăng xuất: ChatUnreadCubit lo).
     ..registerLazySingleton<ChatRealtime>(() => ChatSocket(getIt()))
     ..registerLazySingleton(() => DirectChatRepository(getIt()))

@@ -30,7 +30,8 @@ class MaterialFormDialog extends StatefulWidget {
     this.returnItem = false,
     this.initialName,
     this.initialSpec,
-    this.initialPrice,
+    this.pricesByUnit = const {},
+    this.via,
     this.initialUnit,
     this.initialQuotedAt,
     this.priceHint,
@@ -48,10 +49,16 @@ class MaterialFormDialog extends StatefulWidget {
   final SavedShopsRepository? savedShops;
   /// C6 [3]: thông tin công bố giá để điền sẵn khi thêm mới.
   final MaterialItem? catalogItem;
-  /// C8 [5.4]: điền sẵn từ mục Thị trường. [initialPrice] trống = chưa rõ đơn vị, thợ phải tự nhập.
+  /// C8 [5.4]: điền sẵn từ mục Thị trường.
   final String? initialName;
   final String? initialSpec;
-  final int? initialPrice;
+
+  /// Giá theo từng đơn vị đọc được ({tấm: 320000, m2: 107500}). Ô giá điền theo đơn vị đang chọn; không có giá cho đơn vị
+  /// đó thì để trống cho thợ nhập, để không lưu nhầm giá 1 tấm thành giá 1 m².
+  final Map<String, int> pricesByUnit;
+
+  /// 'market' = lưu từ Thị trường (ghi nguồn).
+  final String? via;
   final String? initialUnit;
   final String? initialQuotedAt;
 
@@ -74,7 +81,7 @@ class MaterialFormDialogState extends State<MaterialFormDialog> {
   late final _name = TextEditingController(text: (widget.item ?? widget.catalogItem)?.name ?? widget.initialName);
   late final _brand = TextEditingController(text: (widget.item ?? widget.catalogItem)?.brand);
   late final _spec = TextEditingController(text: (widget.item ?? widget.catalogItem)?.spec ?? widget.initialSpec);
-  late final _price = TextEditingController(text: ((widget.item ?? widget.catalogItem)?.unitPrice ?? widget.initialPrice)?.toString());
+  late final _price = TextEditingController(text: ((widget.item ?? widget.catalogItem)?.unitPrice ?? _suggested)?.toString());
   late final _note = TextEditingController(text: widget.item?.note ?? widget.initialNote);
   late final _code = TextEditingController(text: widget.item?.code);
   late final _color = TextEditingController(text: widget.item?.color);
@@ -112,6 +119,16 @@ class MaterialFormDialogState extends State<MaterialFormDialog> {
     });
   }
 
+  /// Giá gợi ý cho đơn vị đang chọn.
+  int? get _suggested => widget.pricesByUnit[_unitNow];
+
+  /// Đổi nhóm / đơn vị: ô giá còn nguyên gợi ý cũ (hoặc trống) thì đổi theo đơn vị mới; thợ đã tự sửa thì giữ.
+  void _changeUnit(VoidCallback change) {
+    final untouched = _price.text.trim().isEmpty || _price.text == _suggested?.toString();
+    change();
+    if (widget.pricesByUnit.isNotEmpty && untouched) _price.text = _suggested?.toString() ?? '';
+  }
+
   MaterialCategory get _c => widget.categories.firstWhere((c) => c.id == _cat);
 
   Future<void> _save() async {
@@ -143,6 +160,7 @@ class MaterialFormDialogState extends State<MaterialFormDialog> {
         quotedAt: quoted,
         fromCatalogId: widget.catalogItem?.id,
         unit: _c.keepUnit ? _unitNow : null,
+        via: widget.via,
       ),
       success: (m) => 'Đã lưu "${m.name}"',
     );
@@ -166,8 +184,10 @@ class MaterialFormDialogState extends State<MaterialFormDialog> {
               isExpanded: true,
               onChanged: widget.catalogItem != null ? null : (v) => setState(() {
                 if (v == null || v == _cat) return;
-                _cat = v;
-                _unit = null;
+                _changeUnit(() {
+                  _cat = v;
+                  _unit = widget.initialUnit;
+                });
               }),
             ),
             if (_c.keepUnit) ...[
@@ -177,7 +197,7 @@ class MaterialFormDialogState extends State<MaterialFormDialog> {
                 initialValue: _unitNow,
                 decoration: const InputDecoration(labelText: 'Đơn vị'),
                 items: [for (final u in materialUnits) DropdownMenuItem(value: u, child: Text(unitLabel(u)))],
-                onChanged: widget.catalogItem != null ? null : (v) => setState(() => _unit = v),
+                onChanged: widget.catalogItem != null ? null : (v) => setState(() => _changeUnit(() => _unit = v)),
               ),
             ],
             const SizedBox(height: UIConst.fieldGap),

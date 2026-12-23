@@ -12,15 +12,17 @@ import { fold } from '../../shared/text.js';
 const Id = z.string().regex(/^[a-z0-9-]{1,40}$/);
 const ConfigFile = z.object({
   version: z.literal(1),
-  /** Nhóm phổ biến: bấm = tìm bằng `query` (từ khoá đã thử). `category` = nhóm vật liệu chọn sẵn khi lưu. */
-  groups: z.array(z.object({
-    id: Id, label: z.string().trim().min(1).max(40), query: z.string().trim().min(2).max(100),
-    category: z.string().regex(/^[a-z0-9-]{1,60}$/).optional(),
-  })).max(12),
+  /** Nhóm phổ biến: bấm = tìm bằng `query` (từ khoá đã thử). */
+  groups: z.array(z.object({ id: Id, label: z.string().trim().min(1).max(40), query: z.string().trim().min(2).max(100) })).max(12),
   /** Sàn TMĐT nhận theo tên nơi bán; `filter` = hiện trong nút Sàn. */
   marketplaces: z.array(z.object({
     id: Id, label: z.string().trim().min(1).max(40), match: z.array(z.string().trim().min(2)).min(1), filter: z.boolean().default(false),
   })).max(30),
+  /** Nhóm vật liệu chọn sẵn khi lưu: regex trên tên món đã bỏ dấu, lấy dòng khớp đầu tiên; không khớp → "khac". */
+  categories: z.array(z.object({
+    match: z.string().min(2).max(200).refine((s) => { try { return Boolean(new RegExp(s)); } catch { return false; } }, 'regex sai'),
+    category: z.string().regex(/^[a-z0-9-]{1,60}$/),
+  })).max(60).default([]),
 });
 type MarketConfig = z.infer<typeof ConfigFile>;
 
@@ -57,7 +59,7 @@ export async function marketRoutes(app: FastifyInstance, { market, config, store
     requireUser(req, 'contractor');
     const c = await loadConfig(config.MARKET_CONFIG_FILE);
     return {
-      groups: c.groups.map((g) => ({ ...g, category: g.category ?? null })),
+      groups: c.groups,
       marketplaces: c.marketplaces.filter((m) => m.filter).map(({ id, label }) => ({ id, label })),
     };
   });
@@ -72,7 +74,8 @@ export async function marketRoutes(app: FastifyInstance, { market, config, store
   app.post('/v1/market/search', async (req) => {
     const u = requireUser(req, 'contractor');
     const q = Search.parse(req.body).q.replace(/\s+/g, ' ');
-    const { marketplaces } = await loadConfig(config.MARKET_CONFIG_FILE);
+    const { marketplaces, categories } = await loadConfig(config.MARKET_CONFIG_FILE);
+    const rules = categories.map((c) => ({ re: new RegExp(c.match), category: c.category }));
     if (!market) throw new AppError('UPSTREAM_ERROR', 'Chưa cấu hình tra giá thị trường: thiếu SERPER_API_KEY ở gateway');
     limiter.hit(u.uid);
 
@@ -93,8 +96,10 @@ export async function marketRoutes(app: FastifyInstance, { market, config, store
         // So theo đầu từ: "shopee.vn", "Lazada Vietnam" là sàn; "Notiki" không phải Tiki.
         const words = ` ${fold(r.seller).replace(/[^a-z0-9]+/g, ' ')}`;
         const mp = marketplaces.find((m) => m.match.some((k) => words.includes(` ${fold(k)}`)));
+        const title = fold(r.title);
         return {
           ...r,
+          category: rules.find((c) => c.re.test(title))?.category ?? 'khac',
           marketplace: mp ? mp.id : null,
           soldBy: a?.soldBy ?? null,
           unitClear: a?.unitClear ?? false,
