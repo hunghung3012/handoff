@@ -53,6 +53,10 @@ handoff/
 
 ## Quy trình làm việc với AI (hung chốt 22/12/2026)
 
+**Luật số 1 (23/12/2026): mọi việc, kể cả việc nhỏ hay nhanh, AI phải hỏi lại hung các câu cần thiết kèm đề xuất,
+chờ hung ok rồi mới làm.** Chỉ bỏ qua khi hung nói rõ "làm luôn" cho đúng việc đó. Bản giao việc của assistant trong
+project không tính là hung ok. Xem đầu [`AGENTS.md`](AGENTS.md).
+
 > khung là tao giao việc , m hỏi , xong thì m ự lên kế hoạch chi tiét, giao việc, kiểm tra, nếu nó sai hoặc nó ko chịu làm thì m sẽ thực hiện, sau đó kiểm tra toàn bộ lại rồi thông báo
 > nếu giữa chừng có sai sót hay cần tham khảo ý kiến của tao thì nhắn lại thôi
 > và cho m toàn quyền thực hiện
@@ -74,7 +78,7 @@ handoff/
 **Khi Codex hết lượt hoặc hết credit, Claude phải DỪNG** và báo hung đổi sang tài khoản Codex khác.
 Chỉ khi hung xác nhận không còn tài khoản Codex nào thì Claude mới được tự code phần đã giao.
 
-Với việc nhỏ (vài dòng, hỏi đáp) chưa giao Codex, Claude có thể làm luôn. Cách gọi Codex, thư mục cố định và quyền:
+Cách gọi Codex, thư mục cố định và quyền:
 [`docs/ai-handoff/README.md`](docs/ai-handoff/README.md). Luật cho AI code: [`PROTOCOL.md`](docs/ai-handoff/PROTOCOL.md).
 
 ## Cài đặt lần đầu
