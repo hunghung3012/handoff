@@ -1,10 +1,11 @@
 import { z } from 'zod';
+import { DEFAULT_REGION } from '../../shared/region.js';
 
 const Bool = z.enum(['true', 'false']).transform((v) => v === 'true');
 
 /** GET /v1/catalog/materials: lọc như estimator + phân trang theo trang (1, 2, …). */
 export const MaterialQuery = z.object({
-  region: z.string().default('ha-noi'),
+  region: z.string().default(DEFAULT_REGION),
   category: z.string().optional(),
   q: z.string().trim().max(100).optional(),
   brand: z.string().optional(),

@@ -46,10 +46,10 @@ export const fakePython: PythonServices = {
     const m3 = (x: number) => ({ min: Math.round(x * 0.8), median: Math.round(x), max: Math.round(x * 1.5) });
     return {
       echoed: body,
-      region: b.region ?? 'ha-noi',
+      region: b.region ?? 'da-nang',
       period: '2026Q1',
       lines: b.items.map((it) => ({
-        room: it.room, surface: it.surface, work: it.work, norm_code: 'AK.TEST', norm_name: 'test',
+        room: it.room, surface: it.surface, work: it.work, norm_code: it.work === 'tile' ? 'AK.51240' : it.work, norm_name: 'test',
         quantity: it.quantity, unit: 'm2', direct_cost: m3(Number(it.quantity) * 100000),
         // Như estimator: tài nguyên có vật liệu đã chọn mang theo `material` (giá thật do estimator tính).
         resources: Object.entries(it.materials ?? {}).map(([id, c]) => ({
@@ -185,6 +185,8 @@ export const fakePython: PythonServices = {
       { id: 'da-nang', name: 'Đà Nẵng', period: '2026Q1', as_of: '2026-03-31', verified: false },
     ],
   }),
+  catalogWorkItems: async (query) => ({ region: new URLSearchParams(query).get('region'), items: [], groups: [], total: 0 }),
+  catalogWorkItem: async (region, code) => ({ region, code, resources: [] }),
   catalogWorks: async (region) => ({
     region, period: '2026Q1',
     items: [

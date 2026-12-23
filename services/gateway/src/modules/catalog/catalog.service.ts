@@ -2,6 +2,7 @@ import type { Deps } from '../../deps.js';
 import { camelize } from '../../shared/case.js';
 import { AppError } from '../../shared/errors.js';
 import { fold } from '../../shared/text.js';
+import { DEFAULT_REGION } from '../../shared/region.js';
 import type { Store } from '../../store/store.js';
 import type { ContractorMaterial, MaterialPriceEntry, MaterialPriceSource } from '../../store/types.js';
 import type { ContractorMaterialBody, ContractorMaterialCreate, MaterialQuery } from './catalog.schema.js';
@@ -51,7 +52,7 @@ export interface MaterialCategory {
  * Gateway không tính tiền: giá thợ nhập chỉ được lưu và chuyển cho estimator khi lập dự toán.
  */
 export function catalogService({ store, python, files }: Deps) {
-  async function categories(region = 'ha-noi') {
+  async function categories(region = DEFAULT_REGION) {
     return camelize<{ region: string; period: string | null; items: MaterialCategory[] }>(
       await python.materialCategories(region),
     );
@@ -127,7 +128,7 @@ export function catalogService({ store, python, files }: Deps) {
       };
     },
 
-    async detail(id: string, region = 'ha-noi') {
+    async detail(id: string, region = DEFAULT_REGION) {
       return camelize(await python.material(id, region));
     },
 
@@ -141,7 +142,7 @@ export function catalogService({ store, python, files }: Deps) {
       const c = await category(b.categoryId);
       if (fromCatalogId) {
         // C6 [2]: chép từ Sở XD → giá công bố lấy từ estimator theo khu vực giá của thợ, nguồn giá 'catalog'.
-        const region = (await store.contractors.get(uid))?.priceRegion ?? 'ha-noi';
+        const region = (await store.contractors.get(uid))?.priceRegion ?? DEFAULT_REGION;
         const p = camelize<{ categoryId: string; unitPrice: number | string }>(await python.material(fromCatalogId, region));
         if (p.categoryId !== c.id) throw new AppError('VALIDATION_ERROR', 'Sản phẩm Sở XD khác nhóm vật liệu đã chọn');
         const price = Number(p.unitPrice);
@@ -209,7 +210,7 @@ export function catalogService({ store, python, files }: Deps) {
 
     /** Lựa chọn vật liệu của 1 hạng mục → payload estimator (vật liệu thợ nhập lấy giá từ DB, không từ app). */
     /** C5: vật liệu (catalog hoặc thợ tự nhập) → dạng hiển thị như màn chọn vật liệu, kèm resourceId. null nếu không có. */
-    async refView(uid: string, ref: { materialId?: string; contractorMaterialId?: string }, region = 'ha-noi') {
+    async refView(uid: string, ref: { materialId?: string; contractorMaterialId?: string }, region = DEFAULT_REGION) {
       try {
         if (ref.materialId) return camelize<Record<string, unknown>>(await python.material(ref.materialId, region));
         if (ref.contractorMaterialId) return view(await own(uid, ref.contractorMaterialId), (await categories()).items);

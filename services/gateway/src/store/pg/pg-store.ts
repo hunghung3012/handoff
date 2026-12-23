@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { CamelCasePlugin, Kysely, PostgresDialect, sql, type Transaction } from 'kysely';
 import pg from 'pg';
 import { AppError } from '../../shared/errors.js';
+import { migrateProjectRegion } from '../../shared/region.js';
 import type { Store } from '../store.js';
 import type { ChangeOrder, ChatAttachment, ChatConversation, ChatMessage, MaterialImportFile, Project, Room } from '../types.js';
 import { migrate } from './migrations.js';
@@ -460,6 +461,7 @@ export async function createPgStore(url: string, schema = 'app'): Promise<PgStor
       for (const r of rows) {
         if (collection === 'projects') {
           const { rooms, ...rest } = r as unknown as Project;
+          migrateProjectRegion(rest);
           await table(db, schema, def).importRow(rest as unknown as Record<string, unknown>);
           // Phòng: chèn sau khi có dự án.
           for (const [position, room] of (rooms ?? []).entries()) {

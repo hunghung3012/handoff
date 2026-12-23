@@ -2,6 +2,7 @@ import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { AppError } from '../shared/errors.js';
+import { migrateProjectRegion } from '../shared/region.js';
 import type { Store } from './store.js';
 import type {
   AppUser,
@@ -73,6 +74,7 @@ function loadDb(file: string | undefined): Db {
     return db; // chưa có file: bắt đầu rỗng
   }
   const json = JSON.parse(raw) as Record<string, Row[]>;
+  for (const p of json.projects ?? []) migrateProjectRegion(p as Project);
   for (const [name, rows] of Object.entries(json)) db[name] = new Map(rows.map((r) => [r.id, r]));
   return db;
 }

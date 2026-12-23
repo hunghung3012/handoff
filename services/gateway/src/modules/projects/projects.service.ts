@@ -2,14 +2,22 @@ import { randomUUID } from 'node:crypto';
 import type { Deps } from '../../deps.js';
 import type { AuthUser } from '../../shared/auth.js';
 import { AppError } from '../../shared/errors.js';
+import { regionOf } from '../../shared/region.js';
 import { toPlace } from '../../geo/place.js';
 import type { ContractorProfile, Estimate, Project, Quote } from '../../store/types.js';
 import type { CreateProjectBody, UpdateProjectBody } from './projects.schema.js';
 
-const DEFAULT_REGION = 'ha-noi';
-
-/** B1: thợ tạo dự án. Tạo dự án = tạo lời mời pending cho khách (ADR-0003). */
-export function projectsService({ store }: Deps) {
+/** B1 [2.2]: giá theo địa chỉ hoặc thợ chọn thủ công, không sửa snapshot cũ. */
+export function projectsService({ store, python }: Deps) {
+  async function pricing(uid: string, address: string, region?: string) {
+    if (region) {
+      const { items } = await python.catalogRegions() as { items: { id: string }[] };
+      if (!items.some((r) => r.id === region)) throw new AppError('VALIDATION_ERROR', 'Khu vực chưa có bảng giá');
+      return { region, regionSource: 'manual' as const };
+    }
+    const profile = await store.contractors.get(uid);
+    return { region: regionOf(address, profile?.priceRegion), regionSource: 'address' as const };
+  }
   return {
     async create(contractorId: string, body: CreateProjectBody) {
       const client = await store.clients.get(body.clientId);
@@ -22,7 +30,7 @@ export function projectsService({ store }: Deps) {
         name: body.name,
         address: body.address,
         ...(body.location ? { location: toPlace(body.location) } : {}),
-        region: body.region ?? (await store.contractors.get(contractorId))?.priceRegion ?? DEFAULT_REGION,
+        ...await pricing(contractorId, body.address, body.region),
         status: 'surveying',
         rooms: body.rooms.map((r) => ({ id: randomUUID(), name: r.name, kind: r.kind })),
       });
@@ -37,11 +45,13 @@ export function projectsService({ store }: Deps) {
       return { project, invite };
     },
 
-    /** Thợ sửa tên / địa chỉ / vị trí bản đồ. */
+    /** B1 [2.2]: chỉ tính lại khi chọn tự động hoặc đổi địa chỉ trong chế độ tự động. */
     async update(user: AuthUser, id: string, body: UpdateProjectBody) {
       const p = await store.projects.get(id);
       if (!p || p.contractorId !== user.uid) throw new AppError('NOT_FOUND', 'Không tìm thấy dự án');
       return store.projects.update(p.id, {
+        ...(body.region || body.regionSource || (body.address && p.regionSource === 'address')
+          ? await pricing(user.uid, body.address ?? p.address, body.region) : {}),
         ...(body.name ? { name: body.name } : {}),
         ...(body.address ? { address: body.address } : {}),
         ...(body.location ? { location: toPlace(body.location) } : {}),

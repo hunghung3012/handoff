@@ -6,7 +6,7 @@ import { AppError } from '../../shared/errors.js';
 import type { CalcResult, Estimate, RoomAreas, Surface } from '../../store/types.js';
 import { catalogService } from '../catalog/catalog.service.js';
 import type { z } from 'zod';
-import type { CompareEstimatesBody, CreateEstimateBody } from './estimates.schema.js';
+import type { CompareEstimatesBody, CreateEstimateBody, WorkItemsQuery } from './estimates.schema.js';
 
 type CompareResult = {
   rows: { key: string; label: string; amounts_vnd: (number | null)[]; details: (string | null)[]; diffs_vnd: (number | null)[] }[];
@@ -39,20 +39,21 @@ export function estimatesService(deps: Deps) {
   const { store, python } = deps;
   const catalog = catalogService(deps);
 
-  /** Hạng mục → khối lượng từ số đo đã xác nhận → estimator. Dùng chung cho tính thử và lưu. */
+  /** D2 [2.3]: khối lượng nhập tay hoặc từ số đo. Chỉ gửi kích thước khi dùng cả sàn. */
   async function calc(user: AuthUser, projectId: string, body: CreateEstimateBody) {
     const p = await ownedProject(store, user, projectId);
     if (!['surveying', 'quoted'].includes(p.status)) {
       throw new AppError('CONFLICT', `Dự án đang '${p.status}': thay đổi sau khi ký là phát sinh`);
     }
-    const seen = new Set<string>();
-    const items = [];
+    const items: (Estimate['items'][number] & { dims?: { length_m: string; width_m: string } })[] = [];
     for (const it of body.items) {
-      const key = `${it.roomId}:${it.surface}:${it.work}`;
-      if (seen.has(key)) throw new AppError('VALIDATION_ERROR', `Trùng hạng mục ${key}`);
-      seen.add(key);
       const room = p.rooms.find((r) => r.id === it.roomId);
-      if (!room) throw new AppError('NOT_FOUND', `Không tìm thấy phòng ${it.roomId}`);
+      if (it.roomId && !room) throw new AppError('NOT_FOUND', `Không tìm thấy phòng ${it.roomId}`);
+      if (it.quantity !== undefined) {
+        items.push({ ...it, roomName: room?.name ?? 'Việc chung', quantity: it.quantity, quantitySource: 'manual' });
+        continue;
+      }
+      if (!room || it.surface === 'other') throw new AppError('VALIDATION_ERROR', 'Cần nhập khối lượng');
       const m = room.measurementId ? await store.measurements.get(room.measurementId) : undefined;
       if (!m?.areas) {
         throw new AppError('CONFLICT', `Phòng '${room.name}' chưa có số đo đã xác nhận`);
@@ -61,6 +62,7 @@ export function estimatesService(deps: Deps) {
         ...it,
         roomName: room.name,
         quantity: m.areas[AREA_OF[it.surface]],
+        quantitySource: 'measured',
         measurementId: m.id,
         // D3: sàn chữ nhật D × R → estimator tính số viên gạch theo sơ đồ cắt khi gạch đã chọn có kích thước.
         dims: m.lengthM && m.widthM ? { length_m: m.lengthM, width_m: m.widthM } : undefined,
@@ -75,7 +77,7 @@ export function estimatesService(deps: Deps) {
         quantity: it.quantity,
         price_overrides: it.priceOverrides,
         // C1: estimator kiểm vật liệu đúng nhóm / đơn vị và tính tiền; gateway chỉ tra vật liệu thợ nhập.
-        materials: await catalog.toEstimatorChoices(user.uid, it.materials),
+        materials: await catalog.toEstimatorChoices(user.uid, it.materials ?? {}),
         ...(it.surface === 'floor' && it.dims ? { room_dims: it.dims } : {}),
       });
     }
@@ -88,10 +90,36 @@ export function estimatesService(deps: Deps) {
         vat_pct: body.markup.vatPct,
       },
     });
-    return { p, items: items.map(({ dims: _d, ...rest }) => rest), result: camelize<CalcResult>(raw) };
+    const result = camelize<CalcResult>(raw);
+    // Estimator trả đúng thứ tự, cùng normCode cho khóa cũ và mã TT38.
+    if (result.lines.length !== items.length) throw new AppError('UPSTREAM_ERROR', 'Thiếu dòng dự toán');
+    const seen = new Set<string>();
+    for (const [i, line] of result.lines.entries()) {
+      const it = items[i]!;
+      const key = `${it.roomId ?? 'chung'}:${it.surface}:${line.normCode}`;
+      if (seen.has(key)) throw new AppError('VALIDATION_ERROR', `Trùng hạng mục ${key}`);
+      seen.add(key);
+    }
+    return { p, items: items.map(({ dims: _d, ...rest }) => rest), result };
   }
 
   return {
+    /** C2 [2.3]: vùng giá do gateway chọn, không nhận từ query. */
+    async workItems(user: AuthUser, projectId: string, filters: z.infer<typeof WorkItemsQuery>) {
+      const p = await ownedProject(store, user, projectId);
+      const query = new URLSearchParams({ region: p.region });
+      for (const [key, value] of Object.entries(filters)) {
+        if (value !== undefined) query.set(key, String(value));
+      }
+      return camelize(await python.catalogWorkItems(query.toString()));
+    },
+
+    /** C2 [2.3]: chi tiết từng vật tư, công và máy. */
+    async workItem(user: AuthUser, projectId: string, code: string) {
+      const p = await ownedProject(store, user, projectId);
+      return camelize(await python.catalogWorkItem(p.region, code));
+    },
+
     async catalog(user: AuthUser, projectId: string) {
       const p = await ownedProject(store, user, projectId);
       return camelize(await python.catalogWorks(p.region));
@@ -140,13 +168,18 @@ export function estimatesService(deps: Deps) {
         ests.push(e);
       }
       const t = body.tier;
+      // C2 [2.3]: nếu hai phương án dùng hai cách gọi cùng định mức, ưu tiên khóa cũ.
+      const aliases = new Map<string, string>();
+      for (const e of ests) for (const l of e.result.lines) {
+        if (l.work !== l.normCode) aliases.set(`${l.surface}|${l.normCode}`, l.work);
+      }
       const name = (e: Estimate, i: number) => e.name ?? `Phương án ${i + 1}`;
       const r = (await python.estimatesCompare({
         options: ests.map((e, i) => ({
           name: name(e, i),
           total_vnd: e.result.totals.total[t],
           lines: e.result.lines.map((l) => ({
-            key: `${l.room}|${l.surface}|${l.work}`,
+            key: [l.room, l.surface, aliases.get(`${l.surface}|${l.normCode}`) ?? l.work].join('|'),
             label: `${l.room} · ${l.label ?? l.normName}`,
             amount_vnd: l.directCost[t],
             detail: materialNames(l.resources),

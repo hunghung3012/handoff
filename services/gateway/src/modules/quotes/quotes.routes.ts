@@ -1,7 +1,7 @@
 import type { FastifyInstance } from 'fastify';
 import type { Deps } from '../../deps.js';
 import { requireUser } from '../../shared/auth.js';
-import { CreateQuoteBody, RespondBody, UpdateQuoteBody } from './quotes.schema.js';
+import { CreateQuoteBody, RespondBody, SendQuoteBody, UpdateQuoteBody } from './quotes.schema.js';
 import { quotesService, type OnApproved } from './quotes.service.js';
 
 type P = { Params: { id: string } };
@@ -21,7 +21,9 @@ export async function quotesRoutes(app: FastifyInstance, opts: Deps & { onApprov
   app.patch<P>('/v1/quotes/:id', async (req) =>
     svc.update(requireUser(req, 'contractor'), req.params.id, UpdateQuoteBody.parse(req.body)),
   );
-  app.post<P>('/v1/quotes/:id/send', async (req) => svc.send(requireUser(req, 'contractor'), req.params.id));
+  app.post<P>('/v1/quotes/:id/send', async (req) =>
+    svc.send(requireUser(req, 'contractor'), req.params.id, SendQuoteBody.parse(req.body ?? {})),
+  );
   app.post<P>('/v1/quotes/:id/revise', async (req, reply) => {
     reply.status(201);
     return svc.revise(requireUser(req, 'contractor'), req.params.id, UpdateQuoteBody.parse(req.body ?? {}));

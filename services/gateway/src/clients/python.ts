@@ -38,6 +38,9 @@ export interface PythonServices {
   catalogRegions(): Promise<unknown>;
   /** estimator: công việc theo bề mặt + giá vật liệu chính. */
   catalogWorks(region: string): Promise<unknown>;
+  /** C2 [2.3]: danh sách và chi tiết định mức TT38. */
+  catalogWorkItems(query: string): Promise<unknown>;
+  catalogWorkItem(region: string, code: string): Promise<unknown>;
   /** estimator C1: nhóm vật liệu + bộ lọc. */
   materialCategories(region: string): Promise<unknown>;
   /** estimator C1: tìm vật liệu; `query` là query string đã mã hoá (snake_case). */
@@ -254,6 +257,17 @@ export function createPythonServices(config: Config, fetchImpl: typeof fetch = f
       call(config.ESTIMATOR_URL, '/admin/price-imports', { method: 'POST', body: JSON.stringify(body) }, 10 * 60_000),
     catalogRegions: () => call(config.ESTIMATOR_URL, '/catalog/regions'),
     catalogWorks: (region) => call(config.ESTIMATOR_URL, `/catalog/works?region=${encodeURIComponent(region)}`),
+    catalogWorkItems: (query) => call(config.ESTIMATOR_URL, `/catalog/work-items?${query}`),
+    catalogWorkItem: async (region, code) => {
+      try {
+        return await call(config.ESTIMATOR_URL, `/catalog/work-items/${encodeURIComponent(code)}?region=${encodeURIComponent(region)}`);
+      } catch (e) {
+        if (e instanceof AppError && (e.details as { status?: number })?.status === 404) {
+          throw new AppError('NOT_FOUND', e.message);
+        }
+        throw e;
+      }
+    },
     materialCategories: (region) =>
       call(config.ESTIMATOR_URL, `/catalog/material-categories?region=${encodeURIComponent(region)}`),
     materials: (query) => call(config.ESTIMATOR_URL, `/catalog/materials?${query}`),

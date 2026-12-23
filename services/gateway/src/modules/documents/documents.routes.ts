@@ -40,9 +40,10 @@ export async function documentsRoutes(app: FastifyInstance, deps: Deps) {
     };
   }
 
+  /** C2 [2.3]: PDF báo giá và hợp đồng có thể chuyển cho khách dù người tải là thợ. */
   function quoteInfo(q: Quote) {
-    const { version, status, priceTier, amountVnd, totals, lines, terms, warnings, sentAt, validUntil, approvedAt, snapshotHash } = q;
-    return { version, status, priceTier, amountVnd, totals, lines, terms, warnings, sentAt, validUntil, approvedAt, snapshotHash };
+    const { version, status, priceTier, amountVnd, totals, lines, terms, sentAt, validUntil, approvedAt, snapshotHash } = q;
+    return { version, status, priceTier, amountVnd, totals, lines, terms, warnings: [], sentAt, validUntil, approvedAt, snapshotHash };
   }
 
   function send(reply: FastifyReply, pdf: Buffer, filename: string) {

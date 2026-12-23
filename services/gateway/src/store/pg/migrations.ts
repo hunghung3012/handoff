@@ -782,6 +782,16 @@ export const MIGRATIONS: { name: string; up: (s: string) => string }[] = [
         FROM ${s}.material_imports WHERE document IS NOT NULL AND document <> 'null'::jsonb;
     `,
   },
+  {
+    /** B1 [2.2]: khóa vùng dự án cũ sau khi chuyển toàn bộ Hà Nội sang Đà Nẵng. */
+    name: '0031_project_region_source',
+    up: (s) => `
+      ALTER TABLE ${s}.projects ADD COLUMN region_source text NOT NULL DEFAULT 'address'
+        CHECK (region_source IN ('address', 'manual'));
+      UPDATE ${s}.projects SET region_source = 'manual',
+        region = CASE WHEN region = 'ha-noi' THEN 'da-nang' ELSE region END;
+    `,
+  },
 ];
 
 /** Tạo schema nếu chưa có rồi chạy các migration chưa chạy, mỗi cái trong 1 transaction. */

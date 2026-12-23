@@ -13,6 +13,46 @@ async function confirmedRoom(app: Awaited<ReturnType<typeof testApp>>) {
 }
 
 describe('C2 + D2: chọn hạng mục → dự toán', () => {
+  it('D2 [2.3]: nhập tay ở phòng chưa đo, việc chung và sàn làm một phần', async () => {
+    const app = await testApp();
+    const { project } = await setupProject(app);
+    const url = `/v1/projects/${project.id}/estimates`;
+    const create = (...items: object[]) => app.inject({ method: 'POST', url, headers: THO, payload: { items } });
+    const manual = { surface: 'other', work: 'BA.18202' };
+    const floor = { surface: 'floor', work: 'tile', roomId: project.rooms[0]!.id };
+    for (const quantity of [undefined, 0, -1, '0.000', '1.0001', '1000000.001', 1000001, '1e2', '']) {
+      expect((await create({ ...manual, quantity })).statusCode).toBe(400);
+    }
+    expect((await create({ surface: 'wall', work: 'paint' })).statusCode).toBe(400);
+    expect((await create({ ...floor, roomId: 'missing', quantity: 2 })).statusCode).toBe(404);
+    const result = await create({ ...floor, quantity: '1.230' }, { ...manual, quantity: 0.001 },
+      { surface: 'wall', work: 'paint', quantity: '1000000.000' });
+    expect(result.statusCode).toBe(201);
+    expect(result.json().items).toMatchObject([
+      { quantity: '1.230', quantitySource: 'manual' },
+      { quantity: '0.001', quantitySource: 'manual', roomName: 'Việc chung' },
+      { quantity: '1000000.000', quantitySource: 'manual' },
+    ]);
+    expect(result.json().result.echoed.items[1].room).toBe('Việc chung');
+    const common = { ...manual, quantity: 1 };
+    expect((await create(common, common)).statusCode).toBe(400);
+    expect((await create({ ...floor, quantity: 1 }, { ...floor, work: 'AK.51240', quantity: 2 })).statusCode).toBe(400);
+    expect((await app.inject({ url, headers: THO })).json().items).toHaveLength(1);
+  });
+
+  it('C4 [2.3]: khóa cũ và mã cùng định mức, so sánh cả việc chung', async () => {
+    const app = await testApp();
+    const { project, roomId, estimate } = await setupEstimate(app);
+    const url = `/v1/projects/${project.id}/estimates`;
+    const b = (await app.inject({ method: 'POST', url, headers: THO, payload: { items: [
+      { roomId, surface: 'floor', work: 'AK.51240', quantity: '3.15' },
+      { surface: 'other', work: 'BA.18202', quantity: '1' },
+    ] } })).json();
+    expect(b.result.echoed.items[0]).not.toHaveProperty('roomDims');
+    const c = await app.inject({ method: 'POST', url: url + '/compare', headers: THO,
+      payload: { estimateIds: [estimate.id, b.id] } });
+    expect(c.json().rows.map((r: { key: string }) => r.key)).toEqual(['Phòng ngủ|floor|tile', 'Việc chung|other|BA.18202']);
+  });
   it('khối lượng lấy từ số đo đã xác nhận (tường đã trừ cửa), kết quả camelCase được lưu', async () => {
     const app = await testApp();
     const { project, roomId } = await confirmedRoom(app);
@@ -28,6 +68,7 @@ describe('C2 + D2: chọn hạng mục → dự toán', () => {
     });
     expect(r.statusCode).toBe(201);
     const e = r.json();
+    expect(e.items[0].quantitySource).toBe('measured');
     // sàn 4×3 = 12; tường (2×7×2.5) − 2 = 33; trần 12
     expect(e.items.map((i: { quantity: string }) => i.quantity)).toEqual(['12.00', '33.00', '12.00']);
     // Body đã gửi estimator (fake trả lại nguyên văn; khi lưu bị đổi khoá sang camelCase).

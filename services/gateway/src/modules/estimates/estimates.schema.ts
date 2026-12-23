@@ -14,19 +14,38 @@ export const MaterialRefBody = z.union([
 
 const OptionName = z.string().trim().min(1).max(60);
 
+/** D2 [2.3]: kiểm dạng thập phân bằng chuỗi, giữ nguyên độ chính xác gửi estimator. */
+const Quantity = z.union([z.string(), z.number()])
+  .transform((v) => String(v).trim().replace(',', '.').replace(/^0+(?=\d)/, ''))
+  .refine((s) => /^(?:\d{1,6}(?:\.\d{1,3})?|1000000(?:\.0{1,3})?)$/.test(s) && /[1-9]/.test(s),
+    'Khối lượng phải dương, tối đa 1.000.000 và không quá 3 chữ số lẻ');
+
+/** C2 [2.3]: chỉ nhận các bộ lọc công khai, vùng giá lấy từ dự án. */
+export const WorkItemsQuery = z.object({
+  q: z.string().trim().max(100).optional(),
+  group: z.string().trim().optional(),
+  kind: z.enum(['new', 'repair']).optional(),
+  common: z.enum(['true', 'false']).optional(),
+  offset: z.coerce.number().int().nonnegative().optional(),
+  limit: z.coerce.number().int().min(1).max(100).optional(),
+});
+export const WorkCode = z.string().regex(/^[a-zA-Z0-9][a-zA-Z0-9.-]*$/);
+
 export const CreateEstimateBody = z.object({
   /** C4: tên phương án. */
   name: OptionName.optional(),
   items: z
     .array(
       z.object({
-        roomId: z.string().min(1),
-        surface: z.enum(['floor', 'wall', 'ceiling']),
-        work: z.string().min(1),
+        roomId: z.string().trim().min(1).optional(),
+        surface: z.enum(['floor', 'wall', 'ceiling', 'other']),
+        work: z.string().trim().min(1),
+        quantity: Quantity.optional(),
         priceOverrides: z.record(z.string(), PriceOverrideBody).default({}),
         /** tài nguyên định mức (vd. tile_floor) → vật liệu đã chọn. */
         materials: z.record(z.string(), MaterialRefBody).default({}),
-      }),
+      }).refine((it) => it.quantity !== undefined || (it.roomId && it.surface !== 'other'),
+        { message: 'Việc chung hoặc việc nhập tay cần khối lượng', path: ['quantity'] }),
     )
     .min(1),
   markup: z
