@@ -1,7 +1,7 @@
-"""Đọc định mức và bảng giá từ data/. Định mức: CWICR (TT 12/2021/TT-BXD)."""
+"""Đọc định mức và bảng giá từ file mẫu hoặc catalog Postgres."""
 
 import json
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import date
 from decimal import Decimal
 from pathlib import Path
@@ -32,6 +32,17 @@ class Norm:
 
 
 @dataclass(frozen=True)
+class PriceOrigin:
+    """C2 [1.3]: giữ kỳ và nguồn thật của từng đơn giá khi ghép nhiều kỳ."""
+
+    period: str
+    basis: str
+    borrowed_from: str | None
+    note: str
+    doc_no: str | None
+
+
+@dataclass(frozen=True)
 class PriceTable:
     region: str
     period: str
@@ -41,6 +52,7 @@ class PriceTable:
     prices: dict[str, dict[str, Decimal]]
     # Giá từng tài nguyên chưa có nguồn công bố: id → lý do (báo giá phải cảnh báo).
     provisional: dict[str, str] = field(default_factory=dict)
+    origins: dict[str, PriceOrigin] = field(default_factory=dict)
 
 
 class Catalog:
@@ -60,7 +72,7 @@ class Catalog:
 
     @classmethod
     def from_db(cls, conn, schema: str = "catalog") -> "Catalog":
-        """Catalog thật trong Postgres (ADR-0006). Đọc 1 lần lúc khởi động (dữ liệu nhỏ, ít đổi)."""
+        """C2 [1.3]: đọc catalog và nguồn từng giá trong Postgres (ADR-0006)."""
         cat = cls()
         cat.source = "db"
         res: dict[str, list[NormResource]] = {}
@@ -109,14 +121,16 @@ class Catalog:
         for tid, region, period, as_of in tables:
             prices: dict[str, dict[str, Decimal]] = {}
             provisional: dict[str, str] = {}
+            origins = {}
             sources = set()
-            for rid, mn, md, mx, basis, verified, note, doc_no in conn.execute(
-                f"""SELECT p.resource_id, p.min, p.median, p.max, p.basis, p.verified, p.note, d.doc_no
+            for rid, mn, md, mx, basis, borrowed_from, note, doc_no in conn.execute(
+                f"""SELECT p.resource_id, p.min, p.median, p.max, p.basis, p.borrowed_from, p.note, d.doc_no
                     FROM {schema}.prices p LEFT JOIN {schema}.documents d ON d.id = p.document_id
                     WHERE p.price_table_id = %s""",
                 (tid,),
             ).fetchall():
                 prices[rid] = {"min": Decimal(mn), "median": Decimal(md), "max": Decimal(mx)}
+                origins[rid] = PriceOrigin(period, basis, borrowed_from, note, doc_no)
                 if basis == "provisional":
                     provisional[rid] = note
                 elif doc_no:
@@ -124,7 +138,7 @@ class Catalog:
             cat.price_tables.append(PriceTable(
                 region=region, period=period, as_of=as_of,
                 source="Công bố giá " + ", ".join(sorted(sources)) if sources else "chưa có nguồn",
-                verified=True, prices=prices, provisional=provisional,
+                verified=True, prices=prices, provisional=provisional, origins=origins,
             ))
         return cat
 
@@ -191,7 +205,32 @@ class Catalog:
         return self.norms.get(code) if code else None
 
     def price_table(self, region: str, period: str | None) -> PriceTable | None:
-        tables = [t for t in self.price_tables if t.region == region]
+        """C2 [1.3]: lấy giá gần nhất cho từng tài nguyên, không vượt kỳ được yêu cầu."""
+        tables = sorted(
+            (t for t in self.price_tables if t.region == region),
+            key=lambda t: (t.as_of, t.period), reverse=True,
+        )
         if period:
-            tables = [t for t in tables if t.period == period]
-        return max(tables, key=lambda t: t.as_of) if tables else None
+            start = next((i for i, t in enumerate(tables) if t.period == period), len(tables))
+            tables = tables[start:]
+        if not tables:
+            return None
+        if len(tables) == 1:
+            return tables[0]
+        prices = {}
+        provisional = {}
+        origins = {}
+        sources = set()
+        for table in tables:
+            for rid, price in table.prices.items():
+                if rid in prices:
+                    continue
+                prices[rid] = price
+                if rid in table.provisional:
+                    provisional[rid] = table.provisional[rid]
+                if rid in table.origins:
+                    origin = origins[rid] = table.origins[rid]
+                    if origin.doc_no:
+                        sources.add(origin.doc_no)
+        source = "Công bố giá " + ", ".join(sorted(sources)) if sources else tables[0].source
+        return replace(tables[0], prices=prices, provisional=provisional, origins=origins, source=source)

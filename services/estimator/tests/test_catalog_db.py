@@ -1,4 +1,4 @@
-"""Catalog thật trong Postgres (chỉ chạy khi CATALOG_SOURCE=db và đã nhập: catalog_import norms + prices)."""
+"""Catalog thật trong Postgres (CATALOG_SOURCE=db, đã nạp tt38 và prices cho C1)."""
 
 from datetime import date
 from decimal import Decimal
@@ -20,36 +20,48 @@ def catalog():
         return Catalog.from_db(conn, S.catalog_schema)
 
 
-def test_tt12_tile_norm_coefficients(catalog):
-    # TT 12/2021 AK.51280: lát nền gạch viên ≤ 0,36 m² — gạch 1,01 m²; vữa lót 0,025 m³; nhân công 4,0/7 0,14 công.
+def test_tt38_tile_norm_coefficients(catalog):
+    """C2 [1.2]: AK.51280 giữ hệ số, nhân công chuyển sang nhóm 3."""
     n = catalog.norms["AK.51280"]
     coef = {r.id: r.coef for r in n.resources}
     assert coef["tile_floor"] == Decimal("1.01")
-    assert coef["mortar_bed"] == Decimal("0.025")
-    assert coef["labor_4_0"] == Decimal("0.14")
+    assert coef["vua-lot"] == Decimal("0.025")
+    assert coef["nhan-cong-nhom-3"] == Decimal("0.14")
     assert catalog.surface_map["floor:tile"] == "AK.51280"
 
 
 def test_hanoi_2026q3_prices_from_published_doc(catalog):
-    t = catalog.price_table("ha-noi", None)
+    """C2 [1.2]: kiểm giá xi măng theo kg và nguồn giá nhân công thay cho giá tạm."""
+    t = catalog.price_table("ha-noi", "2026Q3")
     assert t.period == "2026Q3" and "03.02/2026/CBGVL-SXD" in t.source
-    # Xi măng PCB30 công bố theo tấn → đồng/kg; trung vị 1.350.000 đ/tấn.
-    assert t.prices["cement_pcb30"]["median"] == Decimal(1350)
-    assert "cement_pcb30" not in t.provisional
-    assert "labor_4_0" in t.provisional  # chờ QĐ 2036/QĐ-SXD
+    assert t.prices["xi-mang"]["median"] == Decimal("1385.185")
+    assert t.origins["xi-mang"].basis == "published"
+    assert t.prices["nhan-cong-nhom-3"]["median"] == Decimal(443000)
+    assert t.origins["nhan-cong-nhom-3"].doc_no == "2036/QĐ-SXD"
+    assert "nhan-cong-nhom-3" not in t.provisional
 
 
-def test_calc_with_real_catalog_warns_provisional(catalog):
+def test_calc_with_real_catalog_warns_only_for_provisional(catalog):
+    """C2 [1.2]: giá thật không cảnh báo tạm, giá tạm cũ vẫn phải cảnh báo."""
+    from copy import copy
+    from dataclasses import replace
+
     from estimator.engine import calculate
     from estimator.models import CalcItem, CalcRequest
 
-    res = calculate(
-        CalcRequest(items=[CalcItem(room="P", surface="floor", work="tile", quantity=Decimal(10))]),
-        catalog, date(2026, 12, 12), 180,
-    )
+    req = CalcRequest(region="ha-noi", period="2026Q3", items=[
+        CalcItem(room="P", surface="floor", work="tile", quantity=Decimal(10)),
+    ])
+    res = calculate(req, catalog, date(2026, 12, 12), 180)
     assert res.period == "2026Q3" and res.totals.total.median > 0
-    assert any("Đơn giá tạm 'Nhân công bậc 4,0/7'" in w for w in res.warnings)
+    assert not any("Đơn giá tạm" in w for w in res.warnings)
     assert res.lines[0].label.startswith("Lát nền gạch")
+
+    legacy = copy(catalog)
+    legacy.price_tables = [replace(catalog.price_table(req.region, req.period),
+                                   provisional={"nhan-cong-nhom-3": "chưa có công bố"})]
+    res = calculate(req, legacy, date(2026, 12, 12), 180)
+    assert any("Đơn giá tạm 'Nhân công nhóm 3'" in w for w in res.warnings)
 
 
 def test_materials_from_published_prices(catalog):

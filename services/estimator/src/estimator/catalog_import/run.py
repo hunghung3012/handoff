@@ -1,6 +1,7 @@
 """Nhập catalog vào Postgres.
 
     uv run --extra import python -m estimator.catalog_import.run migrate
+    uv run python -m estimator.catalog_import.run tt38
     uv run --extra import python -m estimator.catalog_import.run norms <parquet CWICR tiếng Việt>
     uv run --extra import python -m estimator.catalog_import.run prices
     uv run --extra import python -m estimator.catalog_import.run materials   (chỉ dựng lại danh mục vật liệu C1)
@@ -25,6 +26,7 @@ from psycopg.types.json import Jsonb
 from ..config import REPO_ROOT, get_settings
 from ..db import connect, migrate
 from ..materials import Category, PublishedRow, build_materials
+from . import tt38
 from .parse import grade_of
 from .prices import PriceDoc, pdf_rows, write_documents, write_price_table
 
@@ -32,7 +34,7 @@ CONFIG = REPO_ROOT / "data" / "catalog" / "catalog.json"
 
 
 def load_config() -> dict:
-    return json.loads(CONFIG.read_text(encoding="utf-8"))
+    return json.loads(CONFIG.read_text(encoding="utf-8"), parse_float=Decimal)
 
 
 def _conn():
@@ -43,19 +45,25 @@ def _conn():
 
 
 def upsert_documents(cur, schema: str, cfg: dict) -> None:
+    """C2 [1.2]: cả hai phụ lục cũ dùng vùng của bảng giá Hà Nội."""
     for d in cfg["documents"]:
+        region = d.get("region")
+        if d["kind"] == "material_price" and "region" not in d:
+            region = cfg["price_table"]["region"]
         sha = None
         if d.get("file"):
             p = REPO_ROOT / "data" / d["file"]
             sha = hashlib.sha256(p.read_bytes()).hexdigest() if p.exists() else None
         cur.execute(
-            f"""INSERT INTO {schema}.documents (id, kind, title, issuer, doc_no, issued_on, url, file_sha256, note)
-                VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s)
+            f"""INSERT INTO {schema}.documents AS doc
+                (id, kind, title, issuer, doc_no, issued_on, url, file_sha256, note, region)
+                VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)
                 ON CONFLICT (id) DO UPDATE SET kind=excluded.kind, title=excluded.title, issuer=excluded.issuer,
                   doc_no=excluded.doc_no, issued_on=excluded.issued_on, url=excluded.url,
-                  file_sha256=excluded.file_sha256, note=excluded.note""",
+                  file_sha256=COALESCE(excluded.file_sha256, doc.file_sha256),
+                  note=excluded.note, region=excluded.region""",
             (d["id"], d["kind"], d["title"], d["issuer"], d.get("doc_no"), d.get("issued_on"), d.get("url"), sha,
-             d.get("note")),
+             d.get("note"), region),
         )
 
 
@@ -86,7 +94,23 @@ def resource_resolver(cfg: dict):
 
 
 # ----------------------------------------------------------------------------- định mức
+def import_tt38() -> None:
+    """C2 [1.2]: nạp trọn bộ trong một transaction, kể cả tài liệu tham chiếu."""
+    cfg = load_config()
+    data = tt38.load_tt38()
+    conn, schema = _conn()
+    with conn:
+        migrate(conn, schema)
+        with conn.transaction(), conn.cursor() as cur:
+            upsert_documents(cur, schema, cfg)
+            upsert_documents(cur, schema, data)
+            tt38.write_tt38(cur, schema, data, cfg)
+    print(f"TT38: {len(data['works'])} việc, {len(data['resources'])} tài nguyên, "
+          f"{len(data['price_tables'])} bảng giá")
+
+
 def import_norms(parquet: Path) -> None:
+    """C2 [1.3]: TT12 chỉ dành cho schema chưa chuyển sang TT38."""
     import pandas as pd
 
     cfg = load_config()
@@ -101,6 +125,8 @@ def import_norms(parquet: Path) -> None:
     migrate(conn, schema)
     stats = defaultdict(int)
     with conn.transaction(), conn.cursor() as cur:
+        if tt38.installed(cur, schema):
+            sys.exit("Đã nạp TT38, không thể nạp chồng định mức TT12.")
         upsert_documents(cur, schema, cfg)
         upsert_resources(cur, schema, cfg)
         cur.execute(f"DELETE FROM {schema}.works")
@@ -172,14 +198,34 @@ def import_norms(parquet: Path) -> None:
 
 
 # ----------------------------------------------------------------------------- giá
+def _ensure_category_resources(cur, schema: str, cfg: dict) -> None:
+    """C2 [1.3]: giữ tên và đơn vị TT38, chỉ bổ sung tài nguyên còn thiếu của C1."""
+    linked = {c.get("resource_id") for c in cfg["material_categories"]}
+    cur.executemany(
+        f"""INSERT INTO {schema}.resources (id, name, kind, unit)
+            VALUES (%s,%s,%s,%s) ON CONFLICT (id) DO NOTHING""",
+        [(r["id"], r["name"], r["kind"], r["unit"]) for r in cfg["resources"] if r["id"] in linked],
+    )
+
+
+def prepare_price_import(cur, schema: str, cfg: dict) -> bool:
+    """C2 [1.3]: chuẩn bị khóa ngoại cho PDF và cho biết đã chuyển sang TT38 chưa."""
+    if tt38.installed(cur, schema):
+        _ensure_category_resources(cur, schema, cfg)
+        return True
+    upsert_documents(cur, schema, cfg)
+    upsert_resources(cur, schema, cfg)
+    return False
+
+
 def import_prices() -> None:
+    """C2 [1.3]: khi đã nạp TT38, PDF Hà Nội chỉ cập nhật công bố và danh mục C1."""
     cfg = load_config()
     conn, schema = _conn()
     migrate(conn, schema)
     pt = cfg["price_table"]
     with conn.transaction(), conn.cursor() as cur:
-        upsert_documents(cur, schema, cfg)
-        upsert_resources(cur, schema, cfg)
+        has_tt38 = prepare_price_import(cur, schema, cfg)
         published: dict[str, list[dict]] = {}
         docs = []
         for d in cfg["documents"]:
@@ -192,17 +238,21 @@ def import_prices() -> None:
             published[d["id"]] = rows
             docs.append(PriceDoc(id=d["id"], title=d["title"], issuer=d["issuer"], rows=rows, doc_no=d.get("doc_no"),
                                  issued_on=d.get("issued_on"), url=d.get("url"),
-                                 file_sha256=hashlib.sha256(path.read_bytes()).hexdigest(), note=d.get("note")))
+                                 file_sha256=hashlib.sha256(path.read_bytes()).hexdigest(), note=d.get("note"),
+                                 region=pt["region"]))
         for x in write_documents(cur, schema, docs):
             print(f"{x['id']}: {x['rows']} dòng, {x['priced']} đọc được giá")
-        s = write_price_table(cur, schema, {**pt, "note": "Giá vật liệu: Sở XD Hà Nội. Xem prices.basis/note."},
-                              published, cfg)
-        for p in s.prices:
-            print(f"  {p['resource_id']}: {p['min']} / {p['median']} / {p['max']} ({p['kept']} sp)")
-        for r in s.unmatched_rules:
-            print(f"  ! {r}: không có dòng giá khớp quy tắc")
-        if s.missing_resources:
-            print("  ! công việc chọn được còn thiếu giá:", ", ".join(s.missing_resources))
+        if has_tt38:
+            print(f"Giữ nguyên bảng giá TT38 {pt['id']}")
+        else:
+            s = write_price_table(cur, schema, {**pt, "note": "Giá vật liệu: Sở XD Hà Nội. Xem prices.basis/note."},
+                                  published, cfg)
+            for p in s.prices:
+                print(f"  {p['resource_id']}: {p['min']} / {p['median']} / {p['max']} ({p['kept']} sp)")
+            for r in s.unmatched_rules:
+                print(f"  ! {r}: không có dòng giá khớp quy tắc")
+            if s.missing_resources:
+                print("  ! công việc chọn được còn thiếu giá:", ", ".join(s.missing_resources))
         import_materials(cur, schema, cfg)
     conn.close()
 
@@ -241,10 +291,14 @@ def import_materials(cur, schema: str, cfg: dict) -> None:
 
 
 def rebuild_materials() -> None:
+    """C2 [1.3]: bổ sung tài nguyên của nhóm C1 khi TT38 được nạp trước PDF."""
     conn, schema = _conn()
     migrate(conn, schema)
     with conn.transaction(), conn.cursor() as cur:
-        import_materials(cur, schema, load_config())
+        cfg = load_config()
+        if tt38.installed(cur, schema):
+            _ensure_category_resources(cur, schema, cfg)
+        import_materials(cur, schema, cfg)
     conn.close()
 
 
@@ -254,6 +308,8 @@ def main() -> None:
     if cmd == "migrate":
         conn, schema = _conn()
         print("Đã chạy:", migrate(conn, schema) or "(không có migration mới)")
+    elif cmd == "tt38":
+        import_tt38()
     elif cmd == "norms" and len(sys.argv) > 2:
         import_norms(Path(sys.argv[2]))
     elif cmd == "prices":

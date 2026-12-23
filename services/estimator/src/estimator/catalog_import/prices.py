@@ -52,6 +52,8 @@ def pdf_rows(pdf_path: Path):
 
 @dataclass
 class PriceDoc:
+    """C2 [1.3]: lưu vùng công bố của từng tài liệu J1."""
+
     id: str
     title: str
     issuer: str
@@ -61,6 +63,7 @@ class PriceDoc:
     url: str | None = None
     file_sha256: str | None = None
     note: str | None = None
+    region: str | None = None
 
 
 @dataclass
@@ -74,15 +77,16 @@ class ImportSummary:
 
 
 def write_documents(cur, schema: str, docs: list[PriceDoc]) -> list[dict]:
-    """Ghi tài liệu + dòng giá nguyên văn (xoá dòng cũ của chính tài liệu đó)."""
+    """C2 [1.3]: ghi vùng và dòng giá nguyên văn của chính tài liệu đó."""
     out = []
     for d in docs:
         cur.execute(
-            f"""INSERT INTO {schema}.documents (id, kind, title, issuer, doc_no, issued_on, url, file_sha256, note)
-                VALUES (%s,'material_price',%s,%s,%s,%s,%s,%s,%s)
+            f"""INSERT INTO {schema}.documents (id, kind, title, issuer, doc_no, issued_on, url, file_sha256, note, region)
+                VALUES (%s,'material_price',%s,%s,%s,%s,%s,%s,%s,%s)
                 ON CONFLICT (id) DO UPDATE SET title=excluded.title, issuer=excluded.issuer, doc_no=excluded.doc_no,
-                  issued_on=excluded.issued_on, url=excluded.url, file_sha256=excluded.file_sha256, note=excluded.note""",
-            (d.id, d.title, d.issuer, d.doc_no, d.issued_on, d.url, d.file_sha256, d.note),
+                  issued_on=excluded.issued_on, url=excluded.url, file_sha256=excluded.file_sha256,
+                  note=excluded.note, region=excluded.region""",
+            (d.id, d.title, d.issuer, d.doc_no, d.issued_on, d.url, d.file_sha256, d.note, d.region),
         )
         cur.execute(f"DELETE FROM {schema}.published_prices WHERE document_id = %s", (d.id,))
         cur.executemany(
@@ -98,7 +102,7 @@ def write_documents(cur, schema: str, docs: list[PriceDoc]) -> list[dict]:
 
 def write_price_table(cur, schema: str, table: dict, published: dict[str, list[dict]], cfg: dict,
                       rule_documents=None) -> ImportSummary:
-    """Bảng giá `table` {id, region, period, as_of, note}: giá công bố theo `cfg.published_rules` (P10 / trung vị /
+    """C2 [1.3]: bảng giá `table` {id, region, period, as_of, note}: giá công bố theo `cfg.published_rules` (P10 / trung vị /
     P90, bỏ giá lệch > 4 lần) + giá tạm `cfg.provisional_prices` cho tài nguyên chưa có. `rule_documents(rule)` chọn
     tài liệu áp quy tắc (mặc định: rule["documents"] của cấu hình)."""
     pick_docs = rule_documents or (lambda rule: rule["documents"])
@@ -154,9 +158,13 @@ def write_price_table(cur, schema: str, table: dict, published: dict[str, list[d
     s.missing_resources = [m[0] for m in cur.execute(
         f"""SELECT DISTINCT nr.resource_id FROM {schema}.norm_resources nr
             JOIN {schema}.works w ON w.norm_code = nr.norm_code
-            WHERE NOT EXISTS (SELECT 1 FROM {schema}.prices p WHERE p.price_table_id = %s
-                              AND p.resource_id = nr.resource_id)
+            WHERE NOT EXISTS (
+                SELECT 1 FROM {schema}.prices p
+                JOIN {schema}.price_tables t ON t.id = p.price_table_id
+                WHERE p.resource_id = nr.resource_id AND t.region = %s
+                  AND (t.as_of, t.period) <= (%s::date, %s)
+            )
             ORDER BY 1""",
-        (table["id"],),
+        (table["region"], table["as_of"], table["period"]),
     ).fetchall()]
     return s
