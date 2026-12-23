@@ -17,6 +17,10 @@ class ProjectsRepository {
   Future<Result<Map<String, dynamic>>> get(String id) =>
       _api.get('/v1/projects/$id', (j) => j as Map<String, dynamic>);
 
+  Future<Result<Map<String,dynamic>>> priceRegion(String id, String? region) =>
+      _api.patch('/v1/projects/$id', region == null ? {'regionSource':'address'} : {'region':region},
+        (j)=>j as Map<String,dynamic>);
+
   /// B1: tạo dự án → gateway tự tạo lời mời cho khách.
   Future<Result<Project>> create({
     required String clientId,

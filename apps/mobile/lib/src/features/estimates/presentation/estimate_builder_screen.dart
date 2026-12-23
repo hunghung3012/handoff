@@ -1,23 +1,21 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../../../common/common.dart';
 import '../../../core/di/injector.dart';
 import '../../../core/result/result.dart';
-import '../../catalog/data/catalog_repository.dart';
-import '../../catalog/domain/material.dart';
-import '../../catalog/presentation/material_picker_screen.dart';
-import '../../../core/i18n/labels.dart';
 import '../../rooms/data/rooms_repository.dart';
 import '../../rooms/domain/room.dart';
 import '../data/estimates_repository.dart';
 import '../../assistant/domain/assistant.dart';
 import '../../assistant/presentation/assistant_chat_screen.dart' show openAssistantChat;
 
-import 'estimates_tab.dart' show surfaceLabel;
+import 'work_picker_screen.dart';
+import 'work_detail_sheet.dart';
+import 'work_labels.dart';
 
-/// C2 + D2 (thợ): màn lập dự toán mới — chọn công việc cho từng bề mặt của khu vực đã đo → estimator tính → lưu.
-/// Logic giữ nguyên bản Handoff (chỉ chuyển từ tab sang màn riêng, đầu trang kiểu app cũ).
-/// [assistantLines]: vật liệu chat AI đề xuất, chọn sẵn vào hạng mục khi mở. Lưu xong trả về dự toán vừa lưu.
+/// C2 + D2 [2.5]: lập dự toán theo khu vực và Việc chung. Khối lượng lấy từ số đo hoặc thợ nhập, tiền do estimator tính.
+/// [assistantLines]: vật liệu chat AI đề xuất, chọn sẵn khi mở. Lưu xong trả về dự toán vừa lưu.
 class EstimateBuilderScreen extends StatefulWidget {
   const EstimateBuilderScreen({super.key, required this.projectId, this.assistantLines});
   final String projectId;
@@ -30,231 +28,155 @@ class EstimateBuilderScreen extends StatefulWidget {
 class _EstimateBuilderScreenState extends State<EstimateBuilderScreen> {
   final _repo = getIt<EstimatesRepository>();
 
-  /// Khu vực đã đo + công việc + dự toán đã lưu + nhóm vật liệu: 4 request chạy song song, có cache.
-  late final _loader = AsyncLoader<_EstData>(
-    _fetch,
-    cacheKey: 'estimate-builder:${widget.projectId}',
+  late final _loader = AsyncLoader<List<Room>>(
+    () => getIt<RoomsRepository>().list(widget.projectId),
+    cacheKey: 'estimate-rooms:${widget.projectId}',
     cache: getIt<SwrCache>(),
     tasks: getIt<BackgroundTasks>(),
-    label: 'Tải dự toán',
+    label: 'Tải khu vực',
   );
-  List<Room> get _rooms => _loader.data?.rooms ?? const [];
-  List<Json> get _works => _loader.data?.works ?? const [];
-  final Map<String, EstimateSelection> _sel = {};
-
-  /// C1: nhóm vật liệu theo tài nguyên định mức (tên nhóm + khoảng giá để so sánh).
-  Map<String, MaterialCategory> get _catByResource => _loader.data?.cats ?? const {};
-
-  /// Kết quả tính thử của từng hạng mục (estimator): chi phí + chênh so với trung vị khi đã chọn vật liệu.
-  final Map<String, Json> _preview = {};
+  final _sel = <String, EstimateSelection>{};
+  final _preview = <String, Json>{};
   final _markup = [
-    TextEditingController(text: '10'),
-    TextEditingController(text: '8'),
-    TextEditingController(text: '10'),
+    for (final value in ['10', '8', '10']) TextEditingController(text: value),
   ];
-  bool _busy = false;
-
-  /// C4: tên phương án khi lưu.
   final _name = TextEditingController();
+  Timer? _timer;
+  int _revision = 0;
+  bool _busy = false, _calculating = false;
+  String? _error;
 
   @override
   void initState() {
     super.initState();
-    _load().then((_) {
-      if (mounted && widget.assistantLines != null) _applyAssistant(widget.assistantLines!);
-    });
+    _loader.addListener(_roomsReady);
+    _loader.load();
+  }
+
+  void _roomsReady() {
+    if (!mounted || _loader.data == null) return;
+    _loader.removeListener(_roomsReady);
+    setState(() {});
+    if (widget.assistantLines != null) _applyAssistant(widget.assistantLines!);
   }
 
   @override
   void dispose() {
-    _name.dispose();
+    _timer?.cancel();
+    for (final c in [..._markup, _name]) {
+      c.dispose();
+    }
     _loader.dispose();
     super.dispose();
   }
 
-  Future<Result<_EstData>> _fetch() async {
-    final (rooms, cat, cats) = await (
-      getIt<RoomsRepository>().list(widget.projectId),
-      _repo.catalog(widget.projectId),
-      getIt<CatalogRepository>().categories(),
-    ).wait;
-    final err = [rooms, cat].whereType<Err<Object?>>().firstOrNull;
-    if (err != null) return Err(err.error);
-    return Ok((
-      rooms: [
-        for (final r in (rooms as Ok<List<Room>>).value)
-          if (r.measurement?.areas != null) r,
-      ],
-      works: [for (final w in (cat as Ok<Json>).value['items'] as List) w as Json],
-      // Nhóm vật liệu lỗi thì chỉ mất phần chọn vật liệu, dự toán vẫn dùng được.
-      cats: {
-        if (cats case Ok(:final value))
-          for (final c in value)
-            if (c.resourceId != null) c.resourceId!: c,
-      },
-    ));
+  String? _measured(EstimateSelection s) {
+    final room = _loader.data?.where((r) => r.id == s.roomId).firstOrNull;
+    final key = const {'floor': 'floorM2', 'wall': 'wallNetM2', 'ceiling': 'ceilingM2'}[s.surface];
+    return key == null ? null : room?.measurement?.areas?[key]?.toString();
   }
 
-  Future<void> _load() => _loader.load();
-
-  String _key(String roomId, Json w) => '$roomId:${w['surface']}:${w['work']}';
-
-  String _qty(Room r, String surface) {
-    final a = r.measurement!.areas!;
-    return switch (surface) {
-          'floor' => a['floorM2'],
-          'ceiling' => a['ceilingM2'],
-          _ => a['wallNetM2'],
-        }
-        as String;
+  bool _valid(EstimateSelection s) {
+    final value = s.quantity ?? _measured(s) ?? '';
+    return RegExp(r'^(?:\d{1,6}(?:\.\d{1,3})?|1000000(?:\.0{1,3})?)$').hasMatch(value) &&
+        value.contains(RegExp('[1-9]'));
   }
 
-  Future<void> _override(EstimateSelection s, Json work) async {
-    final mats = [for (final m in work['materials'] as List) m as Json];
-    if (mats.isEmpty) return;
-    var mat = mats.first;
-    final c = [TextEditingController(), TextEditingController(), TextEditingController(), TextEditingController()];
-    void fill(Json m) {
-      final p = (s.overrides[m['id']] ?? m['price']) as Json?;
-      for (final (i, k) in const ['min', 'median', 'max'].indexed) {
-        c[i].text = '${p?[k] ?? ''}';
-      }
-      c[3].text = (s.overrides[m['id']]?['reason'] as String?) ?? '';
-    }
+  void _refresh() {
+    _timer?.cancel();
+    final revision = ++_revision;
+    final items = _sel.values.where(_valid).toList();
+    setState(() {
+      _preview.clear();
+      _error = null;
+      _calculating = items.isNotEmpty;
+    });
+    if (items.isEmpty) return;
+    _timer = Timer(const Duration(milliseconds: 500), () async {
+      final result = await _repo.preview(widget.projectId, items);
+      if (!mounted || revision != _revision) return;
+      setState(() {
+        _calculating = false;
+        result.when(
+          ok: (v) {
+            final lines = (v['lines'] as List).cast<Json>();
+            for (final (index, line) in lines.indexed) {
+              _preview[items[index].key] = line;
+            }
+          },
+          err: (e) => _error = e.message,
+        );
+      });
+    });
+  }
 
-    fill(mat);
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, set) => AlertDialog(
-          title: const Text('Ghi đè đơn giá vật liệu'),
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            spacing: UIConst.fieldGap,
-            children: [
-              DropdownButtonFormField<Json>(
-                initialValue: mat,
-                decoration: const InputDecoration(labelText: 'Vật liệu'),
-                items: [for (final m in mats) DropdownMenuItem(value: m, child: Text('${m['id']} (${m['unit']})'))],
-                onChanged: (m) => set(() {
-                  mat = m ?? mat;
-                  fill(mat);
-                }),
-              ),
-              for (final (i, l) in const ['Thấp nhất', 'Trung bình', 'Cao nhất'].indexed)
-                TextField(
-                  controller: c[i],
-                  keyboardType: TextInputType.number,
-                  decoration: InputDecoration(labelText: '$l (đ/${mat['unit']})'),
-                ),
-              TextField(
-                controller: c[3],
-                decoration: const InputDecoration(labelText: 'Lý do (bắt buộc)'),
-              ),
-            ],
-          ),
-          actions: [
-            TextButton(
-              onPressed: () {
-                s.overrides.remove(mat['id']);
-                Navigator.pop(ctx, true);
-              },
-              child: const Text('Bỏ ghi đè'),
-            ),
-            FilledButton(
-              onPressed: () {
-                final v = [for (final x in c.take(3)) int.tryParse(x.text.replaceAll(RegExp(r'[.\s,]'), ''))];
-                if (v.contains(null) || c[3].text.trim().isEmpty) return;
-                s.overrides[mat['id'] as String] = {
-                  'min': v[0],
-                  'median': v[1],
-                  'max': v[2],
-                  'reason': c[3].text.trim(),
-                };
-                s.materials.remove(mat['id']); // ghi đè giá thay cho sản phẩm đã chọn
-                Navigator.pop(ctx, true);
-              },
-              child: const Text('Lưu'),
-            ),
-          ],
-        ),
+  Future<void> _pick(Room? room) async {
+    final picked = await Navigator.push<List<EstimateSelection>>(
+      context,
+      MaterialPageRoute(
+        builder: (_) => WorkPickerScreen(projectId: widget.projectId, roomId: room?.id, existing: _sel.keys.toSet()),
       ),
     );
-    if (ok == true) setState(() {});
-  }
-
-  /// C1: chọn sản phẩm cho 1 vật liệu của hạng mục → tính thử ngay (estimator) để thấy chi phí + chênh.
-  Future<void> _chooseMaterial(String key, EstimateSelection s, String resourceId, Room room) async {
-    final cat = _catByResource[resourceId];
-    final m = await pickMaterial(
-      context,
-      resourceId: resourceId,
-      title: '${room.name} · ${surfaceLabel[s.surface]} · ${cat?.name ?? resourceId}',
-      current: s.materials[resourceId],
-    );
-    if (m == null || !mounted) return;
-    setState(() {
-      s.materials[resourceId] = m;
-      s.overrides.remove(resourceId);
-    });
-    await _previewOf(key, s);
-  }
-
-  Future<void> _clearMaterial(String key, EstimateSelection s, String resourceId) async {
-    setState(() => s.materials.remove(resourceId));
-    await _previewOf(key, s);
-  }
-
-  Future<void> _previewOf(String key, EstimateSelection s) async {
-    if (s.materials.isEmpty) {
-      setState(() => _preview.remove(key));
-      return;
+    if (!mounted || picked == null) return;
+    for (final s in picked) {
+      _sel.putIfAbsent(s.key, () => s);
     }
-    final r = await getIt<BackgroundTasks>().run(
-      'Tính lại hạng mục',
-      (_) => _repo.preview(widget.projectId, [s]),
-      silent: true,
-    );
-    if (!mounted) return;
-    r.when(
-      ok: (v) => setState(() => _preview[key] = (v['lines'] as List).first as Json),
-      err: (e) {
-        setState(() => _preview.remove(key));
-        context.toast(e.message);
-      },
-    );
+    _refresh();
   }
 
-  /// C5: mở chat AI gợi ý vật liệu; "Áp vào dự toán" → chọn sẵn hạng mục + vật liệu (thợ vẫn bấm Tính dự toán).
   Future<void> _openAssistant() async {
     final lines = await openAssistantChat(context, widget.projectId);
-    if (lines == null || !mounted) return;
-    await _applyAssistant(lines);
+    if (mounted && lines != null) await _applyAssistant(lines);
   }
 
+  /// Các khoá cũ như tile cần tra mã định mức. Proposal cũ có thể còn dùng mã đại diện.
   Future<void> _applyAssistant(List<ProposalLine> lines) async {
-    final measured = {for (final r in _rooms) r.id};
-    var applied = 0;
-    final keys = <String>{};
-    setState(() {
+    setState(() => _busy = true);
+    try {
+      final legacy = <String, String>{};
+      if (lines.any((l) => !l.work.contains('.'))) {
+        final catalog = await _repo.catalog(widget.projectId);
+        if (!mounted) return;
+        if (catalog case Err(:final error)) return context.toast(error.message);
+        for (final w in (catalog as Ok<Json>).value['items'] as List) {
+          legacy["${w['surface']}:${w['work']}"] = w['normCode'];
+        }
+      }
+      String code(ProposalLine l) => legacy['${l.surface}:${l.work}'] ?? l.work;
+      final details = <String, Json>{};
+      final codes = lines.map(code).toSet();
+      final results = await Future.wait([for (final c in codes) _repo.workDetail(widget.projectId, c)]);
+      if (!mounted) return;
+      for (final (i, r) in results.indexed) {
+        if (r case Err(:final error)) return context.toast(error.message);
+        details[codes.elementAt(i)] = (r as Ok<Json>).value;
+      }
+      var applied = 0;
       for (final l in lines) {
         final m = l.material;
-        if (m == null || !measured.contains(l.roomId)) continue;
-        final k = '${l.roomId}:${l.surface}:${l.work}';
-        final s = _sel[k] ??= EstimateSelection(roomId: l.roomId, surface: l.surface, work: l.work);
-        s.materials[l.resourceId] = m;
-        s.overrides.remove(l.resourceId);
-        keys.add(k);
+        if (m == null || !_loader.data!.any((r) => r.id == l.roomId)) continue;
+        final item = details[code(l)]!;
+        final rows = (item['resources'] as List).cast<Json>().where((r) => r['categoryId'] == m.categoryId);
+        final resource = rows.where((r) => r['id'] == l.resourceId).firstOrNull ?? rows.firstOrNull;
+        if (resource == null) continue;
+        final id = resource['id'] as String;
+        final choice = EstimateSelection(
+          roomId: l.roomId,
+          surface: l.surface,
+          work: l.work,
+          label: unitLabel(item['label']),
+          code: code(l),
+          unit: item['unit'],
+        );
+        final s = _sel.putIfAbsent(choice.key, () => choice);
+        s.materials[id] = m;
+        s.overrides.remove(id);
         applied++;
       }
-    });
-    context.toast(
-      applied == lines.length
-          ? 'Đã chọn $applied vật liệu vào dự toán, kiểm tra rồi bấm Tính dự toán'
-          : 'Đã chọn $applied/${lines.length} vật liệu (khu vực chưa có số đo xác nhận bị bỏ qua)',
-    );
-    for (final k in keys) {
-      await _previewOf(k, _sel[k]!);
+      _refresh();
+      context.toast('Đã chọn $applied/${lines.length} vật liệu. Kiểm tra trước khi lưu.');
+    } finally {
+      if (mounted) setState(() => _busy = false);
     }
   }
 
@@ -291,30 +213,23 @@ class _EstimateBuilderScreenState extends State<EstimateBuilderScreen> {
           height: 35,
           buttonType: ButtonType.outline,
           prefixIcon: const Icon(Icons.auto_awesome, size: 18, color: ColorName.primary),
-          onPressed: _openAssistant,
+          onPressed: _busy || _loader.data == null ? null : _openAssistant,
         ),
       ],
     ),
     body: AsyncView(
       loader: _loader,
       skeleton: const SkeletonList.cards(count: 2, lines: 5),
-      builder: (_, _) => ListView(
-        padding: const EdgeInsets.all(12),
-        children: [
-          if (_rooms.isEmpty)
-            const ListTile(title: Text('Chưa có ${L.areaLower} nào có số đo đã xác nhận (tab ${L.area}).')),
-          for (final r in _rooms)
-            Card(
-              color: Colors.white,
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  ListTile(title: Text(r.name), subtitle: Text(r.measurement!.dims)),
-                  for (final w in _works) _workRow(r, w),
-                ],
-              ),
-            ),
-          if (_rooms.isNotEmpty) ...[
+
+      builder: (_, rooms) => AbsorbPointer(
+        absorbing: _busy,
+        child: ListView(
+          padding: const EdgeInsets.all(12),
+          children: [
+            for (final room in rooms) _card(room),
+            _card(null),
+            if (_calculating) const LinearProgressIndicator(),
+            if (_error != null) ...[Text(_error!), TextButton(onPressed: _refresh, child: const Text('Thử lại'))],
             const SizedBox(height: 8),
             Row(
               children: [
@@ -331,6 +246,7 @@ class _EstimateBuilderScreenState extends State<EstimateBuilderScreen> {
             ),
             const SizedBox(height: UIConst.fieldGap),
             TextField(
+              maxLength: 60,
               controller: _name,
               decoration: const InputDecoration(labelText: 'Tên phương án (tuỳ chọn, vd. Cơ bản, Cao cấp)'),
             ),
@@ -339,112 +255,97 @@ class _EstimateBuilderScreenState extends State<EstimateBuilderScreen> {
               key: const Key('calc-estimate'),
               title: _busy ? 'Đang tính…' : 'Tính và lưu dự toán (${_sel.length} hạng mục)',
               isLoading: _busy,
-              isButtonDisabled: _sel.isEmpty,
-              onPressed: _sel.isEmpty || _busy ? null : _calc,
+              isButtonDisabled: !_canSave,
+              onPressed: _canSave ? _calc : null,
             ),
           ],
-        ],
+        ),
       ),
     ),
   );
 
-  Widget _workRow(Room r, Json w) {
-    final k = _key(r.id, w);
-    final s = _sel[k];
-    final resources = [
-      for (final m in w['materials'] as List)
-        if (_catByResource.containsKey((m as Json)['id'])) m['id'] as String,
-    ];
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
+  bool get _canSave => !_busy && _sel.isNotEmpty && _sel.values.every(_valid);
+
+  Widget _card(Room? room) => Card(
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        _workCheck(r, w, k, s),
-        if (s != null)
-          for (final rid in resources) _materialRow(k, s, rid, r),
-        if (s != null && _preview[k] != null)
-          Padding(
-            padding: const EdgeInsets.fromLTRB(56, 0, 16, 8),
-            child: Text(
-              'Chi phí trực tiếp hạng mục (tính thử): ${vnd((_preview[k]!['directCost'] as Json)['median'] as num)}',
-              style: Theme.of(context).textTheme.bodySmall?.copyWith(fontWeight: FontWeight.w600),
-            ),
-          ),
+        ListTile(
+          title: Text(room?.name ?? 'Việc chung', style: Theme.of(context).textTheme.titleMedium),
+          subtitle: room == null
+              ? null
+              : Text(room.measurement?.areas == null ? 'Chưa có số đo, nhập tay' : room.measurement!.dims),
+        ),
+        for (final s in _sel.values.where((s) => s.roomId == room?.id)) _line(s),
+        TextButton.icon(
+          key: Key('add-${room?.id ?? "chung"}'),
+          onPressed: () => _pick(room),
+          icon: const Icon(Icons.add),
+          label: const Text('Thêm việc'),
+        ),
       ],
-    );
-  }
+    ),
+  );
 
-  /// Dòng "Gạch lát nền: [sản phẩm đã chọn | giá nhóm]" + nút chọn / bỏ chọn; chênh so với trung vị từ estimator.
-  Widget _materialRow(String k, EstimateSelection s, String rid, Room r) {
-    final cat = _catByResource[rid]!;
-    final chosen = s.materials[rid];
-    final g = cat.groupPrice;
-    final res = (_preview[k]?['resources'] as List?)?.cast<Json>().where((x) => x['id'] == rid).firstOrNull;
-    final diff = (res?['material'] as Json?)?['diffVsMedian'] as num?;
-    final t = Theme.of(context).textTheme.bodySmall;
+  Widget _line(EstimateSelection s) {
+    final preview = _preview[s.key];
+    final values = (preview?['resources'] as List? ?? []).cast<Json>();
+    final measured = _measured(s);
     return Padding(
-      padding: const EdgeInsets.only(left: 40),
-      child: ListTile(
-        dense: true,
-        leading: Icon(
-          chosen == null ? Icons.inventory_2_outlined : Icons.check_circle,
-          size: 20,
-          color: chosen == null ? null : Colors.green,
-        ),
-        title: Text(
-          '${cat.name}: ${chosen?.name ?? 'chưa chọn (dùng khoảng giá nhóm)'}',
-          maxLines: 2,
-          overflow: TextOverflow.ellipsis,
-        ),
-        subtitle: Text(
-          chosen == null
-              ? (g == null ? '' : 'Trung vị nhóm ${vnd(g.median)}/${cat.unit} (thấp ${vnd(g.min)} – cao ${vnd(g.max)})')
-              : '${vnd(chosen.unitPrice)}/${chosen.unit} · ${chosen.sourceLabel}'
-                    '${g == null ? '' : ' · trung vị nhóm ${vnd(g.median)}'}'
-                    '${diff == null ? '' : ' · chênh ${diff >= 0 ? '+' : ''}${vnd(diff)}'}',
-          style: t,
-        ),
-        trailing: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            TextButton(
-              key: Key('choose-$k-$rid'),
-              onPressed: () => _chooseMaterial(k, s, rid, r),
-              child: Text(chosen == null ? 'Chọn vật liệu' : 'Đổi'),
-            ),
-            if (chosen != null)
+      key: ValueKey(s.key),
+      padding: const EdgeInsets.symmetric(horizontal: 12),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Divider(),
+          Row(
+            children: [
+              Expanded(child: Text(s.roomId == null ? s.label : '${surfaceLabel[s.surface]} · ${s.label}')),
               IconButton(
-                tooltip: 'Bỏ chọn',
-                icon: const Icon(Icons.close, size: 18),
-                onPressed: () => _clearMaterial(k, s, rid),
+                tooltip: 'Bỏ việc',
+                icon: const Icon(Icons.close),
+                onPressed: () {
+                  _sel.remove(s.key);
+                  _refresh();
+                },
               ),
+            ],
+          ),
+          TextFormField(
+            key: Key('qty-${s.key}'),
+            initialValue: s.quantity ?? measured,
+            keyboardType: const TextInputType.numberWithOptions(decimal: true),
+            decoration: InputDecoration(
+              labelText: 'Khối lượng',
+              suffixText: unitLabel(s.unit),
+              errorText: _valid(s) ? null : 'Nhập số dương ≤ 1.000.000, tối đa 3 số lẻ',
+            ),
+            onChanged: (v) {
+              final qty = v.trim().replaceAll(',', '.').replaceFirst(RegExp(r'^0+(?=[0-9])'), '');
+              // Dù bằng diện tích cũ, khối lượng do thợ nhập là một lựa chọn thủ công.
+              s.quantity = qty;
+              _refresh();
+            },
+          ),
+          for (final entry in s.materials.entries) ...[
+            Text(entry.value.name),
+            for (final r in values.where((r) => r['id'] == entry.key))
+              if (r['material']?['diffVsMedian'] != null)
+                Text("Chênh với giá giữa ${vnd(r['material']['diffVsMedian'])}"),
           ],
-        ),
+          Wrap(
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              if (preview != null) Text("Tạm tính ${vnd(preview['directCost']['median'])}"),
+              if (_calculating && _valid(s)) const Text('Đang tính…'),
+              TextButton(
+                onPressed: () => showWorkDetail(context, widget.projectId, s.code, selection: s, onChanged: _refresh),
+                child: const Text('Chi tiết và sửa giá'),
+              ),
+            ],
+          ),
+        ],
       ),
-    );
-  }
-
-  Widget _workCheck(Room r, Json w, String k, EstimateSelection? s) {
-    return CheckboxListTile(
-      dense: true,
-      value: s != null,
-      onChanged: (v) => setState(() {
-        if (v == true) {
-          _sel[k] = EstimateSelection(roomId: r.id, surface: w['surface'] as String, work: w['work'] as String);
-        } else {
-          _sel.remove(k);
-          _preview.remove(k);
-        }
-      }),
-      title: Text('${surfaceLabel[w['surface']]}: ${w['normName']}'),
-      subtitle: Text(
-        '${_qty(r, w['surface'] as String)} ${w['unit']}'
-        '${s != null && s.overrides.isNotEmpty ? ' · ghi đè giá: ${s.overrides.keys.join(', ')}' : ''}',
-      ),
-      secondary: s == null
-          ? null
-          : IconButton(tooltip: 'Ghi đè giá', icon: const Icon(Icons.edit_note), onPressed: () => _override(s, w)),
     );
   }
 }
-
-typedef _EstData = ({List<Room> rooms, List<Json> works, Map<String, MaterialCategory> cats});

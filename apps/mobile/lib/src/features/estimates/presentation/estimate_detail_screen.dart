@@ -6,7 +6,8 @@ import '../../../common/common.dart';
 import '../../../core/di/injector.dart';
 import '../../catalog/data/catalog_repository.dart';
 import '../data/estimates_repository.dart';
-import 'estimates_tab.dart' show surfaceLabel;
+import 'work_labels.dart';
+import 'work_detail_sheet.dart' show PriceBadge;
 
 /// Mức giá của estimator (D2): thấp / trung vị / cao.
 const tierLabel = {'min': 'Thấp', 'median': 'Trung bình', 'max': 'Cao'};
@@ -71,6 +72,7 @@ class _EstimateDetailScreenState extends State<EstimateDetailScreen> {
 
   String _resourceName(Json r) =>
       ((r['material'] as Json?)?['name'] as String?) ??
+      r['name'] as String? ??
       _resourceNames[r['id']] ??
       _kindLabel[r['kind']] ??
       '${r['id']}';
@@ -85,6 +87,7 @@ class _EstimateDetailScreenState extends State<EstimateDetailScreen> {
   Widget build(BuildContext context) {
     final e = widget.estimate;
     final name = (e['name'] as String?) ?? 'Dự toán ${DateTime.tryParse('${e['createdAt']}').localized}';
+    final lines = _lines;
     final warnings = [for (final w in (_result['warnings'] as List? ?? const [])) '$w'];
     return Scaffold(
       backgroundColor: Colors.white,
@@ -118,68 +121,80 @@ class _EstimateDetailScreenState extends State<EstimateDetailScreen> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Padding(
-              padding: EdgeInsets.symmetric(
-                horizontal: UIConst.horizontalPadding.w,
-                vertical: UIConst.verticalPadding.h,
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  AppText(
-                    name,
-                    fontSize: 26,
-                    fontWeight: FontWeight.w700,
-                    textColor: ColorName.black07,
-                    textAlign: TextAlign.left,
-                    maxLines: 2,
-                  ),
-                  SizedBox(height: 4.h),
-                  AppText(
-                    [
-                      ?widget.location,
-                      'Đơn giá ${_result['region'] ?? ''} ${_result['period'] ?? ''}'.trim(),
-                    ].join(' · '),
-                    fontSize: 13,
-                    textColor: ColorName.gray55,
-                    textAlign: TextAlign.left,
-                    maxLines: 2,
-                  ),
-                  for (final w in warnings)
-                    AppText(
-                      '⚠ $w',
-                      fontSize: 12,
-                      textColor: Colors.orange.shade800,
-                      textAlign: TextAlign.left,
-                      maxLines: 3,
-                      padding: EdgeInsets.only(top: 6.h),
-                    ),
-                  SizedBox(height: 12.h),
-                  const Divider(color: ColorName.whiteEE, height: 1),
-                ],
-              ),
-            ),
             Expanded(
-              child: ListView.builder(
-                padding: EdgeInsets.symmetric(horizontal: 20.w),
-                itemCount: _lines.length,
-                itemBuilder: (_, i) => _CategoryCard(
-                  key: Key('category-$i'),
-                  title:
-                      '${_lines[i]['room']} · ${surfaceLabel[_lines[i]['surface']] ?? _lines[i]['surface']} · ${_lines[i]['label'] ?? _lines[i]['normName']}',
-                  subtitle: '${_lines[i]['quantity']} ${_lines[i]['unit']}',
-                  total: _vnd(_m(_lines[i]['directCost'])),
-                  expanded: _expanded.contains(i),
-                  onTap: () => setState(() => _expanded.contains(i) ? _expanded.remove(i) : _expanded.add(i)),
-                  items: [
-                    for (final r in (_lines[i]['resources'] as List? ?? const []).cast<Json>())
-                      _ItemCard(
-                        name: _resourceName(r),
-                        detail: '${r['quantity']} ${r['unit']} x ${_vnd(_m(r['unitPrice']))}',
-                        total: _vnd(_m(r['cost'])),
+              child: CustomScrollView(
+                slivers: [
+                  SliverToBoxAdapter(
+                    child: Padding(
+                      padding: EdgeInsets.symmetric(
+                        horizontal: UIConst.horizontalPadding.w,
+                        vertical: UIConst.verticalPadding.h,
                       ),
-                  ],
-                ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          AppText(
+                            name,
+                            fontSize: 26,
+                            fontWeight: FontWeight.w700,
+                            textColor: ColorName.black07,
+                            textAlign: TextAlign.left,
+                            maxLines: 2,
+                          ),
+                          SizedBox(height: 4.h),
+                          AppText(
+                            [
+                              ?widget.location,
+                              'Đơn giá ${_result['region'] ?? ''} ${_result['period'] ?? ''}'.trim(),
+                            ].join(' · '),
+                            fontSize: 13,
+                            textColor: ColorName.gray55,
+                            textAlign: TextAlign.left,
+                            maxLines: 2,
+                          ),
+                          for (final w in warnings)
+                            AppText(
+                              '⚠ $w',
+                              fontSize: 12,
+                              textColor: Colors.orange.shade800,
+                              textAlign: TextAlign.left,
+                              maxLines: null,
+                              padding: EdgeInsets.only(top: 6.h),
+                            ),
+                          SizedBox(height: 12.h),
+                          const Divider(color: ColorName.whiteEE, height: 1),
+                        ],
+                      ),
+                    ),
+                  ),
+                  SliverPadding(
+                    padding: EdgeInsets.symmetric(horizontal: 20.w),
+                    sliver: SliverList.builder(
+                      itemCount: lines.length,
+                      itemBuilder: (_, i) => _CategoryCard(
+                        key: Key('category-$i'),
+                        title: workTitle(
+                          lines[i]['room'],
+                          lines[i]['surface'],
+                          lines[i]['label'] ?? lines[i]['normName'],
+                        ),
+                        subtitle: '${lines[i]['quantity']} ${unitLabel(lines[i]['unit'])}',
+                        total: _vnd(_m(lines[i]['directCost'])),
+                        expanded: _expanded.contains(i),
+                        onTap: () => setState(() => _expanded.contains(i) ? _expanded.remove(i) : _expanded.add(i)),
+                        items: [
+                          for (final r in (lines[i]['resources'] as List? ?? const []).cast<Json>())
+                            _ItemCard(
+                              name: _resourceName(r),
+                              resource: r,
+                              detail: '${r['quantity']} ${unitLabel(r['unit'])} x ${_vnd(_m(r['unitPrice']))}',
+                              total: _vnd(_m(r['cost'])),
+                            ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ],
               ),
             ),
             _Footer(
@@ -285,7 +300,8 @@ class _CategoryCard extends StatelessWidget {
 
 /// Dòng vật liệu / nhân công trong nhóm (app cũ: ItemCard, nền xám nhạt).
 class _ItemCard extends StatelessWidget {
-  const _ItemCard({required this.name, required this.detail, required this.total});
+  const _ItemCard({required this.name, required this.detail, required this.total, required this.resource});
+  final Json resource;
   final String name;
   final String detail;
   final String total;
@@ -312,6 +328,8 @@ class _ItemCard extends StatelessWidget {
               ),
               SizedBox(height: 2.h),
               AppText(detail, fontSize: 12, textColor: ColorName.gray55, textAlign: TextAlign.left),
+              if (resource['priceBasis'] != null) PriceBadge(resource['priceBasis'], city: resource['borrowedFrom']),
+              if (resource['priceNote'] != null) Text(resource['priceNote']),
             ],
           ),
         ),

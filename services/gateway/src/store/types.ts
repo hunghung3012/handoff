@@ -105,6 +105,7 @@ export interface Project {
   /** Vị trí công trình trên bản đồ (kiểu địa điểm dùng chung, ADR-0008). */
   location?: Place;
   region: string;
+  regionSource: 'address' | 'manual';
   status: ProjectStatus;
   rooms: Room[];
   /** Có khi báo giá được duyệt (E5). Cộng phát sinh do estimator tính (F3). */
@@ -195,6 +196,8 @@ export interface Measurement {
 }
 
 export type Surface = 'floor' | 'wall' | 'ceiling';
+/** C2 [2.3]: other chỉ dành cho việc nhập tay, không phải bề mặt ảnh hay chat. */
+export type WorkSurface = Surface | 'other';
 
 export interface Money3 {
   min: number;
@@ -208,21 +211,32 @@ export interface PriceOverride extends Money3 {
 }
 
 export interface EstimateItem {
-  roomId: string;
-  surface: Surface;
+  roomId?: string;
+  surface: WorkSurface;
+  quantitySource?: 'measured' | 'manual';
   work: string;
   priceOverrides: Record<string, PriceOverride>;
   /** C1: tài nguyên → vật liệu đã chọn (bản cũ không có). */
   materials?: Record<string, { materialId: string } | { contractorMaterialId: string }>;
 }
 
-/** Kết quả /quote/calc (đã camelCase). Tiền: số nguyên đồng, do estimator tính. */
+/** D2 [2.3]: thông tin nội bộ cho thợ, có thể thiếu ở dự toán cũ. */
+export interface EstimatedResource {
+  id: string;
+  name: string;
+  lines: string[];
+  unit: string;
+  unitPrice: number;
+}
+
+/** D2 [2.3]: kết quả /quote/calc (đã camelCase). Tiền do estimator tính. */
 export interface CalcResult {
   region: string;
   period: string;
+  estimatedResources?: EstimatedResource[];
   lines: {
     room: string;
-    surface: Surface;
+    surface: WorkSurface;
     work: string;
     normCode: string;
     normName: string;
@@ -230,7 +244,13 @@ export interface CalcResult {
     label?: string;
     quantity: string;
     unit: string;
-    resources: unknown[];
+    resources: {
+      id: string;
+      priceBasis?: 'published' | 'borrowed' | 'nearest' | 'computed' | 'reference' | 'estimated' | 'provisional' | 'catalog' | 'contractor';
+      borrowedFrom?: string | null;
+      priceNote?: string | null;
+      [key: string]: unknown;
+    }[];
     directCost: Money3;
   }[];
   totals: { direct: Money3; overhead: Money3; profit: Money3; preTax: Money3; vat: Money3; total: Money3 };
@@ -245,7 +265,7 @@ export interface Estimate {
   projectId: string;
   /** C4: tên phương án (vd. Cơ bản, Cao cấp) để so sánh. */
   name?: string;
-  items: (EstimateItem & { roomName: string; quantity: string; measurementId: string })[];
+  items: (EstimateItem & { roomName: string; quantity: string; measurementId?: string })[];
   markup: { overheadPct: number; profitPct: number; vatPct: number };
   result: CalcResult;
   createdBy: string;
@@ -305,7 +325,7 @@ export interface QuoteLineMaterial {
 
 export interface QuoteLine {
   room: string;
-  surface: Surface;
+  surface: WorkSurface;
   work: string;
   normCode: string;
   normName: string;
@@ -407,7 +427,7 @@ export interface ChangeOrderLine {
   changeType: 'add' | 'remove';
   roomId?: string;
   room: string;
-  surface: Surface;
+  surface: WorkSurface;
   work: string;
   quantity: string;
   priceOverrides: Record<string, PriceOverride>;
@@ -545,6 +565,14 @@ export interface SavedShop {
   updatedAt?: string;
 }
 
+/** C8: từ khoá thợ đã tìm ở Thị trường. Không lưu giá. */
+export interface MarketSearch {
+  id: string;
+  contractorId: string;
+  query: string;
+  searchedAt: string;
+}
+
 export interface ContractorMaterial {
   id: string;
   contractorId: string;
@@ -570,7 +598,7 @@ export interface ContractorMaterial {
   priceSource?: MaterialPriceSource;
   priceRef?: string;
   /** Vật liệu vào bằng cách nào + lô import (số 13). */
-  source?: 'manual' | 'template' | 'ai';
+  source?: 'manual' | 'template' | 'ai' | 'market';
   importBatchId?: string;
   createdAt: string;
   updatedAt?: string;
@@ -589,7 +617,7 @@ export interface MaterialPriceEntry {
   quotedAt?: string;
   supplier?: string;
   /** Giá vào bằng cách nào. */
-  via: 'manual' | 'template' | 'ai' | 'catalog';
+  via: 'manual' | 'template' | 'ai' | 'catalog' | 'market';
   importBatchId?: string;
   createdAt: string;
 }
@@ -761,6 +789,7 @@ export type AssistantStage = 'gather' | 'review' | 'offer_image' | 'done';
 
 /** C5: 1 dòng vật liệu đề xuất (khu vực · bề mặt · công việc · tài nguyên định mức → sản phẩm). Không có tiền. */
 export interface ProposalItem {
+  categoryId?: string;
   roomId: string;
   surface: Surface;
   work: string;

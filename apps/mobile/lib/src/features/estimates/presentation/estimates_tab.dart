@@ -15,7 +15,7 @@ import 'compare_screen.dart';
 import 'estimate_builder_screen.dart';
 import 'estimate_detail_screen.dart';
 
-const surfaceLabel = {'floor': 'Sàn', 'wall': 'Tường', 'ceiling': 'Trần'};
+export 'work_labels.dart' show surfaceLabel;
 
 /// Tab Dự toán (thợ), giao diện app cũ: thẻ từng dự toán đã lưu (phương án) + nút "Chuyển thành báo giá";
 /// chạm thẻ → màn hạng mục. Lập dự toán mới (chọn công việc theo bề mặt, logic Handoff) hoặc bắt đầu từ chat AI.

@@ -31,7 +31,7 @@ export const ChangeOrderBody = z.object({
         changeType: z.enum(['add', 'remove']),
         roomId: z.string().optional(),
         room: z.string().trim().max(80).optional(),
-        surface: z.enum(['floor', 'wall', 'ceiling']),
+        surface: z.enum(['floor', 'wall', 'ceiling', 'other']),
         work: z.string().min(1),
         quantity: Meters,
         priceOverrides: z.record(z.string(), PriceOverrideBody).default({}),
@@ -221,6 +221,7 @@ export function changeOrdersService(deps: Deps) {
           .sort((a, b) => b.seq - a.seq)
           .map(async (c) => ({
             ...c,
+            ...(user.role === 'client' ? { warnings: [] } : {}),
             photos: await photos.views(c.photoIds ?? []),
             ...(c.kind === 'manual' && c.exportedAt && c.transferRequestId
               ? { payment: await paymentFor(p.id, c.transferRequestId) }
@@ -289,8 +290,8 @@ export function changeOrdersService(deps: Deps) {
           respondedAt: new Date().toISOString(),
           clientNote: body.note,
         });
-        if (to !== 'approved') return done;
-        return (await applyApproved(s, p, done)).order;
+        const order = to === 'approved' ? (await applyApproved(s, p, done)).order : done;
+        return { ...order, warnings: [] };
       });
     },
   };

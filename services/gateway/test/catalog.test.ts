@@ -25,7 +25,7 @@ describe('C1: danh mục vật liệu', () => {
     const spy = await testApp({ python: { materials: async (qs) => (sentQs.push(qs), { total: 0, items: [] }) } });
     await spy.inject({ url: '/v1/catalog/materials?q=gạch&resourceId=tile_floor&page=3&pageSize=10&selectable=true', headers: THO });
     expect(Object.fromEntries(new URLSearchParams(sentQs[0]))).toMatchObject({
-      q: 'gạch', resource_id: 'tile_floor', offset: '20', limit: '10', selectable: 'true', region: 'ha-noi',
+      q: 'gạch', resource_id: 'tile_floor', offset: '20', limit: '10', selectable: 'true', region: 'da-nang',
     });
     expect((await app.inject({ url: '/v1/catalog/materials?pageSize=500', headers: THO })).statusCode).toBe(400);
 

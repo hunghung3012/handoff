@@ -1,7 +1,7 @@
 import type { FastifyInstance } from 'fastify';
 import type { Deps } from '../../deps.js';
 import { requireUser } from '../../shared/auth.js';
-import { CompareEstimatesBody, CreateEstimateBody, RenameEstimateBody } from './estimates.schema.js';
+import { CompareEstimatesBody, CreateEstimateBody, RenameEstimateBody, WorkCode, WorkItemsQuery } from './estimates.schema.js';
 import { estimatesService } from './estimates.service.js';
 
 type P = { Params: { id: string } };
@@ -18,6 +18,14 @@ export async function estimatesRoutes(app: FastifyInstance, deps: Deps) {
 
   app.get<P>('/v1/projects/:id/catalog/works', async (req) =>
     svc.catalog(requireUser(req, 'contractor'), req.params.id),
+  );
+
+  /** C2 [2.3]: tìm việc và xem hao phí theo khu vực giá của dự án thợ sở hữu. */
+  app.get<P>('/v1/projects/:id/catalog/work-items', async (req) =>
+    svc.workItems(requireUser(req, 'contractor'), req.params.id, WorkItemsQuery.parse(req.query)),
+  );
+  app.get<{ Params: { id: string; code: string } }>('/v1/projects/:id/catalog/work-items/:code', async (req) =>
+    svc.workItem(requireUser(req, 'contractor'), req.params.id, WorkCode.parse(req.params.code)),
   );
 
   /** C1: tính thử (không lưu), cùng body với tạo dự toán. */

@@ -15,7 +15,8 @@ REPO_ROOT = Path(__file__).resolve().parents[3]
 SAMPLES_DIR = REPO_ROOT / "data" / "samples" / "material-import"
 SCRIPT_PATH = Path(__file__).resolve().parents[1] / "scripts" / "make_import_samples.py"
 _CATALOG_CFG = json.loads((REPO_ROOT / "data" / "catalog" / "catalog.json").read_text(encoding="utf-8"))
-CATS = [CategoryRef(id=c["id"], name=c["name"], unit=c["unit"]) for c in _CATALOG_CFG["material_categories"]]
+CATS = [CategoryRef(id=c["id"], name=c["name"], unit=c["unit"]) for c in _CATALOG_CFG["material_categories"]
+        if not c.get("keep_unit")]
 
 TEMPLATE_OK_CASES: list[tuple[str, int]] = [
     ("T01-dung-mau-day-du.xlsx", 10),

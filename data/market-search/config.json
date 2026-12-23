@@ -1,0 +1,35 @@
+{
+  "version": 1,
+  "groups": [
+    {"id": "gach", "label": "Gạch", "query": "gạch ốp lát 60x60 Viglacera"},
+    {"id": "son", "label": "Sơn", "query": "sơn Dulux nội thất 18L"},
+    {"id": "keo", "label": "Keo", "query": "keo dán gạch Weber 25kg"},
+    {"id": "san-go", "label": "Sàn gỗ", "query": "sàn gỗ công nghiệp 12mm"}
+  ],
+  "marketplaces": [
+    {"id": "shopee", "label": "Shopee", "match": ["shopee"], "filter": true},
+    {"id": "lazada", "label": "Lazada", "match": ["lazada"], "filter": true},
+    {"id": "tiki", "label": "Tiki", "match": ["tiki"], "filter": false},
+    {"id": "tiktok", "label": "TikTok Shop", "match": ["tiktok"], "filter": false},
+    {"id": "sendo", "label": "Sendo", "match": ["sendo"], "filter": false}
+  ],
+  "categories": [
+    {"match": "keo dan gach|vua dan gach", "category": "keo-dan-gach"},
+    {"match": "bot (ba|tret)", "category": "bot-ba-noi-that"},
+    {"match": "chong tham", "category": "chong-tham"},
+    {"match": "son lot.*ngoai that|ngoai that.*son lot", "category": "son-lot-ngoai-that"},
+    {"match": "son lot", "category": "son-lot-noi-that"},
+    {"match": "\\bson\\b.*ngoai that", "category": "son-ngoai-that"},
+    {"match": "\\bson\\b.*(noi that|trong nha)", "category": "son-noi-that"},
+    {"match": "\\bson\\b", "category": "son-khac"},
+    {"match": "tam.*thach cao", "category": "tam-thach-cao"},
+    {"match": "xi mang.*pc", "category": "xi-mang"},
+    {"match": "^(?!.*(tam|dan tuong)).*gach.*op tuong", "category": "gach-op-tuong"},
+    {"match": "^(?!.*(tam|dan tuong)).*gach.*(lat|op|60x60|80x80|granite|porcelain|ceramic|men)", "category": "gach-lat-nen"},
+    {"match": "aptomat|cau dao|\\bmcb\\b", "category": "aptomat"},
+    {"match": "o cam|cong tac", "category": "cong-tac-o-cam"},
+    {"match": "bong den|bong led|\\bden (led|am tran|op|tha|chum|pha|tuyp|downlight|tran|tuong)|^den \\b", "category": "den"},
+    {"match": "day (dien|cap)|cap dien", "category": "day-dien"},
+    {"match": "\\bong (nuoc|nhua|ppr|pvc|upvc|hdpe)", "category": "ong-nuoc"}
+  ]
+}

@@ -2,6 +2,7 @@ import type { Deps } from '../../deps.js';
 import { camelize } from '../../shared/case.js';
 import { AppError } from '../../shared/errors.js';
 import { fold } from '../../shared/text.js';
+import { DEFAULT_REGION } from '../../shared/region.js';
 import type { Store } from '../../store/store.js';
 import type { ContractorMaterial, MaterialPriceEntry, MaterialPriceSource } from '../../store/types.js';
 import type { ContractorMaterialBody, ContractorMaterialCreate, MaterialQuery } from './catalog.schema.js';
@@ -44,6 +45,8 @@ export interface MaterialCategory {
   sizes: string[];
   price: { min: number; max: number } | null;
   groupPrice: { min: number; median: number; max: number } | null;
+  /** C1 [3.1]: nhóm giữ đơn vị công bố; đơn vị nằm ở từng vật liệu. */
+  keepUnit?: boolean;
 }
 
 /**
@@ -51,8 +54,8 @@ export interface MaterialCategory {
  * Gateway không tính tiền: giá thợ nhập chỉ được lưu và chuyển cho estimator khi lập dự toán.
  */
 export function catalogService({ store, python, files }: Deps) {
-  async function categories(region = 'ha-noi') {
-    return camelize<{ region: string; period: string | null; items: MaterialCategory[] }>(
+  async function categories(region = DEFAULT_REGION) {
+    return camelize<{ region: string; period: string | null; items: MaterialCategory[]; document?: Record<string, unknown> | null }>(
       await python.materialCategories(region),
     );
   }
@@ -62,6 +65,9 @@ export function catalogService({ store, python, files }: Deps) {
     if (!c) throw new AppError('VALIDATION_ERROR', `Không có nhóm vật liệu '${id}'`);
     return c;
   }
+
+  /** Nhóm quy đổi dùng đơn vị của nhóm; nhóm keepUnit dùng đơn vị thợ chọn. */
+  const unitFor = (c: MaterialCategory, unit?: string) => (c.keepUnit ? unit ?? c.unit : c.unit);
 
   function view(m: ContractorMaterial, cats: MaterialCategory[]) {
     const c = cats.find((x) => x.id === m.categoryId);
@@ -122,12 +128,14 @@ export function catalogService({ store, python, files }: Deps) {
         page: f.page,
         pageSize: f.pageSize,
         total: p.total,
+        /** C1 [3.3]: văn bản công bố giá của khu vực đang xem. */
+        document: cats.document ?? null,
         items: p.items,
         mine: mineHit.map((m) => view(m, cats.items)),
       };
     },
 
-    async detail(id: string, region = 'ha-noi') {
+    async detail(id: string, region = DEFAULT_REGION) {
       return camelize(await python.material(id, region));
     },
 
@@ -137,23 +145,23 @@ export function catalogService({ store, python, files }: Deps) {
     },
 
     async create(uid: string, body: ContractorMaterialCreate) {
-      const { fromCatalogId, ...b } = body;
+      const { fromCatalogId, via = 'manual', ...b } = body;
       const c = await category(b.categoryId);
       if (fromCatalogId) {
         // C6 [2]: chép từ Sở XD → giá công bố lấy từ estimator theo khu vực giá của thợ, nguồn giá 'catalog'.
-        const region = (await store.contractors.get(uid))?.priceRegion ?? 'ha-noi';
-        const p = camelize<{ categoryId: string; unitPrice: number | string }>(await python.material(fromCatalogId, region));
+        const region = (await store.contractors.get(uid))?.priceRegion ?? DEFAULT_REGION;
+        const p = camelize<{ categoryId: string; unit: string; unitPrice: number | string }>(await python.material(fromCatalogId, region));
         if (p.categoryId !== c.id) throw new AppError('VALIDATION_ERROR', 'Sản phẩm Sở XD khác nhóm vật liệu đã chọn');
         const price = Number(p.unitPrice);
         if (!Number.isInteger(price) || price <= 0) throw new AppError('VALIDATION_ERROR', 'Giá công bố không phải số nguyên đồng');
         const m = await store.contractorMaterials.create({
-          ...b, contractorId: uid, unit: c.unit, unitPriceVnd: price, priceSource: 'catalog', priceRef: fromCatalogId, source: 'manual',
+          ...b, contractorId: uid, unit: c.keepUnit ? p.unit : c.unit, unitPriceVnd: price, priceSource: 'catalog', priceRef: fromCatalogId, source: 'manual',
         });
         await recordPrice(store, m, 'catalog');
         return view(m, [c]);
       }
-      const m = await store.contractorMaterials.create({ ...b, contractorId: uid, unit: c.unit, priceSource: 'manual', source: 'manual' });
-      await recordPrice(store, m, 'manual');
+      const m = await store.contractorMaterials.create({ ...b, contractorId: uid, unit: unitFor(c, b.unit), priceSource: 'manual', source: via });
+      await recordPrice(store, m, via);
       return view(m, [c]);
     },
 
@@ -184,7 +192,7 @@ export function catalogService({ store, python, files }: Deps) {
       const price = b.unitPriceVnd !== undefined && b.unitPriceVnd !== cur.unitPriceVnd
         ? { priceSource: 'manual' as const, priceRef: null as unknown as undefined }
         : {};
-      const m = await store.contractorMaterials.update(id, { ...b, ...price, unit: c.unit, updatedAt: new Date().toISOString() });
+      const m = await store.contractorMaterials.update(id, { ...b, ...price, unit: unitFor(c, b.unit ?? (c.id === cur.categoryId ? cur.unit : undefined)), updatedAt: new Date().toISOString() });
       if (m.unitPriceVnd !== cur.unitPriceVnd) await recordPrice(store, m, 'manual');
       return view(m, [c]);
     },
@@ -209,7 +217,7 @@ export function catalogService({ store, python, files }: Deps) {
 
     /** Lựa chọn vật liệu của 1 hạng mục → payload estimator (vật liệu thợ nhập lấy giá từ DB, không từ app). */
     /** C5: vật liệu (catalog hoặc thợ tự nhập) → dạng hiển thị như màn chọn vật liệu, kèm resourceId. null nếu không có. */
-    async refView(uid: string, ref: { materialId?: string; contractorMaterialId?: string }, region = 'ha-noi') {
+    async refView(uid: string, ref: { materialId?: string; contractorMaterialId?: string }, region = DEFAULT_REGION) {
       try {
         if (ref.materialId) return camelize<Record<string, unknown>>(await python.material(ref.materialId, region));
         if (ref.contractorMaterialId) return view(await own(uid, ref.contractorMaterialId), (await categories()).items);

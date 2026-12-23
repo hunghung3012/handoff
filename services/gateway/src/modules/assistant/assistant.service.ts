@@ -19,6 +19,7 @@ import { catalogService } from '../catalog/catalog.service.js';
 import { conditionForAI } from '../room-conditions/room-conditions.logic.js';
 import { photosService } from '../photos/photos.service.js';
 import type { MessageBody, ProposalInput } from './assistant.schema.js';
+import { workAdapter, type WorkAdapter } from './work-adapter.js';
 
 /** Ảnh người dùng gửi cho AI (vật liệu mẫu / phòng tham khảo). */
 const CHAT_PHOTO_KINDS: PhotoKind[] = ['survey', 'measure', 'progress'];
@@ -47,14 +48,23 @@ export function assistantService(deps: Deps) {
   const photos = photosService(deps);
 
   // ------------------------------------------------------------------ bối cảnh gửi AI
-  async function context(p: Project) {
+  /** C2 [2.4]: dùng chung ánh xạ định mức, không giữ giá trong bộ nhớ này. */
+  const adapters = new Map<string, Promise<WorkAdapter>>();
+  function adapter(p: Project) {
+    if (!adapters.has(p.region)) {
+      adapters.set(p.region, workAdapter(python, p.region).catch((error) => {
+        adapters.delete(p.region);
+        throw error;
+      }));
+    }
+    return adapters.get(p.region)!;
+  }
+
+  async function context(p: Project, mapping: WorkAdapter) {
     const ms = await store.measurements.listByProject(p.id);
     // B6: tình trạng khu vực đã xác nhận (chỉ lỗi còn tick). Khu vực chưa có → không gửi gì.
     const conds = await store.roomConditions.listByProject(p.id);
     const condPhotos = await store.roomConditionPhotos.listByProject(p.id);
-    const works = (await python.catalogWorks(p.region)) as {
-      items: { surface: Surface; work: string; label?: string | null; norm_name: string; materials: { id: string }[] }[];
-    };
     return {
       project_name: p.name,
       region: p.region,
@@ -74,9 +84,7 @@ export function assistantService(deps: Deps) {
           })(),
         };
       }),
-      works: works.items.map((w) => ({
-        surface: w.surface, work: w.work, name: w.label ?? w.norm_name, resources: w.materials.map((x) => x.id),
-      })),
+      works: mapping.works,
     };
   }
 
@@ -105,10 +113,12 @@ export function assistantService(deps: Deps) {
   // ------------------------------------------------------------------ hiển thị
   /** Danh sách kèm thông tin vật liệu (tên, giá, nguồn) tra lại từ catalog lúc đọc: không lưu giá trong hội thoại. */
   async function proposalView(user: AuthUser, p: Project, items: ProposalItem[]) {
+    if (!items.length) return [];
+    const mapping = await adapter(p);
     const rooms = new Map(p.rooms.map((r) => [r.id, r.name]));
     return Promise.all(
       items.map(async (i) => ({
-        ...i,
+        ...mapping.actual(i),
         room: rooms.get(i.roomId) ?? i.roomId,
         material: await catalog.refView(p.contractorId === user.uid ? user.uid : p.contractorId, i, p.region),
         alternativeMaterials: (
@@ -154,20 +164,23 @@ export function assistantService(deps: Deps) {
 
   /** Kiểm danh sách thợ gửi: khu vực, công việc, vật liệu có thật và đúng tài nguyên. */
   async function checkItems(user: AuthUser, p: Project, items: ProposalInput[], prev: ProposalItem[]) {
-    const works = (await context(p)).works;
+    const mapping = await adapter(p);
+    const works = mapping.works;
     const out: ProposalItem[] = [];
-    for (const it of items) {
+    for (const input of items) {
+      const it = mapping.actual(input);
       const where = `${p.rooms.find((r) => r.id === it.roomId)?.name ?? it.roomId} · ${it.surface}:${it.work}`;
       if (!p.rooms.some((r) => r.id === it.roomId)) throw new AppError('NOT_FOUND', `Không có khu vực ${it.roomId}`);
       const w = works.find((x) => x.surface === it.surface && x.work === it.work);
       if (!w) throw new AppError('VALIDATION_ERROR', `${where}: công việc không có`);
-      if (!w.resources.includes(it.resourceId)) throw new AppError('VALIDATION_ERROR', `${where}: '${it.resourceId}' không thuộc công việc`);
+      const match = mapping.resolve(it);
+      if (!match) throw new AppError('VALIDATION_ERROR', `${where}: '${it.resourceId}' không thuộc công việc`);
       const m = await catalog.refView(user.uid, it, p.region);
       if (!m) throw new AppError('NOT_FOUND', `${where}: không tìm thấy vật liệu`);
-      if (m.resourceId !== it.resourceId) {
+      if (match.categoryId ? m.categoryId !== match.categoryId : m.resourceId !== match.representative) {
         throw new AppError('VALIDATION_ERROR', `${where}: '${String(m.name)}' không dùng cho ${it.resourceId}`);
       }
-      const same = prev.find((x) => x.roomId === it.roomId && x.surface === it.surface && x.work === it.work
+      const same = prev.map((x) => mapping.actual(x)).find((x) => x.roomId === it.roomId && x.surface === it.surface && x.work === it.work
         && x.resourceId === it.resourceId && x.materialId === it.materialId && x.contractorMaterialId === it.contractorMaterialId);
       out.push({ ...it, ...(same && !same.editedByUser ? {} : { editedByUser: true }) });
     }
@@ -217,20 +230,22 @@ export function assistantService(deps: Deps) {
         .filter((m) => m.text);
 
       const relay = assistantProgressRelay(chatHub, [p.contractorId], { scope: 'chat', conversationId: c.id }, randomUUID());
+      const mapping = await adapter(p);
       const r = (await python.assistantChatStream({
-        context: await context(p),
+        context: await context(p, mapping),
         history,
         text: body.text ?? null,
         image: photo ? { url: files.originalUrl(photo, 10 * 60).url, mime: `image/${photo.format === 'jpg' ? 'jpeg' : photo.format}` } : null,
         event: body.event ?? null,
         stage: c.stage,
-        proposal: c.proposal.map((i) => toSnake(i, names)),
+        proposal: mapping.proposalForAI(c.proposal).map((i) => toSnake(i, names)),
       }, relay.onEvent).catch((e: unknown) => {
         relay.done();
         throw e;
       })) as AssistantReply;
 
-      const proposal = r.proposal ? r.proposal.map(fromSnake) : c.proposal;
+      const proposal = r.proposal ? mapping.fromProposal(r.proposal.map(fromSnake), c.proposal)
+        : c.proposal.map((i) => mapping.actual(i));
       const contents: AssistantContent[] = [];
       if (r.observations) contents.push({ type: 'observation', text: r.observations });
       if (r.message) contents.push({ type: 'text', text: r.message });
@@ -273,9 +288,10 @@ export function assistantService(deps: Deps) {
         const m = await catalog.refView(user.uid, i, p.region);
         names[i.materialId ?? `custom:${i.contractorMaterialId}`] = String(m?.name ?? '');
       }
+      const mapping = await adapter(p);
       const r = (await python.assistantImage({
-        context: await context(p),
-        proposal: c.proposal.map((i) => toSnake(i, new Map())),
+        context: await context(p, mapping),
+        proposal: mapping.proposalForAI(c.proposal).map((i) => toSnake(i, new Map())),
         material_names: names,
       })) as { image_b64: string; caption: string; placeholder: boolean };
       const ph = await photos.saveGenerated(p.id, user.uid, { kind: 'preview', data: Buffer.from(r.image_b64, 'base64') });
@@ -303,7 +319,9 @@ export function assistantService(deps: Deps) {
       const { c, p } = await owned(user, id);
       if (c.status === 'finalized') return view(user, p, c);
       if (!c.proposal.length) throw new AppError('CONFLICT', 'Chưa có vật liệu nào để chốt');
+      const mapping = await adapter(p);
       const done = await store.assistantConversations.update(c.id, {
+        proposal: c.proposal.map((i) => mapping.actual(i)),
         status: 'finalized', finalizedAt: new Date().toISOString(), updatedAt: new Date().toISOString(),
       });
       return view(user, p, done);

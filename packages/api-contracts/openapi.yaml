@@ -5,6 +5,7 @@ info:
   description: |
     Hợp đồng API giữa app ↔ gateway. Sửa API thì sửa file này trong cùng commit.
     Quy ước: docs/02-architecture/api-conventions.md
+    Các đường dẫn có server riêng ở cổng 8001 chỉ dành cho gateway gọi estimator.
 servers:
   - url: http://localhost:8080
 security:
@@ -12,9 +13,126 @@ security:
   - firebase: []
 components:
   securitySchemes:
+    internalKey: { type: apiKey, in: header, name: X-Internal-Key }
     devUser: { type: apiKey, in: header, name: X-Dev-User, description: "uid:role[:phone][:email], chỉ AUTH_MODE=dev" }
     firebase: { type: http, scheme: bearer, bearerFormat: Firebase ID token }
+  parameters:
+    EstimatorRegion:
+      name: region
+      in: query
+      schema: { type: string, default: da-nang }
   schemas:
+    Money3:
+      type: object
+      required: [min, median, max]
+      properties:
+        min: { type: integer }
+        median: { type: integer }
+        max: { type: integer }
+    CalcItem:
+      type: object
+      required: [room, surface, work, quantity]
+      properties:
+        room: { type: string }
+        surface: { enum: [floor, wall, ceiling, other] }
+        work: { type: string, minLength: 1, description: "Mã định mức hoặc khóa cũ theo bề mặt. other dùng mã định mức." }
+        norm_code: { type: [string, "null"], description: "Nếu có, ưu tiên mã này." }
+        quantity: { type: string, description: "Số thập phân dương theo đơn vị việc" }
+        price_overrides:
+          type: object
+          description: "Khóa là ID vật liệu, nhân công hoặc máy. Không đồng thời chọn sản phẩm cho cùng ID."
+          additionalProperties:
+            allOf:
+              - $ref: '#/components/schemas/Money3'
+              - type: object
+                required: [reason]
+                properties:
+                  reason: { type: string, minLength: 1 }
+        materials: { type: object, description: "ID vật liệu → {material_id} hoặc {custom}" }
+        room_dims: { type: [object, "null"] }
+    CalcRequest:
+      type: object
+      required: [items]
+      properties:
+        region: { type: string, default: da-nang }
+        period: { type: [string, "null"] }
+        items: { type: array, minItems: 1, items: { $ref: '#/components/schemas/CalcItem' } }
+        markup: { type: object }
+    ResourceLine:
+      type: object
+      required: [id, kind, unit, quantity, unit_price, cost, price_source, price_basis, overridden]
+      properties:
+        id: { type: string }
+        kind: { enum: [material, labor, machine, other_material, other_machine] }
+        unit: { type: string }
+        quantity: { type: string }
+        unit_price: { $ref: '#/components/schemas/Money3' }
+        cost: { $ref: '#/components/schemas/Money3' }
+        price_source: { type: string }
+        price_basis: { enum: [published, borrowed, nearest, computed, reference, estimated, provisional, contractor, catalog] }
+        borrowed_from: { type: [string, "null"], description: "Tên hiển thị thành phố cho mượn giá" }
+        price_note: { type: [string, "null"] }
+        overridden: { type: boolean }
+        material: { type: [object, "null"] }
+        cutting: { type: [object, "null"] }
+    CalcResponse:
+      type: object
+      required: [region, period, lines, totals, markup, stale_prices, warnings, estimated_resources]
+      properties:
+        region: { type: string }
+        period: { type: string }
+        lines:
+          type: array
+          items:
+            type: object
+            properties:
+              room: { type: string }
+              surface: { enum: [floor, wall, ceiling, other] }
+              work: { type: string }
+              norm_code: { type: string }
+              norm_name: { type: string }
+              label: { type: string }
+              quantity: { type: string }
+              unit: { type: string }
+              resources: { type: array, items: { $ref: '#/components/schemas/ResourceLine' } }
+              direct_cost: { $ref: '#/components/schemas/Money3' }
+        totals: { type: object, additionalProperties: { $ref: '#/components/schemas/Money3' } }
+        markup: { type: object }
+        stale_prices: { type: boolean }
+        warnings: { type: array, items: { type: string } }
+        estimated_resources:
+          type: array
+          items:
+            type: object
+            required: [id, name, lines, unit, unit_price]
+            properties:
+              id: { type: string }
+              name: { type: string }
+              lines: { type: array, items: { type: string }, description: "Nhãn các việc dùng giá ước tính" }
+              unit: { type: string }
+              unit_price: { type: integer, description: "Đơn giá giữa, đồng" }
+    WorkItem:
+      type: object
+      required: [code, label, group, kind, unit, surfaces, common_rank, unit_price, has_estimated, note]
+      properties:
+        code: { type: string }
+        label: { type: string }
+        group: { type: string }
+        kind: { enum: [new, repair] }
+        unit: { type: string }
+        surfaces:
+          type: array
+          description: "Rỗng khi nhập tay với surface other và work bằng code."
+          items:
+            type: object
+            required: [surface, work]
+            properties:
+              surface: { enum: [floor, wall, ceiling] }
+              work: { type: string, description: "Khóa cũ nếu có, còn lại là mã định mức" }
+        common_rank: { type: [integer, "null"] }
+        unit_price: { type: integer, description: "Chi phí trực tiếp mức giữa cho một đơn vị, đồng" }
+        has_estimated: { type: boolean }
+        note: { type: [string, "null"] }
     MaterialImportFile:
       type: object
       description: "C6 [1] Bản gốc có URL ký được cấp lại khi đọc. File cũ chỉ còn bảng đã đọc."
@@ -162,7 +280,7 @@ components:
         createdAt: { type: string, format: date-time }
     Project:
       type: object
-      required: [id, contractorId, clientId, name, address, region, status, rooms, createdAt]
+      required: [id, contractorId, clientId, name, address, region, regionSource, status, rooms, createdAt]
       properties:
         id: { type: string }
         contractorId: { type: string }
@@ -171,6 +289,7 @@ components:
         name: { type: string }
         address: { type: string }
         region: { type: string }
+        regionSource: { enum: [address, manual], default: address }
         status: { type: string, enum: [surveying, quoted, contracted, in_progress, acceptance, warranty, closed, cancelled] }
         rooms: { type: array, items: { $ref: "#/components/schemas/Room" } }
         createdAt: { type: string, format: date-time }
@@ -254,6 +373,88 @@ components:
         createdAt: { type: string, format: date-time }
         respondedAt: { type: string, format: date-time }
 paths:
+  /quote/calc:
+    servers: [{ url: 'http://localhost:8001' }]
+    post:
+      summary: "C2 [1.4] Tính dự toán nội bộ"
+      security: [{ internalKey: [] }]
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/CalcRequest' } } }
+      responses:
+        "200":
+          description: Chi phí theo định mức và nguồn từng giá
+          content: { application/json: { schema: { $ref: '#/components/schemas/CalcResponse' } } }
+        "422": { description: Dữ liệu không hợp lệ hoặc thiếu định mức hoặc giá }
+  /catalog/work-items:
+    servers: [{ url: 'http://localhost:8001' }]
+    get:
+      summary: "C2 [1.5] Tìm việc trong estimator"
+      security: [{ internalKey: [] }]
+      parameters:
+        - $ref: '#/components/parameters/EstimatorRegion'
+        - { name: q, in: query, schema: { type: string, maxLength: 100 }, description: "Khớp đủ từ không dấu. Ưu tiên mã, nhãn, hạng hay làm rồi mã." }
+        - { name: group, in: query, schema: { type: string } }
+        - { name: kind, in: query, schema: { enum: [new, repair] } }
+        - { name: common, in: query, schema: { type: boolean, default: false }, description: "Chỉ việc hay làm, xếp theo common_rank" }
+        - { name: offset, in: query, schema: { type: integer, minimum: 0, default: 0 } }
+        - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 30 } }
+      responses:
+        "200":
+          description: Danh sách phân trang và số việc từng nhóm trước khi lọc group
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [region, total, offset, limit, groups, items]
+                properties:
+                  region: { type: string }
+                  total: { type: integer }
+                  offset: { type: integer }
+                  limit: { type: integer }
+                  groups:
+                    type: array
+                    items:
+                      type: object
+                      required: [id, name, count]
+                      properties:
+                        id: { type: string }
+                        name: { type: string }
+                        count: { type: integer }
+                  items: { type: array, items: { $ref: '#/components/schemas/WorkItem' } }
+        "422": { description: Tham số không hợp lệ hoặc thiếu giá }
+  /catalog/work-items/{code}:
+    servers: [{ url: 'http://localhost:8001' }]
+    get:
+      summary: "C2 [1.5] Chi tiết việc và hao phí cho một đơn vị"
+      security: [{ internalKey: [] }]
+      parameters:
+        - { name: code, in: path, required: true, schema: { type: string }, example: AK.51280 }
+        - $ref: '#/components/parameters/EstimatorRegion'
+      responses:
+        "200":
+          description: Đơn giá và thành tiền từng tài nguyên
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/WorkItem'
+                  - type: object
+                    required: [region, resources]
+                    properties:
+                      region: { type: string }
+                      resources:
+                        type: array
+                        items:
+                          allOf:
+                            - $ref: '#/components/schemas/ResourceLine'
+                            - type: object
+                              required: [name, category_id]
+                              properties:
+                                name: { type: string }
+                                category_id: { type: [string, "null"] }
+        "404": { description: Không có mã việc }
+        "422": { description: Thiếu giá hoặc khu vực không hợp lệ }
   /health:
     get:
       summary: Trạng thái gateway + service Python
@@ -308,15 +509,28 @@ paths:
                 clientId: { type: string }
                 name: { type: string }
                 address: { type: string }
-                region: { type: string, description: "Bỏ trống → priceRegion trong hồ sơ thợ, không có thì ha-noi" }
+                region: { type: string, description: "Chọn tay nếu có bảng giá. Bỏ trống dùng địa chỉ, rồi priceRegion của thợ, cuối cùng da-nang." }
                 rooms: { type: array, items: { type: object, properties: { name: { type: string } } } }
       responses: { "201": { description: "{ project: Project, invite: Invite }" } }
   /v1/projects/{id}:
     patch:
-      summary: "Thợ sửa tên / địa chỉ / vị trí (lat, lng đi cùng nhau; placeSource map|gps|search)"
+      summary: "B1 [2.2] Thợ sửa tên, địa chỉ, vị trí hoặc vùng giá cho dự toán mới"
       parameters: [{ name: id, in: path, required: true, schema: { type: string } }]
-      requestBody: { content: { application/json: { schema: { type: object, properties: { name: { type: string }, address: { type: string }, lat: { type: number }, lng: { type: number }, placeSource: { type: string } } } } } }
-      responses: { "200": { description: Project } }
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              not: { required: [region, regionSource] }
+              properties:
+                name: { type: string }
+                address: { type: string }
+                location: { type: object }
+                region: { type: string, description: "Chọn thủ công, giữ nguyên khi sửa địa chỉ" }
+                regionSource: { const: address, description: "Trở về tự động và tính lại vùng ngay" }
+      responses:
+        "200": { description: Project, content: { application/json: { schema: { $ref: '#/components/schemas/Project' } } } }
+        "400": { description: Vùng chưa có bảng giá hoặc hai cách chọn xung đột }
     get:
       summary: "E4: chi tiết dự án (thợ chủ hoặc khách đã chấp nhận)"
       parameters: [{ name: id, in: path, required: true, schema: { type: string } }]
@@ -525,13 +739,44 @@ paths:
       summary: "C2: công việc theo bề mặt + vật liệu chính, giá theo khu vực dự án (thợ)"
       parameters: [{ name: id, in: path, required: true, schema: { type: string } }]
       responses: { "200": { description: "{ region, period, items: [{ surface, work, normCode, normName, unit, materials: [{ id, unit, price: {min,median,max} }] }] }" } }
+  /v1/projects/{id}/catalog/work-items:
+    get:
+      summary: "C2 [2.3] Chủ dự án tìm việc theo vùng của dự án"
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+        - { name: q, in: query, schema: { type: string, maxLength: 100 } }
+        - { name: group, in: query, schema: { type: string } }
+        - { name: kind, in: query, schema: { enum: [new, repair] } }
+        - { name: common, in: query, schema: { type: boolean, default: false } }
+        - { name: offset, in: query, schema: { type: integer, minimum: 0, default: 0 } }
+        - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 30 } }
+      responses:
+        "200": { description: "{region, total, offset, limit, groups[{id,name,count}], items[{code,label,group,kind,unit,surfaces[{surface,work}],commonRank,note,unitPrice,hasEstimated}]}" }
+        "404": { description: Không phải chủ dự án hoặc dự án không tồn tại }
+  /v1/projects/{id}/catalog/work-items/{code}:
+    get:
+      summary: "C2 [2.3] Chủ dự án xem chi tiết một việc"
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+        - { name: code, in: path, required: true, schema: { type: string }, example: AK.51280 }
+      responses:
+        "200": { description: "WorkItem dạng camelCase kèm region và resources[{id,name,categoryId,kind,unit,quantity,unitPrice,cost,priceSource,priceBasis,borrowedFrom,priceNote}]" }
+        "404": { description: Không phải chủ dự án hoặc không tìm thấy dự án hay mã }
+  /v1/projects/{id}/estimates/preview:
+    post:
+      summary: "D2 [2.3] Tính thử, không lưu"
+      parameters: [{ name: id, in: path, required: true, schema: { type: string } }]
+      requestBody: { $ref: '#/paths/~1v1~1projects~1{id}~1estimates/post/requestBody' }
+      responses:
+        "200": { description: CalcResponse dạng camelCase }
+        "400": { description: Thiếu khối lượng hoặc trùng việc }
   /v1/projects/{id}/estimates:
     parameters: [{ name: id, in: path, required: true, schema: { type: string } }]
     get:
       summary: Dự toán đã lưu của dự án, mới nhất trước (thợ)
       responses: { "200": { description: "{ items: Estimate[] }" } }
     post:
-      summary: "C2 + D2: khối lượng lấy từ số đo đã xác nhận (sàn, trần, tường đã trừ cửa) → estimator /quote/calc → lưu"
+      summary: "C2 + D2 [2.3] Khối lượng nhập tay hoặc theo số đo đã xác nhận, estimator tính tiền"
       requestBody:
         content:
           application/json:
@@ -543,17 +788,26 @@ paths:
                   type: array
                   items:
                     type: object
-                    required: [roomId, surface, work]
+                    required: [surface, work]
+                    if: { required: [roomId], properties: { surface: { enum: [floor, wall, ceiling] } } }
+                    else: { required: [quantity] }
                     properties:
                       roomId: { type: string }
-                      surface: { type: string, enum: [floor, wall, ceiling] }
+                      surface: { type: string, enum: [floor, wall, ceiling, other] }
                       work: { type: string, example: tile }
+                      quantity:
+                        description: "Số dương đến 1.000.000, tối đa 3 số lẻ. Bắt buộc với other hoặc không có roomId."
+                        oneOf:
+                          - { type: number, exclusiveMinimum: 0, maximum: 1000000, multipleOf: 0.001 }
+                          - { type: string, pattern: '^[0-9]+([.,][0-9]{1,3})?$' }
+                      materials: { type: object, description: "ID tài nguyên → {materialId} hoặc {contractorMaterialId}" }
                       priceOverrides:
                         type: object
                         additionalProperties: { type: object, required: [min, median, max, reason], properties: { min: { type: integer }, median: { type: integer }, max: { type: integer }, reason: { type: string } } }
                 markup: { type: object, properties: { overheadPct: { type: number, default: 10 }, profitPct: { type: number, default: 8 }, vatPct: { type: number, default: 10 } } }
       responses:
-        "201": { description: "Estimate { id, projectId, items, markup, result: CalcResponse (camelCase), createdBy, createdAt }" }
+        "201": { description: "Estimate có items[].quantitySource (manual hoặc measured), result là CalcResponse camelCase với estimatedResources, chỉ dành cho thợ" }
+        "400": { description: Khối lượng không hợp lệ hoặc trùng phòng, bề mặt và định mức }
         "409": { description: Phòng chưa có số đo đã xác nhận / dự án đã ký }
   /v1/projects/{id}/estimates/compare:
     post:
@@ -600,7 +854,16 @@ paths:
       summary: "Sửa nháp (priceTier, terms, estimateId). Không phải draft → 409 INVALID_TRANSITION"
       responses: { "200": { description: Quote } }
   /v1/quotes/{id}/send:
-    post: { summary: "E3: draft → sent (thợ), validUntil = now + validDays; dự án surveying → quoted", parameters: [{ name: id, in: path, required: true, schema: { type: string } }], responses: { "200": { description: Quote } } }
+    post:
+      summary: "E3 [2.3] Gửi báo giá sau khi xác nhận giá ước tính nếu có"
+      parameters: [{ name: id, in: path, required: true, schema: { type: string } }]
+      requestBody:
+        content:
+          application/json:
+            schema: { type: object, properties: { acknowledgeEstimated: { type: boolean, default: false } } }
+      responses:
+        "200": { description: "Báo giá chuyển sang sent. Khách và tài liệu PDF không nhận cảnh báo hay nguồn giá nội bộ." }
+        "409": { description: "CONFLICT với error.details.estimatedResources[{id,name,unit,unitPrice,lines}] nếu chưa xác nhận, hoặc INVALID_TRANSITION nếu sai trạng thái" }
   /v1/quotes/{id}/revise:
     post: { summary: "E3: từ revision_requested|rejected|expired tạo version mới (draft)", parameters: [{ name: id, in: path, required: true, schema: { type: string } }], responses: { "201": { description: Quote } } }
   /v1/quotes/{id}/approve:
@@ -860,7 +1123,7 @@ paths:
                       changeType: { type: string, enum: [add, remove] }
                       roomId: { type: string }
                       room: { type: string, description: Tên khu vực khi không gắn phòng }
-                      surface: { type: string, enum: [floor, wall, ceiling] }
+                      surface: { type: string, enum: [floor, wall, ceiling, other] }
                       work: { type: string }
                       quantity: { type: [string, number] }
                       priceOverrides: { type: object }
@@ -958,6 +1221,7 @@ paths:
       responses: { "200": { description: Conversation }, "409": { description: Hội thoại đã chốt }, "502": { description: "AI lỗi / hết quota (UPSTREAM_ERROR, có lý do)" } }
   /v1/assistant/conversations/{id}/proposal:
     put:
+      description: "Chấp nhận resourceId thật của TT38 hoặc mã đại diện cũ. Trong Conversation, proposal và nội dung materials trả resourceId thật và categoryId khi có nhóm. Chỉ áp dụng cho floor, wall, ceiling."
       summary: "C5 (thợ): sửa / thêm / xoá dòng vật liệu (gửi cả danh sách); dòng đổi được đánh dấu editedByUser"
       parameters: [{ name: id, in: path, required: true, schema: { type: string } }]
       requestBody: { content: { application/json: { schema: { type: object, required: [items], properties: { items: { type: array, items: { type: object, required: [roomId, surface, work, resourceId], properties: { roomId: { type: string }, surface: { type: string }, work: { type: string }, resourceId: { type: string }, materialId: { type: string }, contractorMaterialId: { type: string }, reason: { type: string } } } } } } } } }
@@ -1106,6 +1370,23 @@ paths:
     get:
       summary: "C7: từ khoá tìm cửa hàng mặc định (data/shop-search/keywords.json). Chỉ thợ"
       responses: { "200": { description: "{ items: [{ id, label, query, default, category? }] } (default = app tick sẵn; category = nhóm vật liệu gợi ý)" }, "403": { description: Không phải thợ } }
+  /v1/market/config:
+    get:
+      summary: "C8: nhóm phổ biến và sàn TMĐT của mục Thị trường (data/market-search/config.json). Chỉ thợ"
+      responses: { "200": { description: "{ groups: [{ id, label, query }], marketplaces: [{ id, label }] }" }, "403": { description: Không phải thợ } }
+  /v1/market/recent:
+    get:
+      summary: "C8: tối đa 10 từ khoá thợ tìm gần nhất, mới trước, không có giá"
+      responses: { "200": { description: "{ items: [{ query, searchedAt }] }" }, "403": { description: Không phải thợ } }
+  /v1/market/search:
+    post:
+      summary: "C8: tra giá tham khảo trên mạng (Serper Shopping, 40 kết quả = 2 lượt). Mỗi lần gọi là giá mới, không cache. Chỉ thợ"
+      requestBody: { content: { application/json: { schema: { type: object, required: [q], properties: { q: { type: string, minLength: 2, maxLength: 100 } } } } } }
+      responses:
+        "200": { description: "{ query, searchedAt, items: [{ id, title, priceVnd, seller, imageUrl|null, marketplace|null, category, soldBy|null, unitClear, spec|null, pricePerM2|null, unitPrices }], referenceRange: { min, max, soldBy, spec, sellers } | null }" }
+        "400": { description: "Từ khoá ngắn hơn 2 hoặc dài hơn 100 ký tự" }
+        "429": { description: "Vượt MARKET_SEARCH_RATE_PER_MIN" }
+        "502": { description: "Chưa có SERPER_API_KEY, key sai, hết lượt hoặc lỗi mạng" }
   /v1/shops/search:
     get:
       summary: "C7: cửa hàng quanh lat/lng (Serper / Google Maps), gộp trùng, km haversine từ tâm, chỉ giữ trong SHOP_SEARCH_RADIUS_KM (15), tối đa SHOP_SEARCH_MAX_RESULTS (100) gần nhất. Chỉ thợ, cache 24 giờ"

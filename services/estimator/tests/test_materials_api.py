@@ -49,6 +49,7 @@ def test_calc_uses_chosen_material_and_reports_diff_vs_median():
     line = next(r for r in chosen["lines"][0]["resources"] if r["id"] == "tile")
     # 10 m² × 1,005 (hệ số định mức mẫu) gạch; giá sản phẩm thay cả 3 mức.
     assert line["unit_price"] == {"min": 158000, "median": 158000, "max": 158000}
+    assert line["price_basis"] == "catalog"
     m = line["material"]
     assert m["name"] == "Gạch lát ceramic 60*60 cm" and m["source"] == "Công bố giá MẪU, tr. 1" and not m["custom"]
     assert m["group_unit_price"] == {"min": 180000, "median": 260000, "max": 450000}
@@ -67,7 +68,9 @@ def test_calc_custom_material_from_contractor():
     r = calc(materials={"tile": {"custom": {"id": "cm-1", "name": "Gạch Viglacera 60x60 đại lý", "brand": "Viglacera",
                                              "category_id": "gach-lat-nen", "unit": "m2", "unit_price": "210000",
                                              "note": "Báo giá đại lý Cầu Giấy"}}}).json()
-    m = next(x for x in r["lines"][0]["resources"] if x["id"] == "tile")["material"]
+    line = next(x for x in r["lines"][0]["resources"] if x["id"] == "tile")
+    assert line["price_basis"] == "contractor" and line["price_note"] == "Báo giá đại lý Cầu Giấy"
+    m = line["material"]
     assert m["custom"] and m["source"] == "Giá thợ nhập: Báo giá đại lý Cầu Giấy" and m["unit_price"] == 210000
 
 

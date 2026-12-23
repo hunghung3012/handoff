@@ -1,3 +1,4 @@
+import type { MarketPriceProvider } from '../src/market/index.js';
 import { createHash, randomUUID } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import { afterAll } from 'vitest';
@@ -46,10 +47,10 @@ export const fakePython: PythonServices = {
     const m3 = (x: number) => ({ min: Math.round(x * 0.8), median: Math.round(x), max: Math.round(x * 1.5) });
     return {
       echoed: body,
-      region: b.region ?? 'ha-noi',
+      region: b.region ?? 'da-nang',
       period: '2026Q1',
       lines: b.items.map((it) => ({
-        room: it.room, surface: it.surface, work: it.work, norm_code: 'AK.TEST', norm_name: 'test',
+        room: it.room, surface: it.surface, work: it.work, norm_code: it.work === 'tile' ? 'AK.51240' : it.work, norm_name: 'test',
         quantity: it.quantity, unit: 'm2', direct_cost: m3(Number(it.quantity) * 100000),
         // Như estimator: tài nguyên có vật liệu đã chọn mang theo `material` (giá thật do estimator tính).
         resources: Object.entries(it.materials ?? {}).map(([id, c]) => ({
@@ -185,6 +186,8 @@ export const fakePython: PythonServices = {
       { id: 'da-nang', name: 'Đà Nẵng', period: '2026Q1', as_of: '2026-03-31', verified: false },
     ],
   }),
+  catalogWorkItems: async (query) => ({ region: new URLSearchParams(query).get('region'), items: [], groups: [], total: 0 }),
+  catalogWorkItem: async (region, code) => ({ region, code, resources: [] }),
   catalogWorks: async (region) => ({
     region, period: '2026Q1',
     items: [
@@ -199,6 +202,13 @@ export const fakePython: PythonServices = {
       { id: 'gach-lat-nen', name: 'Gạch lát nền', unit: 'm2', resource_id: 'tile_floor', resource_name: 'Gạch lát nền', count: 1, selectable_count: 1, brands: ['NPG'], sizes: ['600x600 mm'], price: { min: 158000, max: 158000 }, group_price: { min: 180000, median: 260000, max: 450000 } },
       { id: 'keo-dan-gach', name: 'Keo dán gạch', unit: 'kg', resource_id: null, resource_name: null, count: 0, selectable_count: 0, brands: [], sizes: [], price: null, group_price: null },
     ],
+  }),
+  // Giả estimator C8: món có "1220x2440" là tấm rõ đơn vị, còn lại chưa rõ.
+  marketAnalyze: async ({ items }) => ({
+    items: items.map((x) => x.title.includes('1220x2440')
+      ? { id: x.id, sold_by: 'tấm', unit_clear: true, spec: '1,22 × 2,44 m', price_per_m2: 107500, unit_prices: { 'tấm': x.price_vnd, m2: 107500 } }
+      : { id: x.id, sold_by: null, unit_clear: false, spec: null, price_per_m2: null, unit_prices: {} }),
+    reference_range: null,
   }),
   materials: async (query) => {
     const q = new URLSearchParams(query);
@@ -335,7 +345,7 @@ export async function testStore(): Promise<Store> {
 }
 
 export async function testApp(
-  opts: { store?: Store; python?: Partial<PythonServices>; env?: Record<string, string>; shops?: ShopSearchProvider | null } = {},
+  opts: { store?: Store; python?: Partial<PythonServices>; env?: Record<string, string>; shops?: ShopSearchProvider | null; market?: MarketPriceProvider | null } = {},
 ) {
   return buildApp({
     config: loadConfig(opts.env ?? {}),
@@ -344,6 +354,7 @@ export async function testApp(
     geo: fakeGeo,
     // Không gọi Serper thật trong test: mặc định "chưa cấu hình", test C7 truyền bản giả.
     shops: opts.shops ?? null,
+    market: opts.market ?? null,
     store: opts.store ?? (await testStore()),
   });
 }

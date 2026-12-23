@@ -6,6 +6,7 @@ import { camelize } from '../../shared/case.js';
 import { assistantProgressRelay } from '../../realtime/chat-hub.js';
 import { AppError } from '../../shared/errors.js';
 import { fold } from '../../shared/text.js';
+import { DEFAULT_REGION } from '../../shared/region.js';
 import type { AssistantStreamEvent } from '../../clients/python.js';
 import type { ImportRow, MaterialImport } from '../../store/types.js';
 import { catalogService, recordPrice } from '../catalog/catalog.service.js';
@@ -82,7 +83,7 @@ export function materialImportsService(deps: Deps, log: FastifyBaseLogger) {
     const state: ImportAiState = m.aiState ?? { mappings: [], patches: [], excluded: [] };
     let blocked = false;
     const reply = (await python.assistantMaterialImportStream({
-      region: 'ha-noi',
+      region: DEFAULT_REGION,
       document: await files.assistantDocument(m),
       history: m.messages.map((x) => ({ role: x.role, text: x.text })),
       ...(text ? { text } : { event: 'start' }),

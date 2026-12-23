@@ -782,6 +782,34 @@ export const MIGRATIONS: { name: string; up: (s: string) => string }[] = [
         FROM ${s}.material_imports WHERE document IS NOT NULL AND document <> 'null'::jsonb;
     `,
   },
+  {
+    /** B1 [2.2]: khóa vùng dự án cũ sau khi chuyển toàn bộ Hà Nội sang Đà Nẵng. */
+    name: '0031_project_region_source',
+    up: (s) => `
+      ALTER TABLE ${s}.projects ADD COLUMN region_source text NOT NULL DEFAULT 'address'
+        CHECK (region_source IN ('address', 'manual'));
+      UPDATE ${s}.projects SET region_source = 'manual',
+        region = CASE WHEN region = 'ha-noi' THEN 'da-nang' ELSE region END;
+    `,
+  },
+  {
+    // C8: từ khoá tìm gần đây ở Thị trường (không lưu giá) + vật liệu lưu từ Thị trường (source / via = 'market').
+    name: '0032_market_searches',
+    up: (s) => `
+      CREATE TABLE ${s}.market_searches (
+        id uuid PRIMARY KEY,
+        contractor_id text NOT NULL,
+        query text NOT NULL CHECK (length(query) BETWEEN 1 AND 100),
+        query_key text NOT NULL,
+        searched_at timestamptz NOT NULL,
+        UNIQUE (contractor_id, query_key)
+      );
+      ALTER TABLE ${s}.contractor_materials DROP CONSTRAINT contractor_materials_source_check,
+        ADD CONSTRAINT contractor_materials_source_check CHECK (source IN ('manual','template','ai','market'));
+      ALTER TABLE ${s}.material_price_history DROP CONSTRAINT material_price_history_via_check,
+        ADD CONSTRAINT material_price_history_via_check CHECK (via IN ('manual','template','ai','catalog','market'));
+    `,
+  },
 ];
 
 /** Tạo schema nếu chưa có rồi chạy các migration chưa chạy, mỗi cái trong 1 transaction. */

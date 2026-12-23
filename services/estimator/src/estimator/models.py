@@ -5,7 +5,10 @@ from typing import Literal
 
 from pydantic import BaseModel, Field, model_validator
 
-Surface = Literal["floor", "wall", "ceiling"]
+DEFAULT_REGION = "da-nang"
+Surface = Literal["floor", "wall", "ceiling", "other"]
+PriceBasis = Literal["published", "borrowed", "nearest", "computed", "reference", "estimated",
+                     "provisional", "contractor", "catalog"]
 Tier = Literal["min", "median", "max"]
 
 
@@ -52,11 +55,13 @@ class RoomDims(BaseModel):
 
 
 class CalcItem(BaseModel):
+    """C2 [1.4]: việc theo bề mặt hoặc việc nhập tay theo mã định mức."""
+
     room: str
     surface: Surface
-    work: str = Field(description="Loại công việc, vd. tile, paint, putty")
-    quantity: Decimal = Field(gt=0, description="Khối lượng theo đơn vị của định mức (m2)")
-    norm_code: str | None = Field(default=None, description="Bỏ trống thì tra theo surface_map")
+    work: str = Field(min_length=1, description="Mã định mức hoặc khóa cũ theo bề mặt")
+    quantity: Decimal = Field(gt=0, description="Khối lượng theo đơn vị của định mức")
+    norm_code: str | None = Field(default=None, description="Ưu tiên trước work nếu có")
     price_overrides: dict[str, PriceOverride] = {}
     # C1: tài nguyên → vật liệu đã chọn (giá sản phẩm thay khoảng giá của nhóm). Không dùng cùng price_overrides.
     materials: dict[str, MaterialChoice] = {}
@@ -71,7 +76,7 @@ class Markup(BaseModel):
 
 
 class CalcRequest(BaseModel):
-    region: str = "ha-noi"
+    region: str = DEFAULT_REGION
     period: str | None = None
     items: list[CalcItem] = Field(min_length=1)
     markup: Markup = Markup()
@@ -104,6 +109,8 @@ class ChosenMaterial(BaseModel):
 
 
 class ResourceLine(BaseModel):
+    """C2 [1.4]: nguồn của giá thực dùng sau khi chọn sản phẩm hoặc ghi đè."""
+
     id: str
     kind: Literal["material", "labor", "machine", "other_material", "other_machine"]
     unit: str
@@ -111,6 +118,9 @@ class ResourceLine(BaseModel):
     unit_price: Money3
     cost: Money3
     price_source: str
+    price_basis: PriceBasis
+    borrowed_from: str | None = None
+    price_note: str | None = None
     overridden: bool = False
     material: ChosenMaterial | None = None
     cutting: "CuttingInfo | None" = None
@@ -151,7 +161,19 @@ class Totals(BaseModel):
     total: Money3
 
 
+class EstimatedResource(BaseModel):
+    """C2 [1.4]: một tài nguyên còn dùng đơn giá ước tính mức giữa."""
+
+    id: str
+    name: str
+    lines: list[str]
+    unit: str
+    unit_price: int
+
+
 class CalcResponse(BaseModel):
+    """C2 [1.4]: trả riêng danh sách giá cần thợ xem lại trước khi gửi."""
+
     region: str
     period: str
     lines: list[CalcLine]
@@ -159,12 +181,13 @@ class CalcResponse(BaseModel):
     markup: Markup
     stale_prices: bool
     warnings: list[str]
+    estimated_resources: list[EstimatedResource]
 
 
 class DeltaRequest(BaseModel):
     """F3: phát sinh = thêm hạng mục (add) và/hoặc bớt hạng mục (remove), cùng khu vực + markup của HĐ."""
 
-    region: str = "ha-noi"
+    region: str = DEFAULT_REGION
     period: str | None = None
     add_items: list[CalcItem] = []
     remove_items: list[CalcItem] = []

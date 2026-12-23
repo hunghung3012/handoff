@@ -17,6 +17,7 @@ from pathlib import Path
 from pydantic import BaseModel, Field
 
 from .catalog_import.prices import PriceDoc, pdf_rows, write_documents, write_price_table
+from .catalog_import.tt38 import TABLE_IDS
 
 MAX_PDF_BYTES = 30 * 1024 * 1024
 
@@ -71,7 +72,7 @@ def parse_docs(req: PriceImportRequest, parse=pdf_rows) -> list[PriceDoc]:
         docs.append(PriceDoc(
             id=f"{base}-{i + 1}", title=d.title, issuer=req.issuer, rows=rows, doc_no=req.doc_no,
             issued_on=req.issued_on.isoformat() if req.issued_on else None, url=d.url,
-            file_sha256=hashlib.sha256(data).hexdigest(), note="Nạp qua màn quản trị",
+            file_sha256=hashlib.sha256(data).hexdigest(), note="Nạp qua màn quản trị", region=req.region,
         ))
     return docs
 
@@ -81,7 +82,7 @@ class _Rollback(Exception):
 
 
 def run_import(conn, schema: str, cfg: dict, req: PriceImportRequest, parse=pdf_rows, rebuild_materials=None) -> dict:
-    """Ghi tài liệu + bảng giá trong 1 transaction; apply=False thì rollback (xem trước, không đổi gì)."""
+    """C2 [1.3]: J1 ghi từng kỳ riêng, không thay bảng gốc TT38 bằng bảng PDF một phần."""
     docs = parse_docs(req, parse)
     table = {"id": f"{req.region}-{req.period.lower()}", "region": req.region, "period": req.period,
              "as_of": req.as_of.isoformat(), "note": f"{req.issuer} {req.doc_no or ''}".strip()}
@@ -89,11 +90,13 @@ def run_import(conn, schema: str, cfg: dict, req: PriceImportRequest, parse=pdf_
     out: dict = {}
     try:
         with conn.transaction(), conn.cursor() as cur:
-            from .catalog_import.run import upsert_documents, upsert_resources
+            from .catalog_import.run import prepare_price_import
 
-            # Tài liệu nguồn + tài nguyên của cấu hình (giá tạm tham chiếu chúng), rồi tài liệu của lần nạp.
-            upsert_documents(cur, schema, cfg)
-            upsert_resources(cur, schema, cfg)
+            if prepare_price_import(cur, schema, cfg):
+                if table["id"] in TABLE_IDS.values():
+                    raise ImportError_("Kỳ giá gốc TT38 đã có, hãy chọn kỳ công bố khác.")
+                # Không đưa giá tạm TT12 vào kỳ mới che đơn giá TT38 đã có.
+                cfg = {**cfg, "provisional_prices": []}
             written = write_documents(cur, schema, docs)
             published = {d.id: d.rows for d in docs}
             # Quy tắc của cấu hình ghi tài liệu cụ thể; nạp qua admin thì áp cho mọi tài liệu của lần nạp này.

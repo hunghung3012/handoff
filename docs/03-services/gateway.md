@@ -5,6 +5,38 @@
 thân request mẫu của luồng AI lấy từ zod (`modules/api-docs/`). Chỉ bật ở dev (`API_DOCS=auto|true|false`, auto =
 khi đăng nhập ảo được phép). Collection Postman + newman: `docs/api/README.md`.
 
+## Vùng giá và dự toán TT38
+
+### B1 [2.1], [2.2]
+
+Khi tạo dự án, `region` tường minh phải có bảng giá và đặt `regionSource=manual`. Nếu bỏ trống,
+gateway nhận diện Hà Nội, Đà Nẵng, TP.HCM ở cuối địa chỉ sau khi bỏ dấu, tên nước và mã bưu chính.
+Khi không nhận ra, dùng `priceRegion` của thợ, cuối cùng là `da-nang`.
+PATCH `region` giữ lựa chọn khi sửa địa chỉ. PATCH `regionSource: "address"` tính lại ngay và theo
+địa chỉ từ lần sau. Không gửi cả hai trường cùng lúc.
+
+Migration 0031 đặt mọi dự án cũ thành thủ công và chuyển mọi vùng `ha-noi` cũ sang `da-nang`,
+kể cả địa chỉ tại Hà Nội. File cũ được nhận biết qua việc chưa có `regionSource`.
+Dự toán, báo giá, hợp đồng và phát sinh đã lưu giữ nguyên.
+
+### C2, D2 [2.3]
+
+Chỉ chủ dự án gọi được `GET /v1/projects/:id/catalog/work-items` và `/work-items/:code` cùng tiền tố.
+Gateway lấy vùng từ dự án, chuyển `q, group, kind, common, offset, limit` sang estimator và trả camelCase.
+`/catalog/works` tiếp tục phục vụ tám khóa cũ.
+
+Tạo và xem thử dự toán dùng cùng quy tắc. Không có `roomId` thì tên dòng là “Việc chung”.
+Trường hợp này và `surface=other` bắt buộc có `quantity` dương, tối đa 1.000.000 với ba chữ số lẻ.
+Nhập tay chỉ cần phòng tồn tại nếu có ID. Gateway chuyển chuỗi thập phân, không gửi kích thước cả phòng
+và lưu `quantitySource=manual`. Nếu bỏ trống, lấy diện tích đã xác nhận và lưu `measured`.
+Kiểm trùng theo phòng, bề mặt và `normCode` do estimator trả về trước khi lưu.
+Phát sinh theo hạng mục nhận thêm `other` và mã định mức, giữ quy tắc khối lượng cũ.
+
+Khi gửi báo giá còn giá ước tính, gateway trả 409 `CONFLICT` kèm `error.details.estimatedResources`
+và giữ bản nháp. Sau khi thợ xác nhận, gửi lại với `acknowledgeEstimated: true`. Dự toán cũ thiếu trường
+này vẫn gửi như trước. Các dòng báo giá chỉ sao chép thông tin công việc và sản phẩm được chọn.
+API khách, PDF báo giá và hợp đồng không kèm cảnh báo giá nội bộ.
+
 ## Chat E7a
 
 Module `chats` lưu cuộc chat, tin và ảnh qua Store. `ChatHub` chuyển sự kiện
@@ -12,6 +44,15 @@ Module `chats` lưu cuộc chat, tin và ảnh qua Store. `ChatHub` chuyển s�
 qua HTTP. Ảnh được tải lên trước, sau đó gửi cùng danh sách ID trong tin.
 
 ## Trợ lý AI trả lời dần (C5, ADR-0017)
+
+**C2 [2.4]** `work-adapter.ts` giữ tám khóa cũ trước, sau đó thêm việc hay làm có nhóm vật liệu
+theo `commonRank`. Tối đa 60 cặp bề mặt và công việc, chỉ gồm sàn, tường, trần. Gateway nhớ ánh xạ
+theo vùng trong vòng đời service. Giá sản phẩm vẫn được tra khi đọc hội thoại.
+
+Khi gửi sang assistant, mỗi nhóm dùng một mã đại diện. Khi nhận về, gateway chọn hao phí đầu tiên
+cùng nhóm trong đúng định mức của bề mặt và công việc đó. Các dòng phụ thợ đã chọn vẫn được giữ.
+Đề xuất mới lưu `resourceId` thật và `categoryId`. Đề xuất dùng mã đại diện được chuyển khi đọc,
+kể cả trong lịch sử tin nhắn.
 
 `assistant.service.ts` `send()` gọi `python.assistantChatStream` (NDJSON `/chat/stream`), mỗi sự kiện đẩy xuống socket
 của **thợ** qua cùng `ChatHub`: `{type:"assistant.progress", scope:"chat", conversationId, turnId, seq, event}`
@@ -137,6 +178,17 @@ Mọi thứ liên quan vị trí đi qua `src/geo` (ADR-0008):
   (+ cache ở `cached.ts` nếu cần), thêm route `/v1/geo/<tên>` trong `modules/geo` có `limiter.hit(uid)`.
 - Env: `MAPBOX_TOKEN` (không có → Nominatim, chỉ dev), `GEO_COUNTRY` (vn), `GEO_LANGUAGE` (vi), `GEO_CACHE_TTL_S` (600),
   `GEO_CACHE_MAX` (1000), `GEO_RATE_PER_MIN` (60 lần/phút/người dùng → 429 `RATE_LIMITED`).
+
+## Giá thị trường (C8)
+
+| API | Việc |
+|---|---|
+| `GET /v1/market/config` | Nhóm phổ biến + sàn hiện trong nút Sàn, đọc từ `data/market-search/config.json` |
+| `GET /v1/market/recent` | Tối đa 10 từ khoá gần nhất của thợ, không có giá |
+| `POST /v1/market/search` `{ q }` | Tra Serper Shopping đúng 1 lần (2 lượt), không cache. Trả `items[]` + `referenceRange` |
+
+Chỉ thợ. Biến môi trường: `SERPER_API_KEY` (chung với Cửa hàng), `MARKET_SEARCH_RATE_PER_MIN` (10), `MARKET_CONFIG_FILE`. Migration 0032.
+Lưu món: `POST /v1/me/materials` với `via: "market"`. Quyết định: ADR-0022.
 
 ## Tìm cửa hàng (C7)
 `src/shops` (ADR-0014): `ShopSearchProvider` (`serper.ts` gọi Serper `/maps` với `ll=@lat,lng,<zoom>z`), bọc

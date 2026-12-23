@@ -16,6 +16,17 @@ from assistant.llm.base import Completion, ToolCall
 client = TestClient(main.app)
 
 
+def test_default_catalog_region():
+    """C2 [1.4]: tư vấn và nhập vật liệu cùng mặc định Đà Nẵng."""
+    from assistant.catalog import CatalogClient
+    from assistant.import_agent import ImportChatRequest
+    from assistant.models import ProjectContext
+
+    assert CatalogClient("http://estimator", client=Mock()).region == "da-nang"
+    assert ProjectContext(project_name="P").region == "da-nang"
+    assert ImportChatRequest().region == "da-nang"
+
+
 def test_health_reports_provider_and_prompt_version():
     d = client.get("/health").json()
     assert d["service"] == "assistant" and d["prompts"].startswith("material-advisor/")

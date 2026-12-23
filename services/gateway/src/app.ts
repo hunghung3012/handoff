@@ -6,6 +6,8 @@ import { loadConfig, type Config } from './config.js';
 import { createGeoProvider } from './geo/index.js';
 import { createShopSearch } from './shops/index.js';
 import { shopsRoutes } from './modules/shops/shops.routes.js';
+import { createMarketPrices } from './market/index.js';
+import { marketRoutes } from './modules/market/market.routes.js';
 import type { Deps } from './deps.js';
 import { acceptanceRoutes } from './modules/acceptance/acceptance.routes.js';
 import { adminRoutes } from './modules/admin/admin.routes.js';
@@ -67,6 +69,7 @@ export async function buildApp(overrides: Partial<Deps> = {}, logger: boolean | 
     files: overrides.files ?? createFileStorage(config),
     geo: overrides.geo ?? createGeoProvider(config),
     shops: overrides.shops !== undefined ? overrides.shops : createShopSearch(config),
+    market: overrides.market !== undefined ? overrides.market : createMarketPrices(config),
     verifier: overrides.verifier ?? createFirebaseVerifier(config.FIREBASE_PROJECT_ID || undefined, {
         maxSessionMs: config.SESSION_MAX_HOURS * 3_600_000,
         revocationTtlMs: config.AUTH_REVOCATION_CHECK_S * 1000,
@@ -129,6 +132,7 @@ export async function buildApp(overrides: Partial<Deps> = {}, logger: boolean | 
   await app.register(roomConditionsRoutes, deps);
   // C7: tìm cửa hàng vật tư quanh vị trí của thợ (Serper / Google Maps).
   await app.register(shopsRoutes, deps);
+  await app.register(marketRoutes, deps);
   // E7: nhắn tin thợ ↔ khách (ADR-0015).
   await app.register(chatsRoutes, deps);
   await app.register(chatsWsRoutes, deps);

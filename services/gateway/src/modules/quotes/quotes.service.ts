@@ -7,7 +7,7 @@ import { sha256 } from '../../shared/hash.js';
 import { assertTransition, type Transitions } from '../../shared/state-machine.js';
 import type { Estimate, Project, Quote, QuoteLineMaterial, QuoteStatus, QuoteTerms } from '../../store/types.js';
 import { moveProject } from '../projects/projects.transitions.js';
-import { CreateQuoteBody, DEFAULT_TERMS, RespondBody, Terms, UpdateQuoteBody } from './quotes.schema.js';
+import { CreateQuoteBody, DEFAULT_TERMS, RespondBody, SendQuoteBody, Terms, UpdateQuoteBody } from './quotes.schema.js';
 
 /** docs/01-requirements/state-machines.md#báo-giá-quote */
 export const QUOTE_TRANSITIONS: Transitions<QuoteStatus> = {
@@ -28,6 +28,11 @@ export function snapshotOf(q: Quote) {
 
 /** Hook sau khi duyệt (bước thanh toán gắn vào đây để sinh lịch đợt). */
 export type OnApproved = (q: Quote, p: Project, s: Deps['store']) => Promise<void>;
+
+/** C2 [2.3]: tài nguyên nội bộ không vào QuoteLine. Ẩn cả cảnh báo lưu từ bản cũ khi trả khách. */
+function visibleQuote(user: AuthUser, q: Quote): Quote {
+  return user.role === 'client' ? { ...q, warnings: [] } : q;
+}
 
 /** E1, E3, E5: lập báo giá từ dự toán, gửi, version, khách duyệt/từ chối/yêu cầu sửa, khoá snapshot. */
 export function quotesService({ store }: Deps, onApproved: OnApproved = async () => {}) {
@@ -121,7 +126,7 @@ export function quotesService({ store }: Deps, onApproved: OnApproved = async ()
     assertTransition(QUOTE_TRANSITIONS, q.status, to);
     const now = new Date().toISOString();
     if (to !== 'approved') {
-      return store.quotes.update(q.id, { status: to, respondedAt: now, clientNote: body.note });
+      return visibleQuote(user, await store.quotes.update(q.id, { status: to, respondedAt: now, clientNote: body.note }));
     }
     // Duyệt: khoá snapshot, bản duyệt trước (nếu có) → superseded, dự án → contracted, sinh đợt thanh toán.
     // Tất cả trong 1 transaction: lỗi ở bước nào (vd. estimator không chạy) thì không ghi gì.
@@ -145,7 +150,7 @@ export function quotesService({ store }: Deps, onApproved: OnApproved = async ()
         contract: { quoteId: q.id, amountVnd: q.amountVnd, signedAt: now },
       });
       await onApproved(approved, signed, s);
-      return approved;
+      return visibleQuote(user, approved);
     });
   }
 
@@ -170,7 +175,7 @@ export function quotesService({ store }: Deps, onApproved: OnApproved = async ()
     async list(user: AuthUser, projectId: string) {
       const p = await projectForUser(store, user, projectId);
       const all = await Promise.all((await store.quotes.listByProject(p.id)).map(refresh));
-      return all.filter((q) => visible(user, q)).sort((a, b) => b.version - a.version);
+      return all.filter((q) => visible(user, q)).map((q) => visibleQuote(user, q)).sort((a, b) => b.version - a.version);
     },
 
     /**
@@ -184,7 +189,7 @@ export function quotesService({ store }: Deps, onApproved: OnApproved = async ()
         projects.map(async (p) =>
           (await Promise.all((await store.quotes.listByProject(p.id)).map(refresh)))
             .filter((q) => visible(user, q))
-            .map((q) => ({ ...q, projectName: p.name, projectAddress: p.address, projectStatus: p.status })),
+            .map((q) => ({ ...visibleQuote(user, q), projectName: p.name, projectAddress: p.address, projectStatus: p.status })),
         ),
       );
       return all.flat().sort((a, b) => b.createdAt.localeCompare(a.createdAt));
@@ -194,7 +199,7 @@ export function quotesService({ store }: Deps, onApproved: OnApproved = async ()
       const q = await load(id);
       await projectForUser(store, user, q.projectId);
       if (!visible(user, q)) throw new AppError('NOT_FOUND', 'Không tìm thấy báo giá');
-      return q;
+      return visibleQuote(user, q);
     },
 
     /** Chỉ bản nháp sửa được. */
@@ -209,10 +214,17 @@ export function quotesService({ store }: Deps, onApproved: OnApproved = async ()
       return store.quotes.update(q.id, { ...fromEstimate(e, tier), terms: mergeTerms(q.terms, body.terms) });
     },
 
-    async send(user: AuthUser, id: string) {
+    /** C2 [2.3]: yêu cầu xác nhận trước mọi thay đổi trạng thái khi còn giá ước tính. */
+    async send(user: AuthUser, id: string, body: z.infer<typeof SendQuoteBody> = {}) {
       const q = await load(id);
       const p = await ownedProject(store, user, q.projectId);
       assertTransition(QUOTE_TRANSITIONS, q.status, 'sent');
+      if (!body.acknowledgeEstimated) {
+        const { estimatedResources } = (await estimateFor(p, q.estimateId)).result;
+        if (estimatedResources?.length) {
+          throw new AppError('CONFLICT', 'Cần xem lại đơn giá ước tính trước khi gửi', { estimatedResources });
+        }
+      }
       const now = new Date();
       const validUntil = new Date(now.getTime() + q.terms.validDays * 86_400_000).toISOString();
       const sent = await store.quotes.update(q.id, { status: 'sent', sentAt: now.toISOString(), validUntil });

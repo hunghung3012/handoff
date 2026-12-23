@@ -4,8 +4,15 @@ import '../../../common/common.dart';
 import '../../../core/di/injector.dart';
 import '../data/catalog_repository.dart';
 import '../domain/material.dart';
+import '../../estimates/presentation/work_labels.dart' show unitLabel;
 import '../../shops/data/saved_shops_repository.dart';
 import '../../shops/presentation/saved_shop_picker.dart';
+
+/// Đơn vị nhận được với nhóm keepUnit (khớp MATERIAL_UNITS ở gateway).
+const materialUnits = [
+  'm', 'm2', 'm3', 'kg', 'tấn', 'lít', 'cái', 'bộ', 'viên', 'bao', 'thùng', 'lon', 'can', 'cuộn', 'cây', 'tấm', 'hộp',
+  'bóng', 'ống', 'thanh', 'cặp', 'tủ', 'cột', 'bịch', 'tuýp',
+];
 
 /// Thêm / sửa vật liệu của thợ (dùng chung: màn Vật liệu của tôi, trang quản lý vật liệu, thẻ cửa hàng C7).
 /// Ô "Nhà cung cấp / đại lý" có nút chọn từ "Đại lý đã lưu".
@@ -21,6 +28,13 @@ class MaterialFormDialog extends StatefulWidget {
     this.savedShops,
     this.catalogItem,
     this.returnItem = false,
+    this.initialName,
+    this.initialSpec,
+    this.pricesByUnit = const {},
+    this.via,
+    this.initialUnit,
+    this.initialQuotedAt,
+    this.priceHint,
   });
   final CatalogRepository repo;
   final List<MaterialCategory> categories;
@@ -35,6 +49,21 @@ class MaterialFormDialog extends StatefulWidget {
   final SavedShopsRepository? savedShops;
   /// C6 [3]: thông tin công bố giá để điền sẵn khi thêm mới.
   final MaterialItem? catalogItem;
+  /// C8 [5.4]: điền sẵn từ mục Thị trường.
+  final String? initialName;
+  final String? initialSpec;
+
+  /// Giá theo từng đơn vị đọc được ({tấm: 320000, m2: 107500}). Ô giá điền theo đơn vị đang chọn; không có giá cho đơn vị
+  /// đó thì để trống cho thợ nhập, để không lưu nhầm giá 1 tấm thành giá 1 m².
+  final Map<String, int> pricesByUnit;
+
+  /// 'market' = lưu từ Thị trường (ghi nguồn).
+  final String? via;
+  final String? initialUnit;
+  final String? initialQuotedAt;
+
+  /// Dòng nhắc dưới ô giá (vd. giá shop ghi, chưa rõ theo tấm hay m²).
+  final String? priceHint;
   /// C6 [5]: trả vật liệu vừa lưu cho màn chọn.
   final bool returnItem;
 
@@ -49,16 +78,16 @@ class MaterialFormDialogState extends State<MaterialFormDialog> {
       widget.categories.firstWhere((c) => c.resourceId != null, orElse: () => widget.categories.first).id;
   late final SavedShopsRepository? _savedShops =
       widget.savedShops ?? (getIt.isRegistered<SavedShopsRepository>() ? getIt<SavedShopsRepository>() : null);
-  late final _name = TextEditingController(text: (widget.item ?? widget.catalogItem)?.name);
+  late final _name = TextEditingController(text: (widget.item ?? widget.catalogItem)?.name ?? widget.initialName);
   late final _brand = TextEditingController(text: (widget.item ?? widget.catalogItem)?.brand);
-  late final _spec = TextEditingController(text: (widget.item ?? widget.catalogItem)?.spec);
-  late final _price = TextEditingController(text: (widget.item ?? widget.catalogItem)?.unitPrice?.toString());
+  late final _spec = TextEditingController(text: (widget.item ?? widget.catalogItem)?.spec ?? widget.initialSpec);
+  late final _price = TextEditingController(text: ((widget.item ?? widget.catalogItem)?.unitPrice ?? _suggested)?.toString());
   late final _note = TextEditingController(text: widget.item?.note ?? widget.initialNote);
   late final _code = TextEditingController(text: widget.item?.code);
   late final _color = TextEditingController(text: widget.item?.color);
   late final _origin = TextEditingController(text: widget.item?.origin);
   late final _supplier = TextEditingController(text: widget.item?.supplier ?? widget.initialSupplier);
-  late final _quoted = TextEditingController(text: _toVnDate(widget.item?.quotedAt));
+  late final _quoted = TextEditingController(text: _toVnDate(widget.item?.quotedAt ?? widget.initialQuotedAt));
 
   static String? _toVnDate(String? iso) {
     final d = iso == null ? null : DateTime.tryParse(iso);
@@ -76,6 +105,10 @@ class MaterialFormDialogState extends State<MaterialFormDialog> {
   String? _error;
   bool _busy = false;
 
+  /// C1 [3.1]: nhóm keepUnit → thợ chọn đơn vị.
+  late String? _unit = widget.item?.unit ?? widget.catalogItem?.unit ?? widget.initialUnit;
+  String get _unitNow => _c.keepUnit ? (materialUnits.contains(_unit) ? _unit! : _c.unit) : _c.unit;
+
   Future<void> _pickShop() async {
     final s = await pickSavedShop(context, _savedShops!);
     if (s == null || !mounted) return;
@@ -84,6 +117,16 @@ class MaterialFormDialogState extends State<MaterialFormDialog> {
       // Ghi chú đang trống thì điền liên hệ của tiệm.
       if (_note.text.trim().isEmpty) _note.text = s.shop.contactNote;
     });
+  }
+
+  /// Giá gợi ý cho đơn vị đang chọn.
+  int? get _suggested => widget.pricesByUnit[_unitNow];
+
+  /// Đổi nhóm / đơn vị: ô giá còn nguyên gợi ý cũ (hoặc trống) thì đổi theo đơn vị mới; thợ đã tự sửa thì giữ.
+  void _changeUnit(VoidCallback change) {
+    final untouched = _price.text.trim().isEmpty || _price.text == _suggested?.toString();
+    change();
+    if (widget.pricesByUnit.isNotEmpty && untouched) _price.text = _suggested?.toString() ?? '';
   }
 
   MaterialCategory get _c => widget.categories.firstWhere((c) => c.id == _cat);
@@ -116,6 +159,8 @@ class MaterialFormDialogState extends State<MaterialFormDialog> {
         supplier: _supplier.text.trim(),
         quotedAt: quoted,
         fromCatalogId: widget.catalogItem?.id,
+        unit: _c.keepUnit ? _unitNow : null,
+        via: widget.via,
       ),
       success: (m) => 'Đã lưu "${m.name}"',
     );
@@ -134,10 +179,27 @@ class MaterialFormDialogState extends State<MaterialFormDialog> {
               decoration: const InputDecoration(labelText: 'Nhóm'),
               items: [
                 for (final c in widget.categories)
-                  DropdownMenuItem(value: c.id, child: Text(c.resourceId == null ? '${c.name} (chỉ để xem)' : c.name)),
+                  DropdownMenuItem(value: c.id, child: Text(c.resourceId == null ? '${c.name} (không tính dự toán)' : c.name, overflow: TextOverflow.ellipsis)),
               ],
-              onChanged: (v) => setState(() => _cat = v ?? _cat),
+              isExpanded: true,
+              onChanged: widget.catalogItem != null ? null : (v) => setState(() {
+                if (v == null || v == _cat) return;
+                _changeUnit(() {
+                  _cat = v;
+                  _unit = widget.initialUnit;
+                });
+              }),
             ),
+            if (_c.keepUnit) ...[
+              const SizedBox(height: UIConst.fieldGap),
+              DropdownButtonFormField<String>(
+                key: ValueKey('mm-unit-$_cat'),
+                initialValue: _unitNow,
+                decoration: const InputDecoration(labelText: 'Đơn vị'),
+                items: [for (final u in materialUnits) DropdownMenuItem(value: u, child: Text(unitLabel(u)))],
+                onChanged: widget.catalogItem != null ? null : (v) => setState(() => _changeUnit(() => _unit = v)),
+              ),
+            ],
             const SizedBox(height: UIConst.fieldGap),
             TextField(key: const Key('mm-name'), controller: _name, decoration: const InputDecoration(labelText: 'Tên sản phẩm')),
             const SizedBox(height: UIConst.fieldGap),
@@ -153,8 +215,8 @@ class MaterialFormDialogState extends State<MaterialFormDialog> {
               readOnly: widget.catalogItem != null,
               style: widget.catalogItem == null ? null : TextStyle(color: Theme.of(context).colorScheme.outline),
               decoration: InputDecoration(
-                labelText: 'Giá (đ/${_c.unit}, chưa VAT)',
-                helperText: widget.catalogItem == null ? null
+                labelText: 'Giá (đ/${unitLabel(_unitNow)}, chưa VAT)',
+                helperText: widget.catalogItem == null ? widget.priceHint
                     : 'Giá công bố Sở XD, lấy từ hệ thống. Muốn dùng giá khác: thêm xong bấm Sửa.',
                 helperMaxLines: 4,
               ),

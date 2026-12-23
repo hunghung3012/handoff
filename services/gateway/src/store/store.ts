@@ -9,6 +9,7 @@ import type {
   ContractorProfile,
   Estimate,
   Invite,
+  MarketSearch,
   Measurement,
   MaterialImport,
   MaterialImportFile,
@@ -30,6 +31,8 @@ import type {
   TransferRequest,
   WarrantyClaim,
 } from './types.js';
+
+export const MARKET_RECENT_MAX = 10;
 
 /** Collection thuộc 1 dự án (subcollection trong Firestore). */
 export interface ProjectScoped<T extends { id: string; projectId: string; createdAt: string }> {
@@ -149,6 +152,12 @@ export interface Store {
     listByContractor(contractorId: string): Promise<SavedShop[]>;
     update(id: string, patch: Partial<SavedShop>): Promise<SavedShop>;
     remove(id: string): Promise<void>;
+  };
+  /** C8: từ khoá tìm gần đây ở Thị trường, tối đa MARKET_RECENT_MAX mỗi thợ, trùng thì đưa lên đầu. Không lưu giá. */
+  marketSearches: {
+    record(contractorId: string, query: string, searchedAt: string): Promise<void>;
+    /** Mới nhất trước. */
+    listRecent(contractorId: string): Promise<MarketSearch[]>;
   };
   /** Số 13: phiên nhập vật liệu từ file. */
   /** C6 [1]: thứ tự file ổn định trong từng phiên. */

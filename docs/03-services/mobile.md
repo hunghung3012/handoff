@@ -64,9 +64,28 @@ lib/
 `features/catalog/`: `CatalogRepository` (`/v1/catalog/*`, `/v1/me/materials`), `pickMaterial(context, resourceId:)`
 → `MaterialItem?` (màn "Chọn vật liệu"). `MaterialsTab` có Của tôi, Sở XD và Cửa hàng; `MaterialDetailScreen`
 hiển thị ảnh, bảng thuộc tính, lịch sử giá và dự toán đang dùng. `MaterialFormDialog` dùng chung khi thêm hoặc sửa,
-khóa ô giá khi thêm từ Sở XD.
+khóa ô giá khi thêm từ Sở XD. Tab Sở XD có nút chọn Đà Nẵng, Hà Nội, TP.HCM (C2 [3.3]). Mục Thị trường (C8, `features/market/`): 3 màn, chỉ gọi API khi bấm Tìm; `MarketFilter` lọc và sắp xếp trong app; mục xếp theo enum `MaterialsSection`.
 Dự toán gửi `MaterialItem.toRef()` (chỉ id). Màn chọn hỗ trợ thêm mới và mở cửa hàng.
 Chi tiết: [docs/01-requirements/features/c1-material-catalog.md](../01-requirements/features/c1-material-catalog.md).
+
+## Công việc và dự toán TT38 (B1, C2, D2, E3, F3) [2.5]
+
+- Trong Tổng quan, thợ đổi vùng giá bằng `PATCH /v1/projects/:id`. Danh sách thành phố lấy từ
+  `/v1/profile-options`. Chọn tự động gửi `regionSource=address`. Dự toán đã lưu giữ nguyên giá.
+- `WorkPickerScreen` dùng chung cho dự toán và phát sinh. Màn hình mở ở nhóm Hay làm, tìm sau 350 ms
+  và đọc 30 việc mỗi trang từ `/v1/projects/:id/catalog/work-items`. Gõ tìm sẽ bỏ lọc Hay làm.
+  Mỗi lựa chọn giữ khóa khu vực hoặc chung, bề mặt và `surfaces[].work`. Có thể chọn cả tường và trần.
+  Việc không có bề mặt dùng `other` và mã định mức.
+- `EstimateBuilderScreen` giữ thẻ khu vực chưa đo và thêm thẻ Việc chung. Bề mặt đã đo dùng diện tích
+  xác nhận nếu thợ chưa sửa. Các dòng khác cần khối lượng dương, tối đa 1.000.000 và ba chữ số lẻ.
+  App đổi dấu phẩy thành dấu chấm, gửi chuỗi và gọi preview sau 500 ms. Chỉ hiển thị kết quả mới nhất
+  do estimator trả về. Phát sinh vẫn dùng quy tắc khối lượng F3.
+- `work_detail_sheet.dart` hiển thị hao phí, nguồn và ghi chú giá. Thợ chọn sản phẩm theo `categoryId`
+  hoặc ghi đè giá vật tư, công, máy kèm lý do. Một giá áp dụng cho cả ba mức. Khi áp đề xuất AI,
+  ưu tiên mã thật, sau đó tìm hao phí đầu tiên cùng nhóm cho đề xuất cũ.
+- Khi gửi báo giá gặp 409 `CONFLICT`, app đọc `GET /v1/estimates/:estimateId` vì `ApiException`
+  chỉ giữ mã lỗi, thông báo và trạng thái. Nếu `result.estimatedResources` có dòng, thợ có thể mở
+  đúng dự toán hoặc xác nhận gửi lại với `acknowledgeEstimated=true`. Khách không thấy nhãn nguồn giá.
 
 ## Ảnh tiến độ, ảnh nghiệm thu (F1, H1)
 Ảnh chọn trong form được tải ngay lên dự án (`ProjectPhotosRepository`, `core/photos`) bằng `PhotoAttachController` +

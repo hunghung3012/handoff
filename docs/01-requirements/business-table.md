@@ -14,7 +14,7 @@ Cột **Trạng thái code**: `todo` / `wip` / `done` / `stub`. Cập nhật khi
 | A6 | Chấp nhận / từ chối lời mời | KH | N ghi clientUid | P1 | Mới | done |
 | A7 | Thu hồi / mời lại | T | N | P2 | Mới | done |
 | A8 | Báo khách tải app (SMS/email) | HT | N | P3 | OCE magic link | todo |
-| B1 | Tạo dự án gắn khách + khu vực (loại khu vực), địa chỉ chọn trên bản đồ / GPS | T | N + Geocoder (Mapbox/OSM) | P1 | App cũ | done (bản đồ cần token Mapbox ở mạng chặn OSM) |
+| B1 | Tạo dự án gắn khách + khu vực, địa chỉ bản đồ / GPS, chọn vùng giá tự động hoặc thủ công | T | N + Geocoder (Mapbox/OSM) | P1 | App cũ | Gateway hỗ trợ regionSource, đổi vùng không đổi dự toán đã lưu. Bản đồ cần token Mapbox ở mạng chặn OSM |
 | B2 | Chụp 2 ảnh + marker, lưu ảnh dự án | T | N → Cloudinary (ADR-0007), metadata Postgres | P1 | Đo phòng | done |
 | B3 | Đo kích thước phòng | HT | PY vision /measure (MoGe-2, job nền) | P1 | Đo phòng | done (phong2 < 2%) |
 | B4 | Xác nhận/sửa số đo, nhập tay | T | N + PY /geometry/areas | P1 | CAC2 | done |
@@ -23,12 +23,13 @@ Cột **Trạng thái code**: `todo` / `wip` / `done` / `stub`. Cập nhật khi
 | C1 | Catalog vật liệu + màn chọn vật liệu, vật liệu thợ tự nhập | T, AD | PY materials (công bố giá → nhóm, quy đổi) + GW /v1/catalog | P1 | OCE, CWICR | done (271 sp / 10 nhóm, [spec](features/c1-material-catalog.md)) |
 | C6 | Quản lý vật liệu trong tab Vật tư, lịch sử giá + nhập từ Excel / CSV / PDF có chữ theo mẫu hoặc qua AI | T | PY estimator (đọc file, kiểm giá) + PY assistant (ghép cột) + GW /v1/me/materials/imports | P2 | Mới | done (chưa OCR, ảnh chụp do AI đọc; nhiều file / phiên, bản gốc Cloudinary, phiên dở: [ADR-0020](../04-decisions/0020-ai-chat-kit-import-sessions-scope-guard.md); [spec](features/c1-material-import.md), [ADR-0013](../04-decisions/0013-ai-material-import-mapping.md)) |
 | C7 | Tìm cửa hàng vật tư gần nhất (mục Cửa hàng trong tab Vật tư): quanh GPS / dự án / điểm chọn trên bản đồ, từ khoá mặc định trong file + gõ thêm, km, sao Google, gọi, chỉ đường; lưu đại lý quen, nhập vật liệu từ tiệm | T | GW /v1/shops/* (Serper Google Maps, haversine, cache 24 giờ) + /v1/me/saved-shops (bảng saved_shops) + `data/shop-search/keywords.json` | P2 | Mới | done ([ADR-0014](../04-decisions/0014-shop-search-serper.md)) |
-| C2 | Chọn công việc theo bề mặt (+ ghi đè giá vật liệu có lý do) | T | N + PY /catalog/works | P1 | CAC2 | done (bản đơn giản, chưa catalog ảnh) |
+| C8 | Giá thị trường (mục Thị trường trong tab Vật tư): tra giá trên mạng khi bấm Tìm, lọc trong app, lưu vào Của tôi. Chỉ tham khảo | T | GW /v1/market + PY /market/analyze | P2 | Mới | done (nút Nơi bán chưa lọc thật) |
+| C2 | Chọn việc TT38 theo bề mặt hoặc nhập tay, ghi đè vật tư, công, máy có lý do | T | N + PY /catalog/work-items và /catalog/works | P1 | CAC2 | Gateway tra theo vùng dự án, giữ tám khóa cũ. Giao diện mới ở [2.5] |
 | C3 | Xem trước (retexture) | T, KH | PY /retexture + GW /v1/projects/{id}/previews (job nền, ảnh trước/sau lên Cloudinary) | P1 | Đo phòng | done (mẫu bề mặt tổng hợp, chưa nối giá) |
 | C4 | So sánh phương án | T, KH | PY /estimates/compare + GW /v1/projects/{id}/estimates/compare | P2 | CAC2 | done (thợ so 2–4 dự toán có tên theo dòng + tổng, 3 mức giá; khách xem qua báo giá) |
 | C5 | AI gợi ý vật liệu | T | LLM lọc catalog | PY services/assistant (LLM + công cụ catalog) + GW /v1/.../assistant | Mới | done (chat trong Dự toán: hỏi kỹ + tóm tắt yêu cầu trước khi gợi ý (prompt 1.5.0) → gợi ý sản phẩm catalog → thợ sửa → ảnh minh hoạ tạm → áp vào dự toán / chốt cho khách xem; [ADR-0010](../04-decisions/0010-llm-provider-and-prompts.md); giao diện + luồng chat của app cũ, mở lại cuộc gần nhất, xem lịch sử) |
 | D1 | Mapping bề mặt → mã định mức | AD | catalog.works + norms (TT 12/2021) | P1 | CWICR | done (58 mã AK, chưa đối chiếu gốc) |
-| D2 | Tính BOQ + khoảng giá, lưu dự toán theo dự án | HT | PY /quote/calc, N lưu | P1 | CWICR, OCE | done |
+| D2 | Tính BOQ + khoảng giá, lưu khối lượng đo hoặc nhập tay kể cả việc chung | HT | PY /quote/calc, N lưu | P1 | CWICR, OCE | Gateway lưu quantitySource và yêu cầu thợ xác nhận giá ước tính trước khi gửi báo giá |
 | D3 | Hao hụt theo tối ưu cắt gạch | HT | PY | P2 | OCE | done (gạch sàn: số viên theo sơ đồ cắt khi biết D×R + kích thước viên; chưa tính vỡ, lát chéo, tường) |
 | D4 | Markup: chi phí chung, lợi nhuận, VAT | T | PY | P1 | OCE, App cũ | done |
 | D5 | Cảnh báo giá cũ | HT | PY | P2 | CAC2, OCE | done (cờ stale) |

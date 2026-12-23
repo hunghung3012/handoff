@@ -18,6 +18,7 @@ def test_calc_endpoint():
     )
     assert r.status_code == 200, r.text
     assert isinstance(r.json()["totals"]["total"]["median"], int)
+    assert r.json()["region"] == "da-nang"
 
 
 def test_calc_unknown_region_422():
@@ -43,3 +44,4 @@ def test_catalog_regions_lists_price_regions():
     items = r.json()["items"]
     hn = next(i for i in items if i["id"] == "ha-noi")
     assert hn["name"] == "Hà Nội" and hn["period"]
+    assert any(i["id"] == "da-nang" and not i["verified"] for i in items)

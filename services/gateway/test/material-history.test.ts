@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { KHACH, THO, post, setupEstimate, testApp, testStore } from './helpers.js';
+import { fakePython, KHACH, THO, post, setupEstimate, testApp, testStore } from './helpers.js';
 
 type App = Awaited<ReturnType<typeof testApp>>;
 
@@ -72,6 +72,22 @@ describe('C6 [2]: chi tiết vật liệu + thêm từ Sở XD', () => {
 
     expect((await app.inject({ url: `/v1/me/materials/${mine.id}`, headers: { 'x-dev-user': 'tho2:contractor' } })).statusCode).toBe(404);
     expect((await app.inject({ url: `/v1/me/materials/${mine.id}`, headers: KHACH })).statusCode).toBe(403);
+  });
+
+  it('C1 [3.1] nhóm giữ đơn vị công bố: nhận đơn vị thợ chọn, giữ khi sửa giá; nhóm quy đổi bỏ qua đơn vị app gửi', async () => {
+    const base = fakePython;
+    const cats = async (region: string) => {
+      const c = (await base.materialCategories(region)) as { items: object[] };
+      return { ...c, items: [...c.items, { id: 'day-dien', name: 'Dây điện', unit: 'm', resource_id: null, keep_unit: true, brands: [], sizes: [] }] };
+    };
+    const app = await testApp({ python: { ...base, materialCategories: cats } });
+    const w = await post(app, '/v1/me/materials', THO, { categoryId: 'day-dien', name: 'CV 2.5', unitPriceVnd: 1300000, unit: 'cuộn' });
+    expect(w.json()).toMatchObject({ unit: 'cuộn', selectable: false });
+    const u = await app.inject({ method: 'PATCH', url: `/v1/me/materials/${w.json().id}`, headers: THO, payload: { unitPriceVnd: 1350000 } });
+    expect(u.json()).toMatchObject({ unit: 'cuộn', unitPriceVnd: 1350000 });
+    const t = await post(app, '/v1/me/materials', THO, { categoryId: 'gach-lat-nen', name: 'Gạch', unitPriceVnd: 200000, unit: 'viên' });
+    expect(t.json().unit).toBe('m2');
+    expect((await post(app, '/v1/me/materials', THO, { categoryId: 'day-dien', name: 'x', unitPriceVnd: 1, unit: 'bậy' })).statusCode).toBe(400);
   });
 
   it('fromCatalogId: giá công bố lấy ở server (bỏ giá app gửi), nguồn Sở XD; khác nhóm → 400; không có → 404', async () => {

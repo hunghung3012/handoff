@@ -107,7 +107,10 @@ class AppTheme {
       ),
 
       checkboxTheme: CheckboxThemeData(
-        fillColor: WidgetStatePropertyAll(primary),
+        // Chưa tick thì để trống: tô đặc cả hai trạng thái làm ô trống trông như đã chọn.
+        fillColor: WidgetStateProperty.resolveWith((s) => s.contains(WidgetState.selected)
+            ? (s.contains(WidgetState.disabled) ? primary.withValues(alpha: 0.4) : primary)
+            : Colors.transparent),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(4)),
       ),
 

@@ -2,7 +2,8 @@ import { randomUUID } from 'node:crypto';
 import { CamelCasePlugin, Kysely, PostgresDialect, sql, type Transaction } from 'kysely';
 import pg from 'pg';
 import { AppError } from '../../shared/errors.js';
-import type { Store } from '../store.js';
+import { migrateProjectRegion } from '../../shared/region.js';
+import { MARKET_RECENT_MAX, type Store } from '../store.js';
 import type { ChangeOrder, ChatAttachment, ChatConversation, ChatMessage, MaterialImportFile, Project, Room } from '../types.js';
 import { migrate } from './migrations.js';
 
@@ -354,6 +355,21 @@ function storeOn(db: Db, schema: string, root: Kysely<any>): Store {
         if (isUuid(id)) await q().deleteFrom('saved_shops').where('id', '=', id).execute();
       },
     },
+    marketSearches: {
+      async record(contractorId: string, query: string, searchedAt: string) {
+        await q()
+          .insertInto('market_searches')
+          .values({ id: randomUUID(), contractorId, query, queryKey: query.toLowerCase(), searchedAt })
+          .onConflict((oc) => oc.columns(['contractorId', 'queryKey']).doUpdateSet({ query, searchedAt }))
+          .execute();
+        const keep = q().selectFrom('market_searches').select('id').where('contractorId', '=', contractorId)
+          .orderBy('searchedAt', 'desc').limit(MARKET_RECENT_MAX);
+        await q().deleteFrom('market_searches').where('contractorId', '=', contractorId).where('id', 'not in', keep).execute();
+      },
+      listRecent: (contractorId: string) =>
+        q().selectFrom('market_searches').select(['id', 'contractorId', 'query', 'searchedAt'])
+          .where('contractorId', '=', contractorId).orderBy('searchedAt', 'desc').execute() as Promise<any[]>,
+    },
     /** C6 [1]: nhiều file cùng transaction có cùng created_at, sắp theo position. */
     materialImportFiles: {
       ...t<MaterialImportFile>(DEFS.materialImportFiles),
@@ -460,6 +476,7 @@ export async function createPgStore(url: string, schema = 'app'): Promise<PgStor
       for (const r of rows) {
         if (collection === 'projects') {
           const { rooms, ...rest } = r as unknown as Project;
+          migrateProjectRegion(rest);
           await table(db, schema, def).importRow(rest as unknown as Record<string, unknown>);
           // Phòng: chèn sau khi có dự án.
           for (const [position, room] of (rooms ?? []).entries()) {

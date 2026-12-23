@@ -1,6 +1,9 @@
 import { z } from 'zod';
 import type { QuoteTerms } from '../../store/types.js';
 
+/** C2 [2.3]: thợ đã xem và đồng ý gửi các đơn giá ước tính. */
+export const SendQuoteBody = z.object({ acknowledgeEstimated: z.boolean().optional() });
+
 const Trigger = z.discriminatedUnion('type', [
   z.object({ type: z.literal('signing') }),
   z.object({ type: z.literal('progress'), percent: z.number().min(1).max(100) }),

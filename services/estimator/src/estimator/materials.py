@@ -107,12 +107,15 @@ class Category:
     resource_id: str | None = None
     exclude: str | None = None
     document_ids: tuple[str, ...] = ()
+    # C1 [3.1]: giữ đơn vị công bố, không quy đổi; mỗi dòng chỉ vào 1 nhóm loại này (theo thứ tự cấu hình).
+    keep_unit: bool = False
 
     @classmethod
     def from_config(cls, c: dict, sort: int) -> Category:
         return cls(
             id=c["id"], name=c["name"], unit=c["unit"], match=c["match"], sort=sort,
             resource_id=c.get("resource_id"), exclude=c.get("exclude"), document_ids=tuple(c.get("documents", ())),
+            keep_unit=bool(c.get("keep_unit")),
         )
 
     def accepts(self, row: PublishedRow) -> bool:
@@ -135,6 +138,9 @@ class PublishedRow:
     spec: str | None
     manufacturer: str | None
     price: Decimal
+    # C1 [3.1]: vị trí trong file Excel và ô đơn vị đã phải đọc lại vì bảng gốc lệch ô.
+    ref: str | None = None
+    unit_fixed: bool = False
 
 
 @dataclass(frozen=True)
@@ -157,6 +163,7 @@ class Material:
     vat_included: bool
     verified: bool
     issues: tuple[str, ...] = field(default_factory=tuple)
+    source_ref: str | None = None
 
     @property
     def search(self) -> str:
@@ -212,8 +219,51 @@ def material_id(category_id: str, row: PublishedRow) -> str:
     return f"{category_id}:{hashlib.sha1(key.encode('utf-8')).hexdigest()[:10]}"
 
 
+KNOWN_UNITS = {
+    "m", "m2", "m3", "kg", "tấn", "lít", "cái", "bộ", "viên", "bao", "thùng", "lon", "can", "cuộn", "cây", "tấm",
+    "hộp", "bóng", "ống", "thanh", "cặp", "tủ", "cột", "bịch", "tuýp",
+}
+
+
+def _keep_unit_materials(rows: list[PublishedRow], categories: list[Category]) -> list[Material]:
+    """C1 [3.1]: nhóm giữ đơn vị công bố. Nhóm trộn nhiều loại hàng nên không so trung vị; dòng thiếu đơn vị thì bỏ."""
+    out: list[Material] = []
+    seen: set[str] = set()
+    for row in rows:
+        unit = unit_of(row.unit)
+        if row.price is None or row.price <= 0 or unit not in KNOWN_UNITS:
+            continue
+        # Hàng tính theo m2 / m3 mà dưới 1.000 đ là số khác lọt vào ô giá khi đọc PDF ('hệ 60', '1,4m x').
+        if unit in {"m2", "m3"} and row.price < 1000:
+            continue
+        cat = next((c for c in categories if c.accepts(row)), None)
+        if cat is None or (mid := material_id(cat.id, row)) in seen:
+            continue
+        seen.add(mid)
+        issues = ("Ô đơn vị trong bảng gốc bị lệch, đã đọc lại",) if row.unit_fixed else ()
+        out.append(Material(
+            id=mid, category_id=cat.id, published_price_id=row.id, document_id=row.document_id,
+            page=None if row.ref else row.page, source_ref=row.ref,
+            name=re.sub(r"\s+", " ", row.name).strip(), brand=_brand(row.manufacturer),
+            spec=(re.sub(r"\s+", " ", row.spec).strip() or None) if row.spec else None, size_label=None,
+            source_unit=row.unit, source_price=row.price, unit=unit, unit_price=row.price,
+            conversion=f"Giá công bố {_vnd(row.price)} đ/{unit}", vat_included=False, verified=not issues, issues=issues,
+        ))
+    return out
+
+
 def build_materials(rows: list[PublishedRow], categories: list[Category]) -> list[Material]:
-    """Dòng công bố → vật liệu theo nhóm (1 dòng có thể thuộc nhiều nhóm, vd. gạch ốp lát)."""
+    """Dòng công bố của 1 khu vực → vật liệu. Nhóm quy đổi: 1 dòng có thể thuộc nhiều nhóm (gạch ốp lát).
+    Dòng không vào nhóm quy đổi nào mới xét nhóm giữ đơn vị."""
+    converted = [c for c in categories if not c.keep_unit]
+    kept = [c for c in categories if c.keep_unit]
+    out = _build_converted(rows, converted)
+    rest = [r for r in rows if not any(c.accepts(r) for c in converted)]
+    out.extend(_keep_unit_materials(rest, kept))
+    return [replace(m, unit_price=m.unit_price.quantize(Decimal(1), ROUND_HALF_UP)) if m.unit_price else m for m in out]
+
+
+def _build_converted(rows: list[PublishedRow], categories: list[Category]) -> list[Material]:
     out: list[Material] = []
     for cat in categories:
         mats: list[Material] = []
@@ -226,13 +276,16 @@ def build_materials(rows: list[PublishedRow], categories: list[Category]) -> lis
                 continue
             seen.add(mid)
             price, how, issues = convert(row, cat.unit)
+            if row.unit_fixed:
+                issues = [*issues, "Ô đơn vị trong bảng gốc bị lệch, đã đọc lại"]
             size = parse_size(row.name, row.spec, row.unit)
             if size and (box := _BOX.search(row.spec or "")):
                 per_piece = _dec(box.group(2)) / int(box.group(1))
                 if abs(per_piece - size.area_m2) > size.area_m2 * Decimal("0.15"):
                     issues.append(f"Kích thước đọc được ({size.label}) lệch với quy cách hộp ({box.group(0)})")
             mats.append(Material(
-                id=mid, category_id=cat.id, published_price_id=row.id, document_id=row.document_id, page=row.page,
+                id=mid, category_id=cat.id, published_price_id=row.id, document_id=row.document_id,
+                page=None if row.ref else row.page, source_ref=row.ref,
                 name=re.sub(r"\s+", " ", row.name).strip(), brand=_brand(row.manufacturer),
                 spec=(re.sub(r"\s+", " ", row.spec).strip() or None) if row.spec else None,
                 size_label=size.label if size else None, source_unit=row.unit, source_price=row.price,
@@ -240,7 +293,7 @@ def build_materials(rows: list[PublishedRow], categories: list[Category]) -> lis
                 verified=not issues, issues=tuple(issues),
             ))
         out.extend(_flag_outliers(mats, rows_by_id={r.id: r for r in rows}))
-    return [replace(m, unit_price=m.unit_price.quantize(Decimal(1), ROUND_HALF_UP)) if m.unit_price else m for m in out]
+    return out
 
 
 def _flag_outliers(mats: list[Material], rows_by_id: dict[int, PublishedRow]) -> list[Material]:
@@ -283,11 +336,14 @@ def search(
     price_min: Decimal | None = None,
     price_max: Decimal | None = None,
     selectable_only: bool = False,
+    document_ids: set[str] | None = None,
 ) -> list[Material]:
     """Lọc + sắp xếp: đã kiểm chứng trước, rồi giá tăng dần. `q` không dấu, mọi từ phải có mặt."""
     words = fold(q).split() if q else []
     res = []
     for m in materials:
+        if document_ids is not None and m.document_id not in document_ids:
+            continue
         if category_id and m.category_id != category_id:
             continue
         if category_ids is not None and m.category_id not in category_ids:

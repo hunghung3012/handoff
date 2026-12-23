@@ -12,7 +12,7 @@ class CatalogError(RuntimeError):
 
 
 class CatalogClient:
-    def __init__(self, base_url: str, internal_key: str = "", region: str = "ha-noi", client: httpx.Client | None = None):
+    def __init__(self, base_url: str, internal_key: str = "", region: str = "da-nang", client: httpx.Client | None = None):
         self._base = base_url.rstrip("/")
         self._headers = {"x-internal-key": internal_key} if internal_key else {}
         self.region = region

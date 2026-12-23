@@ -46,7 +46,7 @@ describe('chat store', () => {
     });
     const project = await store.projects.create({
       contractorId: 'tho', clientId: client.id, clientUid: 'kh', name: 'Nhà phố',
-      address: 'Hà Nội', region: 'HN', status: 'contracted', rooms: [],
+      address: 'Hà Nội', region: 'HN', regionSource: 'manual', status: 'contracted', rooms: [],
     });
     const request = await store.transferRequests.create({
       createdBy: 'tho', projectId: project.id, code: 'HD7K2Q9X', description: 'Phát sinh #2',

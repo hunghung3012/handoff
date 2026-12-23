@@ -7,20 +7,29 @@ import '../../../core/di/injector.dart';
 import '../../../core/result/result.dart';
 import '../data/catalog_repository.dart';
 import '../domain/material.dart';
+import '../../estimates/presentation/work_labels.dart' show unitLabel;
 import '../../shops/presentation/shops_screen.dart';
 import 'material_form_dialog.dart';
 
-/// Mở màn "Chọn vật liệu". [resourceId]: chỉ hiện nhóm thay được tài nguyên đó (mở từ hạng mục dự toán).
+/// Mở theo [categoryId] của hao phí TT38. Giữ [resourceId] cho nơi còn dùng mã đại diện.
 /// Trả vật liệu đã chọn (null nếu quay lại). [selectMode]=false: chỉ xem danh mục (vd. từ hồ sơ thợ).
-Future<MaterialItem?> pickMaterial(BuildContext context, {String? resourceId, String? title, MaterialItem? current}) =>
+Future<MaterialItem?> pickMaterial(BuildContext context, {String? resourceId, String? categoryId, String? region, String? title, MaterialItem? current}) =>
     Navigator.of(context).push<MaterialItem>(MaterialPageRoute(
-      builder: (_) => MaterialPickerScreen(resourceId: resourceId, title: title, current: current),
+      builder: (_) => MaterialPickerScreen(
+        resourceId: categoryId == null && current == null ? resourceId : null,
+        categoryId: categoryId ?? current?.categoryId,
+        region: region,
+        title: title,
+        current: current,
+      ),
     ));
 
 class MaterialPickerScreen extends StatefulWidget {
   const MaterialPickerScreen({
     super.key,
     this.resourceId,
+    this.categoryId,
+    this.region,
     this.title,
     this.current,
     this.selectMode = true,
@@ -30,6 +39,10 @@ class MaterialPickerScreen extends StatefulWidget {
   });
 
   final String? resourceId;
+  final String? categoryId;
+
+  /// C1 [3.3]: khu vực giá của dự án; bỏ trống → Đà Nẵng.
+  final String? region;
   final String? title;
   final MaterialItem? current;
   final bool selectMode;
@@ -50,7 +63,7 @@ class _MaterialPickerScreenState extends State<MaterialPickerScreen> {
   Timer? _debounce;
 
   List<MaterialCategory> _cats = [];
-  late MaterialFilter _f = MaterialFilter(resourceId: widget.resourceId);
+  late MaterialFilter _f = MaterialFilter(resourceId: widget.resourceId, category: widget.categoryId, region: widget.region);
   List<MaterialItem> _items = [];
   List<MaterialItem> _mine = [];
   int _total = 0;
@@ -69,6 +82,7 @@ class _MaterialPickerScreenState extends State<MaterialPickerScreen> {
   }
 
   List<MaterialCategory> get _usableCats =>
+      widget.categoryId != null ? _cats.where((c) => c.id == widget.categoryId).toList() :
       widget.resourceId == null ? _cats : _cats.where((c) => c.resourceId == widget.resourceId).toList();
 
   @override
@@ -85,7 +99,7 @@ class _MaterialPickerScreenState extends State<MaterialPickerScreen> {
   }
 
   Future<void> _init() async {
-    final r = await _tasks.run('Tải nhóm vật liệu', (_) => _repo.categories(), silent: true);
+    final r = await _tasks.run('Tải nhóm vật liệu', (_) => _repo.categories(region: widget.region), silent: true);
     if (!mounted) return;
     setState(() => r.when(ok: (v) => _cats = v, err: (e) => _error = e.message));
     await _search();
@@ -129,7 +143,7 @@ class _MaterialPickerScreenState extends State<MaterialPickerScreen> {
     final ok = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: Text('Khoảng giá (đ/${_cat?.unit ?? 'đơn vị'})'),
+        title: Text('Khoảng giá (đ/${unitLabel(_cat?.unit ?? 'đơn vị')})'),
         content: Column(mainAxisSize: MainAxisSize.min, spacing: UIConst.fieldGap, children: [
           TextField(key: const Key('price-min'), controller: lo, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'Từ')),
           TextField(key: const Key('price-max'), controller: hi, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'Đến')),
@@ -155,7 +169,7 @@ class _MaterialPickerScreenState extends State<MaterialPickerScreen> {
   Future<void> _addMaterial() async {
     final saved = await showDialog<MaterialItem>(
       context: context,
-      builder: (_) => MaterialFormDialog(repo: _repo, categories: _cats, initialCategoryId: _cat?.id, returnItem: true),
+      builder: (_) => MaterialFormDialog(repo: _repo, categories: _usableCats, initialCategoryId: _cat?.id, returnItem: true),
     );
     if (saved != null && mounted) Navigator.pop(context, saved);
   }
@@ -172,12 +186,13 @@ class _MaterialPickerScreenState extends State<MaterialPickerScreen> {
     final cat = _cat;
     final brands = cat?.brands ?? const <String>[];
     final sizes = cat?.sizes ?? const <String>[];
-    final filtered = _f.category != null || _f.brand != null || _f.size != null || _f.min != null || _f.max != null;
+    final filtered = _f.category != widget.categoryId || _f.brand != null || _f.size != null || _f.min != null || _f.max != null;
     return Scaffold(
       appBar: AppBar(
         title: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           const Text('Chọn vật liệu'),
-          if (widget.title != null) Text(widget.title!, style: Theme.of(context).textTheme.bodySmall),
+          if (widget.title != null)
+            Text(widget.title!, maxLines: 1, overflow: TextOverflow.ellipsis, style: Theme.of(context).textTheme.bodySmall),
         ]),
       ),
       body: Column(children: [
@@ -198,7 +213,7 @@ class _MaterialPickerScreenState extends State<MaterialPickerScreen> {
             if (filtered)
               TextButton.icon(
                 key: const Key('filter-clear'),
-                onPressed: () => _apply(MaterialFilter(q: _f.q, resourceId: widget.resourceId)),
+                onPressed: () => _apply(MaterialFilter(q: _f.q, resourceId: widget.resourceId, category: widget.categoryId, region: widget.region)),
                 icon: const Icon(Icons.filter_alt_off_outlined, size: 18),
                 label: const Text('Xoá lọc'),
               ),
@@ -231,7 +246,7 @@ class _MaterialPickerScreenState extends State<MaterialPickerScreen> {
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 12),
             child: Text(
-              'Giá nhóm "${cat!.name}" (đ/${cat.unit}): thấp ${vnd(g.min)} · trung vị ${vnd(g.median)} · cao ${vnd(g.max)}',
+              'Giá nhóm "${cat!.name}" (đ/${unitLabel(cat.unit)}): thấp ${vnd(g.min)} · trung vị ${vnd(g.median)} · cao ${vnd(g.max)}',
               style: Theme.of(context).textTheme.bodySmall,
             ),
           ),
@@ -244,7 +259,7 @@ class _MaterialPickerScreenState extends State<MaterialPickerScreen> {
               const _Section('Vật liệu của tôi (giá thợ nhập)'),
               for (final m in _mine) MaterialCard(item: m, current: widget.current, selectMode: widget.selectMode, onTap: () => _open(m)),
             ],
-            _Section('Công bố giá Sở Xây dựng Hà Nội ($_total sản phẩm)'),
+            _Section('Công bố giá Sở XD ${priceRegions[widget.region ?? 'da-nang'] ?? ''} ($_total sản phẩm)'),
             if (!_loading && _items.isEmpty) const ListTile(title: Text('Không có sản phẩm khớp bộ lọc.')),
             for (final m in _items) MaterialCard(item: m, current: widget.current, selectMode: widget.selectMode, onTap: () => _open(m)),
             if (_items.length < _total)
@@ -328,7 +343,7 @@ class MaterialCard extends StatelessWidget {
         title: Text(item.name, maxLines: 2, overflow: TextOverflow.ellipsis),
         subtitle: Wrap(spacing: 6, runSpacing: 2, crossAxisAlignment: WrapCrossAlignment.center, children: [
           if (item.subtitle.isNotEmpty) Text(item.subtitle),
-          _Tag(item.custom ? 'Giá thợ nhập' : 'Sở XD HN Q3/2026', color: item.custom ? scheme.tertiaryContainer : scheme.secondaryContainer),
+          _Tag(item.custom ? 'Giá thợ nhập' : 'Sở XD ${priceRegions[item.region] ?? ''}'.trim(), color: item.custom ? scheme.tertiaryContainer : scheme.secondaryContainer),
           if (item.custom && isStalePrice(item))
             _Tag('Giá cũ > 90 ngày', color: Colors.amber.shade100, icon: Icons.warning_amber_rounded),
           if (!item.verified && !item.custom)
@@ -339,7 +354,7 @@ class MaterialCard extends StatelessWidget {
           if (blocked) const _Tag('Không chọn được', color: Color(0xFFE0E0E0)),
         ]),
         trailing: Text(
-          item.unitPrice == null ? 'Chưa quy đổi\nđ/${item.unit}' : '${vnd(item.unitPrice)}\n/${item.unit}',
+          item.unitPrice == null ? 'Chưa quy đổi\nđ/${unitLabel(item.unit)}' : '${vnd(item.unitPrice)}\n/${unitLabel(item.unit)}',
           textAlign: TextAlign.right,
           style: TextStyle(fontWeight: FontWeight.w600, color: blocked ? scheme.outline : null),
         ),
@@ -359,7 +374,7 @@ class _Tag extends StatelessWidget {
         decoration: BoxDecoration(color: color, borderRadius: BorderRadius.circular(8)),
         child: Row(mainAxisSize: MainAxisSize.min, children: [
           if (icon != null) Icon(icon, size: 14),
-          Text(text, style: const TextStyle(fontSize: 11)),
+          Flexible(child: Text(text, style: const TextStyle(fontSize: 11))),
         ]),
       );
 }
@@ -403,7 +418,7 @@ class _MaterialDetailSheetState extends State<MaterialDetailSheet> {
           if (m.subtitle.isNotEmpty) Text(m.subtitle),
           if (m.spec != null && m.sizeLabel != null) Text('Quy cách: ${m.spec}', style: t.bodySmall),
           const SizedBox(height: 8),
-          Text(m.unitPrice == null ? 'Chưa quy đổi được giá sang đ/${m.unit}' : '${vnd(m.unitPrice)} / ${m.unit} (chưa VAT)', style: t.titleLarge),
+          Text(m.unitPrice == null ? 'Chưa quy đổi được giá sang đ/${unitLabel(m.unit)}' : '${vnd(m.unitPrice)} / ${unitLabel(m.unit)} (chưa VAT)', style: t.titleLarge),
           if (g != null) Text('Giá nhóm: thấp ${vnd(g.min)} · trung vị ${vnd(g.median)} · cao ${vnd(g.max)}', style: t.bodySmall),
           const Divider(),
           _row(Icons.source_outlined, 'Nguồn giá', m.sourceLabel + (m.note != null ? ' — ${m.note}' : '')),

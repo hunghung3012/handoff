@@ -102,3 +102,36 @@ def test_search_unaccented_filters_and_order():
     assert [m.published_price_id for m in search(mats, brand="npg hung yen")] == [40]
     assert [m.published_price_id for m in search(mats, price_min=Decimal(200000), category_id="gach-lat-nen")] == [41, 42]
     assert [m.published_price_id for m in search(mats, q="chiu am")] == [43]
+
+
+def test_keep_unit_categories_view_only_rows():
+    """C1 [3.1]: nhóm giữ đơn vị công bố: mỗi dòng 1 nhóm, không so trung vị, bỏ dòng thiếu đơn vị / giá 0."""
+    wire = Category(id="day-dien", name="Dây điện", unit="m", sort=5, match="cáp|cv", keep_unit=True)
+    rest = Category(id="khac", name="Khác", unit="cái", sort=6, match=".", keep_unit=True)
+    rows = [
+        row(1, "CV 1x2,5", "đ/m", 13000), row(2, "Cáp CXV 3x240", "đ/m", 4_700_000),
+        row(3, "Van gì đó", "ì:", 5000), row(4, "Đồng hồ nước", "cái", 0), row(5, "Đồng hồ nước DN15", "đ/cái", 450_000),
+        row(6, "Gạch lát ceramic 60x60 cm", "m2", 200_000), row(7, "Kính cường lực", "đ/m2", 350),  # số "350" không phải giá
+    ]
+    out = build_materials(rows, [TILE, wire, rest])
+    got = {m.name: (m.category_id, m.unit, int(m.unit_price), m.verified) for m in out}
+    assert got == {
+        "CV 1x2,5": ("day-dien", "m", 13000, True), "Cáp CXV 3x240": ("day-dien", "m", 4_700_000, True),
+        "Đồng hồ nước DN15": ("khac", "cái", 450_000, True), "Gạch lát ceramic 60x60 cm": ("gach-lat-nen", "m2", 200_000, True),
+    }
+
+
+def test_source_ref_and_unit_fixed():
+    """C1 [3.1]: dòng từ Excel giữ vị trí nguồn; đơn vị phải đọc lại thì chưa kiểm chứng."""
+    from dataclasses import replace
+
+    r = replace(row(1, "Gạch lát granite 80x80 cm", "đ/m2", 399_000), ref="PHỤ LỤC 1 dòng 360", unit_fixed=True)
+    m, = build_materials([r], [TILE])
+    assert m.page is None and m.source_ref == "PHỤ LỤC 1 dòng 360"
+    assert not m.verified and "lệch" in m.issues[0]
+
+
+def test_search_filters_documents():
+    rows = [row(1, "Gạch lát ceramic 60x60 cm", "m2", 200_000)]
+    mats = build_materials(rows, [TILE])
+    assert len(search(mats, document_ids={"hn-cbg-2026q3-pl1"})) == 1 and search(mats, document_ids={"khác"}) == []
