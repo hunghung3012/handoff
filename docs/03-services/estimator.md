@@ -50,6 +50,11 @@ Test `tests/test_tt38.py` đọc trực tiếp dữ liệu gốc, so 668 × 3 ch
 `expected-totals.json`. Các mã trong `factor_100` dùng khối lượng 100 theo đơn vị gốc trong Excel.
 Sai số tối đa 3 đồng do làm tròn từng dòng.
 
+### Giá thị trường (C8)
+
+`POST /market/analyze` nhận `items[{id, title, price_vnd, seller}]` (tối đa 100), trả từng món `sold_by`, `unit_clear`, `spec`, `price_per_m2`,
+`unit_prices` và một `reference_range`. Hàm thuần trong `market.py`, không đọc DB, không nối với `/quote/calc`. Quy tắc: ADR-0022.
+
 ### Danh mục vật liệu (C1)
 
 **3 khu vực (C2 [3.1–3.3]).** Lệnh `tt38` nạp luôn công bố giá Đà Nẵng và TP.HCM (tháng 11/2026) từ

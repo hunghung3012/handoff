@@ -64,7 +64,7 @@ lib/
 `features/catalog/`: `CatalogRepository` (`/v1/catalog/*`, `/v1/me/materials`), `pickMaterial(context, resourceId:)`
 → `MaterialItem?` (màn "Chọn vật liệu"). `MaterialsTab` có Của tôi, Sở XD và Cửa hàng; `MaterialDetailScreen`
 hiển thị ảnh, bảng thuộc tính, lịch sử giá và dự toán đang dùng. `MaterialFormDialog` dùng chung khi thêm hoặc sửa,
-khóa ô giá khi thêm từ Sở XD. Tab Sở XD có nút chọn Đà Nẵng, Hà Nội, TP.HCM (C2 [3.3]).
+khóa ô giá khi thêm từ Sở XD. Tab Sở XD có nút chọn Đà Nẵng, Hà Nội, TP.HCM (C2 [3.3]). Mục Thị trường (C8, `features/market/`): 3 màn, chỉ gọi API khi bấm Tìm; `MarketFilter` lọc và sắp xếp trong app; mục xếp theo enum `MaterialsSection`.
 Dự toán gửi `MaterialItem.toRef()` (chỉ id). Màn chọn hỗ trợ thêm mới và mở cửa hàng.
 Chi tiết: [docs/01-requirements/features/c1-material-catalog.md](../01-requirements/features/c1-material-catalog.md).
 

@@ -179,6 +179,17 @@ Mọi thứ liên quan vị trí đi qua `src/geo` (ADR-0008):
 - Env: `MAPBOX_TOKEN` (không có → Nominatim, chỉ dev), `GEO_COUNTRY` (vn), `GEO_LANGUAGE` (vi), `GEO_CACHE_TTL_S` (600),
   `GEO_CACHE_MAX` (1000), `GEO_RATE_PER_MIN` (60 lần/phút/người dùng → 429 `RATE_LIMITED`).
 
+## Giá thị trường (C8)
+
+| API | Việc |
+|---|---|
+| `GET /v1/market/config` | Nhóm phổ biến + sàn hiện trong nút Sàn, đọc từ `data/market-search/config.json` |
+| `GET /v1/market/recent` | Tối đa 10 từ khoá gần nhất của thợ, không có giá |
+| `POST /v1/market/search` `{ q }` | Tra Serper Shopping đúng 1 lần (2 lượt), không cache. Trả `items[]` + `referenceRange` |
+
+Chỉ thợ. Biến môi trường: `SERPER_API_KEY` (chung với Cửa hàng), `MARKET_SEARCH_RATE_PER_MIN` (10), `MARKET_CONFIG_FILE`. Migration 0032.
+Lưu món: `POST /v1/me/materials` với `via: "market"`. Quyết định: ADR-0022.
+
 ## Tìm cửa hàng (C7)
 `src/shops` (ADR-0014): `ShopSearchProvider` (`serper.ts` gọi Serper `/maps` với `ll=@lat,lng,<zoom>z`), bọc
 `createCachedShopSearch` (khoá = câu tìm chuẩn hoá + tâm làm tròn 0,01°). `modules/shops`: `GET /v1/shops/keywords`,

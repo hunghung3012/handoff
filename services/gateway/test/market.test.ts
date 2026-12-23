@@ -110,7 +110,7 @@ describe('C8 /v1/market', () => {
   it('gợi ý nhóm vật liệu theo tên món', async () => {
     const want: [string, string][] = [
       ['Keo dán gạch Weber 25kg', 'keo-dan-gach'], ['Sơn lót ngoại thất Dulux 18L', 'son-lot-ngoai-that'], ['Sơn Dulux Nội Thất 18L', 'son-noi-that'],
-      ['Bột bả Jotun 40kg', 'bot-ba-noi-that'], ['Gạch lát nền 60x60', 'gach-lat-nen'], ['Tấm ốp tường giả gạch men PVC', 'khac'], ['Sàn gỗ 12mm', 'khac'],
+      ['Bột bả Jotun 40kg', 'bot-ba-noi-that'], ['Gạch lát nền 60x60', 'gach-lat-nen'], ['Tấm ốp tường giả gạch men PVC', 'khac'], ['Sàn gỗ cốt đen 12mm', 'khac'], ['Đèn led âm trần 9W', 'den'],
     ];
     const app = await testApp({ market: fakeMarket(want.map(([t]) => hit(t, 100_000, 'A'))).market });
     const r = await post(app, '/v1/market/search', THO, { q: 'x y' });

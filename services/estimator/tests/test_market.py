@@ -75,6 +75,7 @@ def test_packed_goods_are_clear_without_m2(title, sold_by, spec):
         "Gạch lát nền Viglacera 60x60 M6003",  # shop không ghi giá theo viên hay m²
         "Sàn gỗ Kronoswiss 1380x193x12mm",
         "Sơn Dulux 1L-5L-15L-18L",
+        "Sàn gỗ PAGO cốt đen 12mm 1223×146mm, 2,143m²/hộp (12 tấm)",
     ],
 )
 def test_no_guess(title):

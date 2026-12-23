@@ -24,3 +24,5 @@ Mỗi quyết định lớn một file `NNNN-ten-ngan.md` theo [mẫu](../templa
 | [0018](0018-codex-cli-provider.md) | Trợ lý trên máy dev dùng Codex CLI với tài khoản ChatGPT, tự chuyển sang DeepSeek khi lỗi (bổ sung ADR-0016) | Đã chốt |
 | [0019](0019-cockpit-and-ai-bridge.md) | Cockpit làm nguồn chính, DeepSeek dự phòng tự động, bridge Codex CLI bật tay | Đã chốt |
 | [0020](0020-ai-chat-kit-import-sessions-scope-guard.md) | Bộ khung chat AI dùng chung; phiên nhập nhiều file, bản gốc Cloudinary; chặn phạm vi 2 lớp cho mọi AI | Đã chốt |
+| [0021](0021-tt38-city-prices-basis.md) | Định mức TT 38/2026, giá theo 3 thành phố, ghi rõ nguồn từng đơn giá | Đã chốt |
+| [0022](0022-market-prices-serper-no-cache.md) | Giá thị trường qua Serper Shopping, mỗi lần tìm là giá mới, chỉ để tham khảo | Đã chốt |

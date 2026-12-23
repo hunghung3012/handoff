@@ -190,6 +190,7 @@ class _WorkPickerScreenState extends State<WorkPickerScreen> {
             ),
             SingleChildScrollView(
               scrollDirection: Axis.horizontal,
+              padding: const EdgeInsets.symmetric(vertical: 8),
               child: Row(
                 children: [
                   _chip('Hay làm', common: true),

@@ -28,7 +28,7 @@
     {"match": "^(?!.*(tam|dan tuong)).*gach.*(lat|op|60x60|80x80|granite|porcelain|ceramic|men)", "category": "gach-lat-nen"},
     {"match": "aptomat|cau dao|\\bmcb\\b", "category": "aptomat"},
     {"match": "o cam|cong tac", "category": "cong-tac-o-cam"},
-    {"match": "\\bden\\b|\\bbong led\\b", "category": "den"},
+    {"match": "bong den|bong led|\\bden (led|am tran|op|tha|chum|pha|tuyp|downlight|tran|tuong)|^den \\b", "category": "den"},
     {"match": "day (dien|cap)|cap dien", "category": "day-dien"},
     {"match": "\\bong (nuoc|nhua|ppr|pvc|upvc|hdpe)", "category": "ong-nuoc"}
   ]

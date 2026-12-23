@@ -233,6 +233,9 @@ def _keep_unit_materials(rows: list[PublishedRow], categories: list[Category]) -
         unit = unit_of(row.unit)
         if row.price is None or row.price <= 0 or unit not in KNOWN_UNITS:
             continue
+        # Hàng tính theo m2 / m3 mà dưới 1.000 đ là số khác lọt vào ô giá khi đọc PDF ('hệ 60', '1,4m x').
+        if unit in {"m2", "m3"} and row.price < 1000:
+            continue
         cat = next((c for c in categories if c.accepts(row)), None)
         if cat is None or (mid := material_id(cat.id, row)) in seen:
             continue

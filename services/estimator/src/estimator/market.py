@@ -174,7 +174,9 @@ def _analyze_item(it: MarketItem) -> tuple[ItemAnalysis, tuple[str, str] | None]
     if _PER_M2.search(t):
         out.price_per_m2 = it.price_vnd
         return clear("m2", label)
-    sheet, liquid = _SHEET.search(t), _LIQUID.search(t)
+    sheet, liquid, area = _SHEET.search(t), _LIQUID.search(t), _BY_AREA.search(t)
+    if sheet and area and area.start() < sheet.start():
+        sheet = None  # 'Sàn gỗ … (12 tấm)' là sàn, 'Tấm ốp giả gạch' là tấm
     if liquid and not (sheet and size):
         q = _qty(t)
         if q is False:
@@ -182,7 +184,9 @@ def _analyze_item(it: MarketItem) -> tuple[ItemAnalysis, tuple[str, str] | None]
         if q:
             return packed(q)
     piece = _PER_PIECE.search(t)
-    if _PACK.search(t) and not piece:
+    pack = _PACK.search(t)
+    # Gạch, sàn ghi '12 thanh/hộp' là quy cách đóng gói, chưa chắc giá là giá một hộp.
+    if pack and not piece and (pack.group(1) or sheet or not area):
         return clear("bộ", None)
     if piece:
         unit = piece.group(1).lower()
@@ -195,7 +199,7 @@ def _analyze_item(it: MarketItem) -> tuple[ItemAnalysis, tuple[str, str] | None]
     if sheet and size:
         return clear("tấm", label, price / size.area_m2)
     # Gạch, sàn, đá có cỡ nhưng không ghi giá theo viên hay m²: để người xem tự hỏi shop.
-    if not _BY_AREA.search(t):
+    if not area:
         q = _qty(t)
         if q:
             return packed(q)

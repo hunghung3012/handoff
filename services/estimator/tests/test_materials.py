@@ -111,7 +111,7 @@ def test_keep_unit_categories_view_only_rows():
     rows = [
         row(1, "CV 1x2,5", "đ/m", 13000), row(2, "Cáp CXV 3x240", "đ/m", 4_700_000),
         row(3, "Van gì đó", "ì:", 5000), row(4, "Đồng hồ nước", "cái", 0), row(5, "Đồng hồ nước DN15", "đ/cái", 450_000),
-        row(6, "Gạch lát ceramic 60x60 cm", "m2", 200_000),
+        row(6, "Gạch lát ceramic 60x60 cm", "m2", 200_000), row(7, "Kính cường lực", "đ/m2", 350),  # số "350" không phải giá
     ]
     out = build_materials(rows, [TILE, wire, rest])
     got = {m.name: (m.category_id, m.unit, int(m.unit_price), m.verified) for m in out}

@@ -1370,6 +1370,23 @@ paths:
     get:
       summary: "C7: từ khoá tìm cửa hàng mặc định (data/shop-search/keywords.json). Chỉ thợ"
       responses: { "200": { description: "{ items: [{ id, label, query, default, category? }] } (default = app tick sẵn; category = nhóm vật liệu gợi ý)" }, "403": { description: Không phải thợ } }
+  /v1/market/config:
+    get:
+      summary: "C8: nhóm phổ biến và sàn TMĐT của mục Thị trường (data/market-search/config.json). Chỉ thợ"
+      responses: { "200": { description: "{ groups: [{ id, label, query }], marketplaces: [{ id, label }] }" }, "403": { description: Không phải thợ } }
+  /v1/market/recent:
+    get:
+      summary: "C8: tối đa 10 từ khoá thợ tìm gần nhất, mới trước, không có giá"
+      responses: { "200": { description: "{ items: [{ query, searchedAt }] }" }, "403": { description: Không phải thợ } }
+  /v1/market/search:
+    post:
+      summary: "C8: tra giá tham khảo trên mạng (Serper Shopping, 40 kết quả = 2 lượt). Mỗi lần gọi là giá mới, không cache. Chỉ thợ"
+      requestBody: { content: { application/json: { schema: { type: object, required: [q], properties: { q: { type: string, minLength: 2, maxLength: 100 } } } } } }
+      responses:
+        "200": { description: "{ query, searchedAt, items: [{ id, title, priceVnd, seller, imageUrl|null, marketplace|null, category, soldBy|null, unitClear, spec|null, pricePerM2|null, unitPrices }], referenceRange: { min, max, soldBy, spec, sellers } | null }" }
+        "400": { description: "Từ khoá ngắn hơn 2 hoặc dài hơn 100 ký tự" }
+        "429": { description: "Vượt MARKET_SEARCH_RATE_PER_MIN" }
+        "502": { description: "Chưa có SERPER_API_KEY, key sai, hết lượt hoặc lỗi mạng" }
   /v1/shops/search:
     get:
       summary: "C7: cửa hàng quanh lat/lng (Serper / Google Maps), gộp trùng, km haversine từ tâm, chỉ giữ trong SHOP_SEARCH_RADIUS_KM (15), tối đa SHOP_SEARCH_MAX_RESULTS (100) gần nhất. Chỉ thợ, cache 24 giờ"
