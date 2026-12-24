@@ -12,11 +12,13 @@ import '../../direct_chat/data/chat_socket.dart';
 /// [begin] là lượt của mình (`turnId`); bỏ sự kiện của lượt khác và `seq` cũ / trùng.
 /// C6 [4]: cung cấp [AiTurnState], xoá nội dung tạm ngay khi nhận blocked.
 class AssistantTurnController extends ChangeNotifier implements AiTurnState {
-  AssistantTurnController(this.realtime, {this.idKey = 'conversationId', DateTime Function()? now})
+  AssistantTurnController(this.realtime, {this.idKey = 'conversationId', DateTime Function()? now, this.onImageEvent})
     : _now = now ?? DateTime.now;
 
   final ChatRealtime realtime;
   final String idKey;
+  /// C5 [5]: tách tiến trình ảnh nền khỏi lượt chat đang nghe trên cùng socket.
+  final bool Function(Map<String, dynamic>)? onImageEvent;
   final DateTime Function() _now;
   StreamSubscription<Map<String, dynamic>>? _sub;
 
@@ -101,6 +103,7 @@ class AssistantTurnController extends ChangeNotifier implements AiTurnState {
   }
 
   void _onEvent(Map<String, dynamic> e) {
+    if (onImageEvent?.call(e) ?? false) return;
     final type = e['type'];
     final id = e[idKey];
     if (!_waiting || type is! String || !type.startsWith('assistant.') || id is! String) return;

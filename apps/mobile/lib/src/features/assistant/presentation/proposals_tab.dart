@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../../common/common.dart';
+import '../../../common/widgets/ai/chat/ai_before_after_card.dart';
 import '../../../core/di/injector.dart';
 import '../data/assistant_repository.dart';
 import '../domain/assistant.dart';
@@ -34,11 +35,21 @@ class _ProposalsTabState extends State<ProposalsTab> {
     super.dispose();
   }
 
-  ImageContent? _image(Conversation c) => [
-        for (final m in c.messages)
-          for (final x in m.contents)
-            if (x is ImageContent) x,
-      ].lastOrNull;
+  /// C5 [5]: khách xem kết quả thành công gần nhất, không có thao tác vẽ.
+  Widget? _image(Conversation c) {
+    final item = c.images.where((i) => i.image != null && (i.status == 'done' || i.status == null)).lastOrNull;
+    final img = item?.image;
+    if (item == null || img == null) return null;
+    if (item.source case final source?) {
+      return AiBeforeAfterCard(
+        before: source.url ?? source.thumbUrl,
+        after: img.url ?? img.thumbUrl,
+        caption: item.caption,
+      );
+    }
+    return Image.network(img.url ?? img.thumbUrl, height: 200, width: double.infinity, fit: BoxFit.cover,
+        errorBuilder: (_, _, _) => const SizedBox(height: 60, child: Center(child: Icon(Icons.broken_image_outlined))));
+  }
 
   @override
   Widget build(BuildContext context) => AsyncView(
@@ -52,9 +63,7 @@ class _ProposalsTabState extends State<ProposalsTab> {
               key: Key('proposal-${c.id}'),
               clipBehavior: Clip.antiAlias,
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                if (_image(c)?.image case final img?)
-                  Image.network(img.url ?? img.thumbUrl, height: 200, width: double.infinity, fit: BoxFit.cover,
-                      errorBuilder: (_, _, _) => const SizedBox(height: 60, child: Center(child: Icon(Icons.broken_image_outlined)))),
+                ?_image(c),
                 ListTile(
                   title: Text(c.title ?? 'Đề xuất vật liệu'),
                   subtitle: Text([
