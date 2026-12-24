@@ -280,6 +280,16 @@ void main() {
     expect(s.saves.single['endDate'], '');
   });
 
+  testWidgets('F1 [8] xoá số thợ gửi null khi đã lưu cấu hình lịch', (t) async {
+    final s = _Screen();
+    await s.open(t);
+    await t.pumpAndSettle();
+    await t.enterText(_key('schedule-workers'), '');
+    await _tap(t, _key('quote-save'));
+    expect(s.saves.single, containsPair('schedule', null));
+    expect(find.text('Dùng ngày này'), findsNothing);
+  });
+
   testWidgets('F1 [7] không có số thợ, lưu và gửi không kèm schedule', (t) async {
     final s = _Screen();
     await s.open(t, terms: {});

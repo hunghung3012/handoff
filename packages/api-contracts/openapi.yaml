@@ -575,9 +575,14 @@ components:
               reason: { type: string }
               deltaVnd: { type: integer, minimum: 1 }
     QuoteTerms:
+      allOf:
+        - $ref: '#/components/schemas/BaseQuoteTerms'
+        - type: object
+          properties:
+            schedule: { $ref: '#/components/schemas/ScheduleOptions' }
+    BaseQuoteTerms:
       type: object
       properties:
-        schedule: { $ref: '#/components/schemas/ScheduleOptions' }
         paymentPlan:
           type: array
           description: Tổng percent = 100
@@ -1099,7 +1104,7 @@ paths:
             application/json: { schema: { $ref: '#/components/schemas/Quote' } }
     patch:
       summary: "Sửa nháp (priceTier, terms, estimateId). Không phải draft → 409 INVALID_TRANSITION"
-      description: "Không gửi terms.schedule thì giữ cấu hình cũ. Không tự thêm schedule vào báo giá cũ."
+      description: "Không gửi terms.schedule thì giữ cấu hình cũ. Gửi null để xoá hẳn trường schedule."
       requestBody:
         content:
           application/json:
@@ -1108,7 +1113,15 @@ paths:
               properties:
                 estimateId: { type: string }
                 priceTier: { enum: [min, median, max] }
-                terms: { $ref: '#/components/schemas/QuoteTerms' }
+                terms:
+                  allOf:
+                    - $ref: '#/components/schemas/BaseQuoteTerms'
+                    - type: object
+                      properties:
+                        schedule:
+                          oneOf:
+                            - $ref: '#/components/schemas/ScheduleOptions'
+                            - type: "null"
       responses: { "200": { description: Quote } }
   /v1/quotes/{id}/send:
     post:

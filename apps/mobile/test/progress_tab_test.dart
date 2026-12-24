@@ -12,7 +12,10 @@ import 'package:handoff_mobile/src/core/network/api_exception.dart';
 import 'package:handoff_mobile/src/core/photos/project_photos_repository.dart';
 import 'package:handoff_mobile/src/core/result/result.dart';
 import 'package:handoff_mobile/src/features/payments/data/payments_repository.dart';
-import 'package:handoff_mobile/src/features/payments/presentation/payments_tab.dart';
+import 'package:handoff_mobile/src/features/schedule/presentation/progress_tab.dart';
+import 'package:handoff_mobile/src/features/schedule/domain/schedule_geometry.dart';
+import 'package:handoff_mobile/src/features/schedule/presentation/schedule_chart.dart';
+import 'package:handoff_mobile/src/features/change_orders/change_orders_repository.dart' show ChangeOrdersRepository;
 
 import 'helpers/ui.dart';
 
@@ -27,6 +30,23 @@ class _ProgressApi implements ApiClient {
   int uploads = 0;
   Completer<void>? uploadGate;
   bool failSave = false;
+  bool failSchedule = false;
+  bool unsigned = false;
+  final patches = <String>[];
+  final tasks = <Json>[];
+  Json get schedule => {
+    'schedule': tasks.isEmpty
+        ? null
+        : {
+            'id': 's',
+            'projectId': 'p',
+            'quoteId': 'q',
+            'workers': 3,
+            'workSunday': false,
+            'revision': 1,
+            'tasks': tasks,
+          },
+  };
 
   Json get progress => {
     'overallPct': '25.00',
@@ -39,7 +59,30 @@ class _ProgressApi implements ApiClient {
   };
 
   @override
-  Future<Result<T>> get<T>(String path, T Function(dynamic json) parse) async => Ok(parse(progress));
+  Future<Result<T>> get<T>(String path, T Function(dynamic json) parse) async {
+    if (path.endsWith('/schedule')) {
+      if (failSchedule) return const Err(ApiException('NETWORK', 'Mất kết nối'));
+      return Ok(parse(schedule));
+    }
+    if (path.endsWith('/change-orders')) {
+      return Ok(
+        parse({
+          'items': [
+            {'id': 'co', 'seq': 7},
+          ],
+        }),
+      );
+    }
+    if (unsigned) return const Err(ApiException('CONFLICT', 'Chưa ký hợp đồng', status: 409));
+    return Ok(parse(progress));
+  }
+
+  @override
+  Future<Result<T>> patch<T>(String path, Object? body, T Function(dynamic) parse) async {
+    patches.add(path);
+    expect(body, {'done': true});
+    return Ok(parse(schedule));
+  }
 
   @override
   Future<Result<T>> put<T>(String path, Object? body, T Function(dynamic json) parse) async {
@@ -67,14 +110,32 @@ class _ProgressApi implements ApiClient {
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
-Future<void> _open(WidgetTester t, {bool contractor = true, PickPhotos? camera}) async {
-  t.view.physicalSize = const Size(375, 812) * t.view.devicePixelRatio;
+Future<void> _open(
+  WidgetTester t, {
+  bool contractor = true,
+  PickPhotos? camera,
+  bool small = false,
+  bool acceptance = false,
+}) async {
+  t.view.physicalSize = (small ? const Size(360, 640) : const Size(375, 812)) * t.view.devicePixelRatio;
+  if (small) {
+    t.platformDispatcher.textScaleFactorTestValue = 1.3;
+    addTearDown(t.platformDispatcher.clearTextScaleFactorTestValue);
+  }
   addTearDown(t.view.resetPhysicalSize);
-  await t.pumpWidget(uiApp(Scaffold(body: ProgressTab(
-    projectId: 'p', isContractor: contractor,
-    camera: camera ?? (limit) async => [_file],
-    pick: (limit) async => [_file, _file],
-  ))));
+  await t.pumpWidget(
+    uiApp(
+      Scaffold(
+        body: ProgressTab(
+          projectId: 'p',
+          isContractor: contractor,
+          canChangePercent: !acceptance,
+          camera: camera ?? (limit) async => [_file],
+          pick: (limit) async => [_file, _file],
+        ),
+      ),
+    ),
+  );
   await t.pumpAndSettle();
 }
 
@@ -109,12 +170,204 @@ void main() {
   setUp(() {
     api = _ProgressApi();
     getIt
+      ..registerSingleton<ApiClient>(api)
+      ..registerSingleton(ChangeOrdersRepository(api))
       ..registerSingleton(BackgroundTasks())
       ..registerSingleton(SwrCache())
       ..registerSingleton(PaymentsRepository(api))
       ..registerSingleton(ProjectPhotosRepository(api));
   });
   tearDown(() => getIt.reset());
+
+  final today = ScheduleGeometry.vietnamDay(DateTime.now());
+  String date(int n) => ScheduleGeometry.iso(today.add(Duration(days: n)));
+  Json task(String id, {String kind = 'free', int first = 0, int last = 1}) => {
+    'id': id,
+    'kind': kind,
+    'name': 'Việc $id',
+    'workers': 3,
+    'dayKind': 'work',
+    'basis': 'manual',
+    'start': date(first),
+    'end': date(last),
+    'percent': kind == 'line' ? 50 : 0,
+    'status': 'doing',
+    'done': false,
+    'ref': kind == 'line' ? 'line:0' : '$kind:$id',
+    if (kind == 'line') 'lineIndex': 0,
+    if (kind == 'change_order') 'changeOrderId': 'co',
+  };
+  Finder day(int n) => find.byKey(Key('day-${date(n)}'));
+
+  testWidgets('F1 [8] chưa ký, không lịch và lỗi lịch vẫn dùng được tiến độ', (t) async {
+    api.unsigned = true;
+    await _open(t);
+    expect(find.text('Chưa ký hợp đồng'), findsOneWidget);
+    api.unsigned = false;
+    await t.pumpWidget(const SizedBox());
+    await _open(t);
+    expect(find.text('Chưa có lịch thi công'), findsOneWidget);
+    expect(find.text('Tạo lịch'), findsNothing);
+    api.failSchedule = true;
+    await t.pumpWidget(const SizedBox());
+    await _open(t);
+    expect(find.textContaining('Không tải được lịch'), findsOneWidget);
+    expect(find.byType(Slider), findsNWidgets(2));
+    expect(save, findsOneWidget);
+    api.failSchedule = false;
+    await _tap(t, find.text('Thử lại'));
+    expect(find.text('Chưa có lịch thi công'), findsOneWidget);
+  });
+
+  testWidgets('F1 [8] 360x640, chữ 1.3, giữ cột tên và đầu ngày, vuốt không mở việc', (t) async {
+    api.tasks.addAll([
+      task('sơn', kind: 'line', first: -100, last: 80),
+      task('ps', kind: 'change_order'),
+      for (int i = 0; i < 15; i++) task('dài nhiều chữ để kiểm tra cột tên $i'),
+    ]);
+    await _open(t, small: true);
+    expect(t.getSize(find.byType(ScheduleChart)).height, lessThanOrEqualTo(352));
+    expect(day(0), findsOneWidget);
+    expect(find.textContaining('PS #7'), findsOneWidget);
+    expect(find.bySemanticsLabel(RegExp('Việc sơn.*Đang làm.*50%')), findsOneWidget);
+    final name = find.text('Việc sơn');
+    final pos = t.getTopLeft(name);
+    await t.dragFrom(t.getCenter(day(0)) + const Offset(0, 50), const Offset(-90, 0));
+    await t.pumpAndSettle();
+    expect(t.getTopLeft(name), pos);
+    expect(find.byType(AppBottomSheet), findsNothing);
+    await _tap(t, find.text('Tuần'));
+    final header = t.getTopLeft(find.text('Hôm nay'));
+    await t.drag(find.byKey(const Key('schedule-rows')), const Offset(0, -185));
+    await t.pumpAndSettle();
+    expect(t.getTopLeft(find.text('Hôm nay')), header);
+    expect(t.getTopLeft(find.text('Việc dài nhiều chữ để kiểm tra cột tên 4')).dy, lessThan(pos.dy + 6 * 44));
+    expect(api.patches, isEmpty);
+  });
+
+  testWidgets('F1 [8] lưu ngày đã chọn, chỉ gửi % dòng và PATCH Xong riêng, thử lại không gửi trùng', (t) async {
+    api.tasks.addAll([task('ps', kind: 'change_order', first: -1), task('sơn', kind: 'line', first: -1), task('khác')]);
+    await _open(t, small: true);
+    await t.tap(day(-1));
+    await t.pumpAndSettle();
+    expect(find.byType(Slider), findsOneWidget);
+    expect(find.byType(CheckboxListTile), findsOneWidget);
+    await _tap(t, find.byKey(const Key('done-ps')));
+    await _tap(t, find.byTooltip('Tăng số thợ'));
+    await _tap(t, camera);
+    t.widget<Slider>(find.byType(Slider)).onChanged!(65);
+    await t.pump();
+    api.failSave = true;
+    await _tap(t, save);
+    expect(find.text('Lỗi kết nối'), findsOneWidget);
+    api.failSave = false;
+    await _tap(t, save);
+    expect(api.patches, ['/v1/schedule-tasks/ps']);
+    expect(api.writes.last, {
+      'lines': [
+        {'index': 0, 'percent': 65},
+      ],
+      'workDate': date(-1),
+      'workers': 1,
+      'photoIds': ['ph1'],
+      'photoTags': [
+        {'photoId': 'ph1', 'taskId': 'ps', 'stage': 'during'},
+      ],
+    });
+    expect(find.byType(AppBottomSheet), findsNothing);
+  });
+
+  testWidgets('F1 [8] thả thanh 100% nhắc ảnh Xong, chọn Để sau không hỏi lần hai', (t) async {
+    api.tasks.add(task('sơn', kind: 'line'));
+    await _open(t, small: true);
+    await t.tap(day(0));
+    await t.pumpAndSettle();
+    final slider = t.widget<Slider>(find.byType(Slider));
+    slider.onChanged!(100);
+    slider.onChangeEnd!(100);
+    await t.pump();
+    await t.pump(const Duration(milliseconds: 500));
+    expect(find.text('Chụp ảnh hoàn thành?'), findsOneWidget);
+    await t.tapAt(t.getCenter(find.text('Để sau')));
+    await t.pumpAndSettle();
+    await _tap(t, save);
+    expect(api.writes.single['lines'], [
+      {'index': 0, 'percent': 100},
+    ]);
+    expect(api.patches, isEmpty);
+  });
+
+  testWidgets('F1 [8] nghiệm thu cho ghi nhật ký, chỉ Xong không PUT tiến độ', (t) async {
+    api.tasks.addAll([task('dry'), task('sơn', kind: 'line')]);
+    await _open(t, small: true, acceptance: true);
+    await t.tap(day(0));
+    await t.pumpAndSettle();
+    expect(find.byType(Slider), findsNothing);
+    expect(camera, findsOneWidget);
+    await _tap(t, find.byKey(const Key('done-dry')));
+    await _tap(t, save);
+    expect(api.patches, ['/v1/schedule-tasks/dry']);
+    expect(api.writes, isEmpty);
+  });
+
+  testWidgets('F1 [8] chỉ lưu ảnh của việc tự thêm, không ghi % hay đánh dấu Xong', (t) async {
+    api.tasks.add(task('dry'));
+    await _open(t, small: true);
+    await t.tap(day(0));
+    await t.pumpAndSettle();
+    await _tap(t, camera);
+    await _tap(t, save);
+    expect(api.writes.single, {
+      'lines': [],
+      'workDate': date(0),
+      'photoIds': ['ph1'],
+      'photoTags': [
+        {'photoId': 'ph1', 'taskId': 'dry', 'stage': 'during'},
+      ],
+    });
+    expect(api.patches, isEmpty);
+  });
+
+  testWidgets('F1 [8] ngày tương lai không sửa được, khách chỉ xem ảnh đúng ngày và so Trước / Xong', (t) async {
+    api.tasks.addAll([task('dry'), task('sơn', kind: 'line')]);
+    await _open(t, small: true);
+    await t.tap(day(1));
+    await t.pumpAndSettle();
+    expect(find.byType(AppBottomSheet), findsOneWidget);
+    expect(find.byType(Slider), findsNothing);
+    expect(find.byType(CheckboxListTile), findsNothing);
+    expect(save, findsNothing);
+    await t.pumpWidget(const SizedBox());
+    for (final n in [0, -2, -1]) {
+      api.history.add({
+        'workDate': date(n),
+        'changes': [],
+        'overallPct': '25.00',
+        'note': 'Ghi chú $n',
+        'photos': [
+          for (final stage in ['before', 'after'])
+            {'id': '$stage$n', 'taskId': 'dry', 'stage': stage, 'thumbUrl': 'https://x/$stage$n'},
+        ],
+      });
+    }
+    await _open(t, small: true, contractor: false);
+    await t.tap(day(0));
+    await t.pumpAndSettle();
+    final sheet = find.byType(AppBottomSheet);
+    expect(find.descendant(of: sheet, matching: find.byType(PhotoThumbs)), findsNWidgets(2));
+    expect(find.descendant(of: sheet, matching: find.text('Ghi chú -2')), findsNothing);
+    expect(find.byType(TextField), findsNothing);
+    expect(find.byType(CheckboxListTile), findsNothing);
+    expect(save, findsNothing);
+    Navigator.pop(t.element(sheet));
+    await t.pumpAndSettle();
+    await t.tap(find.byKey(const Key('bar-free:dry')));
+    await t.pumpAndSettle();
+    final compare = t.widget<BeforeAfterSlider>(find.byType(BeforeAfterSlider));
+    expect(((compare.before as Image).image as NetworkImage).url, 'https://x/before-2');
+    expect(((compare.after as Image).image as NetworkImage).url, 'https://x/after0');
+    expect(find.descendant(of: sheet, matching: find.byType(PhotoThumbs)), findsNWidgets(6));
+  });
 
   testWidgets('F1 [2] chụp tiếp, áp nhãn cả lượt, sửa riêng và chỉ lưu ảnh', (t) async {
     await _open(t);
@@ -230,6 +483,7 @@ void main() {
         'photos': [{'id': 'b', 'thumbUrl': 'https://x/b.png'}]},
     ]);
     await _open(t, contractor: false);
+    expect(find.text('Thợ chưa tạo lịch'),findsOneWidget);
     expect(find.textContaining('05/02/2026 · 3 thợ'), findsOneWidget);
     expect(find.text('Trước'), findsOneWidget);
     expect(find.text('2. Bếp · Tường · Ốp'), findsOneWidget);

@@ -8,7 +8,7 @@ import { sha256 } from '../../shared/hash.js';
 import { assertTransition, type Transitions } from '../../shared/state-machine.js';
 import type { Estimate, Project, Quote, QuoteLineMaterial, QuoteStatus, QuoteTerms } from '../../store/types.js';
 import { moveProject } from '../projects/projects.transitions.js';
-import { CreateQuoteBody, DEFAULT_TERMS, RespondBody, SendQuoteBody, Terms, UpdateQuoteBody } from './quotes.schema.js';
+import { CreateQuoteBody, DEFAULT_TERMS, RespondBody, ReviseQuoteBody, SendQuoteBody, Terms, UpdateQuoteBody } from './quotes.schema.js';
 
 /** docs/01-requirements/state-machines.md#báo-giá-quote */
 export const QUOTE_TRANSITIONS: Transitions<QuoteStatus> = {
@@ -37,9 +37,11 @@ function visibleQuote(user: AuthUser, q: Quote): Quote {
 
 /** E1, E3, E5: lập báo giá từ dự toán, gửi, version, khách duyệt/từ chối/yêu cầu sửa, khoá snapshot. */
 export function quotesService({ store }: Deps, onApproved: OnApproved = async () => {}) {
-  function mergeTerms(base: QuoteTerms, patch: Partial<QuoteTerms> | undefined): QuoteTerms {
+  function mergeTerms(base: QuoteTerms, patch: z.infer<typeof UpdateQuoteBody>['terms']): QuoteTerms {
     // DEFAULT_TERMS trước: báo giá lưu từ trước khi có trường mới (tên, lời giới thiệu, ngày) vẫn đủ trường.
-    return Terms.parse({ ...DEFAULT_TERMS, ...base, ...(patch ?? {}) });
+    const terms = { ...DEFAULT_TERMS, ...base, ...patch };
+    if (terms.schedule === null) delete terms.schedule;
+    return Terms.parse(terms);
   }
 
   async function estimateFor(p: Project, estimateId: string): Promise<Estimate> {
@@ -237,7 +239,7 @@ export function quotesService({ store }: Deps, onApproved: OnApproved = async ()
     },
 
     /** F1 [3]: thu hồi bản sent và tạo nháp kế tiếp trong cùng transaction. */
-    async revise(user: AuthUser, id: string, body: z.infer<typeof UpdateQuoteBody>) {
+    async revise(user: AuthUser, id: string, body: z.infer<typeof ReviseQuoteBody>) {
       const q = await load(id);
       const p = await ownedProject(store, user, q.projectId);
       if (q.status !== 'sent' && !REVISABLE.includes(q.status)) {

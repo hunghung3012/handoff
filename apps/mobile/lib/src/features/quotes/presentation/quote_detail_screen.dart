@@ -154,11 +154,14 @@ class _QuoteDetailScreenState extends State<QuoteDetailScreen> {
     );
   }
 
-  /// F1 [7]: chỉ gửi cấu hình đủ thông tin. Ngày xong gợi ý không tự đi vào báo giá.
+  /// F1 [8]: xoá số thợ của cấu hình đã lưu gửi null, nháp chưa lập lịch vẫn bỏ qua trường này.
   Json get _scheduleTerms => {
     'startDate': _start,
     'endDate': _end,
-    'schedule': ?_schedule.options?.toJson(),
+    if (_terms['schedule'] != null && _schedule.workers.text.isEmpty)
+      'schedule': null
+    else
+      'schedule': ?_schedule.options?.toJson(),
   };
 
   Future<bool> _save() => _run(

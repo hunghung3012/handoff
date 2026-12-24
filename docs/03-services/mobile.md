@@ -93,7 +93,7 @@ chọn hoặc tải ảnh. `PhotoThumbs` mở ảnh gốc khi chạm. Ghi lỗi 
 
 ### F1 [2] Ghi nhật ký trong tab Tiến độ
 
-- Khi dự án ở `contracted` hoặc `in_progress`, thợ có thể lưu riêng ảnh, ghi chú hoặc số thợ (0–100).
+- Khi dự án ở `contracted`, `in_progress` hoặc `acceptance`, thợ có thể lưu riêng ảnh, ghi chú hoặc số thợ (0–100).
   Ngày làm mặc định là hôm nay theo giờ Việt Nam, có thể chọn ngày trước đó. Chỉ chọn ngày chưa đủ để lưu.
   `PaymentsRepository.updateProgress` gửi `lines: []` nếu không đổi %, kể cả khi kéo thanh về mức cũ.
 - `PhotoAttachField` nhận thêm `PickPhotos? camera`. Có camera thì hiện **Chụp ảnh** cạnh **Chọn ảnh**,
@@ -145,8 +145,9 @@ hoá kết quả chưa về. Nếu tính thử lỗi, thợ có thể bấm **Th
 - Chỉ **Dùng ngày này** mới chép ngày xong gợi ý vào **Kết thúc**, kể cả khi ô còn trống.
   Khách chỉ thấy các mốc đã lưu. Khi có `terms.schedule` và đủ hai mốc, app cũng hiển thị số
   ngày làm trong khoảng này, tính cả hai đầu và bỏ Chủ nhật nếu thợ không làm Chủ nhật.
-- Khi lưu, app gửi cấu hình trong `terms.schedule` nếu đủ ngày bắt đầu và số thợ. Nếu bỏ qua
-  trường này, gateway giữ cấu hình đã lưu trước đó nếu có. Khi gateway trả `removedRefs` hoặc
+- Khi lưu, app gửi cấu hình trong `terms.schedule` nếu đủ ngày bắt đầu và số thợ. Xoá trống số thợ
+  của nháp đã có cấu hình sẽ gửi `schedule: null` để xoá cấu hình. Khi bỏ qua trường này,
+  gateway giữ cấu hình cũ. Khi gateway trả `removedRefs` hoặc
   `addedRefs`, app báo dự toán đã đổi, bỏ ref thừa trong `days` và `workersByRef`, đồng thời
   cập nhật `order` đã xếp theo danh sách mới.
 
@@ -154,6 +155,30 @@ hoá kết quả chưa về. Nếu tính thử lỗi, thợ có thể bấm **Th
 tạo lịch và thêm, sửa, xoá việc. Sau khi xoá thành công, repository đọc lại lịch vì
 `ApiClient.delete` chỉ trả kết quả thành công hoặc lỗi. Màn báo giá chỉ dùng API tính thử,
 chưa tạo lịch dự án.
+
+## F1 [8] Xem lịch và ghi nhật ký theo ngày
+
+`features/schedule/presentation/progress_tab.dart` hiển thị lịch phía trên **Hoàn thành chung**.
+Trước khi ký, app hiện thông báo của gateway. Nếu chưa có lịch, thợ thấy **Chưa có lịch thi công**,
+khách thấy **Thợ chưa tạo lịch**. Nếu tải lịch lỗi, app cho thử lại và vẫn hiển thị tiến độ,
+bộ soạn nhật ký và lịch sử theo quyền của người xem.
+
+- `ScheduleGeometry` dùng mốc nửa đêm UTC cho trục ngày, lấy hôm nay theo giờ Việt Nam.
+  **Ngày** rộng 36 dp mỗi ngày, **Tuần** rộng 12 dp. Cột tên cố định 112 dp, hàng cao 44 dp.
+  `ScheduleChart` cuộn đến hôm nay, giữ đầu ngày khi cuộn dọc và giới hạn chiều cao ở 55% màn hình.
+  Chủ nhật nền xám, hôm nay có vạch xanh. Mỗi hàng có nhãn trợ năng gồm tên, khoảng ngày, % và
+  tình trạng. Khi có việc phát sinh, app tra số thứ tự theo `changeOrderId` để ghi **PS #n**.
+- Bấm đầu cột hoặc **Hôm nay** để xem việc có khoảng ngày bao gồm ngày đó. Ngày tương lai chỉ
+  hiện việc. Khách chỉ xem. Thợ dùng `ProgressJournal` chung với tab chưa có lịch để ghi số thợ,
+  ghi chú và ảnh. Nhật ký gửi ngày đã chọn trong `workDate`. Trang ngày lọc lịch sử theo cùng ngày.
+- Dòng báo giá gửi % qua `updateProgress` khi đang thi công. Thả thanh ở 100% sẽ nhắc chụp nếu
+  chưa có ảnh **Xong**. Khi nghiệm thu, thợ vẫn ghi được nhật ký nhưng không sửa % dòng báo giá.
+  Ô **Xong** của việc tự thêm và phát sinh gọi `PATCH /v1/schedule-tasks/{id}` riêng.
+  Nếu chỉ đổi các ô này, app không ghi nhật ký rỗng. Khi một yêu cầu lỗi, thử lại sẽ bỏ qua
+  các ô đã lưu thành công.
+- Ảnh của dòng báo giá dùng `lineIndex`, việc tự thêm hoặc phát sinh dùng `taskId`, ảnh chung bỏ cả hai.
+  Bấm thanh hoặc tên việc để xem ngày, số thợ, % và ảnh theo ngày làm rồi theo thời điểm ghi.
+  `BeforeAfterSlider` ghép ảnh **Trước** cũ nhất với ảnh **Xong** mới nhất của cùng việc.
 
 ## Xem trước vật liệu (C3)
 `features/previews/`: `PreviewsRepository` (`/v1/retexture/textures`, `/v1/projects/{id}/previews`, `waitDone`),

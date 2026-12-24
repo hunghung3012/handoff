@@ -74,12 +74,15 @@ export const CreateQuoteBody = z.object({
   terms: TermsFields.partial().default({}),
 });
 
-export const UpdateQuoteBody = z.object({
+export const ReviseQuoteBody = z.object({
   estimateId: z.string().min(1).optional(),
   priceTier: z.enum(['min', 'median', 'max']).optional(),
   terms: TermsFields.partial().optional(),
 });
 
-export const ReviseQuoteBody = UpdateQuoteBody;
+/** F1 [8]: chỉ PATCH nháp nhận null để xoá cấu hình đã lưu. */
+export const UpdateQuoteBody = ReviseQuoteBody.extend({
+  terms: TermsFields.partial().extend({ schedule: ScheduleTerms.nullish() }).optional(),
+});
 
 export const RespondBody = z.object({ note: z.string().trim().max(2000).optional(), onBehalf: OnBehalfInput.optional() });

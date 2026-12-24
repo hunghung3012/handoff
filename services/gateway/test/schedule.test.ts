@@ -72,6 +72,12 @@ describe('F1 [6] lịch thi công', () => {
     expect((await post(app, url, other, preview)).statusCode).toBe(404);
     expect((await post(app, url, THO, { ...preview, order: ['line:0', 'line:0'] })).statusCode).toBe(400);
     expect((await patch(app, quote, { terms: { schedule: { ...options, freeTasks: Array(51).fill(free) } } })).statusCode).toBe(400);
+    const cleared = await patch(app, quote, { terms: { schedule: null } });
+    expect(cleared.statusCode).toBe(200);
+    expect(cleared.json().terms).not.toHaveProperty('schedule');
+    const saved = (await get(app, quote)).terms;
+    expect(saved.notes).toBe('Giữ lịch');
+    expect(saved).not.toHaveProperty('schedule');
     expect((await post(app, quote + '/send', THO)).statusCode).toBe(200);
     expect((await post(app, url, THO, preview)).statusCode).toBe(409);
   });

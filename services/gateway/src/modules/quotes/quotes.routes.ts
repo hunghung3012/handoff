@@ -2,7 +2,7 @@ import type { FastifyInstance } from 'fastify';
 import type { Deps } from '../../deps.js';
 import { requireUser } from '../../shared/auth.js';
 import { evidenceViews } from '../../shared/on-behalf.js';
-import { CreateQuoteBody, RespondBody, SendQuoteBody, UpdateQuoteBody } from './quotes.schema.js';
+import { CreateQuoteBody, RespondBody, ReviseQuoteBody, SendQuoteBody, UpdateQuoteBody } from './quotes.schema.js';
 import { quotesService, type OnApproved } from './quotes.service.js';
 
 type P = { Params: { id: string } };
@@ -31,7 +31,7 @@ export async function quotesRoutes(app: FastifyInstance, opts: Deps & { onApprov
   /** F1 [3]: thợ có thể thu hồi bản sent để sửa. */
   app.post<P>('/v1/quotes/:id/revise', async (req, reply) => {
     reply.status(201);
-    return svc.revise(requireUser(req, 'contractor'), req.params.id, UpdateQuoteBody.parse(req.body ?? {}));
+    return svc.revise(requireUser(req, 'contractor'), req.params.id, ReviseQuoteBody.parse(req.body ?? {}));
   });
   /** F1 [3]: thợ chủ dự án xác nhận thay khách. */
   app.post<P>('/v1/quotes/:id/approve', async (req) =>

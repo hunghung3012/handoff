@@ -31,6 +31,7 @@ Thợ chủ dự án xem thử bằng `POST /v1/quotes/:id/schedule-preview` cho
 `approved`. Gửi `startDate`, `workers` (1–100), `workSunday`. Có thể thêm `order`, `days`,
 `workersByRef`, `freeTasks`. Các tuỳ chọn này trừ `startDate` cũng nằm trong `terms.schedule`
 nếu thợ muốn lưu vào báo giá. PATCH điều khoản không gửi `schedule` giữ cấu hình hiện có.
+Riêng PATCH nháp nhận `terms.schedule: null` để xoá hẳn trường này khỏi điều khoản.
 Báo giá cũ không tự thêm trường khi đọc hoặc kiểm tra mã khoá.
 
 - `ref` có dạng `line:<index>` từ 0 hoặc `free:<id>`. `days` và `workersByRef` là bảng theo ref.
