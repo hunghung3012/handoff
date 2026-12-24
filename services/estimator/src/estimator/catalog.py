@@ -4,6 +4,7 @@ import json
 from dataclasses import dataclass, field, replace
 from datetime import date
 from decimal import Decimal
+from functools import lru_cache
 from pathlib import Path
 
 from .materials import Category, Material
@@ -25,6 +26,41 @@ class WorkItem:
     common_rank: int | None
     search: str
     note: str | None
+
+
+@dataclass(frozen=True)
+class TradeOrder:
+    """F1 [5]: vị trí thi công tách khỏi thứ tự hiển thị trong danh mục."""
+
+    groups: dict[str, int]
+    prefixes: dict[str, int]
+    fallback: int
+
+    def step(self, code: str, group: str | None) -> int:
+        """F1 [5]: tiền tố cụ thể nhất thắng, kể cả khi bước đó đứng sau."""
+        prefix = max((p for p in self.prefixes if code.startswith(p)), key=len, default=None)
+        if prefix is not None:
+            return self.prefixes[prefix]
+        return self.groups.get(group, self.fallback) if group else self.fallback
+
+
+@lru_cache
+def load_trade_order(data_dir: Path) -> TradeOrder:
+    """F1 [5]: nạp một lần, chỉ khi lập lịch, dùng cho cả catalog file và DB."""
+    path = data_dir / "schedule" / "trade-order.json"
+    steps = json.loads(path.read_text(encoding="utf-8"))
+    groups: dict[str, int] = {}
+    prefixes: dict[str, int] = {}
+    for index, step in enumerate(steps):
+        for key, mapping in (("groups", groups), ("prefixes", prefixes)):
+            for value in step.get(key, []):
+                if not value or value in mapping:
+                    raise ValueError(f"trade-order.json: {key} trống hoặc lặp {value!r}")
+                mapping[value] = index
+    fallbacks = [i for i, step in enumerate(steps) if step.get("fallback")]
+    if len(fallbacks) != 1:
+        raise ValueError("trade-order.json cần đúng một bước cuối phần thô")
+    return TradeOrder(groups, prefixes, fallbacks[0])
 
 
 @dataclass(frozen=True)

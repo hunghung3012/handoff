@@ -8,7 +8,7 @@ from fastapi import Depends, FastAPI, HTTPException, Query, Response
 from pydantic import BaseModel
 
 from .admin_prices import PriceImportRequest
-from .catalog import REGION_NAMES, Catalog
+from .catalog import REGION_NAMES, Catalog, load_trade_order
 from .config import get_settings
 from .documents import (
     AcceptanceDoc,
@@ -59,6 +59,7 @@ from .money import (
     reconcile,
     schedule,
 )
+from .schedule import PlanRequest, PlanResponse, ShiftRequest, ShiftResponse, plan, shift
 from .security import require_internal_key
 from .work_items import list_work_items, work_detail
 
@@ -318,6 +319,28 @@ def payments_schedule(req: ScheduleRequest) -> ScheduleResponse:
         return schedule(req)
     except ScheduleError as e:
         raise HTTPException(status_code=422, detail=str(e)) from e
+
+
+@app.post("/schedule/plan", response_model=PlanResponse, dependencies=[Depends(require_internal_key)])
+def schedule_plan(req: PlanRequest) -> PlanResponse:
+    """F1 [5]: xếp lịch từ các dòng dự toán và việc tự thêm."""
+    trades = load_trade_order(get_settings().data_dir)
+    items = get_catalog().work_items
+    try:
+        return plan(req, items, trades)
+    except ValueError as e:
+        raise HTTPException(status_code=422, detail=str(e)) from e
+    except OverflowError as e:
+        raise HTTPException(status_code=422, detail="Lịch vượt quá giới hạn ngày") from e
+
+
+@app.post("/schedule/shift", response_model=ShiftResponse, dependencies=[Depends(require_internal_key)])
+def schedule_shift(req: ShiftRequest) -> ShiftResponse:
+    """F1 [5]: tính ngày mới của các việc cần dời theo."""
+    try:
+        return shift(req)
+    except OverflowError as e:
+        raise HTTPException(status_code=422, detail="Lịch vượt quá giới hạn ngày") from e
 
 
 @app.post("/progress/overall", response_model=ProgressResponse, dependencies=[Depends(require_internal_key)])
