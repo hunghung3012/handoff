@@ -51,7 +51,7 @@ flowchart TD
 6. **Báo giá (thợ).** Từ dự toán, override có lý do, điều khoản, loại trừ, bảo hành, lịch thanh toán. AI kiểm tra. Gửi = version 1. *(App cũ: estimate → proposal; CAC2: override; Mới: AI kiểm tra)*
 7. **Khách vào dự án.** Đăng nhập OTP SĐT / email đã xác thực → thấy lời mời → chấp nhận thì vào, từ chối thì báo thợ. *(OCE: cổng khách; Mới)*
 8. **Duyệt (khách).** Sửa → version mới. Duyệt → khoá snapshot, sinh HĐ PDF + lịch thanh toán, bản khác `superseded`. *(App cũ; OCE)*
-9. **Thi công (thợ).** % từng hạng mục + ảnh, nhật ký. Phát sinh thêm/bớt dòng → khách duyệt. *(OCE; App cũ: change order)*
+9. **Thi công (thợ).** Cập nhật % từng hạng mục. Thợ có thể ghi riêng nhật ký theo ngày gồm số thợ, ghi chú hoặc ảnh chung và ảnh theo hạng mục (Trước / Đang làm / Xong). Khách xem được cả ảnh và nhật ký. Phát sinh thêm/bớt dòng → khách duyệt. *(OCE; App cũ: change order)*
 10. **Thanh toán theo đợt.** Đạt mốc % → mở đợt → khách báo đã trả (ảnh) → thợ xác nhận. Giữ 5% bảo hành. *(OCE; App cũ: invoice)*
 11. **Nghiệm thu.** Khách ghi punch list, thợ sửa, đóng từng mục → biên bản, đợt cuối. *(OCE)*
 12. **Bảo hành, đánh giá.** Yêu cầu BH khi còn hạn; hết hạn trả tiền giữ lại; khách đánh giá thợ. *(OCE; Mới)*

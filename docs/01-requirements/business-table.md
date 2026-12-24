@@ -40,7 +40,7 @@ Cột **Trạng thái code**: `todo` / `wip` / `done` / `stub`. Cập nhật khi
 | E5 | Duyệt / từ chối / yêu cầu sửa | KH | N khoá snapshot (sha256) | P1 | App cũ, OCE | done |
 | E6 | Báo giá + hợp đồng PDF (lịch thanh toán, phát sinh) | HT | N gom dữ liệu, PY /documents (reportlab) | P1 | App cũ, OCE | done (tải trên web) |
 | E7 | Nhắn tin thợ ↔ khách (chữ, ảnh, ghi âm, file) | T, KH | N + Postgres + WebSocket (ADR-0015) | P2 | App cũ | wip (chữ + ảnh, realtime, đã xem) |
-| F1 | Cập nhật % tiến độ + ảnh, nhật ký | T | N + PY /progress/overall | P1 | OCE | done (ảnh tiến độ trên Cloudinary, gửi photoIds) |
+| F1 | Cập nhật % tiến độ hoặc ghi nhật ký ngày làm, số thợ, ghi chú và ảnh theo hạng mục | T | N, gọi PY /progress/overall khi cập nhật % | P1 | OCE | Gateway hỗ trợ ghi riêng nhật ký và gắn nhãn ảnh Trước / Đang làm / Xong. Khách xem được. |
 | F2 | Nhật ký thi công (giọng nói) | T | STT + LLM | P3 | OCE | todo |
 | F3 | Phát sinh: tạo → duyệt | T → KH | PY /quote/delta + /contract/value, N trạng thái | P1 | App cũ, OCE | done (giảm trừ vào đợt chưa trả, dư → thợ hoàn; thêm loại **nhập số tiền**: tiêu đề, nội dung, ảnh → Xuất → QR, không cần khách duyệt) |
 | G1 | Mở đợt thanh toán khi đạt mốc (ký / % tiến độ / trạng thái) | HT | N + PY /payments/schedule | P1 | OCE | done |

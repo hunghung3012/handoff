@@ -5,6 +5,25 @@
 thân request mẫu của luồng AI lấy từ zod (`modules/api-docs/`). Chỉ bật ở dev (`API_DOCS=auto|true|false`, auto =
 khi đăng nhập ảo được phép). Collection Postman + newman: `docs/api/README.md`.
 
+## F1 [1] Nhật ký thi công theo ngày
+
+Thợ chủ dự án dùng `PUT /v1/projects/:id/progress`. Mỗi lần ghi cần ít nhất một dòng tiến độ,
+ghi chú có nội dung, số thợ (`workers` nguyên từ 0 đến 100) hoặc ảnh. `workDate` dạng `YYYY-MM-DD`,
+mặc định hôm nay theo `Asia/Ho_Chi_Minh`. Gateway từ chối ngày tương lai.
+
+- Có dòng trong `lines` khi dự án ở `contracted` hoặc `in_progress` thì estimator tính % chung như trước.
+- Bỏ `lines` hoặc gửi `[]` chỉ ghi nhật ký, kể cả ở `acceptance`. Gateway giữ nguyên % chung,
+  thời điểm cập nhật tiến độ, trạng thái dự án và đợt thanh toán.
+- Tải ảnh `kind=progress` của dự án trước, gửi tối đa 10 `photoIds`. Mỗi ảnh có thể có một mục trong
+  `photoTags` với `photoId`, `stage` (`before`, `during`, `after`) và `lineIndex` tính từ 0 trong báo giá
+  đã duyệt. Bỏ `lineIndex` cho ảnh chung. Gửi `taskId` trả 400.
+
+Thợ và khách đã liên kết xem `GET /v1/projects/:id/progress`. Mỗi mục `history` có `workDate`,
+`workers` và `photos[]` kèm `lineIndex`, `taskId`, `stage`. Trường số thợ và thông tin gắn ảnh
+chưa ghi có giá trị `null`. Migration `0034_progress_day` thêm `work_date`, `workers`, `photo_tags`
+vào `progress_updates`. Khi đọc bản cũ thiếu ngày hoặc `work_date IS NULL`, gateway lấy ngày
+của `created_at` theo giờ Việt Nam.
+
 ## Vùng giá và dự toán TT38
 
 ### B1 [2.1], [2.2]

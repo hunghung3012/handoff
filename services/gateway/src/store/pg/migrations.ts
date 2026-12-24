@@ -810,6 +810,16 @@ export const MIGRATIONS: { name: string; up: (s: string) => string }[] = [
         ADD CONSTRAINT material_price_history_via_check CHECK (via IN ('manual','template','ai','catalog','market'));
     `,
   },
+  {
+    /** F1 [1]: nhật ký theo ngày và nhãn ảnh. 0033 dành cho B4. */
+    name: '0034_progress_day',
+    up: (s) => `
+      ALTER TABLE ${s}.progress_updates
+        ADD COLUMN work_date date,
+        ADD COLUMN workers int CHECK (workers BETWEEN 0 AND 100),
+        ADD COLUMN photo_tags jsonb NOT NULL DEFAULT '[]';
+    `,
+  },
 ];
 
 /** Tạo schema nếu chưa có rồi chạy các migration chưa chạy, mỗi cái trong 1 transaction. */

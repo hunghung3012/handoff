@@ -408,9 +408,21 @@ export interface ProgressState {
   updatedAt: string;
 }
 
+/** F1 [1]: nhãn ảnh thuộc một lần ghi nhật ký. */
+export interface ProgressPhotoTag {
+  photoId: string;
+  lineIndex?: number;
+  taskId?: string;
+  stage: 'before' | 'during' | 'after';
+}
+
+/** F1 [1]: bản cũ có thể thiếu ngày làm, số thợ và nhãn ảnh. */
 export interface ProgressUpdate {
   id: string;
   projectId: string;
+  workDate?: string;
+  workers?: number;
+  photoTags?: ProgressPhotoTag[];
   changes: { index: number; percent: number }[];
   overallPct: string;
   note?: string;

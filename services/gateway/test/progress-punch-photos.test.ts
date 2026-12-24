@@ -1,5 +1,7 @@
-import { describe, expect, it } from 'vitest';
-import { KHACH, NGUOI_LA, THO, fakeJpeg, multipart, post, setupContract, testApp } from './helpers.js';
+import { randomUUID } from 'node:crypto';
+import { describe, expect, it, vi } from 'vitest';
+import type { PgStore } from '../src/store/pg/pg-store.js';
+import { KHACH, NGUOI_LA, THO, fakeJpeg, fakePython, multipart, post, setupContract, testApp, testStore } from './helpers.js';
 
 type App = Awaited<ReturnType<typeof testApp>>;
 
@@ -9,6 +11,105 @@ async function upload(app: App, projectId: string, kind: string, headers: Record
   expect(r.statusCode).toBe(201);
   return (r.json().items as { id: string }[]).map((x) => x.id);
 }
+
+describe('F1 [1]: nhật ký theo ngày', () => {
+  it('chỉ gửi ảnh khi contracted giữ nguyên dự án và đợt, không gọi estimator, khách thấy nhãn đúng ảnh', async () => {
+    const store = await testStore();
+    const progressOverall = vi.fn(fakePython.progressOverall);
+    const app = await testApp({ store, python: { progressOverall } });
+    const { project } = await setupContract(app);
+    const url = `/v1/projects/${project.id}/progress`;
+    const photoIds = await upload(app, project.id, 'progress', THO, ['chung', 'san', 'tran']);
+    const before = await store.projects.get(project.id);
+    const milestones = await store.milestones.listByProject(project.id);
+    expect(before?.status).toBe('contracted');
+    const payload = {
+      workDate: '2024-02-29', photoIds,
+      photoTags: [
+        { photoId: photoIds[2], lineIndex: 1, stage: 'during' },
+        { photoId: photoIds[1], lineIndex: 0, stage: 'before' },
+      ],
+    };
+    expect((await app.inject({ method: 'PUT', url, headers: THO, payload })).statusCode).toBe(200);
+    expect(progressOverall).not.toHaveBeenCalled();
+    expect(await store.projects.get(project.id)).toEqual(before);
+    expect(await store.milestones.listByProject(project.id)).toEqual(milestones);
+    const result = (await app.inject({ url, headers: KHACH })).json();
+    expect(result).toMatchObject({ overallPct: '0.00', updatedAt: null });
+    expect(result.history[0]).toMatchObject({
+      changes: [], overallPct: '0.00', workDate: payload.workDate, workers: null,
+      photos: [
+        { id: photoIds[0], lineIndex: null, taskId: null, stage: null },
+        { id: photoIds[1], lineIndex: 0, taskId: null, stage: 'before' },
+        { id: photoIds[2], lineIndex: 1, taskId: null, stage: 'during' },
+      ],
+    });
+  });
+
+  it('ghi số thợ bằng 0 và ghi chú khi nghiệm thu vẫn giữ % và thời điểm cập nhật', async () => {
+    const progressOverall = vi.fn(fakePython.progressOverall);
+    const app = await testApp({ python: { progressOverall } });
+    const { project } = await setupContract(app);
+    const url = `/v1/projects/${project.id}/progress`;
+    const put = (payload: object) => app.inject({ method: 'PUT', url, headers: THO, payload });
+    const lines = [{ index: 0, percent: 100 }, { index: 1, percent: 100 }];
+    const done = (await put({ lines, workers: 100, workDate: '2024-01-01' })).json();
+    expect(done.history[0]).toMatchObject({ workers: 100, workDate: '2024-01-01' });
+    expect((await put({ workers: 0 })).statusCode).toBe(200);
+    const result = (await put({ lines: [], note: ' Đợi nghiệm thu ' })).json();
+    expect(result).toMatchObject({ lines: done.lines, overallPct: '100.00', updatedAt: done.updatedAt });
+    expect(result.history).toEqual(expect.arrayContaining([
+      expect.objectContaining({ changes: [], workers: 0, overallPct: '100.00' }),
+      expect.objectContaining({ changes: [], note: 'Đợi nghiệm thu', overallPct: '100.00' }),
+    ]));
+    expect((await put({ lines, note: 'Sửa %' })).statusCode).toBe(409);
+    expect(progressOverall).toHaveBeenCalledTimes(1);
+  });
+
+  it('từ chối nhật ký rỗng, ngày sai hoặc tương lai, số thợ và nhãn sai trước khi ghi', async () => {
+    const app = await testApp();
+    const { project } = await setupContract(app);
+    const url = `/v1/projects/${project.id}/progress`;
+    const photoIds = await upload(app, project.id, 'progress', THO, ['anh']);
+    const tag = { photoId: photoIds[0], stage: 'after' };
+    for (const payload of [
+      {}, { lines: [], note: '  ', photoIds: [] }, { workDate: '2024-01-01' },
+      { workers: -1 }, { workers: 101 }, { workers: 1.5 },
+      { workers: 1, workDate: '2024-02-30' }, { workers: 1, workDate: '9999-12-31' },
+      { photoIds, photoTags: [{ ...tag, photoId: 'other' }] },
+      { photoIds, photoTags: [{ ...tag, lineIndex: 2 }] },
+      { photoIds, photoTags: [{ ...tag, taskId: 'task' }] },
+      { photoIds, photoTags: [{ ...tag, lineIndex: 0, taskId: 'task' }] },
+      { photoIds, photoTags: [{ ...tag, stage: 'unknown' }] },
+      { photoIds, photoTags: [tag, tag] },
+    ]) {
+      const r = await app.inject({ method: 'PUT', url, headers: THO, payload });
+      expect(r.statusCode, JSON.stringify(payload)).toBe(400);
+    }
+    expect((await app.inject({ url, headers: THO })).json().history).toEqual([]);
+  });
+
+  it('bản cũ thiếu workDate hoặc work_date NULL lấy ngày tạo theo giờ Việt Nam', async () => {
+    const store = await testStore();
+    const app = await testApp({ store });
+    const { project } = await setupContract(app);
+    const photoIds = await upload(app, project.id, 'progress', THO, ['cu']);
+    const createdAt = '2024-12-31T17:00:00.000Z';
+    const entry = { projectId: project.id, changes: [], overallPct: '0.00', photoIds, createdBy: 'tho1' };
+    if ('importRows' in store) {
+      await (store as PgStore).importRows('progressUpdates', [{ ...entry, id: randomUUID(), createdAt, workDate: null }]);
+    } else {
+      const old = await store.progressUpdates.create(entry);
+      await store.progressUpdates.update(old.id, { createdAt });
+    }
+    const url = `/v1/projects/${project.id}/progress`;
+    const r = await app.inject({ url, headers: KHACH });
+    expect(r.json().history[0]).toMatchObject({
+      workDate: '2025-01-01', workers: null, createdAt,
+      photos: [{ id: photoIds[0], stage: null, lineIndex: null, taskId: null }],
+    });
+  });
+});
 
 describe('F1 + H1: ảnh tiến độ và punch list lên Cloudinary như ảnh dự án (ADR-0007)', () => {
   it('F1: thợ gửi id ảnh tiến độ; nhật ký trả ảnh thu nhỏ + gốc ký; khách xem được', async () => {

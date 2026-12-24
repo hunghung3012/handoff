@@ -93,7 +93,7 @@ const DEFS = {
   estimates: { table: 'estimates', json: ['items', 'markup', 'result'] },
   quotes: { table: 'quotes', json: ['lines', 'totals', 'warnings', 'terms'] },
   milestones: { table: 'milestones', json: ['trigger', 'proofPhotoIds', 'legacyProofPhotos', 'adjustments'], numbers: ['percent'] },
-  progressUpdates: { table: 'progress_updates', json: ['changes', 'photoIds', 'legacyPhotos'] },
+  progressUpdates: { table: 'progress_updates', json: ['changes', 'photoIds', 'photoTags', 'legacyPhotos'] },
   changeOrders: { table: 'change_orders', json: ['lines', 'photoIds', 'legacyPhotos', 'delta', 'warnings', 'deduction'] },
   punchItems: { table: 'punch_items' },
   photos: { table: 'photos' },

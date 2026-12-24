@@ -14,6 +14,7 @@ import type {
 } from '../../store/types.js';
 import { photosService } from '../photos/photos.service.js';
 import { moveProject } from '../projects/projects.transitions.js';
+import { workDay, type ProgressInput } from './progress.schema.js';
 
 /** docs/01-requirements/state-machines.md#đợt-thanh-toán-payment_milestone */
 export const MILESTONE_TRANSITIONS: Transitions<MilestoneStatus> = {
@@ -172,6 +173,7 @@ export function paymentsService(deps: Deps) {
       return store.milestones.update(m.id, { status: 'confirmed', confirmedAt: new Date().toISOString() });
     },
 
+    /** F1 [1]: trả nhãn theo id ảnh và suy ngày làm cho nhật ký trước migration 0034. */
     async getProgress(user: AuthUser, projectId: string) {
       const p = await projectForUser(store, user, projectId);
       const q = await approvedQuote(p);
@@ -183,23 +185,54 @@ export function paymentsService(deps: Deps) {
         history: await Promise.all(
           (await store.progressUpdates.listByProject(p.id))
             .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
-            .map(async (u) => ({ ...u, photos: await photosService(deps).views(u.photoIds ?? []) })),
+            .map(async ({ photoTags = [], ...u }) => {
+              const photos = await photosService(deps).views(u.photoIds ?? []);
+              return {
+                ...u,
+                workDate: u.workDate ?? workDay.format(new Date(u.createdAt)),
+                workers: u.workers ?? null,
+                photos: photos.map((photo) => {
+                  const tag = photoTags.find((t) => t.photoId === photo.id);
+                  return {
+                    ...photo,
+                    lineIndex: tag?.lineIndex ?? null,
+                    taskId: tag?.taskId ?? null,
+                    stage: tag?.stage ?? null,
+                  };
+                }),
+              };
+            }),
         ),
       };
     },
 
-    /** F1: thợ cập nhật % từng hạng mục → estimator tính % chung → mở đợt tới mốc; 100% → nghiệm thu. */
-    async updateProgress(
-      user: AuthUser,
-      projectId: string,
-      body: { lines: { index: number; percent: number }[]; note?: string; photoIds: string[] },
-    ) {
+    /** F1 [1]: chỉ tính % chung và xét chuyển trạng thái, mở đợt khi có dòng tiến độ. */
+    async updateProgress(user: AuthUser, projectId: string, body: ProgressInput) {
       let p = await ownedProject(store, user, projectId);
-      if (!['contracted', 'in_progress'].includes(p.status)) {
+      const journalOnly = body.lines.length === 0;
+      if (!['contracted', 'in_progress'].includes(p.status) && !(journalOnly && p.status === 'acceptance')) {
         throw new AppError('CONFLICT', `Dự án đang '${p.status}', không cập nhật tiến độ`);
       }
       const q = await approvedQuote(p);
-      const photoIds = await photosService(deps).attach(p.id, body.photoIds, ['progress']);
+      for (const { lineIndex } of body.photoTags) {
+        if (lineIndex !== undefined && lineIndex >= q.lines.length) {
+          throw new AppError('VALIDATION_ERROR', `Không có hạng mục số ${lineIndex}`);
+        }
+      }
+      const entry = {
+        projectId: p.id,
+        changes: body.lines,
+        workDate: body.workDate ?? workDay.format(new Date()),
+        workers: body.workers,
+        note: body.note,
+        photoIds: await photosService(deps).attach(p.id, body.photoIds, ['progress']),
+        photoTags: body.photoTags,
+        createdBy: user.uid,
+      };
+      if (journalOnly) {
+        await store.progressUpdates.create({ ...entry, overallPct: p.progress?.overallPct ?? '0.00' });
+        return this.getProgress(user, p.id);
+      }
       const cur = new Map((p.progress?.lines ?? []).map((l) => [l.index, l.percent]));
       for (const l of body.lines) {
         if (l.index >= q.lines.length) throw new AppError('VALIDATION_ERROR', `Không có hạng mục số ${l.index}`);
@@ -220,14 +253,7 @@ export function paymentsService(deps: Deps) {
             updatedAt: now,
           },
         });
-        await s.progressUpdates.create({
-          projectId: p.id,
-          changes: body.lines,
-          overallPct: overall_pct,
-          note: body.note,
-          photoIds,
-          createdBy: user.uid,
-        });
+        await s.progressUpdates.create({ ...entry, overallPct: overall_pct });
         if (Number(overall_pct) >= 100) p = await moveProject(s, p, 'acceptance');
         await paymentsService({ ...deps, store: s }).evaluate(p.id);
       });

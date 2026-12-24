@@ -3,6 +3,7 @@ import { z } from 'zod';
 import type { Deps } from '../../deps.js';
 import { requireUser } from '../../shared/auth.js';
 import { paymentsService } from './payments.service.js';
+import { ProgressBody } from './progress.schema.js';
 
 type P = { Params: { id: string } };
 
@@ -14,17 +15,6 @@ const PayBody = z.object({
   proofPhotos: z
     .undefined({ error: 'Không gửi ảnh dạng chuỗi nữa: tải qua POST /v1/projects/{id}/photos (kind=payment) rồi gửi proofPhotoIds' })
     .optional(),
-});
-
-const ProgressBody = z.object({
-  lines: z
-    .array(z.object({ index: z.number().int().min(0), percent: z.number().min(0).max(100) }))
-    .min(1),
-  note: z.string().trim().max(1000).optional(),
-  /** Ảnh tiến độ đã tải qua POST /v1/projects/{id}/photos (kind=progress). */
-  photoIds: z.array(z.string().min(1)).max(10).default([]),
-  /** Bản cũ gửi chuỗi ảnh: không nhận nữa, báo rõ thay vì bỏ qua. */
-  photos: z.undefined({ error: 'Không gửi ảnh dạng chuỗi nữa: tải qua POST /v1/projects/{id}/photos (kind=progress) rồi gửi photoIds' }).optional(),
 });
 
 export async function paymentsRoutes(app: FastifyInstance, deps: Deps) {

@@ -22,6 +22,51 @@ components:
       in: query
       schema: { type: string, default: da-nang }
   schemas:
+    ProgressLine:
+      type: object
+      required: [index, percent]
+      properties:
+        index: { type: integer, minimum: 0, description: "Vị trí dòng báo giá đã duyệt, tính từ 0" }
+        percent: { type: number, minimum: 0, maximum: 100 }
+    Progress:
+      type: object
+      required: [overallPct, updatedAt, lines, history]
+      properties:
+        overallPct: { type: string }
+        updatedAt: { type: [string, "null"], format: date-time }
+        lines:
+          type: array
+          description: "Dòng báo giá đã duyệt (room, surface, work, normCode, normName, quantity, unit) kèm index và percent"
+          items: { $ref: '#/components/schemas/ProgressLine' }
+        history:
+          type: array
+          items:
+            type: object
+            required: [id, projectId, createdAt, createdBy, workDate, workers, changes, overallPct, photos]
+            properties:
+              id: { type: string }
+              projectId: { type: string }
+              createdAt: { type: string, format: date-time }
+              createdBy: { type: string }
+              workDate: { type: string, format: date, description: "Bản cũ thiếu ngày làm dùng ngày của createdAt theo giờ Việt Nam." }
+              workers: { type: [integer, "null"], minimum: 0, maximum: 100 }
+              changes: { type: array, items: { $ref: '#/components/schemas/ProgressLine' } }
+              overallPct: { type: string }
+              note: { type: string }
+              photoIds: { type: array, items: { type: string } }
+              photos:
+                type: array
+                items:
+                  type: object
+                  required: [id, thumbUrl, url, expiresAt, lineIndex, taskId, stage]
+                  properties:
+                    id: { type: string }
+                    thumbUrl: { type: string }
+                    url: { type: string, description: "URL ký 1 giờ" }
+                    expiresAt: { type: [string, "null"], format: date-time }
+                    lineIndex: { type: [integer, "null"], minimum: 0 }
+                    taskId: { type: "null" }
+                    stage: { enum: [before, during, after, null] }
     Money3:
       type: object
       required: [min, median, max]
@@ -1077,20 +1122,59 @@ paths:
     parameters: [{ name: id, in: path, required: true, schema: { type: string } }]
     get:
       summary: "F1: tiến độ theo dòng báo giá đã duyệt + % chung + nhật ký"
-      responses: { "200": { description: "{ overallPct, updatedAt, lines: [{ index, room, surface, normName, quantity, unit, percent }], history: ProgressUpdate[] }" }, "409": { description: Chưa có hợp đồng } }
+      responses:
+        "200":
+          description: "Thợ và khách đã liên kết xem tiến độ, nhật ký và ảnh."
+          content:
+            application/json: { schema: { $ref: '#/components/schemas/Progress' } }
+        "409": { description: Chưa có hợp đồng }
     put:
-      summary: "F1: thợ cập nhật % từng dòng → estimator tính % chung (trọng số giá trị) → mở đợt tới mốc; lần đầu → in_progress; 100% → acceptance"
+      summary: "F1: thợ ghi nhật ký ngày làm hoặc cập nhật % từng dòng"
+      description: |
+        Có lines khác rỗng khi contracted hoặc in_progress thì estimator tính % chung theo trọng số giá trị,
+        gateway mở đợt tới mốc, chuyển sang in_progress lần đầu và acceptance khi đạt 100%.
+        Bỏ lines hoặc gửi [] chỉ ghi nhật ký, kể cả khi acceptance. Giữ nguyên tiến độ, trạng thái và các đợt.
       requestBody:
+        required: true
         content:
           application/json:
             schema:
               type: object
-              required: [lines]
+              anyOf:
+                - required: [lines]
+                  properties: { lines: { minItems: 1 } }
+                - required: [note]
+                  properties: { note: { pattern: '\S' } }
+                - required: [workers]
+                - required: [photoIds]
+                  properties: { photoIds: { minItems: 1 } }
               properties:
-                lines: { type: array, items: { type: object, required: [index, percent], properties: { index: { type: integer }, percent: { type: number } } } }
-                note: { type: string }
-                photoIds: { type: array, maxItems: 10, items: { type: string }, description: "Ảnh tiến độ đã tải qua POST /v1/projects/{id}/photos (kind=progress). Gửi photos (chuỗi, kiểu cũ) → 400" }
-      responses: { "200": { description: "như GET; history[].photos = [{ id, thumbUrl, url (1 giờ), expiresAt }]" }, "400": { description: Ảnh không phải kind=progress / gửi chuỗi ảnh kiểu cũ }, "404": { description: Ảnh không thuộc dự án }, "409": { description: Dự án không ở contracted|in_progress } }
+                lines: { type: array, default: [], items: { $ref: '#/components/schemas/ProgressLine' } }
+                workDate: { type: string, format: date, description: "YYYY-MM-DD, mặc định hôm nay và không ở tương lai theo Asia/Ho_Chi_Minh." }
+                workers: { type: integer, minimum: 0, maximum: 100 }
+                note: { type: string, maxLength: 1000 }
+                photoIds: { type: array, maxItems: 10, items: { type: string, minLength: 1 }, description: "Ảnh đã tải qua POST /v1/projects/{id}/photos (kind=progress)." }
+                photos: false
+                photoTags:
+                  type: array
+                  maxItems: 10
+                  description: "Mỗi photoId có trong photoIds và có tối đa một nhãn. Bỏ lineIndex cho ảnh chung. Gửi taskId trả 400."
+                  items:
+                    type: object
+                    required: [photoId, stage]
+                    properties:
+                      photoId: { type: string, minLength: 1 }
+                      lineIndex: { type: integer, minimum: 0 }
+                      taskId: false
+                      stage: { enum: [before, during, after] }
+      responses:
+        "200":
+          description: "Tiến độ và nhật ký như GET"
+          content:
+            application/json: { schema: { $ref: '#/components/schemas/Progress' } }
+        "400": { description: "Nhật ký rỗng, ngày làm, số thợ, dòng hoặc nhãn sai, ảnh sai loại hoặc gửi photos kiểu cũ" }
+        "404": { description: Ảnh hoặc dự án không thuộc thợ }
+        "409": { description: Chưa có hợp đồng hoặc trạng thái không cho phép thao tác này }
   /v1/projects/{id}/change-orders:
     parameters: [{ name: id, in: path, required: true, schema: { type: string } }]
     get:

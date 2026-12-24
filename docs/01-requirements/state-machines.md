@@ -18,7 +18,7 @@ Code: `services/gateway/src/modules/projects/projects.transitions.ts`. Ai đổi
 |---|---|
 | surveying → quoted | thợ gửi báo giá đầu tiên |
 | quoted → contracted | khách duyệt báo giá (ghi `project.contract`, sinh lịch đợt thanh toán) |
-| contracted → in_progress | thợ cập nhật tiến độ lần đầu |
+| contracted → in_progress | thợ gửi ít nhất một dòng % tiến độ lần đầu. Ghi riêng nhật ký ở contracted, in_progress hoặc acceptance giữ nguyên trạng thái |
 | in_progress → acceptance | tiến độ chung đạt 100% |
 | acceptance → warranty | khách nhận bàn giao, mọi punch item `closed` (ghi `handedOverAt`, `warrantyUntil` = + `warrantyMonths`) |
 | warranty → closed | thợ đóng dự án (không còn yêu cầu bảo hành đang xử lý) → đợt giữ lại bảo hành đến hạn |
