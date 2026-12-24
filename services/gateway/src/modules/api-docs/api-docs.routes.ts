@@ -2,7 +2,7 @@ import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import type { Config } from '../../config.js';
 import { devLoginAllowed } from '../../shared/auth.js';
-import { MessageBody as AssistantMessageBody, ProposalBody } from '../assistant/assistant.schema.js';
+import { EditBody, InspectBody, MessageBody as AssistantMessageBody, ProposalBody, RetextureBody } from '../assistant/assistant.schema.js';
 import { CommitBody, MessageBody as ImportMessageBody } from '../material-imports/material-imports.service.js';
 
 /**
@@ -19,7 +19,7 @@ export const apiDocsEnabled = (config: Config) =>
 export const API_DOCS_PATHS = ['/v1/openapi.json', '/v1/docs'];
 
 type RouteInfo = { method: string; url: string };
-type Body = { schema?: z.ZodType; example?: unknown; multipart?: Record<string, 'file' | 'files' | 'string'>; summary?: string };
+type Body = { schema?: z.ZodType; example?: unknown; multipart?: Record<string, 'file' | 'files' | 'string'>; summary?: string; accepted?: boolean };
 
 /** Thân request mẫu cho các luồng AI (C5 chat dự toán, C6 nhập vật liệu). Khoá: "METHOD /đường/dẫn/:param". */
 const BODIES: Record<string, Body> = {
@@ -45,6 +45,16 @@ const BODIES: Record<string, Body> = {
     example: { text: 'Gợi ý gạch lát sàn phòng khách, phân khúc trung bình' },
   },
   'PUT /v1/assistant/conversations/:id/proposal': { summary: 'Lưu danh sách vật liệu thợ đã sửa', schema: ProposalBody },
+  'POST /v1/assistant/conversations/:id/image': { summary: 'Chọn ảnh phòng và bề mặt trong danh sách đã chốt' },
+  'POST /v1/assistant/conversations/:id/retexture/inspect': { summary: 'Đọc ảnh phòng', schema: InspectBody },
+  'POST /v1/assistant/conversations/:id/retexture': {
+    summary: 'Vẽ lại phòng trong nền', schema: RetextureBody, accepted: true,
+    example: { photoId: 'id-anh', surfaces: ['floor'], furniture: { mode: 'keep_all', keep: [] } },
+  },
+  'POST /v1/assistant/conversations/:id/retexture/edit': {
+    summary: 'Xác nhận thay đổi trên ảnh gần nhất', schema: EditBody, accepted: true,
+    example: { changes: [{ target: 'floor', action: 'change', object: null, value: 'tông tối hơn' }] },
+  },
   'POST /v1/assistant/conversations/:id/finalize': { summary: 'Chốt gửi khách' },
 };
 
@@ -73,7 +83,8 @@ export function buildOpenApi(routes: RouteInfo[], config: Config) {
     const op: Record<string, unknown> = {
       tags: [tagOf(r.url)],
       summary: body?.summary ?? `${r.method} ${r.url}`,
-      responses: { default: { description: 'Lỗi: { error: { code, message } }' }, '2XX': { description: 'Thành công' } },
+      responses: { default: { description: 'Lỗi: { error: { code, message } }' },
+        ...(body?.accepted ? { '202': { description: 'Hội thoại có tin image đang tạo (generating)' } } : { '2XX': { description: 'Thành công' } }) },
     };
     if (params.length) op.parameters = params;
     if (body?.schema || body?.example !== undefined) {

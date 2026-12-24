@@ -27,6 +27,10 @@ export interface SignedUrl {
  * Metadata (dự án, phòng, loại, người chụp) nằm ở Postgres bảng photos.
  */
 export interface FileStorage {
+  /** C5 [4]: đọc ảnh đã kiểm quyền để gửi nội bộ cho assistant. */
+  readImage(f: ImageFile): Promise<{ data_b64: string; mime: string }>;
+  /** C5 [4]: căn ảnh sau theo kích thước ảnh gốc, không cắt. */
+  scaledUrl(f: ImageFile, width: number, height: number): SignedUrl;
   readonly kind: 'cloudinary' | 'fake';
   upload(data: Buffer, opts: { folder: string; publicId: string; resourceType?: ResourceType }): Promise<StoredFile>;
   /** URL ảnh gốc, có hạn (mặc định 1 giờ): cho app xem và cho vision tải về đo. */
@@ -40,12 +44,41 @@ export interface FileStorage {
 export const sha256Hex = (b: Buffer) => createHash('sha256').update(b).digest('hex');
 
 const ONE_HOUR = 3600;
+type ImageFile = Pick<StoredFile, 'publicId' | 'format' | 'version'>;
+
+/** C5 [4]: chỉ chấp nhận dữ liệu ảnh mà assistant hỗ trợ. */
+function imageData(data: Buffer) {
+  const format = sniffFormat(data);
+  if (!['jpg', 'png', 'webp'].includes(format)) throw new AppError('VALIDATION_ERROR', 'Ảnh cần ở dạng JPEG, PNG hoặc WebP');
+  return { data_b64: data.toString('base64'), mime: format === 'jpg' ? 'image/jpeg' : 'image/' + format };
+}
 
 /** Cloudinary: type "authenticated" → không ai xem được nếu không có URL ký. */
 export function createCloudinaryStorage(cfg: { cloudName: string; apiKey: string; apiSecret: string }): FileStorage {
   cloudinary.config({ cloud_name: cfg.cloudName, api_key: cfg.apiKey, api_secret: cfg.apiSecret, secure: true });
   return {
     kind: 'cloudinary',
+    async readImage(f) {
+      const url = /^hei[cf]$/i.test(f.format)
+        ? cloudinary.url(f.publicId, { type: 'authenticated', secure: true, sign_url: true, version: f.version, format: 'jpg' })
+        : this.originalUrl(f, 300).url;
+      try {
+        const res = await fetch(url, { signal: AbortSignal.timeout(30_000) });
+        if (!res.ok) throw new AppError('UPSTREAM_ERROR', 'Kho ảnh không trả được ảnh', { status: res.status });
+        return imageData(Buffer.from(await res.arrayBuffer()));
+      } catch (cause) {
+        if (cause instanceof AppError) throw cause;
+        // Không trả URL chứa chữ ký trong lỗi mạng.
+        throw new AppError('UPSTREAM_ERROR', 'Không tải được ảnh từ kho ảnh', { cause: cause instanceof Error ? cause.name : 'unknown' });
+      }
+    },
+    scaledUrl(f, width, height) {
+      const url = cloudinary.url(f.publicId, {
+        type: 'authenticated', secure: true, sign_url: true, version: f.version,
+        transformation: [{ crop: 'scale', width, height }], format: f.format,
+      });
+      return { url, expiresAt: null };
+    },
     upload(data, { folder, publicId, resourceType = 'image' }) {
       return new Promise((resolve, reject) => {
         const stream = cloudinary.uploader.upload_stream(
@@ -101,6 +134,14 @@ export function createFakeStorage(): FileStorage & { files: Map<string, Buffer>;
   const resourceTypes = new Map<string, ResourceType>();
   return {
     kind: 'fake',
+    async readImage(f) {
+      const data = files.get(f.publicId);
+      if (!data) throw new AppError('NOT_FOUND', 'Không tìm thấy dữ liệu ảnh');
+      return imageData(data);
+    },
+    scaledUrl(f, width, height) {
+      return { url: `fake://${f.publicId}?width=${width}&height=${height}`, expiresAt: null };
+    },
     files,
     resourceTypes,
     async upload(data, { folder, publicId, resourceType = 'image' }) {
@@ -124,6 +165,7 @@ export function createFakeStorage(): FileStorage & { files: Map<string, Buffer>;
 
 /** Định dạng ảnh theo byte đầu file (không tin đuôi file / content-type client gửi). */
 export function sniffFormat(b: Buffer): string {
+  if (b.toString('ascii', 0, 4) === 'RIFF' && b.toString('ascii', 8, 12) === 'WEBP') return 'webp';
   if (b[0] === 0xff && b[1] === 0xd8) return 'jpg';
   if (b.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]))) return 'png';
   if (b.subarray(4, 8).toString() === 'ftyp') return 'heic';

@@ -16,6 +16,9 @@ describe('tài liệu API (Swagger / openapi.json cho Postman)', () => {
     expect(imports.tags).toEqual(['materials']);
     expect(doc.paths['/v1/me/materials/imports/{id}/files'].post.requestBody.content).toHaveProperty('multipart/form-data');
     expect(doc.paths['/v1/assistant/conversations/{id}/messages'].post.requestBody.content['application/json'].example.text).toBeTruthy();
+    const retexture = '/v1/assistant/conversations/{id}/retexture';
+    expect(doc.paths[retexture + '/inspect'].post.requestBody.content['application/json'].schema.required).toEqual(['photoId']);
+    for (const path of [retexture, retexture + '/edit']) expect(doc.paths[path].post.responses['202']).toBeDefined();
     expect(doc.paths['/health'].get).toBeTruthy();
     expect(doc.paths['/v1/chats/ws']).toBeUndefined();
     expect(doc.paths['/v1/openapi.json']).toBeUndefined();

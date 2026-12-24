@@ -803,13 +803,51 @@ export interface ProposalItem {
   editedByUser?: boolean;
 }
 
+/** C5 [4]: dữ liệu đã kiểm tra, không lưu URL ký hay bytes trong JSONB của hội thoại. */
+export interface RoomInspection {
+  isRoom: boolean;
+  roomKind: string | null;
+  furniture: string[];
+  visibleSurfaces: Surface[];
+}
+export interface RoomChange {
+  target: Surface | 'furniture' | 'lighting' | 'other_room_part';
+  action: 'change' | 'remove' | 'keep' | 'add_back';
+  object?: string | null;
+  value?: string | null;
+}
+export interface RetextureSetup {
+  type: 'retexture_setup';
+  rooms: { roomId: string; name: string; photoIds: string[]; surfaces: Surface[] }[];
+  photoId?: string;
+  inspect?: RoomInspection;
+}
+export interface RetextureImage {
+  type: 'image';
+  status: 'generating' | 'done' | 'failed';
+  sourcePhotoId: string;
+  baseImagePhotoId?: string;
+  inspect: RoomInspection;
+  surfaces?: Surface[];
+  furniture?: { mode: 'keep_all' | 'keep_some' | 'remove_all'; keep: string[] };
+  changes?: RoomChange[];
+  photoId?: string;
+  caption?: string;
+  placeholder?: boolean;
+  promptVersion?: string;
+  error?: string;
+}
+
 /** Phần nội dung 1 tin nhắn của trợ lý (theo kiểu tin nhắn app cũ: text / inquiry / …). */
 export type AssistantContent =
   | { type: 'text'; text: string }
   | { type: 'inquiry'; questions: { id: string; text: string; options: string[] }[] }
   | { type: 'materials'; items: ProposalItem[]; dropped: string[] }
   | { type: 'image_offer'; options: string[] }
-  | { type: 'image'; photoId: string; caption: string; placeholder: boolean }
+  | { type: 'image'; status?: undefined; photoId: string; caption: string; placeholder: boolean }
+  | RetextureSetup
+  | RetextureImage
+  | { type: 'retexture_edit_confirm'; changes: RoomChange[]; summary: string; baseImagePhotoId: string; baseMessageId: string }
   | { type: 'observation'; text: string };
 
 export interface AssistantMessage {

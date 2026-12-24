@@ -30,6 +30,9 @@ export interface PythonServices {
   assistantChatStream(body: unknown, onEvent: (e: AssistantStreamEvent) => void): Promise<unknown>;
   /** assistant C5: ảnh minh hoạ (tạm: ảnh giữ chỗ). */
   assistantImage(body: unknown): Promise<unknown>;
+  /** C5 [4]: đọc phòng và chuẩn hoá yêu cầu chỉnh trước bước xác nhận. */
+  assistantInspect(body: unknown): Promise<unknown>;
+  assistantEditRequest(body: unknown): Promise<unknown>;
   /** estimator J1: bảng giá đã nạp. */
   adminPriceTables(): Promise<unknown>;
   /** estimator J1: nạp PDF công bố giá (apply=false: xem trước). Chậm (đọc PDF nhiều trang) → timeout dài. */
@@ -253,7 +256,11 @@ export function createPythonServices(config: Config, fetchImpl: typeof fetch = f
       call(config.ASSISTANT_URL, '/chat', { method: 'POST', body: JSON.stringify(body) }, 5 * 60_000),
     assistantChatStream: (body, onEvent) => callStream(config.ASSISTANT_URL, '/chat/stream', body, onEvent, 5 * 60_000),
     assistantImage: (body) =>
-      call(config.ASSISTANT_URL, '/images/generate', { method: 'POST', body: JSON.stringify(body) }, 2 * 60_000),
+      call(config.ASSISTANT_URL, '/images/generate', { method: 'POST', body: JSON.stringify(body) }, 4 * 60_000),
+    assistantInspect: (body) =>
+      call(config.ASSISTANT_URL, '/images/inspect', { method: 'POST', body: JSON.stringify(body) }, 5 * 60_000),
+    assistantEditRequest: (body) =>
+      call(config.ASSISTANT_URL, '/images/edit-request', { method: 'POST', body: JSON.stringify(body) }, 5 * 60_000),
     adminPriceTables: () => call(config.ESTIMATOR_URL, '/admin/price-tables'),
     adminPriceImport: (body) =>
       call(config.ESTIMATOR_URL, '/admin/price-imports', { method: 'POST', body: JSON.stringify(body) }, 10 * 60_000),

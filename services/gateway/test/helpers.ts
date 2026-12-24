@@ -262,6 +262,8 @@ export const fakePython: PythonServices = {
     onEvent({ type: 'status', key: 'read', text: 'Đang đọc file', state: 'done' });
     return this.assistantMaterialImport(body);
   },
+  assistantInspect: async () => ({ is_room: true, room_kind: 'Phòng ngủ', furniture: ['ghế đỏ', 'rèm'], visible_surfaces: ['floor', 'wall'] }),
+  assistantEditRequest: async () => ({ scope: 'out', changes: [], summary_vi: 'Mình chỉ hỗ trợ chỉnh ảnh phòng này.' }),
   assistantImage: async () => ({ image_b64: Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 7]).toString('base64'), mime: 'image/png', generator: 'placeholder', placeholder: true, caption: 'Ảnh minh hoạ tạm' }),
   geometryAreas: async (body) => {
     // Như estimator /geometry/areas nhưng làm tròn bằng toFixed: chỉ để test luồng gateway.
