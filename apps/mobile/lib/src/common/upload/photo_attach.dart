@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart';
 
 import '../../core/photos/project_photos_repository.dart';
+import '../extension/context_x.dart';
 import '../task/background_tasks.dart';
 import 'upload_controller.dart';
 import 'upload_widgets.dart';
@@ -12,6 +14,12 @@ typedef PickPhotos = Future<List<UploadFile>> Function(int limit);
 Future<List<UploadFile>> pickWithImagePicker(int limit) async {
   final files = await ImagePicker().pickMultiImage(limit: limit, requestFullMetadata: true);
   return [for (final f in files.take(limit)) UploadFile(f.name, await f.readAsBytes())];
+}
+
+/// F1 [2]: mỗi lần mở máy ảnh nhận tối đa một tấm.
+Future<List<UploadFile>> pickWithCamera(int limit) async {
+  final file = await ImagePicker().pickImage(source: ImageSource.camera);
+  return file == null ? [] : [UploadFile(file.name, await file.readAsBytes())];
 }
 
 /// Ảnh đính kèm 1 bản ghi (ảnh tiến độ, ảnh lỗi, ảnh đã sửa…): chọn → tải ngay lên (UploadController: % từng ảnh,
@@ -32,6 +40,9 @@ class PhotoAttachController extends ChangeNotifier {
   final String label;
   final PickPhotos pick;
   final Set<int> _removed = {};
+  bool _disposed = false;
+  bool _picking = false;
+  bool _captured = false;
 
   /// Ô đang hiện (bỏ ảnh đã huỷ / đã bỏ).
   List<UploadItem<AttachedPhoto>> get items => [
@@ -45,14 +56,46 @@ class PhotoAttachController extends ChangeNotifier {
           if (i.status == UploadStatus.done) (i.result as AttachedPhoto).id,
       ];
 
-  /// Còn ảnh đang tải → chưa nên lưu bản ghi.
-  bool get busy => uploads.busy;
+  /// Còn chọn hoặc tải ảnh thì chưa lưu bản ghi.
+  bool get busy => _picking || uploads.busy;
   bool get full => items.length >= max;
 
   Future<void> addPhotos() async {
-    final files = await pick(max - items.length);
-    if (files.isEmpty) return;
-    await uploads.start(files, label: '$label (${files.length})', success: (v) => 'Đã tải lên ${v.length} ảnh');
+    await _add(pick, max - items.length);
+  }
+
+  /// F1 [2]: trả id cục bộ để gắn nhãn ngay cả khi ảnh cần tải lại.
+  Future<int?> _add(PickPhotos picker, int limit, {bool camera = false}) async {
+    if (_picking || full || _disposed) return null;
+    _picking = true;
+    notifyListeners();
+    final List<UploadFile> files;
+    try {
+      files = (await picker(limit)).take(limit).toList();
+    } finally {
+      _picking = false;
+      if (!_disposed) notifyListeners();
+    }
+    if (files.isEmpty || _disposed) return null;
+    if (camera) _captured = true;
+    final pending = uploads.start(files, label: '$label (${files.length})', success: (v) => 'Đã tải lên ${v.length} ảnh');
+    final id = uploads.items.last.id;
+    await pending;
+    return id;
+  }
+
+  /// F1 [2]: lỗi quyền không làm mất ảnh đã tải hoặc khoá nút chọn ảnh.
+  Future<int?> pickForAttachment(BuildContext context, {PickPhotos? camera, bool single = false}) async {
+    try {
+      return await _add(camera ?? pick, camera != null || single ? 1 : max - items.length, camera: camera != null);
+    } on PlatformException catch (e) {
+      if (!context.mounted) return null;
+      final source = camera == null ? 'thư viện ảnh' : 'máy ảnh';
+      context.toast(e.code.contains('denied') || e.code.contains('restricted')
+          ? 'Chưa được phép dùng $source. Hãy cấp quyền trong cài đặt.'
+          : 'Không mở được $source. ${e.message ?? e.code}');
+      return null;
+    }
   }
 
   void remove(int itemId) {
@@ -63,6 +106,7 @@ class PhotoAttachController extends ChangeNotifier {
 
   @override
   void dispose() {
+    _disposed = true;
     uploads
       ..removeListener(notifyListeners)
       ..cancelAll()
@@ -71,12 +115,54 @@ class PhotoAttachController extends ChangeNotifier {
   }
 }
 
-/// Ô chọn ảnh đính kèm: các ảnh (vòng %, ✓, Thử lại, nút bỏ) + nút "Thêm ảnh".
+/// F1 [2]: bật chụp và sửa từng ảnh khi màn gọi truyền callback tương ứng.
 class PhotoAttachField extends StatelessWidget {
-  const PhotoAttachField({super.key, required this.controller, this.addLabel = 'Thêm ảnh', this.tileSize = 72});
+  const PhotoAttachField({
+    super.key, required this.controller, String? addLabel, this.tileSize = 72,
+    this.camera, this.onPhotoTap, this.caption,
+  }) : addLabel = addLabel ?? (camera == null ? 'Thêm ảnh' : 'Chọn ảnh');
   final PhotoAttachController controller;
   final String addLabel;
   final double tileSize;
+  final PickPhotos? camera;
+  final ValueChanged<int>? onPhotoTap;
+  final Widget Function(int id)? caption;
+
+  Widget _tile(UploadItem<AttachedPhoto> item) {
+    final tile = UploadProgressTile(
+      item: item,
+      size: tileSize,
+      onRetry: () => controller.uploads.retry(item.id, label: controller.label),
+    );
+    if (onPhotoTap == null && caption == null) return tile;
+    return GestureDetector(
+      key: Key('photo-item-${item.id}'),
+      onTap: onPhotoTap == null ? null : () => onPhotoTap!(item.id),
+      child: Column(mainAxisSize: MainAxisSize.min, children: [
+        tile,
+        if (caption != null) SizedBox(width: tileSize, child: caption!(item.id)),
+      ]),
+    );
+  }
+
+  Widget _buttons(BuildContext context) {
+    final gallery = OutlinedButton.icon(
+      key: const Key('photo-add'),
+      onPressed: controller._picking ? null : () => controller.pickForAttachment(context),
+      icon: Icon(camera == null ? Icons.add_a_photo_outlined : Icons.photo_library_outlined),
+      label: Text(addLabel),
+    );
+    if (camera == null) return gallery;
+    return Wrap(spacing: 8, runSpacing: 4, children: [
+      OutlinedButton.icon(
+        key: const Key('photo-camera'),
+        onPressed: controller._picking ? null : () => controller.pickForAttachment(context, camera: camera),
+        icon: const Icon(Icons.camera_alt_outlined),
+        label: Text(controller._captured ? 'Chụp tiếp' : 'Chụp ảnh'),
+      ),
+      gallery,
+    ]);
+  }
 
   @override
   Widget build(BuildContext context) => ListenableBuilder(
@@ -84,11 +170,7 @@ class PhotoAttachField extends StatelessWidget {
         builder: (context, _) => Wrap(spacing: 8, runSpacing: 8, crossAxisAlignment: WrapCrossAlignment.center, children: [
           for (final it in controller.items)
             Stack(clipBehavior: Clip.none, children: [
-              UploadProgressTile(
-                item: it,
-                size: tileSize,
-                onRetry: () => controller.uploads.retry(it.id, label: controller.label),
-              ),
+              _tile(it),
               Positioned(
                 right: -8,
                 top: -8,
@@ -101,13 +183,7 @@ class PhotoAttachField extends StatelessWidget {
                 ),
               ),
             ]),
-          if (!controller.full)
-            OutlinedButton.icon(
-              key: const Key('photo-add'),
-              onPressed: controller.addPhotos,
-              icon: const Icon(Icons.add_a_photo_outlined),
-              label: Text(addLabel),
-            ),
+          if (!controller.full) _buttons(context),
         ]),
       );
 }

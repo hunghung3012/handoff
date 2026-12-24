@@ -88,10 +88,25 @@ Chi tiết: [docs/01-requirements/features/c1-material-catalog.md](../01-require
   đúng dự toán hoặc xác nhận gửi lại với `acknowledgeEstimated=true`. Khách không thấy nhãn nguồn giá.
 
 ## Ảnh tiến độ, ảnh nghiệm thu (F1, H1)
-Ảnh chọn trong form được tải ngay lên dự án (`ProjectPhotosRepository`, `core/photos`) bằng `PhotoAttachController` +
-`PhotoAttachField` (common/upload), form gửi `photoIds` / `photoId`; nút lưu tắt khi ảnh còn đang tải. Tiến độ: kind
-`progress` (thợ). Ghi lỗi / báo đã sửa: kind `handover` (`PunchPhotoDialog`, 1 ảnh). Nhật ký và punch list hiện
-`PhotoThumbs` (bấm xem ảnh gốc).
+Ảnh được tải ngay lên dự án qua `ProjectPhotosRepository` và `PhotoAttachController`. Nút lưu tắt trong lúc
+chọn hoặc tải ảnh. `PhotoThumbs` mở ảnh gốc khi chạm. Ghi lỗi / báo đã sửa dùng `kind=handover` (1 ảnh).
+
+### F1 [2] Ghi nhật ký trong tab Tiến độ
+
+- Khi dự án ở `contracted` hoặc `in_progress`, thợ có thể lưu riêng ảnh, ghi chú hoặc số thợ (0–100).
+  Ngày làm mặc định là hôm nay theo giờ Việt Nam, có thể chọn ngày trước đó. Chỉ chọn ngày chưa đủ để lưu.
+  `PaymentsRepository.updateProgress` gửi `lines: []` nếu không đổi %, kể cả khi kéo thanh về mức cũ.
+- `PhotoAttachField` nhận thêm `PickPhotos? camera`. Có camera thì hiện **Chụp ảnh** cạnh **Chọn ảnh**,
+  sau lần chụp đầu hiện **Chụp tiếp**. Trình duyệt không liệt kê được camera thì chỉ hiện **Chọn ảnh**.
+  Khi bị từ chối quyền chụp, app báo lỗi và vẫn cho chọn ảnh. Các màn không truyền `camera` giữ giao diện cũ.
+- Tối đa 10 ảnh `kind=progress` mỗi lần lưu. Bên dưới ảnh, chọn **Việc** và **Trước / Đang làm / Xong**
+  cho cả lượt. Chạm một ảnh để chỉnh riêng. App gợi ý dòng vừa sửa hoặc đang làm và mặc định **Đang làm**.
+  Khi lưu, `photoTags` gắn từng `photoId` với `stage` và `lineIndex` của dòng tiến độ (từ 0).
+  **Ảnh chung** bỏ `lineIndex`. Ảnh lỗi cần thử lại hoặc bỏ. Lưu lỗi vẫn giữ bản nháp.
+- Khi lưu một dòng lên 100% mà chưa có ảnh **Xong** của dòng đó, app mời chụp hoặc chọn ảnh nếu
+  không có camera. Ảnh này tự gắn đúng việc và nhãn **Xong**. **Để sau** vẫn lưu tiến độ.
+  Thợ và khách xem ngày làm, số thợ, ghi chú, tên việc và nhãn ảnh trong nhật ký. Ảnh cũ thiếu nhãn
+  vẫn xem được.
 
 ## Xem trước vật liệu (C3)
 `features/previews/`: `PreviewsRepository` (`/v1/retexture/textures`, `/v1/projects/{id}/previews`, `waitDone`),
