@@ -36,6 +36,8 @@ lib/
 - Không dùng `dart:io` trong code chung (web không có). Ảnh giữ dạng bytes.
 - Không EventBus. Màn hình nghe Cubit; dữ liệu chung nghe stream repository.
 - Không tính tiền ở app. Hiển thị số từ gateway, format bằng `intl`.
+- App luôn dùng tiếng Việt (`vi_VN`) cho hộp chọn ngày giờ, menu sao chép/dán và nhãn trợ năng của Flutter, bất kể ngôn ngữ máy.
+  Lịch bắt đầu từ thứ Hai và báo giá giữ cách hiển thị ngày (`21/12/2026`) và tiền (`VND 32,972,895`).
 - Dev auth: màn hình đăng nhập dev chọn vai (thợ/khách), gửi `X-Dev-User`.
 
 ## Thành phần dùng chung
