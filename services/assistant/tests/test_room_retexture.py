@@ -242,6 +242,6 @@ def test_offer_image_refusal(client, monkeypatch, text):
     monkeypatch.setattr(main, "_provider", llm)
     result = client.post("/chat", json={"context": CTX, "stage": "offer_image", "text": text}).json()
     assert result["message"] == refusal() and result["stage"] == "offer_image"
-    assert result["prompt_version"] == "room-retexture/1.0.0"
+    assert result["prompt_version"] == "room-retexture/1.1.0"
     if llm.calls:
         assert "chọn tuỳ chọn" in llm.calls[0][0]

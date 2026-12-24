@@ -27,6 +27,15 @@ Assistant 447 đạt + ruff sạch · gateway 264 đạt (bộ nhớ), 267 đạ
 - **Vẽ ảnh qua pipeline chưa chạy thật được** vì Cockpit hết lượt (bridge cũng dùng tài khoản Codex). Đường gọi giống hệt lần thử [1]
   (cùng endpoint, multipart `image[]`, `size=auto`) đã đạt 23/12: 26 s, giữ nội thất. Cần chạy lại 1 lượt vẽ khi Cockpit có lượt.
 
+## Chạy thật lần 2 (25/12/2026, Cockpit có lượt lại)
+- Vẽ qua `/images/generate` với ảnh phòng ngủ thật, sàn gạch vân đá (kèm ảnh mẫu) + tường sơn xanh nhạt: **giữ hết** 35 s, **giữ một số**
+  (giường, tủ, kệ) 35 s, **phòng trống** 28 s; cả 3 giữ đúng khung phòng, cửa sổ, góc chụp, ánh sáng.
+- Lỗi tìm thấy và đã sửa (prompt 1.1.0): (1) AI đọc ảnh liệt kê sót đồ rời (không có đàn guitar, balo) vì ưu tiên máy lạnh, quạt; nay ưu
+  tiên đồ rời, lớn, tên ngắn thường gọi; (2) câu "cho sàn tối hơn, bỏ cây đàn" bị từ chối cả câu khi đàn không có trong danh sách; nay giữ phần
+  hợp lệ và nói rõ món không thấy.
+- Chỉnh bằng chữ "cho sàn tối màu hơn, bỏ cây đàn guitar với cái balo" → 3 thay đổi đúng → vẽ trên ảnh vừa tạo 32 s: sàn tối hơn, đàn và balo
+  biến mất, phần còn lại giữ nguyên.
+
 ## Còn lại
-- Chạy 1 lượt vẽ thật qua app khi Cockpit có lượt (giữ hết / giữ một số / phòng trống + 1 lần chỉnh bằng chữ).
+- Bấm thử 1 lượt trên giao diện app (backend đã chạy thật đủ 4 kiểu).
 - Mask MoGe (C3) để giữ nội thất tuyệt đối: để sau.
