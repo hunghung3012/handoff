@@ -7,7 +7,7 @@ from .agent import AgentError, MaterialAdvisor
 from .catalog import CatalogClient, CatalogError
 from .config import get_settings
 from .image_table import ImageTables, ReadImageRequest, read_image_table
-from .images import create_image_generator
+from .images import ImageGenError, create_image_generator
 from .import_agent import ImportChatRequest, ImportChatResponse, MaterialImporter
 from .llm.base import LLMError
 from .llm.factory import codex_found, create_provider, is_configured
@@ -91,9 +91,15 @@ def chat_stream(req: ChatRequest) -> StreamingResponse:
 
 @app.post("/images/generate", response_model=ImageResponse, dependencies=[Depends(require_internal_key)])
 def generate_image(req: ImageRequest) -> ImageResponse:
+    """C5 [2]: chuyển lỗi tạo ảnh thành mã HTTP và thông báo tiếng Việt."""
     if not req.proposal:
         raise HTTPException(status_code=422, detail="Chưa có vật liệu nào để minh hoạ")
-    return create_image_generator(get_settings().image_generator).generate(req)
+    s = get_settings()
+    try:
+        return create_image_generator(s.image_generator, s).generate(req)
+    except ImageGenError as exc:
+        status = {"unavailable": 503, "timeout": 504, "rejected": 422}[exc.code]
+        raise HTTPException(status_code=status, detail=str(exc)) from exc
 
 
 @app.post("/material-import/chat", response_model=ImportChatResponse, dependencies=[Depends(require_internal_key)])

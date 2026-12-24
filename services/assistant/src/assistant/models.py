@@ -112,11 +112,50 @@ class ChatResponse(BaseModel):
     tool_calls: int = 0
 
 
+class ImageData(BaseModel):
+    """C5 [2]: ảnh phòng hoặc mẫu vật liệu do gateway gửi trực tiếp."""
+
+    data_b64: str
+    mime: Literal["image/jpeg", "image/png", "image/webp"]
+
+
+class ImageSurface(BaseModel):
+    """C5 [2]: vật liệu đã chọn cho một bề mặt."""
+
+    surface: Surface
+    material_name: str
+    description: str = ""
+    swatch: ImageData | None = None
+
+
+class FurnitureOptions(BaseModel):
+    """C5 [2]: cách xử lý đồ đạc trong ảnh phòng."""
+
+    mode: Literal["keep_all", "keep_some", "remove_all"] = "keep_all"
+    keep: list[str] = []
+
+
+class ImageChange(BaseModel):
+    """C5 [2]: cấu trúc chỉ dẫn chỉnh ảnh dành cho bước [3b]."""
+
+    target: Literal["floor", "wall", "ceiling", "furniture", "lighting", "other_room_part"]
+    action: Literal["change", "remove", "keep", "add_back"]
+    object: str | None = None
+    value: str | None = Field(default=None, max_length=60)
+
+
 class ImageRequest(BaseModel):
+    """C5 [2]: giữ tương thích với yêu cầu tạo ảnh giữ chỗ."""
+
     context: ProjectContext
     proposal: list[ProposalItem]
     #: tên vật liệu để vẽ lên ảnh minh hoạ (gateway tra từ catalog)
     material_names: dict[str, str] = {}
+    room_photo: ImageData | None = None
+    surfaces: list[ImageSurface] = []
+    furniture: FurnitureOptions = Field(default_factory=FurnitureOptions)
+    base_image: ImageData | None = None
+    changes: list[ImageChange] = Field(default_factory=list, max_length=6)
 
 
 class ImageResponse(BaseModel):
