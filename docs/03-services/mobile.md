@@ -88,10 +88,110 @@ Chi tiết: [docs/01-requirements/features/c1-material-catalog.md](../01-require
   đúng dự toán hoặc xác nhận gửi lại với `acknowledgeEstimated=true`. Khách không thấy nhãn nguồn giá.
 
 ## Ảnh tiến độ, ảnh nghiệm thu (F1, H1)
-Ảnh chọn trong form được tải ngay lên dự án (`ProjectPhotosRepository`, `core/photos`) bằng `PhotoAttachController` +
-`PhotoAttachField` (common/upload), form gửi `photoIds` / `photoId`; nút lưu tắt khi ảnh còn đang tải. Tiến độ: kind
-`progress` (thợ). Ghi lỗi / báo đã sửa: kind `handover` (`PunchPhotoDialog`, 1 ảnh). Nhật ký và punch list hiện
-`PhotoThumbs` (bấm xem ảnh gốc).
+Ảnh được tải ngay lên dự án qua `ProjectPhotosRepository` và `PhotoAttachController`. Nút lưu tắt trong lúc
+chọn hoặc tải ảnh. `PhotoThumbs` mở ảnh gốc khi chạm. Ghi lỗi / báo đã sửa dùng `kind=handover` (1 ảnh).
+
+### F1 [2] Ghi nhật ký trong tab Tiến độ
+
+- Khi dự án ở `contracted`, `in_progress` hoặc `acceptance`, thợ có thể lưu riêng ảnh, ghi chú hoặc số thợ (0–100).
+  Ngày làm mặc định là hôm nay theo giờ Việt Nam, có thể chọn ngày trước đó. Chỉ chọn ngày chưa đủ để lưu.
+  `PaymentsRepository.updateProgress` gửi `lines: []` nếu không đổi %, kể cả khi kéo thanh về mức cũ.
+- `PhotoAttachField` nhận thêm `PickPhotos? camera`. Có camera thì hiện **Chụp ảnh** cạnh **Chọn ảnh**,
+  sau lần chụp đầu hiện **Chụp tiếp**. Trình duyệt không liệt kê được camera thì chỉ hiện **Chọn ảnh**.
+  Khi bị từ chối quyền chụp, app báo lỗi và vẫn cho chọn ảnh. Các màn không truyền `camera` giữ giao diện cũ.
+- Tối đa 10 ảnh `kind=progress` mỗi lần lưu. Bên dưới ảnh, chọn **Việc** và **Trước / Đang làm / Xong**
+  cho cả lượt. Chạm một ảnh để chỉnh riêng. App gợi ý dòng vừa sửa hoặc đang làm và mặc định **Đang làm**.
+  Khi lưu, `photoTags` gắn từng `photoId` với `stage` và `lineIndex` của dòng tiến độ (từ 0).
+  **Ảnh chung** bỏ `lineIndex`. Ảnh lỗi cần thử lại hoặc bỏ. Lưu lỗi vẫn giữ bản nháp.
+- Khi lưu một dòng lên 100% mà chưa có ảnh **Xong** của dòng đó, app mời chụp hoặc chọn ảnh nếu
+  không có camera. Ảnh này tự gắn đúng việc và nhãn **Xong**. **Để sau** vẫn lưu tiến độ.
+  Thợ và khách xem ngày làm, số thợ, ghi chú, tên việc và nhãn ảnh trong nhật ký. Ảnh cũ thiếu nhãn
+  vẫn xem được.
+
+### F1 [4] Thợ xác nhận thay khách
+
+Trong `common/widgets/on_behalf_dialog.dart`, thợ chọn ngày khách đồng ý (mặc định hôm nay theo giờ
+Việt Nam, không chọn tương lai), nhập ghi chú và đính kèm tối đa 10 ảnh nếu cần. Hộp dùng chung
+`PhotoAttachField` và phần dò camera với tab Tiến độ. Phải tải xong hoặc bỏ ảnh lỗi trước khi gửi.
+
+| Màn hình và trạng thái | Nút của thợ | Loại ảnh |
+|---|---|---|
+| Chi tiết báo giá hoặc phát sinh theo hạng mục đang `sent` | Khách đã duyệt | `handover` |
+| Đợt thanh toán `due` hoặc `overdue` | Đã nhận tiền | `payment` |
+| Nghiệm thu `acceptance`, mọi lỗi đã đóng | Khách đã nhận bàn giao | `handover` |
+
+- App gửi `onBehalf` gồm `confirmedOn` (YYYY-MM-DD), `note` và `photoIds` nếu có, qua cùng API với
+  khách. Khách tự thao tác giữ nguyên cách gửi cũ. Đợt có `hasTransferRequest: true` chỉ dẫn thợ
+  sang thẻ thanh toán trong tab Phát sinh để tránh ghi tiền hai nơi.
+- Cả hai phía chạm nhãn **Thợ xác nhận thay, khách đồng ý ngày …** để xem ghi chú và ảnh.
+  Gateway trả ảnh thu nhỏ và ảnh gốc có URL ký 1 giờ trong `onBehalf.photos`, riêng bàn giao
+  trong `handoverOnBehalf.photos`. Ngày trên nhãn là ngày khách đồng ý, tách khỏi mốc hệ thống.
+- Với báo giá `sent`, thợ bấm **Sửa** và xác nhận bản cũ sẽ không còn duyệt được. App gọi
+  `POST /v1/quotes/{id}/revise` rồi mở phần chỉnh sửa bản nháp mới. Nếu trạng thái đã đổi (409),
+  app báo lỗi và tải lại dữ liệu ở màn tương ứng.
+
+## F1 [7] Ngày làm trong báo giá nháp
+
+Trong **Thời gian thi công dự kiến**, thợ có thể chỉ điền hai mốc ngày như trước hoặc bỏ trống.
+Khi có **Bắt đầu** và **Số thợ** từ 1 đến 100, `QuoteScheduleDraft` chờ 400 ms sau lần sửa cuối
+rồi gọi `POST /v1/quotes/{id}/schedule-preview`. Đổi đầu vào hoặc mở phiên bản khác sẽ vô hiệu
+hoá kết quả chưa về. Nếu tính thử lỗi, thợ có thể bấm **Thử lại** ngay tại chỗ hoặc tiếp tục lưu, gửi.
+
+- `QuoteScheduleEditor` hiện ba việc đầu. Bấm **Xem tất cả** để mở danh sách dài. Dùng tay nắm
+  để đổi thứ tự và nút − / + để chỉnh số ngày. Công và số ngày gợi ý lấy từ gateway.
+- **Thêm việc** cho phép chèn việc không tính tiền vào đầu danh sách hoặc sau một việc đã chọn.
+  **Việc làm** theo công tắc **Làm cả Chủ nhật**. **Chờ** tính cả ngày nghỉ. Thợ có thể xoá
+  việc tự thêm. Giới hạn 50 việc tự thêm, 200 việc tổng cộng và 1 đến 3650 ngày mỗi việc nhập tay.
+- Chỉ **Dùng ngày này** mới chép ngày xong gợi ý vào **Kết thúc**, kể cả khi ô còn trống.
+  Khách chỉ thấy các mốc đã lưu. Khi có `terms.schedule` và đủ hai mốc, app cũng hiển thị số
+  ngày làm trong khoảng này, tính cả hai đầu và bỏ Chủ nhật nếu thợ không làm Chủ nhật.
+- Khi lưu, app gửi cấu hình trong `terms.schedule` nếu đủ ngày bắt đầu và số thợ. Xoá trống số thợ
+  của nháp đã có cấu hình sẽ gửi `schedule: null` để xoá cấu hình. Khi bỏ qua trường này,
+  gateway giữ cấu hình cũ. Khi gateway trả `removedRefs` hoặc
+  `addedRefs`, app báo dự toán đã đổi, bỏ ref thừa trong `days` và `workersByRef`, đồng thời
+  cập nhật `order` đã xếp theo danh sách mới.
+
+`features/schedule/` chứa model dùng chung và `ScheduleRepository` cho sáu API tính thử, đọc,
+tạo lịch và thêm, sửa, xoá việc. Sau khi xoá thành công, repository đọc lại lịch vì
+`ApiClient.delete` chỉ trả kết quả thành công hoặc lỗi. Màn báo giá chỉ dùng API tính thử,
+chưa tạo lịch dự án.
+
+## F1 [8] Xem lịch và ghi nhật ký theo ngày
+
+`features/schedule/presentation/progress_tab.dart` hiển thị lịch phía trên **Hoàn thành chung**.
+Trước khi ký, app hiện thông báo của gateway. Nếu chưa có lịch, thợ thấy **Chưa có lịch thi công**,
+khách thấy **Thợ chưa tạo lịch**. Nếu tải lịch lỗi, app cho thử lại và vẫn hiển thị tiến độ,
+bộ soạn nhật ký và lịch sử theo quyền của người xem.
+
+- `ScheduleGeometry` dùng mốc nửa đêm UTC cho trục ngày, lấy hôm nay theo giờ Việt Nam.
+  **Ngày** rộng 36 dp mỗi ngày, **Tuần** rộng 12 dp. Cột tên cố định 112 dp, hàng cao 44 dp.
+  `ScheduleChart` cuộn đến hôm nay, giữ đầu ngày khi cuộn dọc và giới hạn chiều cao ở 55% màn hình.
+  Chủ nhật nền xám, hôm nay có vạch xanh. Mỗi hàng có nhãn trợ năng gồm tên, khoảng ngày, % và
+  tình trạng. Khi có việc phát sinh, app tra số thứ tự theo `changeOrderId` để ghi **PS #n**.
+- Bấm đầu cột hoặc **Hôm nay** để xem việc có khoảng ngày bao gồm ngày đó. Ngày tương lai chỉ
+  hiện việc. Khách chỉ xem. Thợ dùng `ProgressJournal` chung với tab chưa có lịch để ghi số thợ,
+  ghi chú và ảnh. Nhật ký gửi ngày đã chọn trong `workDate`. Trang ngày lọc lịch sử theo cùng ngày.
+- Dòng báo giá gửi % qua `updateProgress` khi đang thi công. Thả thanh ở 100% sẽ nhắc chụp nếu
+  chưa có ảnh **Xong**. Khi nghiệm thu, thợ vẫn ghi được nhật ký nhưng không sửa % dòng báo giá.
+  Ô **Xong** của việc tự thêm và phát sinh gọi `PATCH /v1/schedule-tasks/{id}` riêng.
+  Nếu chỉ đổi các ô này, app không ghi nhật ký rỗng. Khi một yêu cầu lỗi, thử lại sẽ bỏ qua
+  các ô đã lưu thành công.
+- Ảnh của dòng báo giá dùng `lineIndex`, việc tự thêm hoặc phát sinh dùng `taskId`, ảnh chung bỏ cả hai.
+  Bấm thanh hoặc tên việc để xem ngày, số thợ, % và ảnh theo ngày làm rồi theo thời điểm ghi.
+  `BeforeAfterSlider` ghép ảnh **Trước** cũ nhất với ảnh **Xong** mới nhất của cùng việc.
+
+## F1 [9] Tạo lịch và kéo thanh
+
+- **Tạo lịch** (`CreateScheduleScreen`): lấy `terms.startDate` và `terms.schedule` của báo giá đã duyệt, thiếu thì hỏi.
+  Biểu đồ nháp nằm trong bộ nhớ, chỉ **Dùng lịch này** mới gọi `POST`. Đổi số thợ hoặc ngày sau khi đã kéo thì hỏi trước
+  khi xếp lại. Nhận 409 vì đã có lịch thì mở lịch đó.
+- **Kéo** (`schedule_drag.dart`): bấm thanh để chọn, nhấn giữ thân thanh để dời, kéo hai tay nắm để đổi độ dài. Vuốt thường
+  vẫn cuộn. Kéo tới mép thì tự cuộn. Sửa bằng ô nhập qua **Sửa ngày**. Khách bấm thanh chỉ xem chi tiết.
+- **Dời việc sau** (`schedule_shift.dart`): cùng luật với estimator `/schedule/shift`, dùng để đếm việc bị dời và xếp nháp. Bộ ca
+  test lấy từ `services/estimator/tests/test_schedule.py`, sửa một bên phải sửa cả hai. Lịch đã lưu vẫn do gateway tính,
+  app gửi một `PATCH` kèm `shiftFollowing`, lỗi thì trả thanh về chỗ cũ.
+- Trang của hôm nay có thêm nhóm **Việc đang chậm**. Mức **Tuần** chỉ ghi ngày thứ Hai.
+- Tên việc bắt đầu bằng bề mặt ("Trần: Sơn … · Phòng khách") do gateway đặt.
 
 ## Xem trước vật liệu (C3)
 `features/previews/`: `PreviewsRepository` (`/v1/retexture/textures`, `/v1/projects/{id}/previews`, `waitDone`),

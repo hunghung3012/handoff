@@ -39,7 +39,7 @@ class _Repo implements QuotesRepository {
   }
 
   @override
-  Future<Result<Json>> respond(String id, String action, {String? note}) async {
+  Future<Result<Json>> respond(String id, String action, {String? note, Json? onBehalf}) async {
     calls.add(action);
     return Ok(q = {...q, 'status': action == 'approve' ? 'approved' : 'rejected'});
   }

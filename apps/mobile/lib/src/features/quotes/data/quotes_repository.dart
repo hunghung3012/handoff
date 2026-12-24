@@ -27,7 +27,7 @@ class QuotesRepository {
 
   Future<Result<Json>> revise(String id) => _api.post('/v1/quotes/$id/revise', {}, (j) => j as Json);
 
-  /// Khách: approve | reject | request-revision
-  Future<Result<Json>> respond(String id, String action, {String? note}) =>
-      _api.post('/v1/quotes/$id/$action', {'note': ?note}, (j) => j as Json);
+  /// F1 [4]: thợ chỉ gửi onBehalf khi duyệt thay khách.
+  Future<Result<Json>> respond(String id, String action, {String? note, Json? onBehalf}) =>
+      _api.post('/v1/quotes/$id/$action', {'note': ?note, 'onBehalf': ?onBehalf}, (j) => j as Json);
 }

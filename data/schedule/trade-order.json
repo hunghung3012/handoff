@@ -1,0 +1,16 @@
+[
+  {"name": "Phá dỡ", "groups": ["pha-do"]},
+  {"name": "Mái", "groups": ["mai"]},
+  {"name": "Xây", "groups": ["xay"]},
+  {"name": "Điện nước đi ngầm", "prefixes": ["BA.14", "BA.16", "BB.4"]},
+  {"name": "Trát", "groups": ["trat"]},
+  {"name": "Láng, chống thấm", "groups": ["lang-chong-tham"]},
+  {"name": "Cuối phần thô", "fallback": true},
+  {"name": "Trần, vách", "groups": ["tran-vach"]},
+  {"name": "Ốp", "groups": ["op"]},
+  {"name": "Lát", "groups": ["lat", "sample"]},
+  {"name": "Bả", "prefixes": ["AK.82"]},
+  {"name": "Sơn", "groups": ["son"], "prefixes": ["AK.84"]},
+  {"name": "Cửa", "groups": ["cua"]},
+  {"name": "Thiết bị điện nước", "groups": ["dien", "nuoc"]}
+]

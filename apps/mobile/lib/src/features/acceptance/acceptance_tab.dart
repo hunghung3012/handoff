@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../common/common.dart';
+import '../../common/widgets/on_behalf_dialog.dart';
 import '../../core/di/injector.dart';
 import '../../core/network/api_client.dart';
 import '../../core/photos/project_photos_repository.dart';
@@ -25,9 +26,9 @@ class AcceptanceRepository {
   Future<Result<Json>> act(String id, String action, {String? note, String? photoId}) =>
       _api.post('/v1/punch-items/$id/$action', {'note': ?note, 'photoId': ?photoId}, (j) => j as Json);
 
-  /// handover (khách) | close | cancel (thợ)
-  Future<Result<Json>> project(String projectId, String action) =>
-      _api.post('/v1/projects/$projectId/$action', {}, (j) => j as Json);
+  /// F1 [4]: handover (khách hoặc thợ xác nhận thay) | close | cancel (thợ).
+  Future<Result<Json>> project(String projectId, String action, {Json? onBehalf}) =>
+      _api.post('/v1/projects/$projectId/$action', {'onBehalf': ?onBehalf}, (j) => j as Json);
 }
 
 const punchStatusLabel = {'open': 'Chưa sửa', 'fixed': 'Thợ báo đã sửa', 'closed': 'Đã đóng'};
@@ -71,7 +72,9 @@ class _AcceptanceTabState extends State<AcceptanceTab> {
   Future<void> _after(Result<Json> r, String ok, {bool projectChanged = false}) async {
     if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(r.when(ok: (_) => ok, err: (e) => e.message))));
-    if (projectChanged) r.when(ok: (_) => widget.onChanged?.call(), err: (_) {});
+    if (projectChanged && (r is Ok<Json> || r is Err<Json> && r.error.status == 409)) {
+      widget.onChanged?.call();
+    }
     await _load();
   }
 
@@ -118,6 +121,7 @@ class _AcceptanceTabState extends State<AcceptanceTab> {
                 subtitle: Text('Bàn giao ngày ${(p['handedOverAt'] as String?)?.substring(0, 10) ?? '?'}'),
               ),
             ),
+          if (p?['handoverOnBehalf'] case final Json evidence) OnBehalfLabel(evidence),
           if (st == 'warranty' || st == 'closed') ...[
             WarrantySection(
               key: ValueKey('warranty-$st'),
@@ -160,6 +164,21 @@ class _AcceptanceTabState extends State<AcceptanceTab> {
               ),
             ),
           const SizedBox(height: 12),
+          if (widget.isContractor && st == 'acceptance') ...[
+            if (_items.any((item) => item['status'] != 'closed'))
+              const AppText('Cần đóng mọi lỗi trước khi bàn giao.', textColor: ColorName.gray55),
+            OnBehalfButton(
+              key: const Key('handover-on-behalf'),
+              projectId: widget.projectId,
+              title: 'Khách đã nhận bàn giao',
+              subject: 'Bàn giao dự án ${p?['name'] ?? ''}',
+              disabled: _items.any((item) => item['status'] != 'closed'),
+              onConfirm: (input) async => _after(
+                await _repo.project(widget.projectId, 'handover', onBehalf: input),
+                'Đã xác nhận bàn giao', projectChanged: true,
+              ),
+            ),
+          ],
           if (isClient && st == 'acceptance')
             FilledButton.icon(
               icon: const Icon(Icons.handshake_outlined),

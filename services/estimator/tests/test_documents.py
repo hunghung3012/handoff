@@ -51,8 +51,36 @@ def test_quote_pdf():
     t = text_of(r.content)
     assert "BÁO GIÁ THI CÔNG HOÀN THIỆN" in t and "6.629.521 đ" in t and "AK.51280" in t
     assert "Đơn giá tạm" in t and "27/12/2026" in t
+    assert "thợ xác nhận thay" not in t
     assert "Hoàn thiện Thợ Giỏi" in t and "MST: 0101234567" in t
     assert any("BeVietnamPro" in f for f in fonts_of(r.content))  # font tiếng Việt được nhúng
+
+
+def test_on_behalf_pdf():
+    """F1 [3]: in ngày đồng ý riêng cho đúng mục, giữ mốc hệ thống."""
+    confirmation = {"confirmed_on": "2026-12-09"}
+    quote = {**QUOTE, "on_behalf": confirmation}
+    result = client.post("/documents/quote", json={**PARTIES, "quote": quote})
+    text = " ".join(text_of(result.content).split())
+    assert "Ghi nhận duyệt ngày 12/12/2026 (thợ xác nhận thay, khách đồng ý ngày 09/12/2026)" in text
+    assert QUOTE["snapshot_hash"] in text.replace(" ", "")
+
+    contract = {**PARTIES, "quote": quote,
+                "contract": {"signed_at": QUOTE["approved_at"], "amount_vnd": 6629521,
+                             "change_orders_vnd": 0, "total_vnd": 6629521},
+                "change_orders": [{"seq": 1, "reason": "Đổi gạch", "delta_vnd": 0,
+                                   "on_behalf": {"confirmed_on": "2026-12-10"}}],
+                "milestones": [{"seq": 1, "name": "Đặt cọc", "amount_vnd": 1988856, "status": "confirmed",
+                                "on_behalf": {"confirmed_on": "2026-12-11"}}]}
+    text = " ".join(text_of(client.post("/documents/contract", json=contract).content).split())
+    assert text.count("thợ xác nhận thay") == 3
+    assert "Đổi gạch (thợ xác nhận thay, khách đồng ý ngày 10/12/2026)" in text
+    assert "Đặt cọc (thợ xác nhận thay, khách đồng ý ngày 11/12/2026)" in text
+
+    handover = {**PARTIES, "status": "warranty", "handed_over_at": "2026-12-12T04:00:00Z",
+                "handover_on_behalf": confirmation, "punch_items": []}
+    text = " ".join(text_of(client.post("/documents/acceptance", json=handover).content).split())
+    assert "Ngày bàn giao: 12/12/2026 (thợ xác nhận thay, khách đồng ý ngày 09/12/2026)" in text
 
 
 def test_contract_pdf_has_schedule_and_change_orders():

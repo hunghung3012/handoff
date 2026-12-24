@@ -55,7 +55,7 @@ handoff/
 
 **Luật số 1 (23/12/2026): mọi việc, kể cả việc nhỏ hay nhanh, AI phải hỏi lại hung các câu cần thiết kèm đề xuất,
 chờ hung ok rồi mới làm.** Chỉ bỏ qua khi hung nói rõ "làm luôn" cho đúng việc đó. Bản giao việc của assistant trong
-project không tính là hung ok. Xem đầu [`AGENTS.md`](AGENTS.md).
+project không tính là hung ok. Codex được tính là đã có hung ok khi Claude trích nguyên văn lời hung duyệt đúng việc đó. Xem đầu [`AGENTS.md`](AGENTS.md).
 
 > khung là tao giao việc , m hỏi , xong thì m ự lên kế hoạch chi tiét, giao việc, kiểm tra, nếu nó sai hoặc nó ko chịu làm thì m sẽ thực hiện, sau đó kiểm tra toàn bộ lại rồi thông báo
 > nếu giữa chừng có sai sót hay cần tham khảo ý kiến của tao thì nhắn lại thôi

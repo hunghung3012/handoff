@@ -76,25 +76,28 @@ class QuotesTabState extends State<QuotesTab> {
 
   Future<void> reload() => _loader.load();
 
-  void _changed() {
-    widget.onChanged?.call();
-    reload();
-  }
-
   void _createCo(BuildContext ctx) => widget.onCreateChangeOrder?.call();
 
-  Future<void> _open(Json q) => openQuote(
-    context,
-    q,
-    isContractor: widget.isContractor,
-    onChanged: _changed,
-    onCreateChangeOrder: widget.onCreateChangeOrder == null
-        ? null
-        : () {
-            Navigator.of(context).pop();
-            widget.onCreateChangeOrder!();
-          },
-  ).then((_) => reload());
+  /// F1 [4]: dự án có thể dựng lại tab sau khi Sửa, trước khi thợ gửi bản mới.
+  Future<void> _open(Json q) async {
+    final changed = widget.onChanged;
+    final create = widget.onCreateChangeOrder;
+    final navigator = Navigator.of(context);
+    await openQuote(
+      context,
+      q,
+      isContractor: widget.isContractor,
+      onChanged: () {
+        changed?.call();
+        if (mounted) reload();
+      },
+      onCreateChangeOrder: create == null ? null : () {
+        navigator.pop();
+        create();
+      },
+    );
+    if (mounted) await reload();
+  }
 
   @override
   Widget build(BuildContext context) => AsyncView<List<Json>>(

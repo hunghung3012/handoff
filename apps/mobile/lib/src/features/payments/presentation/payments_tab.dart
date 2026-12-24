@@ -1,10 +1,10 @@
 import 'package:flutter/material.dart';
 
 import '../../../common/common.dart';
+import '../../../common/widgets/on_behalf_dialog.dart';
 import '../../../core/di/injector.dart';
 import '../../../core/photos/project_photos_repository.dart';
 import '../../../core/result/result.dart';
-import '../../estimates/presentation/work_labels.dart';
 import '../data/payments_repository.dart';
 
 const milestoneStatusLabel = {
@@ -102,6 +102,28 @@ class _PaymentsTabState extends State<PaymentsTab> {
                       ].join(', ')}',
                   ].join(' · ')),
                   PhotoThumbs(photos: AttachedPhoto.listFrom(m['proofPhotos'])),
+                  if (m['onBehalf'] case final Json evidence) OnBehalfLabel(evidence),
+                  // F1 [4]: phát sinh G4 đã theo dõi tiền riêng ở thẻ thanh toán.
+                  if (widget.isContractor && m['hasTransferRequest'] == true &&
+                      const ['due', 'overdue'].contains(m['status']))
+                    const AppText(
+                      'Vào tab Phát sinh để ghi tiền ở thẻ thanh toán phát sinh.',
+                      textColor: ColorName.gray55, textAlign: TextAlign.left,
+                    )
+                  else if (widget.isContractor && const ['due', 'overdue'].contains(m['status']))
+                    Padding(
+                      padding: const EdgeInsets.only(top: 8),
+                      child: OnBehalfButton(
+                        key: Key('pay-on-behalf-${m['id']}'),
+                        projectId: widget.projectId,
+                        title: 'Đã nhận tiền',
+                        subject: '${m['name']} · ${vnd(m['amountVnd'] as num)}',
+                        payment: true,
+                        onConfirm: (input) => _run(
+                          context, _repo.pay(m['id'] as String, onBehalf: input), 'Đã ghi nhận tiền', _load,
+                        ),
+                      ),
+                    ),
                 ]),
                 trailing: switch ((widget.isContractor, m['status'])) {
                   (false, 'due' || 'overdue') => FilledButton(onPressed: () => _pay(m), child: const Text('Đã trả')),
@@ -117,148 +139,4 @@ class _PaymentsTabState extends State<PaymentsTab> {
             ),
         ]),
       );
-}
-
-/// F1: % hoàn thành từng hạng mục (thợ kéo thanh trượt), % chung do estimator tính theo giá trị.
-class ProgressTab extends StatefulWidget {
-  const ProgressTab({super.key, required this.projectId, required this.isContractor, this.onChanged});
-  final String projectId;
-  final bool isContractor;
-  final VoidCallback? onChanged;
-  @override
-  State<ProgressTab> createState() => _ProgressTabState();
-}
-
-class _ProgressTabState extends State<ProgressTab> {
-  final _repo = getIt<PaymentsRepository>();
-  /// Tiến độ; trước khi ký server trả 409 → không phải lỗi mà là "chưa có tiến độ" (hiện thông điệp của server).
-  late final _loader = AsyncLoader<({Json? progress, String? notice})>(
-    () async => switch (await _repo.progress(widget.projectId)) {
-      Ok(:final value) => Ok((progress: value, notice: null)),
-      Err(:final error) when error.status == 409 => Ok((progress: null, notice: error.message)),
-      Err(:final error) => Err(error),
-    },
-    cacheKey: 'progress:${widget.projectId}',
-    cache: getIt<SwrCache>(),
-    tasks: getIt<BackgroundTasks>(),
-    label: 'Tải tiến độ',
-  );
-  final Map<int, double> _edit = {};
-  final _note = TextEditingController();
-
-  /// F1: ảnh tiến độ, tải ngay lên Cloudinary (kind progress), gửi id khi lưu.
-  late PhotoAttachController _photos = _newPhotos();
-
-  PhotoAttachController _newPhotos() => PhotoAttachController(
-        tasks: getIt<BackgroundTasks>(),
-        label: 'Tải ảnh tiến độ',
-        upload: (f, onProgress, cancel) => getIt<ProjectPhotosRepository>().upload(
-          widget.projectId,
-          kind: 'progress',
-          bytes: f.bytes,
-          filename: f.name,
-          onProgress: onProgress,
-          cancelToken: cancel,
-        ),
-      );
-
-  @override
-  void initState() {
-    super.initState();
-    _load();
-  }
-
-  @override
-  void dispose() {
-    _loader.dispose();
-    _note.dispose();
-    _photos.dispose();
-    super.dispose();
-  }
-
-  Future<void> _load() async {
-    await _loader.load();
-    if (mounted) setState(_edit.clear);
-  }
-
-  Future<void> _save() async {
-    final r = await _repo.updateProgress(
-      widget.projectId,
-      Map.of(_edit),
-      note: _note.text.trim().isEmpty ? null : _note.text.trim(),
-      photoIds: _photos.ids,
-    );
-    if (!mounted) return;
-    r.when(
-      ok: (_) {
-        _note.clear();
-        _photos.dispose();
-        _photos = _newPhotos();
-        widget.onChanged?.call();
-      },
-      err: (e) => ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.message))),
-    );
-    await _load();
-  }
-
-  @override
-  Widget build(BuildContext context) => AsyncView(
-        loader: _loader,
-        skeleton: const SkeletonList.cards(count: 2, lines: 4),
-        isEmpty: (d) => d.progress == null,
-        empty: EmptyState(icon: Icons.timeline_outlined, message: _loader.data?.notice ?? 'Chưa có tiến độ.'),
-        builder: (context, d) => _body(context, d.progress!),
-      );
-
-  Widget _body(BuildContext context, Json p) {
-    return ListView(padding: const EdgeInsets.all(12), children: [
-        ...[
-          Text('Hoàn thành chung: ${p['overallPct']}%', style: Theme.of(context).textTheme.titleLarge),
-          const SizedBox(height: 4),
-          LinearProgressIndicator(value: (double.tryParse(p['overallPct'] as String) ?? 0) / 100, minHeight: 8),
-          const SizedBox(height: 12),
-          for (final l in p['lines'] as List) _line(l as Json),
-          if (widget.isContractor) ...[
-            TextField(controller: _note, decoration: const InputDecoration(labelText: 'Ghi chú nhật ký (tuỳ chọn)')),
-            const SizedBox(height: 8),
-            PhotoAttachField(controller: _photos, addLabel: 'Ảnh tiến độ'),
-            const SizedBox(height: 8),
-            ListenableBuilder(
-              listenable: _photos,
-              builder: (_, _) => FilledButton(
-                key: const Key('progress-save'),
-                onPressed: _edit.isEmpty || _photos.busy ? null : _save,
-                child: Text(_photos.busy ? 'Đang tải ảnh…' : 'Lưu tiến độ (${_edit.length} thay đổi)'),
-              ),
-            ),
-          ],
-          const Divider(height: 32),
-          Text('Nhật ký', style: Theme.of(context).textTheme.titleMedium),
-          for (final h in p['history'] as List)
-            ListTile(
-              dense: true,
-              title: Text('${_date(h['createdAt'])}: chung ${h['overallPct']}%'),
-              subtitle: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text([
-                  for (final c in h['changes'] as List) 'hạng mục ${(c['index'] as int) + 1} → ${c['percent']}%',
-                  if (h['note'] != null) h['note'],
-                ].join(' · ')),
-                PhotoThumbs(photos: AttachedPhoto.listFrom(h['photos'])),
-              ]),
-            ),
-        ],
-      ]);
-  }
-
-  Widget _line(Json l) {
-    final i = l['index'] as int;
-    final v = _edit[i] ?? (l['percent'] as num).toDouble();
-    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-      Text('${i + 1}. ${workTitle(l['room'], l['surface'], l['label'] ?? l['normName'])} (${l['quantity']} ${unitLabel(l['unit'])}) — ${v.round()}%'),
-      if (widget.isContractor)
-        Slider(value: v, max: 100, divisions: 20, label: '${v.round()}%', onChanged: (x) => setState(() => _edit[i] = x))
-      else
-        LinearProgressIndicator(value: v / 100),
-    ]);
-  }
 }

@@ -35,7 +35,37 @@ export const fakeGeo: GeoProvider = {
   search: async (q) => [{ lat: 21.0362, lng: 105.7906, addressText: `${q}, Cầu Giấy, Hà Nội`, placeId: 'fake:1', provider: 'fake' }],
 };
 
+/** F1 [6]: lịch giả dùng ngày liên tiếp để kiểm đường đi dữ liệu. Quy tắc ngày nghỉ test ở estimator. */
+function offsetDate(day: string, count: number) {
+  const date = new Date(day);
+  date.setUTCDate(date.getUTCDate() + count);
+  return date.toISOString().slice(0, 10);
+}
+
 export const fakePython: PythonServices = {
+  schedulePlan: async (body) => {
+    const lines = new Map(body.lines.map((l) => ['line:' + l.index, l]));
+    const free = new Map(body.free_tasks.map((t) => ['free:' + t.id, t]));
+    let start = body.start_date;
+    const tasks = (body.order ?? [...lines.keys(), ...free.keys()]).map((ref) => {
+      const line = lines.get(ref);
+      const labor = line?.labor.find((r) => r.unit === 'cong' || r.unit === 'công');
+      const manual = line?.days ?? free.get(ref)?.days;
+      const work_days = manual ?? (labor ? 2 : 1);
+      const end = offsetDate(start, work_days - 1);
+      const task = { ref, start, end, work_days, labor_cong: line ? String(labor?.quantity ?? '0') : null,
+        basis: manual ? 'manual' as const : labor ? 'norm' as const : 'default' as const };
+      start = offsetDate(end, 1);
+      return task;
+    });
+    return { tasks, end_date: tasks.at(-1)!.end };
+  },
+  scheduleShift: async ({ tasks, changed_ref, new_end }) => {
+    const old = tasks.find((t) => t.ref === changed_ref)!.end;
+    const days = (Date.parse(new_end) - Date.parse(old)) / 86400000;
+    return { tasks: tasks.filter((t) => days > 0 && t.start >= old && t.end > old && !t.done && t.percent < 100)
+      .map((t) => ({ ref: t.ref, start: offsetDate(t.start, days), end: offsetDate(t.end, days) })) };
+  },
   estimatorHealth: async () => ({ status: 'ok' }),
   visionHealth: async () => {
     throw new Error('down');
@@ -402,9 +432,9 @@ export async function waitMeasurement(app: App, id: string) {
   throw new Error('job đo chưa xong');
 }
 
-/** Dự án có 1 phòng đã xác nhận số đo + 1 dự toán. */
-export async function setupEstimate(app: App) {
-  const { project } = await setupProject(app);
+/** F1 [3]: dự án có 1 phòng và dự toán, cho phép thử khi khách chưa liên kết. */
+export async function setupEstimate(app: App, options?: { accept?: boolean }) {
+  const { project } = await setupProject(app, options);
   const roomId = project.rooms[0]!.id;
   const m = await app.inject({
     method: 'POST', url: `/v1/projects/${project.id}/rooms/${roomId}/measurements`, headers: THO,

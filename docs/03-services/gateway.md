@@ -5,6 +5,83 @@
 thân request mẫu của luồng AI lấy từ zod (`modules/api-docs/`). Chỉ bật ở dev (`API_DOCS=auto|true|false`, auto =
 khi đăng nhập ảo được phép). Collection Postman + newman: `docs/api/README.md`.
 
+## F1 [1] Nhật ký thi công theo ngày
+
+Thợ chủ dự án dùng `PUT /v1/projects/:id/progress`. Mỗi lần ghi cần ít nhất một dòng tiến độ,
+ghi chú có nội dung, số thợ (`workers` nguyên từ 0 đến 100) hoặc ảnh. `workDate` dạng `YYYY-MM-DD`,
+mặc định hôm nay theo `Asia/Ho_Chi_Minh`. Gateway từ chối ngày tương lai.
+
+- Có dòng trong `lines` khi dự án ở `contracted` hoặc `in_progress` thì estimator tính % chung như trước.
+- Bỏ `lines` hoặc gửi `[]` chỉ ghi nhật ký, kể cả ở `acceptance`. Gateway giữ nguyên % chung,
+  thời điểm cập nhật tiến độ, trạng thái dự án và đợt thanh toán.
+- Tải ảnh `kind=progress` của dự án trước, gửi tối đa 10 `photoIds`. Mỗi ảnh có thể có một mục trong
+  `photoTags` với `photoId`, `stage` (`before`, `during`, `after`) và `lineIndex` tính từ 0 trong báo giá
+  đã duyệt hoặc `taskId` của việc tự thêm hay phát sinh trong lịch cùng dự án. Không gửi cả hai.
+  Bỏ cả hai cho ảnh chung. Sau khi xoá việc tự thêm, ảnh vẫn còn, đọc ra `taskId: null`.
+
+Thợ và khách đã liên kết xem `GET /v1/projects/:id/progress`. Mỗi mục `history` có `workDate`,
+`workers` và `photos[]` kèm `lineIndex`, `taskId`, `stage`. Trường số thợ và thông tin gắn ảnh
+chưa ghi có giá trị `null`. Migration `0034_progress_day` thêm `work_date`, `workers`, `photo_tags`
+vào `progress_updates`. Khi đọc bản cũ thiếu ngày hoặc `work_date IS NULL`, gateway lấy ngày
+của `created_at` theo giờ Việt Nam.
+
+## F1 [6] Lịch thi công
+
+Thợ chủ dự án xem thử bằng `POST /v1/quotes/:id/schedule-preview` cho báo giá `draft` hoặc
+`approved`. Gửi `startDate`, `workers` (1–100), `workSunday`. Có thể thêm `order`, `days`,
+`workersByRef`, `freeTasks`. Các tuỳ chọn này trừ `startDate` cũng nằm trong `terms.schedule`
+nếu thợ muốn lưu vào báo giá. PATCH điều khoản không gửi `schedule` giữ cấu hình hiện có.
+Riêng PATCH nháp nhận `terms.schedule: null` để xoá hẳn trường này khỏi điều khoản.
+Báo giá cũ không tự thêm trường khi đọc hoặc kiểm tra mã khoá.
+
+- `ref` có dạng `line:<index>` từ 0 hoặc `free:<id>`. `days` và `workersByRef` là bảng theo ref.
+  Mỗi việc trong `freeTasks` có `id`, `name`, `days` và `kind` là `work` hoặc `wait`.
+- Khi đổi dự toán, preview bỏ ref thừa khỏi thứ tự và các bảng, nối ref thiếu vào cuối thứ tự
+  thợ đã chọn. Kết quả có `removedRefs`, `addedRefs`, `tasks` theo thứ tự thực và `endDate`.
+  Không có `order` thì [estimator](estimator.md) chọn trình tự. Gateway chuyển nguyên tài nguyên
+  nhân công theo chỉ số dòng dự toán, kể cả đơn vị cũ `cong`. Preview không ghi dữ liệu.
+
+Thợ và khách đã liên kết đọc `GET /v1/projects/:id/schedule`. Chưa tạo trả `{schedule: null}`.
+Đã tạo trả `schedule` có `tasks`, kèm `unscheduledChangeOrders` gồm phát sinh tăng đã duyệt
+chưa gắn thanh. Tình trạng lấy theo [máy trạng thái](../01-requirements/state-machines.md).
+Các lệnh ghi dưới đây trả cả lịch, chỉ thợ chủ dùng khi `contracted`, `in_progress` hoặc `acceptance`.
+
+| Lệnh | Dữ liệu |
+|---|---|
+| `POST /v1/projects/:id/schedule` | `workers`, `workSunday`, `quoteId?` của hợp đồng và `tasks` theo thứ tự lưu. Mỗi thanh có `ref, start, end, workers`, việc tự thêm cần `name, kind` (work/wait). Đúng một thanh mỗi dòng. Server tính lại `laborCong` và `basis`. |
+| `POST /v1/projects/:id/schedule/tasks` | `start, end, workers` và `kind: free` kèm `name, dayKind?` hoặc `kind: change_order` kèm `changeOrderId`. |
+| `PATCH /v1/schedule-tasks/:id` | `start?, end?, workers?, name?, done?, shiftFollowing?`. Dòng báo giá giữ tên và lấy % từ tiến độ. Đổi số thợ mà bỏ end thì estimator tính lại từ công đã lưu nếu có công. |
+| `DELETE /v1/schedule-tasks/:id` | Chỉ xoá việc tự thêm. |
+
+Mỗi lịch có tối đa 200 thanh, trong đó tối đa 50 việc tự thêm. Migration `0036_schedules`
+khóa duy nhất theo dự án, dòng và phát sinh. Khi dời trễ kèm `shiftFollowing`, gateway gửi các thanh
+trước thay đổi cho `/schedule/shift`. Bao gồm cả việc nối tiếp bắt đầu đúng ngày kết thúc cũ và
+còn kéo dài sau đó. PostgreSQL khóa dòng lịch trước khi đọc thanh, ghi cùng giao dịch.
+RAM/file so phiên bản và ghi một lần. Tạo trùng hoặc gặp thay đổi đồng thời trả 409, cần tải lại.
+
+## F1 [3] Thợ xác nhận thay khách và sửa báo giá đã gửi
+
+Theo [ADR-0026](../04-decisions/0026-on-behalf.md), các route POST dưới đây nhận cả khách
+đã liên kết và thợ chủ dự án. Thợ gửi `onBehalf: { confirmedOn, note?, photoIds? }`. Khách bỏ
+`onBehalf`. Sai quy tắc này hoặc ngày đồng ý sau hôm nay theo giờ Việt Nam trả 400.
+Người không thuộc dự án hoặc ảnh ngoài dự án trả 404.
+
+| Route | Điều kiện | Loại ảnh | Kết quả khi thợ xác nhận |
+|---|---|---|---|
+| `/v1/quotes/:id/approve` | `sent` | `handover` | Khóa báo giá, ký hợp đồng, sinh đợt |
+| `/v1/change-orders/:id/approve` | `sent` | `handover` | Duyệt phát sinh theo hạng mục |
+| `/v1/milestones/:id/pay` | `due` hoặc `overdue`, thợ không xác nhận thay cho phát sinh đã có `transferRequestId` | `payment` | Ghi `client_paid` rồi `confirmed` trong một giao dịch |
+| `/v1/projects/:id/handover` | `acceptance`, mọi mục lỗi đã đóng | `handover` | Bắt đầu bảo hành |
+
+Gateway ghi thêm `confirmedBy` (uid thợ) và `confirmedAt` (giờ hệ thống) trong `onBehalf`.
+Riêng dự án trả trường `handoverOnBehalf`. Không đưa dữ liệu này vào `snapshotOf`.
+F1 [4] Khi đọc danh sách, chi tiết và khi xác nhận thay, gateway thêm `photos` gồm
+`id`, `thumbUrl`, `url`, `expiresAt` trong bằng chứng. URL ký 1 giờ, không lưu vào DB.
+Đợt gắn phát sinh đã có yêu cầu G4 trả thêm `hasTransferRequest: true` để thợ ghi tiền ở thẻ phát sinh.
+Thợ dùng `POST /v1/quotes/:id/revise` để sửa bản đã gửi, không cần xác nhận thay.
+Hai adapter kiểm tra trạng thái ngay lúc ghi. Trên PostgreSQL, thay đổi bản cũ và tạo bản nháp
+nằm trong cùng transaction. Tranh chấp với duyệt trả 409 cho thao tác đến sau.
+
 ## Vùng giá và dự toán TT38
 
 ### B1 [2.1], [2.2]
@@ -131,6 +208,7 @@ src/
     acceptance/           # H1: punch list, nhận bàn giao → bảo hành, đóng / huỷ dự án
     change-orders/        # F3: phát sinh thêm/bớt, estimator tính chênh, khách duyệt → giá trị HĐ
     payments/             # G1–G3 + F1: đợt thanh toán (sinh khi duyệt báo giá), tiến độ, mở đợt theo mốc
+    schedule/             # F1: xem thử, lưu và dời lịch thi công
     bank-transfers/       # G4: yêu cầu chuyển khoản VietQR, webhook SePay, đối soát, giả lập + trang test /dev/bank-transfers
     wall-condition/       # B6 (thử nghiệm): ảnh tường → vision /wall-condition, trang test /dev/wall-condition
     room-conditions/      # B6: tình trạng khu vực (ảnh khảo sát → hàng đợi vision, % tiến độ, tick lỗi, xác nhận → AI dự toán)

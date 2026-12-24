@@ -32,6 +32,19 @@ PhotoAttachController _controller({int max = 10, Completer<void>? gate, Set<Stri
 }
 
 void main() {
+  testWidgets('F1 [2] không truyền camera giữ nguyên nút thêm ảnh và giới hạn cũ', (t) async {
+    final photos = _controller(max: 1);
+    addTearDown(photos.dispose);
+    await t.pumpWidget(MaterialApp(home: Scaffold(body: PhotoAttachField(controller: photos))));
+    expect(find.text('Thêm ảnh'), findsOneWidget);
+    expect(find.byKey(const Key('photo-camera')), findsNothing);
+    await t.tap(find.byKey(const Key('photo-add')));
+    await t.pumpAndSettle();
+    expect(photos.ids, ['ph-0']);
+    expect(find.byKey(const Key('photo-add')), findsNothing);
+    expect(find.byKey(const Key('photo-camera')), findsNothing);
+  });
+
   test('chọn → tải ngay → ids theo thứ tự; bỏ 1 ảnh thì không gửi id đó; giới hạn số ảnh', () async {
     final c = _controller(max: 3);
     await c.addPhotos();

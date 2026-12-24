@@ -3,7 +3,7 @@ import { dirname } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { AppError } from '../shared/errors.js';
 import { migrateProjectRegion } from '../shared/region.js';
-import { MARKET_RECENT_MAX, type Store } from './store.js';
+import { MARKET_RECENT_MAX, type StatusGuard, type Store } from './store.js';
 import type {
   AppUser,
   ChangeOrder,
@@ -33,6 +33,8 @@ import type {
   BankTransaction,
   Review,
   SavedShop,
+  Schedule,
+  ScheduleTask,
   TransferRequest,
   WarrantyClaim,
 } from './types.js';
@@ -132,6 +134,21 @@ export function createMemoryStore(file?: string): Store {
     return { ...t, listByProject: async (pid: string) => t.all().filter((r) => r.projectId === pid) };
   };
   const changeOrders = scoped<ChangeOrder>('changeOrders');
+  const schedules = (db.schedules ??= new Map()) as Map<string, Omit<Schedule, 'tasks'>>;
+  const scheduleTasks = (db.scheduleTasks ??= new Map()) as Map<string, ScheduleTask>;
+  /** F1 [3]: không await giữa lúc đọc trạng thái và ghi vào Map. */
+  function guard<T extends Row & { status: string }>(name: string): StatusGuard<T> {
+    const rows = table<T>(db, name, save);
+    return {
+      async updateIfStatus(id, expected, patch, onConflict = 'reject') {
+        const current = db[name]?.get(id) as T | undefined;
+        if (current?.status === expected) return rows.update(id, patch as Partial<T>);
+        if (onConflict !== 'reload') throw new AppError('INVALID_TRANSITION', 'Trạng thái đã thay đổi, hãy tải lại');
+        if (!current) throw new AppError('NOT_FOUND', 'Không tìm thấy');
+        return structuredClone(current);
+      },
+    };
+  }
   return {
     clients: {
       ...clients,
@@ -191,6 +208,7 @@ export function createMemoryStore(file?: string): Store {
     },
     projects: {
       ...projects,
+      ...guard<Project>('projects'),
       listByContractor: async (cid) => projects.all().filter((p) => p.contractorId === cid),
       listByClientUid: async (uid) => projects.all().filter((p) => p.clientUid === uid),
     },
@@ -218,11 +236,43 @@ export function createMemoryStore(file?: string): Store {
     },
     measurements: scoped<Measurement>('measurements'),
     estimates: scoped<Estimate>('estimates'),
-    quotes: scoped<Quote>('quotes'),
-    milestones: scoped<Milestone>('milestones'),
+    quotes: { ...scoped<Quote>('quotes'), ...guard<Quote>('quotes') },
+    milestones: { ...scoped<Milestone>('milestones'), ...guard<Milestone>('milestones') },
     progressUpdates: scoped<ProgressUpdate>('progressUpdates'),
+    /** F1 [6]: so phiên bản và ghi đồng bộ, không để lọt lịch dở giữa các lần await. */
+    schedules: {
+      async get(projectId) {
+        const row = [...schedules.values()].find((s) => s.projectId === projectId);
+        if (!row) return undefined;
+        const tasks = [...scheduleTasks.values()].filter((t) => t.scheduleId === row.id).sort((a, b) => a.sort - b.sort);
+        return structuredClone({ ...row, tasks });
+      },
+      async locateTask(id) {
+        const task = scheduleTasks.get(id);
+        const schedule = task && schedules.get(task.scheduleId);
+        return schedule && { projectId: schedule.projectId, revision: schedule.revision };
+      },
+      async save(next, previous) {
+        const current = [...schedules.values()].find((s) => s.projectId === next.projectId);
+        if (current?.revision !== previous?.revision) throw new AppError('CONFLICT', 'Lịch đã thay đổi, hãy tải lại');
+        const { tasks, ...row } = structuredClone(next);
+        schedules.set(row.id, row);
+        for (const t of previous?.tasks ?? []) scheduleTasks.delete(t.id);
+        for (const t of tasks) scheduleTasks.set(t.id, t);
+        try {
+          save();
+        } catch (error) {
+          schedules.delete(row.id);
+          if (current) schedules.set(current.id, current);
+          for (const t of tasks) scheduleTasks.delete(t.id);
+          for (const t of previous?.tasks ?? []) scheduleTasks.set(t.id, t);
+          throw error;
+        }
+      },
+    },
     changeOrders: {
       ...changeOrders,
+      ...guard<ChangeOrder>('changeOrders'),
       /** G4 [2]: kiểm tra và ghi liền nhau, không nhường lượt giữa hai thao tác. */
       async updateDraft(id, patch) {
         const current = db.changeOrders?.get(id) as ChangeOrder | undefined;

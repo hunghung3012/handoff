@@ -95,6 +95,15 @@ export type ProjectStatus =
   | 'closed'
   | 'cancelled';
 
+/** F1 [3]: ngày khách đồng ý tách khỏi người và thời điểm thực hiện trên hệ thống. */
+export interface OnBehalf {
+  confirmedOn: string;
+  confirmedBy: string;
+  confirmedAt: string;
+  note?: string;
+  photoIds?: string[];
+}
+
 export interface Project {
   id: string;
   contractorId: string;
@@ -121,6 +130,7 @@ export interface Project {
   progress?: ProgressState;
   /** H1/H3: khách nhận bàn giao → bảo hành tới warrantyUntil. */
   handedOverAt?: string;
+  handoverOnBehalf?: OnBehalf;
   warrantyUntil?: string;
   closedAt?: string;
   createdAt: string;
@@ -297,7 +307,51 @@ export interface PaymentPlanItem {
   retention?: boolean;
 }
 
+/** F1 [6]: gợi ý trong điều khoản, tách khỏi lịch thi công đã lưu. */
+export interface ScheduleOptions {
+  workers: number;
+  workSunday: boolean;
+  order?: string[];
+  days?: Record<string, number>;
+  workersByRef?: Record<string, number>;
+  freeTasks: { id: string; name: string; kind: 'work' | 'wait'; days: number }[];
+}
+
+/** F1 [6]: không sao chép % hoặc tình trạng vào lịch. */
+export interface ScheduleTask {
+  id: string;
+  scheduleId: string;
+  ref: string;
+  kind: 'line' | 'free' | 'change_order';
+  lineIndex?: number;
+  changeOrderId?: string;
+  name: string;
+  start: string;
+  end: string;
+  workers: number;
+  laborCong?: string;
+  basis: 'norm' | 'default' | 'manual';
+  dayKind: 'work' | 'wait';
+  doneAt?: string;
+  sort: number;
+  createdAt: string;
+}
+
+/** F1 [6]: mỗi dự án có tối đa một lịch. */
+export interface Schedule {
+  id: string;
+  projectId: string;
+  quoteId: string;
+  workSunday: boolean;
+  workers: number;
+  createdBy: string;
+  createdAt: string;
+  revision: number;
+  tasks: ScheduleTask[];
+}
+
 export interface QuoteTerms {
+  schedule?: ScheduleOptions;
   paymentPlan: PaymentPlanItem[];
   warrantyMonths: number;
   validDays: number;
@@ -355,6 +409,8 @@ export interface Quote {
   clientNote?: string;
   approvedAt?: string;
   approvedBy?: string;
+  onBehalf?: OnBehalf;
+  revisedBy?: 'contractor';
   snapshotHash?: string;
   /** Bản trước (khi tạo bằng "sửa lại"). */
   previousId?: string;
@@ -376,6 +432,7 @@ export interface MilestoneAdjustment {
 /** G1–G3: đợt thanh toán sinh từ điều khoản báo giá đã duyệt. Số tiền do estimator chia. */
 export interface Milestone {
   id: string;
+  onBehalf?: OnBehalf;
   projectId: string;
   quoteId?: string;
   /** Đợt của phát sinh (F3) thay vì của hợp đồng gốc. */
@@ -408,9 +465,21 @@ export interface ProgressState {
   updatedAt: string;
 }
 
+/** F1 [1]: nhãn ảnh thuộc một lần ghi nhật ký. */
+export interface ProgressPhotoTag {
+  photoId: string;
+  lineIndex?: number;
+  taskId?: string;
+  stage: 'before' | 'during' | 'after';
+}
+
+/** F1 [1]: bản cũ có thể thiếu ngày làm, số thợ và nhãn ảnh. */
 export interface ProgressUpdate {
   id: string;
   projectId: string;
+  workDate?: string;
+  workers?: number;
+  photoTags?: ProgressPhotoTag[];
   changes: { index: number; percent: number }[];
   overallPct: string;
   note?: string;
@@ -436,6 +505,7 @@ export interface ChangeOrderLine {
 /** F3, G4 [1]: phát sinh sau ký theo hạng mục hoặc nhập số tiền. Chỉ approved cộng vào HĐ. */
 export interface ChangeOrder {
   id: string;
+  onBehalf?: OnBehalf;
   projectId: string;
   seq: number;
   status: ChangeOrderStatus;

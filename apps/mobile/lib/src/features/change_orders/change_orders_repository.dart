@@ -125,9 +125,9 @@ class ChangeOrdersRepository {
     }
   });
 
-  /// send | cancel (thợ), approve | reject (khách)
-  Future<Result<Json>> act(String id, String action, {String? note}) =>
-      _api.post('/v1/change-orders/$id/$action', {'note': ?note}, (j) => j as Json);
+  /// F1 [4]: thợ duyệt thay gửi onBehalf, các thao tác cũ giữ nguyên body.
+  Future<Result<Json>> act(String id, String action, {String? note, Json? onBehalf}) =>
+      _api.post('/v1/change-orders/$id/$action', {'note': ?note, 'onBehalf': ?onBehalf}, (j) => j as Json);
 }
 
 /// G4 [5]: dòng trống kết thúc một khối SSE. UTF-8 và cặp xuống dòng có thể bị chia giữa hai gói.

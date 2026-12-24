@@ -1,5 +1,7 @@
 import { z } from 'zod';
+import { OnBehalfInput } from '../../shared/on-behalf.js';
 import type { QuoteTerms } from '../../store/types.js';
+import { ScheduleTerms } from '../schedule/schedule.schema.js';
 
 /** C2 [2.3]: thợ đã xem và đồng ý gửi các đơn giá ước tính. */
 export const SendQuoteBody = z.object({ acknowledgeEstimated: z.boolean().optional() });
@@ -28,6 +30,8 @@ const IsoDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Ngày dạng YYYY-MM-DD
 
 /** Điều khoản báo giá (không kèm kiểm chéo, để dùng .partial() khi sửa từng phần). */
 const TermsFields = z.object({
+  // F1 [6]: không thêm mặc định vào báo giá cũ. PATCH thiếu schedule giữ nguyên.
+  schedule: ScheduleTerms.optional(),
   paymentPlan: PaymentPlan,
   warrantyMonths: z.number().int().min(0).max(120),
   validDays: z.number().int().min(1).max(180),
@@ -70,12 +74,15 @@ export const CreateQuoteBody = z.object({
   terms: TermsFields.partial().default({}),
 });
 
-export const UpdateQuoteBody = z.object({
+export const ReviseQuoteBody = z.object({
   estimateId: z.string().min(1).optional(),
   priceTier: z.enum(['min', 'median', 'max']).optional(),
   terms: TermsFields.partial().optional(),
 });
 
-export const ReviseQuoteBody = UpdateQuoteBody;
+/** F1 [8]: chỉ PATCH nháp nhận null để xoá cấu hình đã lưu. */
+export const UpdateQuoteBody = ReviseQuoteBody.extend({
+  terms: TermsFields.partial().extend({ schedule: ScheduleTerms.nullish() }).optional(),
+});
 
-export const RespondBody = z.object({ note: z.string().trim().max(2000).optional() });
+export const RespondBody = z.object({ note: z.string().trim().max(2000).optional(), onBehalf: OnBehalfInput.optional() });

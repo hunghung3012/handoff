@@ -28,6 +28,7 @@ import type {
   BankTxMatch,
   Review,
   SavedShop,
+  Schedule,
   TransferRequest,
   WarrantyClaim,
 } from './types.js';
@@ -40,6 +41,16 @@ export interface ProjectScoped<T extends { id: string; projectId: string; create
   get(id: string): Promise<T | undefined>;
   listByProject(projectId: string): Promise<T[]>;
   update(id: string, patch: Partial<T>): Promise<T>;
+}
+
+/** F1 [3]: mặc định trả 409 khi trạng thái đã đổi. Chuyển tự động có thể đọc lại bản mới. */
+export interface StatusGuard<T extends { status: string }> {
+  updateIfStatus(
+    id: string,
+    expected: T['status'],
+    patch: Partial<Omit<T, 'id' | 'projectId' | 'createdAt' | 'rooms'>>,
+    onConflict?: 'reject' | 'reload',
+  ): Promise<T>;
 }
 
 /**
@@ -80,7 +91,7 @@ export interface Store {
     listByMessageIds(ids: string[]): Promise<ChatAttachment[]>;
     setMessage(ids: string[], messageId: string): Promise<void>;
   };
-  projects: {
+  projects: StatusGuard<Project> & {
     create(p: Omit<Project, 'id' | 'createdAt'>): Promise<Project>;
     get(id: string): Promise<Project | undefined>;
     listByContractor(contractorId: string): Promise<Project[]>;
@@ -96,10 +107,16 @@ export interface Store {
   };
   measurements: ProjectScoped<Measurement>;
   estimates: ProjectScoped<Estimate>;
-  quotes: ProjectScoped<Quote>;
-  milestones: ProjectScoped<Milestone>;
+  quotes: ProjectScoped<Quote> & StatusGuard<Quote>;
+  milestones: ProjectScoped<Milestone> & StatusGuard<Milestone>;
   progressUpdates: ProjectScoped<ProgressUpdate>;
-  changeOrders: ProjectScoped<ChangeOrder> & {
+  /** F1 [6]: đọc có khoá trong transaction trước khi sửa. Ghi nguyên thay đổi một lần. */
+  schedules: {
+    get(projectId: string, lock?: boolean): Promise<Schedule | undefined>;
+    locateTask(id: string): Promise<{ projectId: string; revision: number } | undefined>;
+    save(next: Schedule, previous?: Schedule): Promise<void>;
+  };
+  changeOrders: ProjectScoped<ChangeOrder> & StatusGuard<ChangeOrder> & {
     /** G4 [2]: chỉ ghi nếu vẫn là nháp, tránh hai lần Xuất cùng tạo đợt thu. */
     updateDraft(id: string, patch: Partial<Omit<ChangeOrder, 'id' | 'projectId' | 'kind' | 'createdAt'>>): Promise<ChangeOrder>;
   };

@@ -14,6 +14,7 @@ import '../../change_orders/change_orders_tab.dart';
 import '../../estimates/data/estimates_repository.dart';
 import '../../estimates/presentation/estimates_tab.dart';
 import '../../payments/presentation/payments_tab.dart';
+import '../../schedule/presentation/progress_tab.dart';
 import '../../profile/profile_screen.dart';
 import '../../quotes/data/quotes_repository.dart';
 import '../../quotes/presentation/quotes_tab.dart';
@@ -237,7 +238,9 @@ class _ProjectDetailScreenState extends State<ProjectDetailScreen> {
       _Tab.progress => ProgressTab(
         key: ValueKey('prog$_gen$stCode'),
         projectId: id,
-        isContractor: isContractor && building,
+        isContractor: isContractor,
+        canEdit: building || st == ProjectStatus.acceptance,
+        canChangePercent: building,
         onChanged: _changed,
       ),
       _Tab.payments => PaymentsTab(

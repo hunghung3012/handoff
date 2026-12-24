@@ -132,6 +132,72 @@ Gộp cảnh báo theo nguồn từ `borrowed` đến `provisional`, đếm từ
 - `GET /catalog/work-items/{code}?region=` trả thêm `resources[]` với tên, nhóm vật liệu, hao phí, nguồn giá,
   đơn giá và thành tiền từng dòng. Mã không tồn tại trả 404. Vùng không có giá trả 422.
 
+## Lịch thi công (F1 [5])
+
+Hai API nội bộ dùng `X-Internal-Key`. Estimator chỉ tính ngày, không lưu lịch và không thay đổi
+tiền, đợt thanh toán hay % tiến độ. Ngày theo dạng `YYYY-MM-DD`, tính cả ngày kết thúc.
+Mỗi yêu cầu có từ 1 đến 200 việc. Mặc định làm thứ Hai đến thứ Bảy. Đặt `work_sunday: true`
+để làm cả Chủ nhật. Dữ liệu sai, trùng mã việc hoặc kết quả vượt giới hạn ngày trả 422.
+
+### Lập lịch nháp bằng `POST /schedule/plan`
+
+```json
+{
+  "start_date": "2026-12-21",
+  "workers": 2,
+  "work_sunday": false,
+  "lines": [
+    {"index": 0, "norm_code": "AK.51240", "labor": [{"quantity": "6.8", "unit": "công"}]},
+    {"index": 1, "norm_code": "AK.84112", "labor": [], "days": 1}
+  ],
+  "free_tasks": [{"id": "dry", "name": "Chờ khô", "days": 3, "kind": "wait"}],
+  "order": ["line:0", "free:dry", "line:1"]
+}
+```
+
+Trả `{tasks: [{ref, start, end, work_days, labor_cong, basis}], end_date}`. Ví dụ trên có
+6,8 công chia 2 thợ, làm từ thứ Hai 21/12 tới thứ Năm 24/12. Chờ từ thứ Sáu đến hết Chủ nhật.
+Dòng cuối bắt đầu và kết thúc thứ Hai 28/12, nên `end_date` là `2026-12-28`.
+
+- `index` là chỉ số dòng dự toán từ 0. Gateway gửi `labor` đã lọc nhân công, có thể giữ nguyên
+  dòng tài nguyên từ `/quote/calc` hoặc chỉ gửi `quantity` và `unit`. Nếu gửi cả `kind`
+  thì chỉ `labor` được tính. Estimator cộng bằng `Decimal` đúng các lượng có đơn vị `công` hoặc
+  `cong`, đã nhân khối lượng. `labor_cong` trả dạng chuỗi thập phân, việc tự thêm trả `null`.
+- `workers` từ 1 đến 100. Dòng có thể ghi riêng `workers`. Các dòng tính theo công (`basis=norm`)
+  liên tiếp cùng bước dùng tiếp phần ngày còn lại, kể cả khi số thợ thay đổi. Hai thanh có thể
+  chung ngày. `work_days` đếm ngày làm mà thanh chiếm, tối thiểu 1. Bước mới bắt đầu vào
+  ngày làm kế tiếp. Dòng thiếu công mặc định dành trọn 1 ngày (`basis=default`).
+- Dòng có `days` và việc tự thêm dùng số ngày nguyên thợ nhập (`basis=manual`, 1–3650 ngày).
+  `kind=work` bỏ ngày nghỉ. `kind=wait` đếm cả ngày nghỉ, có thể bắt đầu ngay Chủ nhật.
+  Sau khi chờ xong, việc làm tiếp theo bắt đầu vào ngày làm kế tiếp.
+- Nếu có `order`, mỗi `line:<index>` và `free:<id>` phải xuất hiện đúng một lần. Giữ nguyên
+  thứ tự này. Nếu bỏ `order`, xếp các dòng theo [trade-order.json](../../data/schedule/trade-order.json)
+  rồi theo `index`, cuối cùng nối `free_tasks` theo thứ tự gửi. Khớp tiền tố `norm_code` dài nhất
+  trước, rồi tới nhóm trong catalog, cuối cùng là bước cuối phần thô. File có cả nhóm `sample`.
+  Chỉ xếp việc có sẵn. Khởi động lại estimator sau khi sửa file thứ tự.
+
+### Dời các việc sau bằng `POST /schedule/shift`
+
+```json
+{
+  "work_sunday": false,
+  "changed_ref": "line:0",
+  "new_end": "2026-12-28",
+  "tasks": [
+    {"ref": "line:0", "start": "2026-12-21", "end": "2026-12-25"},
+    {"ref": "free:dry", "start": "2026-12-26", "end": "2026-12-27", "kind": "wait"},
+    {"ref": "line:1", "start": "2026-12-28", "end": "2026-12-29", "percent": "100"}
+  ]
+}
+```
+
+Gửi các thanh **trước khi đổi**, gồm cả `changed_ref`. Mỗi `ref` là chuỗi duy nhất.
+Chỉ trả `{tasks: [{ref, start, end}]}` cho việc nối sau: bắt đầu **sau** ngày kết thúc cũ, hoặc bắt đầu đúng
+ngày đó và còn kéo dài tiếp (việc cùng bước dùng nốt phần ngày). Việc đó phải chưa có `done: true` và chưa đạt `percent: 100`. Mặc định `kind=work`, `done=false`, `percent=0`.
+Độ trễ là số ngày làm sau mốc cũ đến hết `new_end`. Không trễ thì trả `tasks: []`.
+Việc làm dời hai mốc theo ngày làm. Việc Chờ dời ngày đầu theo cùng cách rồi giữ nguyên
+độ dài theo ngày lịch. Ví dụ trên trễ 2 ngày làm, chỉ `free:dry` dời sang 29–30/12.
+
 ## API
 - `GET /health`
 - `POST /quote/calc`: hạng mục + khu vực → BOQ chi tiết + tổng min/median/max.
@@ -179,4 +245,7 @@ Gộp cảnh báo theo nguồn từ `borrowed` đến `provisional`, đếm từ
 - `POST /documents/quote | contract | acceptance`: dữ liệu (đã kiểm quyền, đã có số tiền) → PDF A4 tiếng Việt
   (reportlab, font Be Vietnam Pro – OFL, `services/estimator/assets/fonts`). Chỉ trình bày, không tính tiền.
   Báo giá/hợp đồng in kèm mục "Lưu ý về nguồn giá và định mức" (giá tạm, định mức chưa đối chiếu).
+  F1 [3] in nhãn thợ xác nhận thay kèm ngày khách đồng ý khi có `quote.on_behalf.confirmed_on`,
+  `change_orders[].on_behalf.confirmed_on`, `milestones[].on_behalf.confirmed_on` hoặc
+  `handover_on_behalf.confirmed_on` trên biên bản bàn giao. Các trường này tùy chọn. Mốc hệ thống giữ nguyên.
 - (sau) `POST /quote/check`: so báo giá thợ với định mức.

@@ -8,6 +8,8 @@ File này dành cho AI coding agent (Claude Code, Copilot, Cursor…) và ngư�
 > gì, ở đâu, nhánh nào, không đụng gì). AI chờ hung ok rồi mới làm.
 > Chỉ bỏ qua bước hỏi khi hung nói rõ "làm luôn" cho đúng việc đó.
 > Bản giao việc của assistant trong project, hay của một AI khác, không tính là hung ok.
+> Riêng Codex được Claude gọi qua `scripts/codex.mjs`: Claude trích **nguyên văn** lời hung duyệt đúng việc đó, kèm ngày giờ, thì
+> tính là hung ok (hung chốt 24/12/2026). Claude chỉ trích lời hung tự viết trong thread, không diễn giải, không suy ra.
 > Sau khi hung ok thì làm tới khi xong, không hỏi lại từng bước. Chỉ dừng khi có lỗi hoặc cần hung quyết định.
 
 **Tìm code: hỏi biểu đồ trước, đọc file sau** (mục 3.1), để đỡ tốn token.

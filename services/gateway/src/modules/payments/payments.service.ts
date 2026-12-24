@@ -1,5 +1,6 @@
 import type { Deps } from '../../deps.js';
-import { clientProject, ownedProject, projectForUser } from '../../shared/access.js';
+import { ownedProject, projectForUser } from '../../shared/access.js';
+import { resolveConfirmer, type OnBehalfInput } from '../../shared/on-behalf.js';
 import type { AuthUser } from '../../shared/auth.js';
 import { AppError } from '../../shared/errors.js';
 import { assertTransition, type Transitions } from '../../shared/state-machine.js';
@@ -14,6 +15,7 @@ import type {
 } from '../../store/types.js';
 import { photosService } from '../photos/photos.service.js';
 import { moveProject } from '../projects/projects.transitions.js';
+import { workDay, type ProgressInput } from './progress.schema.js';
 
 /** docs/01-requirements/state-machines.md#đợt-thanh-toán-payment_milestone */
 export const MILESTONE_TRANSITIONS: Transitions<MilestoneStatus> = {
@@ -38,7 +40,7 @@ function reached(t: MilestoneTrigger, p: Project): boolean {
 /** G1 (mở đợt), G2 (khách báo đã trả → thợ xác nhận), G3 (giữ lại bảo hành), F1 (tiến độ). */
 export function paymentsService(deps: Deps) {
   const { store, python } = deps;
-  /** Mở các đợt đã tới mốc; đợt quá hạn → overdue. Gọi sau mỗi lần dự án đổi tiến độ / trạng thái. */
+  /** F1 [3]: khi yêu cầu khác vừa chuyển đợt, xét tiếp trên bản mới nhất. */
   async function evaluate(projectId: string): Promise<Milestone[]> {
     const p = (await store.projects.get(projectId))!;
     const now = new Date();
@@ -47,14 +49,14 @@ export function paymentsService(deps: Deps) {
       let cur = m;
       if (cur.status === 'upcoming' && reached(cur.trigger, p)) {
         assertTransition(MILESTONE_TRANSITIONS, cur.status, 'due');
-        cur = await store.milestones.update(cur.id, {
+        cur = await store.milestones.updateIfStatus(cur.id, 'upcoming', {
           status: 'due',
           dueAt: new Date(now.getTime() + PAY_WITHIN_DAYS * 86_400_000).toISOString(),
-        });
+        }, 'reload');
       }
       if (cur.status === 'due' && cur.dueAt && cur.dueAt < now.toISOString()) {
         assertTransition(MILESTONE_TRANSITIONS, cur.status, 'overdue');
-        cur = await store.milestones.update(cur.id, { status: 'overdue' });
+        cur = await store.milestones.updateIfStatus(cur.id, 'due', { status: 'overdue' }, 'reload');
       }
       out.push(cur);
     }
@@ -109,9 +111,14 @@ export function paymentsService(deps: Deps) {
     return { appliedVnd: -co.deltaVnd - r.remaining_vnd, refundVnd: r.remaining_vnd, milestones: touched };
   }
 
-  /** Kèm ảnh chuyển khoản để app hiện (thu nhỏ + gốc ký 1 giờ). */
+  /** F1 [4]: phân biệt đợt G4 với phát sinh thường để app hướng dẫn ghi tiền đúng chỗ. */
   async function withProof(m: Milestone) {
-    return { ...m, proofPhotos: await photosService(deps).views(m.proofPhotoIds ?? []) };
+    const order = m.changeOrderId ? await store.changeOrders.get(m.changeOrderId) : undefined;
+    return {
+      ...m,
+      ...(order?.projectId === m.projectId && order.transferRequestId ? { hasTransferRequest: true } : {}),
+      proofPhotos: await photosService(deps).views(m.proofPhotoIds ?? []),
+    };
   }
 
   return {
@@ -147,20 +154,38 @@ export function paymentsService(deps: Deps) {
       return Promise.all((await evaluate(p.id)).map(withProof));
     },
 
-    /** G2: khách báo đã chuyển tiền (kèm ảnh chuyển khoản kind 'payment' / ghi chú). */
-    async pay(user: AuthUser, id: string, body: { note?: string; proofPhotoIds: string[] }) {
-      const m = await loadMilestone(id);
-      await clientProject(store, user, m.projectId);
-      assertTransition(MILESTONE_TRANSITIONS, m.status, 'client_paid');
-      const proofPhotoIds = await photosService(deps).attach(m.projectId, body.proofPhotoIds, ['payment']);
-      return withProof(
-        await store.milestones.update(m.id, {
+    /** F1 [3]: khách báo đã trả, hoặc thợ xác nhận thay và nhận tiền trong một transaction. */
+    async pay(user: AuthUser, id: string, body: { note?: string; proofPhotoIds: string[]; onBehalf?: OnBehalfInput }) {
+      const result = await store.transaction(async (s) => {
+        const current = await s.milestones.get(id);
+        if (!current) throw new AppError('NOT_FOUND', 'Không tìm thấy đợt thanh toán');
+        const { onBehalf } = await resolveConfirmer(s, user, current.projectId, body.onBehalf, 'payment');
+        if (onBehalf && current.changeOrderId) {
+          const order = await s.changeOrders.get(current.changeOrderId);
+          if (!order || order.projectId !== current.projectId) throw new AppError('NOT_FOUND', 'Không tìm thấy phát sinh');
+          if (order.transferRequestId) {
+            throw new AppError('CONFLICT', 'Phát sinh đã có yêu cầu thanh toán. Hãy ghi tiền ở thẻ thanh toán phát sinh.');
+          }
+        }
+        const scoped = { ...deps, store: s };
+        const milestones = await paymentsService(scoped).evaluate(current.projectId);
+        const m = milestones.find((item) => item.id === id)!;
+        assertTransition(MILESTONE_TRANSITIONS, m.status, 'client_paid');
+        const proofPhotoIds = await photosService(scoped).attach(m.projectId, body.proofPhotoIds, ['payment']);
+        const paid = await s.milestones.updateIfStatus(m.id, m.status, {
           status: 'client_paid',
-          paidAt: new Date().toISOString(),
+          paidAt: onBehalf?.confirmedAt ?? new Date().toISOString(),
           paidNote: body.note,
           proofPhotoIds,
-        }),
-      );
+          onBehalf,
+        });
+        if (!onBehalf) return paid;
+        assertTransition(MILESTONE_TRANSITIONS, paid.status, 'confirmed');
+        return s.milestones.updateIfStatus(paid.id, 'client_paid', {
+          status: 'confirmed', confirmedAt: onBehalf.confirmedAt,
+        });
+      });
+      return withProof(result);
     },
 
     /** G2, G4 [3]: xác nhận tay vẫn cần khách báo đã trả trước. */
@@ -169,37 +194,77 @@ export function paymentsService(deps: Deps) {
       await ownedProject(store, user, m.projectId);
       if (m.status !== 'client_paid') throw new AppError('INVALID_TRANSITION', 'Chỉ xác nhận tay khi khách đã báo trả tiền');
       assertTransition(MILESTONE_TRANSITIONS, m.status, 'confirmed');
-      return store.milestones.update(m.id, { status: 'confirmed', confirmedAt: new Date().toISOString() });
+      return store.milestones.updateIfStatus(m.id, 'client_paid', { status: 'confirmed', confirmedAt: new Date().toISOString() });
     },
 
+    /** F1 [1]: trả nhãn theo id ảnh và suy ngày làm cho nhật ký trước migration 0034. */
     async getProgress(user: AuthUser, projectId: string) {
       const p = await projectForUser(store, user, projectId);
       const q = await approvedQuote(p);
+      // F1 [6]: ảnh vẫn nằm trong nhật ký khi việc bị xoá, bỏ liên kết lúc đọc.
+      const history = await store.progressUpdates.listByProject(p.id);
+      const schedule = history.some((u) => u.photoTags?.some((t) => t.taskId)) ? await store.schedules.get(p.id) : undefined;
+      const taskIds = new Set(schedule?.tasks.map((t) => t.id));
       const cur = new Map((p.progress?.lines ?? []).map((l) => [l.index, l.percent]));
       return {
         overallPct: p.progress?.overallPct ?? '0.00',
         updatedAt: p.progress?.updatedAt ?? null,
         lines: q.lines.map((l, index) => ({ index, ...l, percent: cur.get(index) ?? 0 })),
         history: await Promise.all(
-          (await store.progressUpdates.listByProject(p.id))
+          history
             .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
-            .map(async (u) => ({ ...u, photos: await photosService(deps).views(u.photoIds ?? []) })),
+            .map(async ({ photoTags = [], ...u }) => {
+              const photos = await photosService(deps).views(u.photoIds ?? []);
+              return {
+                ...u,
+                workDate: u.workDate ?? workDay.format(new Date(u.createdAt)),
+                workers: u.workers ?? null,
+                photos: photos.map((photo) => {
+                  const tag = photoTags.find((t) => t.photoId === photo.id);
+                  return {
+                    ...photo,
+                    lineIndex: tag?.lineIndex ?? null,
+                    taskId: tag?.taskId && taskIds.has(tag.taskId) ? tag.taskId : null,
+                    stage: tag?.stage ?? null,
+                  };
+                }),
+              };
+            }),
         ),
       };
     },
 
-    /** F1: thợ cập nhật % từng hạng mục → estimator tính % chung → mở đợt tới mốc; 100% → nghiệm thu. */
-    async updateProgress(
-      user: AuthUser,
-      projectId: string,
-      body: { lines: { index: number; percent: number }[]; note?: string; photoIds: string[] },
-    ) {
+    /** F1 [1]: chỉ tính % chung và xét chuyển trạng thái, mở đợt khi có dòng tiến độ. */
+    async updateProgress(user: AuthUser, projectId: string, body: ProgressInput) {
       let p = await ownedProject(store, user, projectId);
-      if (!['contracted', 'in_progress'].includes(p.status)) {
+      const journalOnly = body.lines.length === 0;
+      if (!['contracted', 'in_progress'].includes(p.status) && !(journalOnly && p.status === 'acceptance')) {
         throw new AppError('CONFLICT', `Dự án đang '${p.status}', không cập nhật tiến độ`);
       }
       const q = await approvedQuote(p);
-      const photoIds = await photosService(deps).attach(p.id, body.photoIds, ['progress']);
+      const schedule = body.photoTags.some((t) => t.taskId) ? await store.schedules.get(p.id) : undefined;
+      for (const { lineIndex, taskId } of body.photoTags) {
+        if (taskId && !schedule?.tasks.some((t) => t.id === taskId && t.kind !== 'line')) {
+          throw new AppError('VALIDATION_ERROR', 'Ảnh cần việc tự thêm hoặc phát sinh trong lịch dự án');
+        }
+        if (lineIndex !== undefined && lineIndex >= q.lines.length) {
+          throw new AppError('VALIDATION_ERROR', `Không có hạng mục số ${lineIndex}`);
+        }
+      }
+      const entry = {
+        projectId: p.id,
+        changes: body.lines,
+        workDate: body.workDate ?? workDay.format(new Date()),
+        workers: body.workers,
+        note: body.note,
+        photoIds: await photosService(deps).attach(p.id, body.photoIds, ['progress']),
+        photoTags: body.photoTags,
+        createdBy: user.uid,
+      };
+      if (journalOnly) {
+        await store.progressUpdates.create({ ...entry, overallPct: p.progress?.overallPct ?? '0.00' });
+        return this.getProgress(user, p.id);
+      }
       const cur = new Map((p.progress?.lines ?? []).map((l) => [l.index, l.percent]));
       for (const l of body.lines) {
         if (l.index >= q.lines.length) throw new AppError('VALIDATION_ERROR', `Không có hạng mục số ${l.index}`);
@@ -220,14 +285,7 @@ export function paymentsService(deps: Deps) {
             updatedAt: now,
           },
         });
-        await s.progressUpdates.create({
-          projectId: p.id,
-          changes: body.lines,
-          overallPct: overall_pct,
-          note: body.note,
-          photoIds,
-          createdBy: user.uid,
-        });
+        await s.progressUpdates.create({ ...entry, overallPct: overall_pct });
         if (Number(overall_pct) >= 100) p = await moveProject(s, p, 'acceptance');
         await paymentsService({ ...deps, store: s }).evaluate(p.id);
       });

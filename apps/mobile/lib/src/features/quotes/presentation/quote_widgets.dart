@@ -4,6 +4,7 @@ import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:pull_down_button/pull_down_button.dart';
 
 import '../../../common/common.dart';
+import '../../../common/widgets/on_behalf_dialog.dart';
 import '../data/quotes_repository.dart';
 
 /// Trạng thái báo giá (máy trạng thái ở gateway): nhãn + màu chip (app cũ: ProposalStatus.color).
@@ -105,6 +106,7 @@ class QuoteCard extends StatelessWidget {
             icon: Icons.payments_outlined,
             label: 'VND ${((q['amountVnd'] as num?) ?? 0).toDouble().formattedPrice}',
           ),
+          if (q['onBehalf'] case final Json evidence) OnBehalfLabel(evidence),
           if (onCreateChangeOrder != null) ...[
             SizedBox(height: 16.h),
             AppButton(

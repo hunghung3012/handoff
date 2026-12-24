@@ -9,7 +9,7 @@ from __future__ import annotations
 import io
 import logging
 import urllib.request
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
 from functools import lru_cache
 from pathlib import Path
 from typing import Literal
@@ -105,6 +105,12 @@ class Terms(BaseModel):
     end_date: str = ""
 
 
+class OnBehalf(BaseModel):
+    """F1 [3]: ngày khách đồng ý, độc lập với ngày ghi nhận trên hệ thống."""
+
+    confirmed_on: date
+
+
 class QuoteInfo(BaseModel):
     version: int
     status: str
@@ -117,6 +123,7 @@ class QuoteInfo(BaseModel):
     sent_at: str | None = None
     valid_until: str | None = None
     approved_at: str | None = None
+    on_behalf: OnBehalf | None = None
     snapshot_hash: str | None = None
 
 
@@ -128,6 +135,7 @@ class QuoteDoc(BaseModel):
 
 
 class MilestoneRow(BaseModel):
+    on_behalf: OnBehalf | None = None
     seq: int
     name: str
     percent: float | None = None
@@ -137,6 +145,7 @@ class MilestoneRow(BaseModel):
 
 
 class ChangeOrderRow(BaseModel):
+    on_behalf: OnBehalf | None = None
     seq: int
     reason: str
     delta_vnd: int
@@ -164,6 +173,7 @@ class PunchRow(BaseModel):
 
 
 class AcceptanceDoc(BaseModel):
+    handover_on_behalf: OnBehalf | None = None
     project: ProjectInfo
     contractor: Party
     client: Party
@@ -454,7 +464,13 @@ def _build(story: list, title: str) -> bytes:
     return buf.getvalue()
 
 
+def _confirmation(value: OnBehalf | None) -> str:
+    """F1 [3]: chỉ in nhãn ở mục do thợ xác nhận thay."""
+    return f" (thợ xác nhận thay, khách đồng ý ngày {value.confirmed_on:%d/%m/%Y})" if value else ""
+
+
 def render_quote(d: QuoteDoc) -> bytes:
+    """F1 [3]: ngày duyệt hệ thống và ngày đồng ý ngoài ứng dụng."""
     st = _styles()
     q = d.quote
     story = [
@@ -469,36 +485,40 @@ def render_quote(d: QuoteDoc) -> bytes:
         Paragraph("Điều khoản", st["h"]), *_terms(st, q.terms),
     ]
     if q.snapshot_hash:
-        story.append(Paragraph(f"Khách đã duyệt ngày {day(q.approved_at)}. Mã khoá nội dung: {q.snapshot_hash}",
+        approval = "Ghi nhận duyệt" if q.on_behalf else "Khách đã duyệt"
+        story.append(Paragraph(f"{approval} ngày {day(q.approved_at)}{_confirmation(q.on_behalf)}. "
+                               f"Mã khoá nội dung: {q.snapshot_hash}",
                                st["small"]))
     story += _warnings(st, q.warnings)
     return _build(story, f"Báo giá v{q.version} – {d.project.name}")
 
 
 def render_contract(d: ContractDoc) -> bytes:
+    """F1 [3]: ghi riêng nguồn xác nhận báo giá, phát sinh và từng đợt."""
     st = _styles()
     q, c = d.quote, d.contract
     story = [
         *_logo(d.contractor.logo_url),
         Paragraph("HỢP ĐỒNG THI CÔNG HOÀN THIỆN", st["title"]),
-        Paragraph(f"Ký ngày {day(c.signed_at)} trên cơ sở báo giá phiên bản {q.version} đã được chủ nhà duyệt",
+        Paragraph(f"Ký ngày {day(c.signed_at)} trên cơ sở báo giá phiên bản {q.version} đã được chủ nhà duyệt"
+                  f"{_confirmation(q.on_behalf)}",
                   st["sub"]),
         Spacer(1, 4 * mm), *_parties(st, d),
         Paragraph("Điều 1. Phạm vi công việc", st["h"]), _lines_table(st, q.lines),
         Paragraph("Điều 2. Giá trị hợp đồng", st["h"]),
         Paragraph(f"Giá trị ký kết (đã gồm VAT): <b>{vnd(c.amount_vnd)}</b>.", st["p"]),
     ]
-    if c.change_orders_vnd:
+    if c.change_orders_vnd or any(x.on_behalf for x in d.change_orders):
         story.append(Paragraph(
             f"Phát sinh đã duyệt: {vnd(c.change_orders_vnd)}. Giá trị hiện tại: <b>{vnd(c.total_vnd)}</b>.", st["p"]))
         rows = [[Paragraph(h, st["cellb"]) for h in ("#", "Lý do phát sinh", "Chênh lệch")]]
-        rows += [[Paragraph(str(x.seq), st["cell"]), Paragraph(_esc(x.reason), st["cell"]),
+        rows += [[Paragraph(str(x.seq), st["cell"]), Paragraph(_esc(x.reason) + _confirmation(x.on_behalf), st["cell"]),
                   Paragraph(vnd(x.delta_vnd), st["cellr"])] for x in d.change_orders]
         story.append(_table(rows, [10 * mm, 120 * mm, 40 * mm]))
     story += [Paragraph("Điều 3. Tiến độ thanh toán", st["h"])]
     rows = [[Paragraph(h, st["cellb"]) for h in ("Đợt", "Nội dung", "Tỉ lệ", "Số tiền", "Trạng thái")]]
     for m in d.milestones:
-        rows.append([Paragraph(str(m.seq), st["cell"]), Paragraph(_esc(m.name), st["cell"]),
+        rows.append([Paragraph(str(m.seq), st["cell"]), Paragraph(_esc(m.name) + _confirmation(m.on_behalf), st["cell"]),
                      Paragraph("" if m.percent is None else f"{m.percent:g}%", st["cellr"]),
                      Paragraph(vnd(m.amount_vnd), st["cellr"]),
                      Paragraph(MILESTONE.get(m.status, m.status), st["cell"])])
@@ -512,11 +532,13 @@ def render_contract(d: ContractDoc) -> bytes:
 
 
 def render_acceptance(d: AcceptanceDoc) -> bytes:
+    """F1 [3]: phân biệt ngày bàn giao và ngày khách đồng ý."""
     st = _styles()
     story = [
         *_logo(d.contractor.logo_url),
         Paragraph("BIÊN BẢN NGHIỆM THU, BÀN GIAO", st["title"]),
-        Paragraph(f"Ngày bàn giao: {day(d.handed_over_at)} · Bảo hành đến: {day(d.warranty_until)}", st["sub"]),
+        Paragraph(f"Ngày bàn giao: {day(d.handed_over_at)}{_confirmation(d.handover_on_behalf)}"
+                  f" · Bảo hành đến: {day(d.warranty_until)}", st["sub"]),
         Spacer(1, 4 * mm), *_parties(st, d),
         Paragraph(f"Khối lượng hoàn thành: {d.progress_pct or '–'}%. "
                   f"Giá trị hợp đồng hiện tại: {vnd(d.contract_total_vnd)}.", st["p"]),

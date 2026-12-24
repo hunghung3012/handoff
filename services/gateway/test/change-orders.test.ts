@@ -22,7 +22,7 @@ describe('F3: phát sinh', () => {
     expect(upd.json().deltaVnd).toBe(800000);
 
     expect((await post(app, `/v1/change-orders/${co.json().id}/send`, THO)).json().status).toBe('sent');
-    expect((await post(app, `/v1/change-orders/${co.json().id}/approve`, THO)).statusCode).toBe(403);
+    expect((await post(app, `/v1/change-orders/${co.json().id}/approve`, THO)).statusCode).toBe(400);
     const ok = await post(app, `/v1/change-orders/${co.json().id}/approve`, KHACH, { note: 'OK' });
     expect(ok.json().status).toBe('approved');
 

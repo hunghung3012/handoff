@@ -3,6 +3,13 @@
 Chỉ gateway được đổi trạng thái. Bước không có trong bảng → trả `409 INVALID_TRANSITION`.
 Code: `services/gateway/src/shared/state-machine.ts` + bảng của từng module.
 
+Khi hệ thống tự chuyển `sent → expired`, `upcoming → due` hoặc `due → overdue`, nếu yêu cầu khác
+đã đổi trạng thái trước thì gateway đọc lại bản mới nhất và tiếp tục. Hai GET đồng thời đều có thể
+trả 200. Với thao tác do người dùng bấm, trạng thái đã đổi khi ghi vẫn trả 409.
+
+Theo [ADR-0026](../04-decisions/0026-on-behalf.md), T xác nhận thay KH phải là chủ dự án và gửi
+`onBehalf` với ngày khách đồng ý. KH tự xác nhận không gửi trường này. Các mốc hệ thống vẫn lấy lúc bấm.
+
 ## Lời mời (`invite`)
 | Từ | Sang | Ai | Điều kiện |
 |---|---|---|---|
@@ -17,18 +24,35 @@ Code: `services/gateway/src/modules/projects/projects.transitions.ts`. Ai đổi
 | Bước | Khi nào |
 |---|---|
 | surveying → quoted | thợ gửi báo giá đầu tiên |
-| quoted → contracted | khách duyệt báo giá (ghi `project.contract`, sinh lịch đợt thanh toán) |
-| contracted → in_progress | thợ cập nhật tiến độ lần đầu |
+| quoted → contracted | KH duyệt báo giá hoặc T thay KH với `onBehalf` (ghi `project.contract`, sinh lịch đợt thanh toán) |
+| contracted → in_progress | thợ gửi ít nhất một dòng % tiến độ lần đầu. Ghi riêng nhật ký ở contracted, in_progress hoặc acceptance giữ nguyên trạng thái |
 | in_progress → acceptance | tiến độ chung đạt 100% |
-| acceptance → warranty | khách nhận bàn giao, mọi punch item `closed` (ghi `handedOverAt`, `warrantyUntil` = + `warrantyMonths`) |
+| acceptance → warranty | KH nhận bàn giao hoặc T thay KH với `onBehalf`, mọi punch item `closed`. Ghi `handedOverAt`, tính `warrantyUntil` từ mốc này và lưu `handoverOnBehalf` nếu T xác nhận |
 | warranty → closed | thợ đóng dự án (không còn yêu cầu bảo hành đang xử lý) → đợt giữ lại bảo hành đến hạn |
 | surveying, quoted → cancelled | thợ huỷ |
+
+## Lịch thi công (F1 [6])
+
+Thợ chủ dự án tạo và sửa lịch khi `contracted`, `in_progress` hoặc `acceptance`. Khách đã liên kết
+xem lịch đã lưu. Mỗi lần đọc, xét theo thứ tự sau với ngày hiện tại ở `Asia/Ho_Chi_Minh`.
+
+| Tình trạng | Điều kiện |
+|---|---|
+| `done` | Dòng báo giá đạt 100% trong tiến độ dự án, hoặc thợ đánh dấu xong việc tự thêm / phát sinh |
+| `late` | Ngày kết thúc trước hôm nay |
+| `doing` | Tiến độ lớn hơn 0 hoặc đã tới ngày bắt đầu |
+| `todo` | Còn lại |
+
+Không lưu tình trạng hay % riêng trên thanh. Đánh dấu xong, bỏ đánh dấu, tạo hoặc đổi lịch
+đều giữ nguyên trạng thái dự án, % chung và các đợt thanh toán.
 
 ## Báo giá (`quote`)
 | Từ | Sang | Ai |
 |---|---|---|
 | draft | sent | T |
-| sent | approved / rejected / revision_requested | KH |
+| sent | approved | KH hoặc T thay KH với `onBehalf` |
+| sent | rejected | KH |
+| sent | revision_requested | KH yêu cầu sửa hoặc T bấm Sửa (`revisedBy: contractor`) |
 | sent | expired | HT (quá hạn) |
 | revision_requested, rejected, expired | draft (version mới) | T |
 | approved | superseded | HT (khi bản khác được duyệt; thực tế không xảy ra sau khi đã có HĐ) |
@@ -38,15 +62,18 @@ Approved là **bất biến**. *(App cũ: ProposalStatus; OCE: snapshot)*
 Chi tiết (code `services/gateway/src/modules/quotes/quotes.service.ts`):
 - Mỗi dự án chỉ 1 báo giá đang mở (`draft` | `sent`); có bản `approved` rồi thì không lập mới (thay đổi = phát sinh).
 - Chỉ `draft` sửa được (mức giá, điều khoản, đổi dự toán). Khách không thấy `draft`.
+- T bấm Sửa bản `sent` qua `revise` không cần `onBehalf`. Gateway chuyển bản cũ sang `revision_requested`
+  và tạo nháp mới trong một giao dịch. Khách vẫn xem được bản cũ. Duyệt và Sửa cùng lúc chỉ một bên thành công, bên kia nhận 409.
 - "Sửa lại" (`revise`) từ `revision_requested | rejected | expired` tạo **bản mới** version + 1 ở `draft` (`previousId` trỏ bản cũ); bản cũ giữ nguyên.
 - `expired`: kiểm tra mỗi lần đọc/thao tác, quá `validUntil` (= gửi + `validDays`) thì chuyển.
 - Duyệt: lưu `snapshotHash` = sha256 của (dòng, tổng, mức giá, điều khoản, giá trị, version, thời hạn); `GET /v1/quotes/{id}/verify` kiểm tra lại.
 
 ## Phát sinh (`change_order`)
 `draft → sent → approved | rejected`, `draft|sent → cancelled`. Chỉ approved cộng vào giá trị HĐ.
+KH hoặc T thay KH với `onBehalf` được duyệt bản `sent`. Chỉ KH được từ chối.
 Chỉ lập khi dự án `contracted | in_progress | acceptance`; chỉ `draft` sửa được; khách không thấy `draft`.
 Duyệt: `project.contract.totalVnd` = ký + Σ phát sinh đã duyệt (estimator `/contract/value`); phát sinh **tăng** sinh 1 đợt thu riêng đến hạn ngay,
-phát sinh **giảm** chỉ giảm giá trị HĐ (chưa tự trừ vào đợt còn lại). Hạng mục phát sinh chưa tính vào % tiến độ.
+phát sinh **giảm** trừ vào các đợt chưa trả theo quy tắc bên dưới. Hạng mục phát sinh chưa tính vào % tiến độ.
 **Phát sinh nhập số tiền** (`kind = manual`, G4): `draft → approved` khi thợ bấm **Xuất**, không qua khách duyệt (hung chốt
 22/12/2026); `send` / `approve` không áp dụng. Xuất = cộng HĐ + đợt thu "Phát sinh #n" + yêu cầu chuyển khoản VietQR gắn đợt
 (cùng 1 transaction; chưa cấu hình tài khoản nhận → 409, không ghi gì).
@@ -56,6 +83,10 @@ Code: `services/gateway/src/modules/change-orders/change-orders.service.ts`.
 `upcoming → due → client_paid → confirmed`, `due → overdue → client_paid`.
 `upcoming → due` khi tới mốc: `signing` (ký), `progress` (% chung ≥ mốc), `status` (dự án tới trạng thái, vd. `closed` cho đợt giữ bảo hành).
 `due → overdue` sau 7 ngày (kiểm tra mỗi lần đọc). Khách `client_paid`, thợ `confirmed` (xác nhận tay chỉ từ `client_paid`).
+T xác nhận thay KH qua `pay` có `onBehalf` đi `due | overdue → client_paid → confirmed` trong một giao dịch.
+Không áp dụng với đợt `upcoming`. Route `confirm` vẫn chỉ nhận `client_paid`.
+Nếu đợt thuộc phát sinh đã có `transferRequestId` (G4), thợ gọi `pay` với `onBehalf` nhận 409
+và được nhắc ghi tiền ở thẻ thanh toán phát sinh. Khách vẫn tự báo đã trả qua `pay` như trước.
 `due | overdue → confirmed` do **hệ thống** thực hiện khi yêu cầu G4 gắn đợt lần đầu đạt `paid`, trong cùng transaction
 với thao tác khớp chuyển khoản (webhook hoặc thợ gán tay) hay ghi tiền mặt. Khách không cần xác nhận thêm.
 `upcoming | due | overdue → waived` khi phát sinh giảm (F3) trừ đợt về 0 đồng. Phát sinh giảm đã duyệt trừ vào các đợt

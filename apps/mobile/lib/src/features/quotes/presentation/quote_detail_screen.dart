@@ -4,11 +4,17 @@ import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:pull_down_button/pull_down_button.dart';
 
 import '../../../common/common.dart';
+import '../../../common/widgets/on_behalf_dialog.dart';
 import '../../../core/di/injector.dart';
+import '../../../core/network/api_client.dart';
 import '../../../core/result/result.dart';
 import '../../estimates/presentation/work_labels.dart';
 import '../../estimates/data/estimates_repository.dart' show EstimatesRepository;
 import '../../estimates/presentation/estimate_detail_screen.dart';
+import '../../schedule/data/schedule_repository.dart';
+import '../../schedule/domain/schedule.dart' show quoteWorkDays;
+import '../../schedule/presentation/quote_schedule_draft.dart';
+import '../../schedule/presentation/quote_schedule_editor.dart';
 import '../data/quotes_repository.dart';
 import 'quote_widgets.dart';
 
@@ -27,6 +33,7 @@ class QuoteDetailScreen extends StatefulWidget {
     required this.quote,
     required this.isContractor,
     this.repo,
+    this.scheduleRepo,
     this.onChanged,
     this.onCreateChangeOrder,
   });
@@ -34,6 +41,7 @@ class QuoteDetailScreen extends StatefulWidget {
   final Json quote;
   final bool isContractor;
   final QuotesRepository? repo;
+  final ScheduleRepository? scheduleRepo;
 
   /// Gọi sau mỗi lần đổi trạng thái (màn cha tải lại).
   final VoidCallback? onChanged;
@@ -47,6 +55,8 @@ class QuoteDetailScreen extends StatefulWidget {
 
 class _QuoteDetailScreenState extends State<QuoteDetailScreen> {
   late final _repo = widget.repo ?? getIt<QuotesRepository>();
+  late final _scheduleRepo = widget.scheduleRepo ?? ScheduleRepository(getIt<ApiClient>());
+  late final _schedule = QuoteScheduleDraft(() => _scheduleRepo, _markDirty);
   late Json _q = widget.quote;
   late bool _preview = !_canEdit;
   bool _busy = false;
@@ -75,6 +85,7 @@ class _QuoteDetailScreenState extends State<QuoteDetailScreen> {
 
   @override
   void dispose() {
+    _schedule.dispose();
     for (final c in [_title, _intro, _warranty, _valid, _exclusions, _notes]) {
       c.dispose();
     }
@@ -95,22 +106,34 @@ class _QuoteDetailScreenState extends State<QuoteDetailScreen> {
     _notes.text = (t['notes'] as String?) ?? '';
     _start = (t['startDate'] as String?) ?? '';
     _end = (t['endDate'] as String?) ?? '';
+    _schedule.reset(_q['id'] as String, _start, _canEdit ? t['schedule'] as Json? : null);
     _tier = (_q['priceTier'] as String?) ?? 'median';
     _dirty = false;
   }
 
   void _set(Json q) => setState(() {
+    final newVersion = _q['id'] != q['id'];
     _q = q;
     _fill();
-    if (!_canEdit) _preview = true;
+    if (newVersion || !_canEdit) _preview = !_canEdit;
   });
 
-  Future<bool> _run(Future<Result<Json>> call, String ok, {bool notify = true, bool review = false}) async {
+  Future<bool> _run(Future<Result<Json>> call, String? ok, {bool notify = true, bool review = false}) async {
     setState(() => _busy = true);
     final r = await call;
     if (!mounted) return false;
     final estimate = review ? await _estimatedSnapshot(r, _q) : null;
     if (!mounted) return false;
+    // F1 [4]: tranh chấp duyệt/sửa khác với yêu cầu xem lại giá ước tính.
+    if (estimate == null && r is Err<Json> && r.error.status == 409) {
+      context.toast(r.error.message);
+      final latest = await _repo.get(_q['id'] as String);
+      if (!mounted) return false;
+      setState(() => _busy = false);
+      latest.when(ok: _set, err: (e) => context.toast(e.message));
+      widget.onChanged?.call();
+      return false;
+    }
     setState(() => _busy = false);
     if (estimate != null) {
       final retry = await _reviewPrices(context, estimate);
@@ -120,7 +143,7 @@ class _QuoteDetailScreenState extends State<QuoteDetailScreen> {
     return r.when(
       ok: (q) {
         _set(q);
-        context.toast(ok);
+        if (ok != null) context.toast(ok);
         if (notify) widget.onChanged?.call();
         return true;
       },
@@ -131,6 +154,16 @@ class _QuoteDetailScreenState extends State<QuoteDetailScreen> {
     );
   }
 
+  /// F1 [8]: xoá số thợ của cấu hình đã lưu gửi null, nháp chưa lập lịch vẫn bỏ qua trường này.
+  Json get _scheduleTerms => {
+    'startDate': _start,
+    'endDate': _end,
+    if (_terms['schedule'] != null && _schedule.workers.text.isEmpty)
+      'schedule': null
+    else
+      'schedule': ?_schedule.options?.toJson(),
+  };
+
   Future<bool> _save() => _run(
     _repo.update(
       _q['id'] as String,
@@ -138,8 +171,7 @@ class _QuoteDetailScreenState extends State<QuoteDetailScreen> {
       terms: {
         'title': _title.text.trim(),
         'intro': _intro.text.trim(),
-        'startDate': _start,
-        'endDate': _end,
+        ..._scheduleTerms,
         'warrantyMonths': int.tryParse(_warranty.text) ?? _terms['warrantyMonths'],
         'validDays': int.tryParse(_valid.text) ?? _terms['validDays'],
         'exclusions': _exclusions.text,
@@ -158,13 +190,29 @@ class _QuoteDetailScreenState extends State<QuoteDetailScreen> {
       context: context,
       builder: (_) => AppCupertinoAlertDialog(
         title: 'Gửi báo giá cho khách?',
-        content: 'Khách xem và duyệt được. Đã gửi thì không sửa nữa (sửa = lập version mới khi khách yêu cầu).',
+        content: 'Khách có thể xem và duyệt. Nếu sửa trước khi khách duyệt, bạn sẽ tạo bản nháp mới.',
         submitButtonTitle: 'Gửi',
         onSubmit: () => ok = true,
       ),
     );
     if (!ok || !mounted) return;
     await _run(_repo.send(_q['id']), 'Đã gửi khách', review: true);
+  }
+
+  /// F1 [4]: chỉ thu hồi sau khi thợ đồng ý, mở ngay phần sửa của nháp mới.
+  Future<void> _reviseSent() async {
+    var confirmed = false;
+    await showDialog<void>(
+      context: context,
+      builder: (_) => AppCupertinoAlertDialog(
+        title: 'Sửa báo giá đã gửi?',
+        content: 'Bản đã gửi sẽ không duyệt được nữa.',
+        submitButtonTitle: 'Sửa',
+        onSubmit: () => confirmed = true,
+      ),
+    );
+    if (!mounted || !confirmed) return;
+    await _run(_repo.revise(_q['id'] as String), null);
   }
 
   Future<void> _respond(String action, String title, String ok) async {
@@ -176,19 +224,22 @@ class _QuoteDetailScreenState extends State<QuoteDetailScreen> {
 
   Future<void> _pickDate(bool start) async {
     final cur = DateTime.tryParse(start ? _start : _end) ?? DateTime.tryParse(_start) ?? DateTime.now();
+    final first = DateTime.now().subtract(const Duration(days: 365));
+    final last = DateTime.now().add(const Duration(days: 365 * 3));
     final d = await showDatePicker(
       context: context,
       initialDate: cur,
-      firstDate: DateTime.now().subtract(const Duration(days: 365)),
-      lastDate: DateTime.now().add(const Duration(days: 365 * 3)),
+      firstDate: cur.isBefore(first) ? cur : first,
+      lastDate: cur.isAfter(last) ? cur : last,
     );
-    if (d == null) return;
+    if (d == null || !mounted) return;
     final iso =
         '${d.year.toString().padLeft(4, '0')}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
     setState(() {
       start ? _start = iso : _end = iso;
       _dirty = true;
     });
+    if (start) _schedule.startChanged(iso);
   }
 
   @override
@@ -260,7 +311,11 @@ class _QuoteDetailScreenState extends State<QuoteDetailScreen> {
                   padding: EdgeInsets.fromLTRB(UIConst.horizontalPadding.w, 8.h, UIConst.horizontalPadding.w, 4.h),
                   child: _TabHeader(preview: _preview, onChange: (v) => setState(() => _preview = v)),
                 ),
-              Expanded(child: _preview ? _QuotePreview(_q) : _editTab()),
+              Expanded(
+                child: _preview
+                    ? _QuotePreview(_canEdit ? {..._q, 'terms': {..._terms, ..._scheduleTerms}} : _q)
+                    : _editTab(),
+              ),
               _bottomBar(st),
             ],
           ),
@@ -342,6 +397,14 @@ class _QuoteDetailScreenState extends State<QuoteDetailScreen> {
             _date('Kết thúc', _end, () => _pickDate(false), const Key('quote-end')),
           ],
         ),
+        if (_canEdit)
+          QuoteScheduleEditor(
+            draft: _schedule,
+            onUseEnd: (date) => setState(() {
+              _end = date;
+              _dirty = true;
+            }),
+          ),
         _section('Phạm vi công việc'),
         _ScopeOfWork(lines: [for (final l in (_q['lines'] as List? ?? const [])) l as Json]),
         _section('Mức giá đưa khách'),
@@ -422,6 +485,34 @@ class _QuoteDetailScreenState extends State<QuoteDetailScreen> {
 
   Widget _bottomBar(String st) {
     final buttons = <Widget>[
+      if (_q['onBehalf'] case final Json evidence) OnBehalfLabel(evidence),
+      if (widget.isContractor && st == 'sent')
+        Row(children: [
+          Expanded(
+            flex: 2,
+            child: OnBehalfButton(
+              key: const Key('quote-on-behalf'),
+              projectId: _q['projectId'] as String,
+              title: 'Khách đã duyệt',
+              subject: 'Báo giá v${_q['version']}',
+              disabled: _busy,
+              onConfirm: (input) async {
+                await _run(_repo.respond(_q['id'] as String, 'approve', onBehalf: input), 'Đã duyệt thay khách');
+              },
+            ),
+          ),
+          SizedBox(width: 8.w),
+          Expanded(
+            child: AppButton(
+              key: const Key('quote-edit-sent'),
+              title: 'Sửa',
+              height: 42,
+              buttonType: ButtonType.outline,
+              isButtonDisabled: _busy,
+              onPressed: _reviseSent,
+            ),
+          ),
+        ]),
       if (_canEdit)
         AppButton(
           key: const Key('quote-send'),
