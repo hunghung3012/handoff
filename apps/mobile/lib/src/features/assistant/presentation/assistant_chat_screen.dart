@@ -5,6 +5,8 @@ import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:image_picker/image_picker.dart';
 
 import '../../../common/common.dart';
+import '../../../common/widgets/ai/chat/ai_before_after_card.dart';
+import '../../../common/widgets/ai/chat/ai_photo_picker_card.dart';
 import '../../../core/di/injector.dart';
 import '../../../core/photos/project_photos_repository.dart';
 import '../../../core/result/result.dart';
@@ -16,6 +18,7 @@ import 'proposal_editor_screen.dart';
 
 part 'widgets/chat_widgets.dart';
 part 'widgets/history_sheet.dart';
+part 'widgets/retexture_widgets.dart';
 
 /// Gợi ý bắt đầu (app cũ: "Getting started, try these").
 const _starters = [
@@ -47,6 +50,7 @@ class AssistantChatScreen extends StatefulWidget {
     this.repo,
     this.tasks,
     this.pickImage,
+    this.photos,
     this.realtime,
   });
   final String projectId;
@@ -58,6 +62,7 @@ class AssistantChatScreen extends StatefulWidget {
   final String? location;
   final AssistantRepository? repo;
   final BackgroundTasks? tasks;
+  final ProjectPhotosRepository? photos;
 
   /// Test truyền hàm giả; mặc định image_picker.
   final Future<(List<int>, String)?> Function()? pickImage;
@@ -95,7 +100,14 @@ class _AssistantChatScreenState extends State<AssistantChatScreen> {
   String? _otherFor;
 
   /// C5 [6]: lượt AI đang chạy (bước, suy nghĩ, chữ, khối sắp có) từ WebSocket.
-  late final _turn = AssistantTurnController(widget.realtime ?? getIt<ChatRealtime>());
+  late final _turn = AssistantTurnController(widget.realtime ?? getIt<ChatRealtime>(), onImageEvent: _imageEvent);
+  final _imageTurns = <String>{};
+  final _cancelledEdits = <String>{};
+  Timer? _imageTimer;
+  bool _readingImages = false;
+  bool _refreshPending = false;
+  bool _uploading = false;
+  String? _inspecting;
 
   @override
   void initState() {
@@ -109,6 +121,7 @@ class _AssistantChatScreenState extends State<AssistantChatScreen> {
 
   @override
   void dispose() {
+    _imageTimer?.cancel();
     _turn
       ..removeListener(_onTurn)
       ..dispose();
@@ -126,6 +139,71 @@ class _AssistantChatScreenState extends State<AssistantChatScreen> {
     if (atEnd) _toBottom(jump: true);
   }
 
+  /// C5 [5]: socket chỉ báo trạng thái. Lấy ảnh và URL ký từ hội thoại sau khi gateway đã lưu.
+  bool _imageEvent(Map<String, dynamic> e) {
+    if (e['conversationId'] != _c?.id || e['turnId'] is! String) return false;
+    final turn = e['turnId'] as String;
+    final event = e['event'];
+    if (e['type'] == 'assistant.progress' && event is Map && event['key'] == 'retexture') {
+      _imageTurns.add(turn);
+      if (event['status'] == 'done' || event['status'] == 'failed') unawaited(_refreshImages());
+      return true;
+    }
+    if (e['type'] != 'assistant.done') return false;
+    if (_imageTurns.remove(turn)) return true;
+    if (_c?.messages.any((m) => m.id == turn && m.contents.whereType<ImageContent>().isNotEmpty) ?? false) {
+      unawaited(_refreshImages());
+      return true;
+    }
+    return false;
+  }
+
+  /// C5 [5]: dự phòng mất socket hoặc mở lại lúc đang vẽ. Dừng ngay khi hết tin generating.
+  void _watchImages() {
+    _imageTimer?.cancel();
+    if (_c?.generating ?? false) {
+      _imageTimer = Timer(const Duration(seconds: 15), _refreshImages);
+      if (_refreshPending && !_readingImages && !_typing) unawaited(_refreshImages());
+    } else {
+      _refreshPending = false;
+    }
+  }
+
+  Future<void> _refreshImages() async {
+    final before = _c;
+    if (before == null || !mounted) return;
+    if (_typing || _readingImages || _loading) {
+      _refreshPending = true;
+      return;
+    }
+    _readingImages = true;
+    _refreshPending = false;
+    final result = await _repo.get(before.id);
+    if (!mounted) return;
+    _readingImages = false;
+    if (_c == before && !_typing && !_loading) {
+      if (result case Ok(:final value)) {
+        final atEnd = !_scroll.hasClients || _scroll.position.extentAfter < 56;
+        setState(() => _remember(value));
+        if (atEnd) _toBottom(jump: true);
+      } else if (result case Err(:final error)) {
+        context.toast(error.message);
+      }
+    } else if (_c?.id == before.id) {
+      _refreshPending = true;
+    }
+    _watchImages();
+  }
+
+  void _remember(Conversation value) {
+    _c = value;
+    _history = [
+      value,
+      for (final h in _history)
+        if (h.id != value.id) h,
+    ];
+  }
+
   Future<void> _init() async {
     if (widget.conversationId != null) {
       await _open(widget.conversationId!);
@@ -138,6 +216,7 @@ class _AssistantChatScreenState extends State<AssistantChatScreen> {
       _c = _history.firstOrNull;
       _loading = false;
     });
+    _watchImages();
     _toBottom(jump: true);
   }
 
@@ -157,10 +236,12 @@ class _AssistantChatScreenState extends State<AssistantChatScreen> {
       _clearAnswers();
     });
     if (r case Err(:final error)) context.toast(error.message);
+    _watchImages();
     _toBottom(jump: true);
   }
 
   void _newConversation() => setState(() {
+    _imageTimer?.cancel();
     _c = null;
     _pending = null;
     _input.clear();
@@ -198,16 +279,12 @@ class _AssistantChatScreenState extends State<AssistantChatScreen> {
       _typing = false;
       _pending = null;
       if (r case Ok(:final value)) {
-        _c = value;
+        _remember(value);
         _clearAnswers();
-        _history = [
-          value,
-          for (final h in _history)
-            if (h.id != value.id) h,
-        ];
       }
     });
     if (r case Err(:final error)) context.toast(error.message);
+    _watchImages();
     _toBottom();
     return r is Ok;
   }
@@ -242,29 +319,89 @@ class _AssistantChatScreenState extends State<AssistantChatScreen> {
     if (live) setState(() => _arrivedId = _c?.messages.lastOrNull?.id);
   }
 
-  Future<void> _attach() async {
-    final picked = widget.pickImage != null
-        ? await widget.pickImage!()
-        : await () async {
-            final f = await ImagePicker().pickImage(source: ImageSource.gallery, maxWidth: 1600);
-            return f == null ? null : (await f.readAsBytes(), f.name);
-          }();
-    if (picked == null || !mounted) return;
-    final up = await _tasks.run(
-      'Tải ảnh vật liệu',
-      (onProgress) => getIt<ProjectPhotosRepository>().upload(
-        widget.projectId,
-        kind: 'survey',
-        bytes: picked.$1,
-        filename: picked.$2,
-        onProgress: onProgress,
-      ),
-    );
-    if (!mounted) return;
-    if (up case Ok(:final value)) {
-      final text = _input.text.trim();
-      await _send(text: text.isEmpty ? 'Tìm vật liệu giống ảnh này' : text, photoId: value.id, photo: value);
+  /// C5 [5]: ảnh phòng dùng cùng luồng tải ảnh khảo sát, gắn đúng roomId.
+  Future<void> _attach({String? roomId}) async {
+    if (_uploading || _typing) return;
+    final conversation = _c?.id;
+    var source = ImageSource.gallery;
+    if (roomId != null && widget.pickImage == null) {
+      final choice = await showModalBottomSheet<ImageSource>(
+        context: context,
+        showDragHandle: true,
+        builder: (ctx) => SafeArea(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              ListTile(
+                leading: const Icon(Icons.camera_alt_outlined),
+                title: const Text('Chụp ảnh phòng'),
+                onTap: () => Navigator.pop(ctx, ImageSource.camera),
+              ),
+              ListTile(
+                leading: const Icon(Icons.photo_library_outlined),
+                title: const Text('Chọn từ thư viện'),
+                onTap: () => Navigator.pop(ctx, ImageSource.gallery),
+              ),
+            ],
+          ),
+        ),
+      );
+      if (choice == null || !mounted) return;
+      source = choice;
     }
+    setState(() => _uploading = true);
+    try {
+      final picked = widget.pickImage != null
+          ? await widget.pickImage!()
+          : await () async {
+              final f = await ImagePicker().pickImage(source: source, maxWidth: 1600);
+              return f == null ? null : (await f.readAsBytes(), f.name);
+            }();
+      if (picked == null || !mounted) return;
+      final up = await _tasks.run(
+        roomId == null ? 'Tải ảnh vật liệu' : 'Tải ảnh phòng',
+        (onProgress) => (widget.photos ?? getIt<ProjectPhotosRepository>()).upload(
+          widget.projectId,
+          kind: 'survey',
+          roomId: roomId,
+          bytes: picked.$1,
+          filename: picked.$2,
+          onProgress: onProgress,
+        ),
+      );
+      if (!mounted || _c?.id != conversation) return;
+      if (up case Ok(:final value)) {
+        if (roomId != null) {
+          await _inspect(value.id);
+          return;
+        }
+        final text = _input.text.trim();
+        await _send(text: text.isEmpty ? 'Tìm vật liệu giống ảnh này' : text, photoId: value.id, photo: value);
+      }
+    } on Exception {
+      if (mounted) context.toast('Không chọn được ảnh. Vui lòng kiểm tra quyền truy cập ảnh.');
+    } finally {
+      if (mounted) setState(() => _uploading = false);
+    }
+  }
+
+  Future<void> _inspect(String photoId) async {
+    final c = _c;
+    if (c == null || _typing) return;
+    setState(() => _inspecting = photoId);
+    await _apply(() => _repo.inspect(c.id, photoId));
+    if (mounted) setState(() => _inspecting = null);
+  }
+
+  /// C5 [5]: nút ở màn sửa danh sách cũng phải đi qua xác nhận proposal.
+  Future<void> _chooseRoom() async {
+    final c = _c;
+    if (c == null || c.finalized || _typing) return;
+    if (c.stage != 'offer_image' && c.stage != 'done') {
+      await _send(event: 'proposal_confirmed');
+      if (!mounted || _c?.id != c.id || _c?.stage != 'offer_image') return;
+    }
+    await _apply(() => _repo.image(c.id));
   }
 
   /// "Xem danh sách" trên thẻ kết quả (app cũ: Review estimate): màn xem / sửa, rồi làm việc thợ chọn ở đó.
@@ -290,7 +427,7 @@ class _AssistantChatScreenState extends State<AssistantChatScreen> {
       case ProposalAction.apply:
         Navigator.of(context).pop(_c!.proposal);
       case ProposalAction.image:
-        await _apply(() => _repo.image(c.id));
+        await _chooseRoom();
       case ProposalAction.finalize:
         await _finalize();
     }
@@ -411,7 +548,82 @@ class _AssistantChatScreenState extends State<AssistantChatScreen> {
     ];
   }
 
-  Widget _message(ChatMessage m, {required bool latest, required bool currentResult}) {
+  /// C5 [5]: chỉ thẻ chọn ảnh mới nhất được thay đổi tuỳ chọn.
+  Widget _roomPicker(RetextureSetupContent setup) {
+    final c = _c!;
+    final room = setup.selected;
+    return AbsorbPointer(
+      absorbing: _typing || _uploading,
+      child: Column(
+        children: [
+          AiPhotoPickerCard(
+            rooms: [for (final r in setup.rooms) (id: r.id, name: r.name, photos: r.photos)],
+            selectedId: _inspecting ?? setup.photoId,
+            onPick: _inspect,
+            onUpload: (roomId) => _attach(roomId: roomId),
+          ),
+          if (room != null && setup.furniture != null)
+            _RoomOptions(
+              key: ValueKey(setup.photoId),
+              room: room,
+              photoId: setup.photoId!,
+              furniture: setup.furniture!,
+              proposal: c.proposal,
+              onResize: _toBottom,
+              onRender: (options) => _apply(() => _repo.retexture(c.id, options)),
+            ),
+        ],
+      ),
+    );
+  }
+
+  /// C5 [5]: giữ ảnh gốc ở bên phải khi chỉnh tiếp trên kết quả gần nhất.
+  Widget _roomImage(ImageContent image, {required bool current, required bool latest}) {
+    final c = _c!;
+    final active = current && !c.finalized && !_typing && !c.generating;
+    final failed = image.status == 'failed';
+    final done = image.status == 'done';
+    final changes = image.changes;
+    final options =
+        image.options ??
+        c.images
+            .where((i) => i.status == 'done' && i.sourcePhotoId == image.sourcePhotoId && i.options != null)
+            .lastOrNull
+            ?.options;
+    return AiBeforeAfterCard(
+      before: image.source?.url ?? image.source?.thumbUrl,
+      after: image.image?.url ?? image.image?.thumbUrl,
+      caption: image.caption,
+      generating: image.status == 'generating',
+      editing: image.baseImagePhotoId != null,
+      error: failed ? image.error ?? 'Không tạo được ảnh.' : null,
+      onRetry: !active || !failed
+          ? null
+          : changes != null && latest
+          ? () => _apply(() => _repo.editImage(c.id, changes))
+          : changes == null && options != null
+          ? () => _apply(() => _repo.retexture(c.id, options))
+          : null,
+      onRedraw: active && done && options != null ? () => _apply(() => _repo.retexture(c.id, options)) : null,
+      onOptions: active ? _chooseRoom : null,
+      actions: active && done
+          ? Wrap(
+              spacing: 6.w,
+              runSpacing: 4.h,
+              children: [
+                FilledButton(
+                  style: FilledButton.styleFrom(backgroundColor: ColorName.primary),
+                  onPressed: () => Navigator.of(context).pop(c.proposal),
+                  child: const Text('Áp vào dự toán'),
+                ),
+                OutlinedButton(onPressed: _finalize, child: const Text('Chốt gửi khách')),
+              ],
+            )
+          : null,
+    );
+  }
+
+  Widget _message(ChatMessage m, {required bool latest, required bool currentResult, required bool currentRoom}) {
     if (m.isUser) {
       return AiMessageBubble(
         key: ValueKey(m.id),
@@ -447,11 +659,31 @@ class _AssistantChatScreenState extends State<AssistantChatScreen> {
           inside.add(
             _ImageOffer(
               options: options,
-              onPick: (yes) => yes ? _apply(() => _repo.image(_c!.id)) : _send(event: 'image_declined'),
+              onPick: (yes) => yes ? _chooseRoom() : _send(event: 'image_declined'),
             ),
           );
         case ImageOfferContent():
           break;
+        case RetextureSetupContent():
+          if (currentRoom && !_c!.finalized) cards.add(_roomPicker(x));
+        case EditConfirmContent():
+          if (latest && !_c!.finalized && !_cancelledEdits.contains(m.id)) {
+            cards.add(
+              AbsorbPointer(
+                absorbing: _typing,
+                child: _ConfirmEdit(
+                  summary: x.summary,
+                  onConfirm: () => _apply(() => _repo.editImage(_c!.id, x.changes)),
+                  onCancel: () {
+                    setState(() => _cancelledEdits.add(m.id));
+                    _focus.requestFocus();
+                  },
+                ),
+              ),
+            );
+          }
+        case ImageContent() when x.status != null:
+          cards.add(_roomImage(x, current: currentRoom, latest: latest));
         case ImageContent(:final image, :final caption, :final placeholder):
           inside.add(_GeneratedImage(image: image, caption: caption, placeholder: placeholder));
         case MaterialsContent(:final items, :final dropped):
@@ -482,8 +714,10 @@ class _AssistantChatScreenState extends State<AssistantChatScreen> {
     final messages = [...?c?.messages, ?_pending];
     // Thẻ kết quả mới nhất là "Bản hiện tại", thẻ cũ hơn là "Bản trước" (app cũ: Current version).
     var lastMaterials = -1;
+    var lastRoom = -1;
     for (final (i, m) in messages.indexed) {
       if (m.contents.any((x) => x is MaterialsContent)) lastMaterials = i;
+      if (m.contents.any((x) => x is RetextureSetupContent || x is ImageContent)) lastRoom = i;
     }
     final answering = _liveQuestions.where((q) => q.id == _otherFor).firstOrNull;
     final location = widget.location;
@@ -495,7 +729,7 @@ class _AssistantChatScreenState extends State<AssistantChatScreen> {
         IconButton(
           key: const Key('chat-history'),
           tooltip: 'Lịch sử trò chuyện',
-          onPressed: _showHistory,
+          onPressed: _typing || _uploading ? null : _showHistory,
           icon: Icon(Icons.history_rounded, size: 22.sp, color: ColorName.gray55),
         ),
       ],
@@ -514,11 +748,19 @@ class _AssistantChatScreenState extends State<AssistantChatScreen> {
                   return AiPendingSwitcher(
                     child: _turn.hasEvents
                         ? AiLiveTurn(key: const ValueKey('live-turn'), turn: _turn)
-                        : const AiTypingIndicator(key: Key('typing'), label: 'AI đang trả lời…'),
+                        : AiTypingIndicator(
+                            key: const Key('typing'),
+                            label: _inspecting == null ? 'AI đang trả lời…' : 'Đang xem ảnh phòng…',
+                          ),
                   );
                 }
                 final m = messages[i];
-                final item = _message(m, latest: i == messages.length - 1, currentResult: i == lastMaterials);
+                final item = _message(
+                  m,
+                  latest: i == messages.length - 1,
+                  currentResult: i == lastMaterials,
+                  currentRoom: i == lastRoom && i > lastMaterials,
+                );
                 // Câu trả lời vừa về sau bubble tạm: hiện dần (fade 250 ms) đúng chỗ bubble tạm.
                 return m.isUser
                     ? item
@@ -530,10 +772,12 @@ class _AssistantChatScreenState extends State<AssistantChatScreen> {
           : AiComposer(
               controller: _input,
               focusNode: _focus,
-              enabled: !_typing,
-              hintText: 'Mô tả nhu cầu, tên vật liệu…',
+              enabled: !_typing && !_uploading,
+              hintText: c?.stage == 'done'
+                  ? 'Muốn chỉnh gì trên ảnh? vd. sàn tối màu hơn, bỏ cái ghế'
+                  : 'Mô tả nhu cầu, tên vật liệu…',
               header: location == null || location.isEmpty ? null : _LocationLine(location),
-              onAttach: _attach,
+              onAttach: c?.stage == 'done' ? null : _attach,
               answering: answering?.text,
               onCancelAnswer: () => setState(() {
                 _otherFor = null;

@@ -1,4 +1,5 @@
 import logging
+from pathlib import Path
 
 from fastapi import Depends, FastAPI, Header, HTTPException, Request
 from fastapi.responses import JSONResponse, StreamingResponse
@@ -7,12 +8,22 @@ from .agent import AgentError, MaterialAdvisor
 from .catalog import CatalogClient, CatalogError
 from .config import get_settings
 from .image_table import ImageTables, ReadImageRequest, read_image_table
-from .images import create_image_generator
+from .images import ImageGenError, create_image_generator
 from .import_agent import ImportChatRequest, ImportChatResponse, MaterialImporter
 from .llm.base import LLMError
 from .llm.factory import codex_found, create_provider, is_configured
-from .models import ChatRequest, ChatResponse, ImageRequest, ImageResponse
-from .prompts import get_library
+from .models import (
+    ChatRequest,
+    ChatResponse,
+    EditDecision,
+    EditRequest,
+    ImageRequest,
+    ImageResponse,
+    RoomInspection,
+    RoomInspectRequest,
+)
+from .prompts import get_library, room_prompts
+from .room_retexture import classify_edit, inspect_room
 from .stream import ndjson_lines
 
 app = FastAPI(title="Handoff assistant", version="0.1.0")
@@ -89,11 +100,42 @@ def chat_stream(req: ChatRequest) -> StreamingResponse:
     return _ndjson(ndjson_lines(lambda emit: advisor(req.context.region).chat(req, emit)))
 
 
+@app.post("/images/inspect", dependencies=[Depends(require_internal_key)])
+def inspect_image(req: RoomInspectRequest) -> RoomInspection:
+    """C5 [3]: nhận diện phòng qua provider chat trước khi chọn tuỳ chọn."""
+    try:
+        req.room_photo.decoded()
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail="Dữ liệu ảnh phòng không hợp lệ.") from exc
+    try:
+        room = inspect_room(provider(), room_prompts(Path(get_settings().prompts_dir)), req.room_photo)
+    except LLMError as exc:
+        raise HTTPException(status_code=503, detail="Chưa đọc được ảnh phòng. Vui lòng thử lại.") from exc
+    if not room.is_room:
+        raise HTTPException(status_code=422, detail="Ảnh không phải ảnh phòng")
+    return room
+
+
+@app.post("/images/edit-request", dependencies=[Depends(require_internal_key)])
+def edit_request(req: EditRequest) -> EditDecision:
+    """C5 [3b]: chỉ trả đề nghị để thợ xác nhận, không tự tạo ảnh."""
+    try:
+        return classify_edit(provider, room_prompts(Path(get_settings().prompts_dir)), req)
+    except LLMError as exc:
+        raise HTTPException(status_code=503, detail="Chưa phân tích được yêu cầu chỉnh ảnh.") from exc
+
+
 @app.post("/images/generate", response_model=ImageResponse, dependencies=[Depends(require_internal_key)])
 def generate_image(req: ImageRequest) -> ImageResponse:
+    """C5 [3]: giữ luồng placeholder cũ, từ chối kết quả kiểm tra ngoài phạm vi."""
     if not req.proposal:
         raise HTTPException(status_code=422, detail="Chưa có vật liệu nào để minh hoạ")
-    return create_image_generator(get_settings().image_generator).generate(req)
+    s = get_settings()
+    try:
+        return create_image_generator(s.image_generator, s).generate(req)
+    except ImageGenError as exc:
+        status = {"unavailable": 503, "timeout": 504, "rejected": 422}[exc.code]
+        raise HTTPException(status_code=status, detail=str(exc)) from exc
 
 
 @app.post("/material-import/chat", response_model=ImportChatResponse, dependencies=[Depends(require_internal_key)])

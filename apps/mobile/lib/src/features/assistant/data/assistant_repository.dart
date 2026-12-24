@@ -27,5 +27,17 @@ class AssistantRepository {
 
   Future<Result<Conversation>> image(String id) => _api.post('/v1/assistant/conversations/$id/image', {}, _c);
 
+  /// C5 [5]: chỉ gửi id ảnh phòng. Gateway đọc ảnh và kiểm quyền.
+  Future<Result<Conversation>> inspect(String id, String photoId) =>
+      _api.post('/v1/assistant/conversations/$id/retexture/inspect', {'photoId': photoId}, _c);
+
+  /// C5 [5]: gateway trả 202 với tin đang tạo, kết quả đến qua socket.
+  Future<Result<Conversation>> retexture(String id, RoomRenderOptions options) =>
+      _api.post('/v1/assistant/conversations/$id/retexture', options.toJson(), _c);
+
+  /// C5 [5]: chỉ gửi thay đổi có cấu trúc sau khi thợ bấm Chỉnh ảnh.
+  Future<Result<Conversation>> editImage(String id, List<Json> changes) =>
+      _api.post('/v1/assistant/conversations/$id/retexture/edit', {'changes': changes}, _c);
+
   Future<Result<Conversation>> finalize(String id) => _api.post('/v1/assistant/conversations/$id/finalize', {}, _c);
 }

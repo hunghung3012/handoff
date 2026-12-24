@@ -40,3 +40,19 @@ class PromptLibrary:
 @lru_cache
 def get_library(root: str) -> PromptLibrary:
     return PromptLibrary(Path(root))
+
+
+class RoomPrompts(PromptLibrary):
+    """C5 [3, 3b]: cùng một phiên bản cho đọc ảnh, phân loại và chỉnh phòng."""
+
+    def __init__(self, root: Path):
+        super().__init__(root)
+        self.edit_prompt = self._read(self.manifest["edit_prompt"])
+        self.edit_request = self._read(self.manifest["edit_request"])
+        self.edit_schema = json.loads(self._read(self.manifest["edit_schema"]))
+
+
+@lru_cache
+def room_prompts(root: Path) -> RoomPrompts:
+    """C5 [3]: nạp một lần từ thư mục prompt của assistant."""
+    return RoomPrompts(root / "room_retexture")

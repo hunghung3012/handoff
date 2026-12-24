@@ -44,7 +44,10 @@ class Settings(BaseSettings):
     prompts_dir: str = str(SERVICE_ROOT / "prompts")
     # Bộ prompt nhập vật liệu qua AI (C1, số 13), manifest + version riêng.
     import_prompts_dir: str = str(SERVICE_ROOT / "prompts" / "material_import")
-    image_generator: Literal["placeholder"] = "placeholder"
+    # C5 [2]: nguồn ảnh độc lập với cấu hình dự phòng của chat.
+    image_generator: Literal["placeholder", "cockpit", "bridge"] = "placeholder"
+    cockpit_image_model: str = "gpt-image-2.5"
+    image_timeout_s: float = 180.0
     # Số vòng gọi công cụ tối đa trong 1 lượt (chặn vòng lặp vô hạn / tốn phí).
     max_tool_steps: int = 8
 

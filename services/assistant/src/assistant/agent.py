@@ -15,8 +15,8 @@ import httpx
 from .catalog import CatalogClient
 from .llm.base import Completion, ImagePart, LLMError, LLMProvider, Message, ToolResult, ToolSpec
 from .models import ChatRequest, ChatResponse, ProposalItem, Question
-from .prompts import PromptLibrary
-from .scope_guard import blocked_reply, data_block, scope_check
+from .prompts import PromptLibrary, room_prompts
+from .scope_guard import blocked_reply, data_block, room_edit_allowed, scope_check
 from .stream import Emit, TurnEmitter, tool_detail, tool_label
 from .tools import ToolBox, reply_tool
 
@@ -114,18 +114,24 @@ class MaterialAdvisor:
 
     # --------------------------------------------------------------------- vòng gọi công cụ
     def _refuse(self, req: ChatRequest, c: Completion, em: TurnEmitter | None, calls: int = 0) -> ChatResponse:
-        """C6 [2b]: bỏ phần tạm, giữ giai đoạn và đề xuất cũ."""
+        """C5 [3]: dùng câu từ chối của đúng giai đoạn, không lưu nội dung tạm."""
+        prompts = room_prompts(self.prompts.root) if req.stage == "offer_image" else self.prompts
         if em:
-            em.blocked(self.prompts.refusal)
+            em.blocked(prompts.refusal)
         return ChatResponse(
-            stage=req.stage, message=self.prompts.refusal, prompt_version=self.prompts.version,
+            stage=req.stage, message=prompts.refusal, prompt_version=prompts.version,
             model=f"{c.provider or self.llm.name}:{c.model or self.llm.model}", tool_calls=calls,
         )
 
     def chat(self, req: ChatRequest, emit: Emit | None = None) -> ChatResponse:
-        """C6 [2b]: kiểm trước khi đọc ảnh, tra catalog hoặc mở luồng và kiểm lại trước khi nhận đề xuất."""
+        """C5 [3]: chọn phạm vi phòng ở offer_image, giữ kiểm tra hai lớp của C6."""
         em = TurnEmitter(emit) if emit else None
-        denied = scope_check(self.llm, self.prompts, text=req.text, history=req.history,
+        guard = self.prompts
+        if req.stage == "offer_image":
+            guard = room_prompts(self.prompts.root)
+            if req.text and not room_edit_allowed(req.text):
+                return self._refuse(req, Completion(None, []), em)
+        denied = scope_check(self.llm, guard, text=req.text, history=req.history,
                              event=req.event, has_attachment=req.image is not None)
         if denied:
             return self._refuse(req, denied, em)

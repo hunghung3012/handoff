@@ -7,6 +7,22 @@ const respond = (status: number, body: unknown) =>
   (async () => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } })) as typeof fetch;
 
 describe('gọi service Python: thông điệp lỗi đến được app', () => {
+  it('C5 [4]: gửi JSON nội bộ đến đúng các endpoint ảnh assistant', async () => {
+    const paths: string[] = [];
+    const config = loadConfig({ INTERNAL_KEY: 'test-only' });
+    const py = createPythonServices(config, async (url, init) => {
+      expect(init?.method).toBe('POST');
+      expect(new Headers(init?.headers).get('x-internal-key')).toBe('test-only');
+      expect(JSON.parse(String(init?.body))).toEqual({ test: true });
+      paths.push(String(url));
+      return Response.json({});
+    });
+    await py.assistantInspect({ test: true });
+    await py.assistantEditRequest({ test: true });
+    await py.assistantImage({ test: true });
+    expect(paths).toEqual(['inspect', 'edit-request', 'generate'].map((p) => config.ASSISTANT_URL + '/images/' + p));
+  });
+
   it('422 (ảnh không đo được) → VALIDATION_ERROR với lý do tiếng Việt', async () => {
     const py = createPythonServices(loadConfig({}), respond(422, { detail: 'Không thấy đủ mặt sàn trong ảnh' }));
     await expect(py.measure({})).rejects.toMatchObject({ code: 'VALIDATION_ERROR', message: 'Không thấy đủ mặt sàn trong ảnh' });

@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import type { FastifyBaseLogger } from 'fastify';
 import type { z } from 'zod';
 import type { Deps } from '../../deps.js';
 import { ownedProject, projectForUser } from '../../shared/access.js';
@@ -13,12 +14,14 @@ import type {
   PhotoKind,
   Project,
   ProposalItem,
+  RetextureImage,
   Surface,
 } from '../../store/types.js';
 import { catalogService } from '../catalog/catalog.service.js';
 import { conditionForAI } from '../room-conditions/room-conditions.logic.js';
 import { photosService } from '../photos/photos.service.js';
-import type { MessageBody, ProposalInput } from './assistant.schema.js';
+import type { EditBody, MessageBody, ProposalInput, RetextureBody } from './assistant.schema.js';
+import { lastImage, roomRetexture, timedOut } from './retexture.js';
 import { workAdapter, type WorkAdapter } from './work-adapter.js';
 
 /** Ảnh người dùng gửi cho AI (vật liệu mẫu / phòng tham khảo). */
@@ -42,10 +45,32 @@ type AssistantReply = {
  * C5: trợ lý gợi ý vật liệu trong dự toán (chỉ thợ). Gateway giữ hội thoại + danh sách; services/assistant gọi LLM
  * (não thay được). Vật liệu luôn tra lại từ catalog; AI không ra số tiền (AGENTS.md luật 4), thợ duyệt (luật 5).
  */
-export function assistantService(deps: Deps) {
+export function assistantService(deps: Deps, log: FastifyBaseLogger) {
   const { store, python, files, chatHub } = deps;
   const catalog = catalogService(deps);
   const photos = photosService(deps);
+  const rooms = roomRetexture(deps);
+  const jobs = new Set<Promise<void>>();
+  const writes = new Map<string, Promise<void>>();
+
+  /** C5 [4]: tuần tự hoá ghi JSON của từng hội thoại trên gateway, không giữ lượt ghi lúc vẽ. */
+  async function serial<T>(id: string, action: () => Promise<T>) {
+    const previous = writes.get(id);
+    let release!: () => void;
+    const current = new Promise<void>((resolve) => { release = resolve; });
+    writes.set(id, current);
+    await previous;
+    try {
+      return await action();
+    } finally {
+      release();
+      if (writes.get(id) === current) writes.delete(id);
+    }
+  }
+
+  function write<A extends unknown[], T>(action: (user: AuthUser, id: string, ...args: A) => Promise<T>) {
+    return (user: AuthUser, id: string, ...args: A) => serial(id, () => action(user, id, ...args));
+  }
 
   // ------------------------------------------------------------------ bối cảnh gửi AI
   /** C2 [2.4]: dùng chung ánh xạ định mức, không giữ giá trong bộ nhớ này. */
@@ -129,13 +154,16 @@ export function assistantService(deps: Deps) {
   }
 
   async function view(user: AuthUser, p: Project, c: AssistantConversation) {
+    const owner = user.uid === p.contractorId;
+    const visible = owner ? c.messages : c.messages.filter((m) =>
+      !m.contents?.some((x) => x.type === 'retexture_setup' || x.type === 'retexture_edit_confirm'));
     const messages = await Promise.all(
-      c.messages.map(async (m) => {
+      visible.map(async (m) => {
         const photo = m.photoId ? ((await photos.views([m.photoId]))[0] ?? null) : null;
         const contents = await Promise.all(
           (m.contents ?? []).map(async (x) => {
             if (x.type === 'materials') return { ...x, items: await proposalView(user, p, x.items) };
-            if (x.type === 'image') return { ...x, image: (await photos.views([x.photoId]))[0] ?? null };
+            if (x.type === 'image' || x.type === 'retexture_setup') return rooms.content(x, m, owner);
             return x;
           }),
         );
@@ -187,7 +215,55 @@ export function assistantService(deps: Deps) {
     return out;
   }
 
-  return {
+  /** C5 [4]: mở luồng ảnh sau khi thợ xác nhận danh sách. */
+  async function activeImage(user: AuthUser, id: string) {
+    const { c, p } = await owned(user, id);
+    if (c.status !== 'active' || !c.proposal.length || !['offer_image', 'done'].includes(c.stage)) {
+      throw new AppError('CONFLICT', 'Cần xác nhận danh sách trong hội thoại đang mở');
+    }
+    return { c, p };
+  }
+
+  /** C5 [4]: nạp lại trước khi thay tin đang vẽ để không ghi đè tin mới. */
+  async function render(p: Project, c: AssistantConversation, pending: AssistantMessage, image: RetextureImage) {
+    const relay = assistantProgressRelay(chatHub, [p.contractorId], { scope: 'chat', conversationId: c.id }, pending.id);
+    const notify = (item: RetextureImage) => relay.onEvent({
+      type: 'status', key: 'retexture', messageId: pending.id, status: item.status, photoId: item.photoId,
+      state: item.status === 'generating' ? 'running' : 'done',
+      text: item.error ?? item.caption ?? 'Đang vẽ lại phòng…',
+    });
+    try {
+      notify(image);
+      let result: RetextureImage;
+      try {
+        result = await rooms.render(p, c, image, await adapter(p));
+      } catch (e) {
+        const error = e instanceof AppError && !e.message.includes('://') ? e.message : 'Không tạo được ảnh. Vui lòng thử lại.';
+        log.warn({ messageId: pending.id, code: e instanceof AppError ? e.code : 'INTERNAL' }, 'Tạo ảnh phòng thất bại');
+        result = { ...image, status: 'failed', error };
+      }
+      await serial(c.id, async () => {
+        const current = await store.assistantConversations.get(c.id);
+        if (!current || current.status !== 'active') return;
+        const messages = current.messages.map((m) => m.id === pending.id
+          ? { ...m, contents: [result], promptVersion: result.promptVersion } : m);
+        const latest = lastImage(messages);
+        // Không đổi giai đoạn nếu thợ đã chuyển sang chọn ảnh hoặc đề xuất mới trong lúc chờ.
+        const later = messages.slice(messages.findIndex((m) => m.id === pending.id) + 1);
+        const changed = later.some((m) => m.contents?.some((x) => x.type === 'retexture_setup' || x.type === 'materials'));
+        await store.assistantConversations.update(c.id, {
+          messages, ...(latest ? { imagePhotoId: latest.photoId } : {}),
+          ...(result.status === 'done' && latest?.id === pending.id && !changed ? { stage: 'done' } : {}),
+          updatedAt: new Date().toISOString(),
+        });
+        notify(result);
+      });
+    } finally {
+      relay.done();
+    }
+  }
+
+  const api = {
     async list(user: AuthUser, projectId: string) {
       const p = await projectForUser(store, user, projectId);
       const isOwner = p.contractorId === user.uid;
@@ -220,16 +296,30 @@ export function assistantService(deps: Deps) {
       if (c.status !== 'active') throw new AppError('CONFLICT', 'Hội thoại đã chốt, mở hội thoại mới để gợi ý lại');
       const [photoId] = body.photoId ? await photos.attach(p.id, [body.photoId], CHAT_PHOTO_KINDS) : [];
       const photo = photoId ? await store.photos.get(photoId) : undefined;
-      const names = new Map<string, string>();
-      for (const i of c.proposal) {
-        if (i.contractorMaterialId) names.set(i.contractorMaterialId, String((await catalog.refView(user.uid, i, p.region))?.name ?? ''));
-      }
       const userMsg = msg({ role: 'user', ...(body.text ? { text: body.text } : {}), ...(photoId ? { photoId } : {}), ...(body.event ? { event: body.event } : {}) });
       const history = c.messages
         .map((m) => ({ role: m.role, text: m.text ?? (m.contents ?? []).filter((x) => x.type === 'text').map((x) => (x as { text: string }).text).join('\n') }))
         .filter((m) => m.text);
 
       const relay = assistantProgressRelay(chatHub, [p.contractorId], { scope: 'chat', conversationId: c.id }, randomUUID());
+      const base = lastImage(c.messages);
+      if (c.stage === 'done' && base && body.text) {
+        try {
+          const content = await rooms.classify(base, body.text, history);
+          if (content.type === 'text') relay.onEvent({ type: 'blocked', message: content.text });
+          const done = await store.assistantConversations.update(c.id, {
+            messages: [...c.messages, userMsg, msg({ role: 'assistant', contents: [content] })],
+            updatedAt: new Date().toISOString(),
+          });
+          return view(user, p, done);
+        } finally {
+          relay.done();
+        }
+      }
+      const names = new Map<string, string>();
+      for (const i of c.proposal) {
+        if (i.contractorMaterialId) names.set(i.contractorMaterialId, String((await catalog.refView(user.uid, i, p.region))?.name ?? ''));
+      }
       const mapping = await adapter(p);
       const r = (await python.assistantChatStream({
         context: await context(p, mapping),
@@ -279,38 +369,41 @@ export function assistantService(deps: Deps) {
       return view(user, p, done);
     },
 
-    /** Thợ chọn "Có, tạo ảnh": ảnh minh hoạ (tạm: ảnh giữ chỗ) lưu như ảnh dự án kind 'preview'. */
+    /** C5 [4]: chọn ảnh và tuỳ chọn trước khi vẽ. */
     async image(user: AuthUser, id: string) {
-      const { c, p } = await owned(user, id);
-      if (!c.proposal.length) throw new AppError('CONFLICT', 'Chưa có vật liệu nào để minh hoạ');
-      const names: Record<string, string> = {};
-      for (const i of c.proposal) {
-        const m = await catalog.refView(user.uid, i, p.region);
-        names[i.materialId ?? `custom:${i.contractorMaterialId}`] = String(m?.name ?? '');
-      }
-      const mapping = await adapter(p);
-      const r = (await python.assistantImage({
-        context: await context(p, mapping),
-        proposal: mapping.proposalForAI(c.proposal).map((i) => toSnake(i, new Map())),
-        material_names: names,
-      })) as { image_b64: string; caption: string; placeholder: boolean };
-      const ph = await photos.saveGenerated(p.id, user.uid, { kind: 'preview', data: Buffer.from(r.image_b64, 'base64') });
+      const { c, p } = await activeImage(user, id);
       const done = await store.assistantConversations.update(c.id, {
-        imagePhotoId: ph.id,
-        stage: 'done',
+        stage: 'offer_image',
         messages: [
           ...c.messages,
           msg({ role: 'user', event: 'image_requested', text: IMAGE_OPTIONS[0] }),
-          msg({
-            role: 'assistant',
-            contents: [
-              { type: 'image', photoId: ph.id, caption: r.caption, placeholder: r.placeholder },
-              { type: 'text', text: 'Anh/chị bấm "Áp vào dự toán" để dùng danh sách này, hoặc "Chốt gửi khách" để khách xem.' },
-            ],
-          }),
+          msg({ role: 'assistant', contents: [await rooms.setup(p, c)] }),
         ],
         updatedAt: new Date().toISOString(),
       });
+      return view(user, p, done);
+    },
+
+    /** C5 [4]: lưu kết quả theo ảnh để còn đối chiếu khi thợ đổi lựa chọn. */
+    async inspect(user: AuthUser, id: string, photoId: string) {
+      const { c, p } = await activeImage(user, id);
+      const setup = await rooms.inspect(p, c, photoId);
+      const done = await store.assistantConversations.update(id, {
+        messages: [...c.messages, msg({ role: 'assistant', contents: [setup] })], updatedAt: new Date().toISOString(),
+      });
+      return view(user, p, done);
+    },
+
+    /** C5 [4]: lưu tin generating trước, việc gọi dịch vụ ảnh nằm ngoài request. */
+    async retexture(user: AuthUser, id: string, body: z.infer<typeof RetextureBody> | z.infer<typeof EditBody>) {
+      const { c, p } = await activeImage(user, id);
+      const image = await rooms.prepare(p, c, body);
+      const pending = msg({ role: 'assistant', contents: [image] });
+      const done = await store.assistantConversations.update(id, { messages: [...c.messages, pending], updatedAt: pending.at });
+      const job = render(p, c, pending, image)
+        .catch((error: unknown) => log.error({ err: error, messageId: pending.id }, 'Không lưu được kết quả tạo ảnh'))
+        .finally(() => jobs.delete(job));
+      jobs.add(job);
       return view(user, p, done);
     },
 
@@ -318,6 +411,9 @@ export function assistantService(deps: Deps) {
     async finalize(user: AuthUser, id: string) {
       const { c, p } = await owned(user, id);
       if (c.status === 'finalized') return view(user, p, c);
+      if (c.messages.some((m) => !timedOut(m) && m.contents?.some((x) => x.type === 'image' && x.status === 'generating'))) {
+        throw new AppError('CONFLICT', 'Vui lòng chờ tạo ảnh xong trước khi chốt');
+      }
       if (!c.proposal.length) throw new AppError('CONFLICT', 'Chưa có vật liệu nào để chốt');
       const mapping = await adapter(p);
       const done = await store.assistantConversations.update(c.id, {
@@ -326,5 +422,9 @@ export function assistantService(deps: Deps) {
       });
       return view(user, p, done);
     },
+  };
+  return {
+    ...api, jobs, send: write(api.send), setProposal: write(api.setProposal), image: write(api.image),
+    inspect: write(api.inspect), retexture: write(api.retexture), finalize: write(api.finalize),
   };
 }

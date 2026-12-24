@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { KHACH, THO, fakeJpeg, multipart, post, setupEstimate, testApp } from './helpers.js';
 
 describe('C5: chat AI gợi ý vật liệu', () => {
-  it('hỏi → gợi ý (có thẻ vật liệu tra lại catalog) → thợ sửa → xác nhận → hỏi ảnh → ảnh tạm → chốt cho khách xem', async () => {
+  it('hỏi → gợi ý (có thẻ vật liệu tra lại catalog) → thợ sửa → xác nhận → hỏi ảnh → chọn ảnh → chốt cho khách xem', async () => {
     const app = await testApp();
     const { project, roomId } = await setupEstimate(app);
     const c = await post(app, `/v1/projects/${project.id}/assistant/conversations`, THO, { title: 'Phòng ngủ' });
@@ -51,10 +51,10 @@ describe('C5: chat AI gợi ý vật liệu', () => {
     expect((await app.inject({ url: `/v1/assistant/conversations/${id}`, headers: KHACH })).statusCode).toBe(404);
 
     const img = await post(app, `/v1/assistant/conversations/${id}/image`, THO);
-    expect(img.json().stage).toBe('done');
+    expect(img.json().stage).toBe('offer_image');
     const imgMsg = img.json().messages.at(-1).contents[0];
-    expect(imgMsg).toMatchObject({ type: 'image', placeholder: true, caption: 'Ảnh minh hoạ tạm' });
-    expect(imgMsg.image.url).toMatch(/^fake:\/\//);
+    expect(imgMsg).toMatchObject({ type: 'retexture_setup', rooms: [{ roomId, surfaces: ['floor', 'wall'], photos: [] }] });
+    expect(img.json().imagePhotoId).toBeUndefined();
 
     expect((await post(app, `/v1/assistant/conversations/${id}/finalize`, KHACH)).statusCode).toBe(403);
     expect((await post(app, `/v1/assistant/conversations/${id}/finalize`, THO)).json().status).toBe('finalized');

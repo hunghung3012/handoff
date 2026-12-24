@@ -91,7 +91,9 @@ sealed class Content {
             [for (final d in j['dropped'] as List? ?? const []) d as String],
           ),
         'image_offer' => ImageOfferContent([for (final o in j['options'] as List) o as String]),
-        'image' => ImageContent(AttachedPhoto.maybe(j['image']), j['caption'] as String? ?? '', j['placeholder'] == true),
+        'retexture_setup' => RetextureSetupContent.fromJson(j),
+        'retexture_edit_confirm' => EditConfirmContent(j['summary'] as String, (j['changes'] as List).cast<Json>()),
+        'image' => ImageContent.fromJson(j),
         _ => null,
       };
 }
@@ -122,11 +124,90 @@ class ImageOfferContent extends Content {
   final List<String> options;
 }
 
+/// C5 [5]: danh sách ảnh và bề mặt gateway cho phép chọn theo phòng.
+class RetextureRoom {
+  RetextureRoom.fromJson(Json j)
+    : id = j['roomId'] as String,
+      name = j['name'] as String,
+      photos = AttachedPhoto.listFrom(j['photos']),
+      surfaces = (j['surfaces'] as List).cast<String>();
+
+  final String id;
+  final String name;
+  final List<AttachedPhoto> photos;
+  final List<String> surfaces;
+}
+
+/// C5 [5]: lần đầu chọn ảnh, sau inspect có thêm nội thất của đúng ảnh đã chọn.
+class RetextureSetupContent extends Content {
+  RetextureSetupContent.fromJson(Json j)
+    : rooms = [for (final r in (j['rooms'] as List).cast<Json>()) RetextureRoom.fromJson(r)],
+      photoId = j['photoId'] as String?,
+      furniture = ((j['inspect'] as Json?)?['furniture'] as List?)?.cast<String>();
+
+  final List<RetextureRoom> rooms;
+  final String? photoId;
+  final List<String>? furniture;
+  RetextureRoom? get selected => rooms.where((r) => r.photos.any((p) => p.id == photoId)).firstOrNull;
+}
+
+/// C5 [5]: chuyển nguyên chỉ dẫn đã kiểm sang bước xác nhận, không gửi lại câu thợ gõ.
+class EditConfirmContent extends Content {
+  const EditConfirmContent(this.summary, this.changes);
+  final String summary;
+  final List<Json> changes;
+}
+
+/// C5 [5]: lưu cấu hình lần vẽ đầu để vẽ lại bằng cùng tuỳ chọn.
+class RoomRenderOptions {
+  const RoomRenderOptions(this.photoId, this.surfaces, this.mode, this.keep);
+  final String photoId;
+  final List<String> surfaces;
+  final String mode;
+  final List<String> keep;
+
+  Json toJson() => {
+    'photoId': photoId,
+    'surfaces': surfaces,
+    'furniture': {'mode': mode, 'keep': keep},
+  };
+}
+
+/// C5 [5]: giữ tương thích ảnh minh hoạ cũ chưa có status và sourceImage.
 class ImageContent extends Content {
-  const ImageContent(this.image, this.caption, this.placeholder);
+  const ImageContent(this.image, this.caption, this.placeholder, {
+    this.status, this.source, this.sourcePhotoId, this.baseImagePhotoId, this.options,
+    this.changes, this.error, this.promptVersion,
+  });
   final AttachedPhoto? image;
   final String caption;
   final bool placeholder;
+  final String? status;
+  final AttachedPhoto? source;
+  final String? sourcePhotoId;
+  final String? baseImagePhotoId;
+  final RoomRenderOptions? options;
+  final List<Json>? changes;
+  final String? error;
+  final String? promptVersion;
+
+  factory ImageContent.fromJson(Json j) {
+    final f = j['furniture'] as Json?;
+    final id = j['sourcePhotoId'] as String?;
+    return ImageContent(
+      AttachedPhoto.maybe(j['image']), j['caption'] as String? ?? '', j['placeholder'] == true,
+      status: j['status'] as String?,
+      source: AttachedPhoto.maybe(j['sourceImage']),
+      sourcePhotoId: id,
+      baseImagePhotoId: j['baseImagePhotoId'] as String?,
+      changes: (j['changes'] as List?)?.cast<Json>(),
+      options: f == null || id == null ? null : RoomRenderOptions(
+        id, (j['surfaces'] as List).cast<String>(), f['mode'] as String, (f['keep'] as List? ?? const []).cast<String>(),
+      ),
+      error: j['error'] as String?,
+      promptVersion: j['promptVersion'] as String?,
+    );
+  }
 }
 
 class ChatMessage {
@@ -173,6 +254,8 @@ class Conversation {
   final List<ProposalLine> proposal;
 
   bool get finalized => status == 'finalized';
+  Iterable<ImageContent> get images => messages.expand((m) => m.contents.whereType<ImageContent>());
+  bool get generating => images.any((x) => x.status == 'generating');
 
   factory Conversation.fromJson(Json j) => Conversation(
         id: j['id'] as String,

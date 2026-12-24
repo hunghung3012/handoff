@@ -1215,7 +1215,11 @@ paths:
     get: { summary: "C5: 1 hội thoại", parameters: [{ name: id, in: path, required: true, schema: { type: string } }], responses: { "200": { description: Conversation } } }
   /v1/assistant/conversations/{id}/messages:
     post:
-      summary: "C5 (thợ): 1 lượt chat (AI vài giây đến vài chục giây). Tin trợ lý gồm contents: text | inquiry (questions[{id,text,options,multi?}]) | materials | image_offer | image | observation"
+      summary: "C5 (thợ): một lượt chat hoặc yêu cầu chỉnh ảnh khi stage=done"
+      description: |
+        Tin trợ lý gồm text, inquiry, materials, image_offer, retexture_setup, image, retexture_edit_confirm hoặc observation.
+        Khi đã có ảnh done, text được phân loại thành retexture_edit_confirm (summary, changes, baseImagePhotoId, baseMessageId)
+        để thợ xác nhận, hoặc câu từ chối kèm sự kiện blocked. Gửi tin không tự tạo ảnh.
       parameters: [{ name: id, in: path, required: true, schema: { type: string } }]
       requestBody: { content: { application/json: { schema: { type: object, properties: { text: { type: string }, photoId: { type: string, description: "ảnh kind survey|measure|progress" }, event: { type: string, enum: [proposal_confirmed, image_declined] } } } } } }
       responses: { "200": { description: Conversation }, "409": { description: Hội thoại đã chốt }, "502": { description: "AI lỗi / hết quota (UPSTREAM_ERROR, có lý do)" } }
@@ -1227,7 +1231,93 @@ paths:
       requestBody: { content: { application/json: { schema: { type: object, required: [items], properties: { items: { type: array, items: { type: object, required: [roomId, surface, work, resourceId], properties: { roomId: { type: string }, surface: { type: string }, work: { type: string }, resourceId: { type: string }, materialId: { type: string }, contractorMaterialId: { type: string }, reason: { type: string } } } } } } } } }
       responses: { "200": { description: Conversation }, "400": { description: Vật liệu sai tài nguyên / công việc không có } }
   /v1/assistant/conversations/{id}/image:
-    post: { summary: "C5 (thợ): ảnh minh hoạ (tạm: ảnh giữ chỗ), lưu ảnh dự án kind preview", parameters: [{ name: id, in: path, required: true, schema: { type: string } }], responses: { "200": { description: Conversation } } }
+    post:
+      summary: "C5 (thợ): chọn ảnh phòng sau khi xác nhận vật liệu"
+      parameters: [{ name: id, in: path, required: true, schema: { type: string } }]
+      responses:
+        "200": { description: "Conversation ở stage offer_image với tin retexture_setup chứa rooms[{roomId,name,surfaces,photoIds,photos}]. Chỉ liệt kê phòng trong proposal và ảnh measure, survey, progress, handover." }
+        "403": { description: Chỉ dành cho thợ }
+        "409": { description: Hội thoại đã chốt hoặc chưa xác nhận danh sách }
+  /v1/assistant/conversations/{id}/retexture/inspect:
+    post:
+      summary: "C5 (thợ): kiểm tra ảnh phòng và nhận diện nội thất"
+      parameters: [{ name: id, in: path, required: true, schema: { type: string } }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, additionalProperties: false, required: [photoId], properties: { photoId: { type: string, minLength: 1 } } }
+      responses:
+        "200": { description: "Conversation với tin retexture_setup có photoId và inspect {isRoom,roomKind,furniture,visibleSurfaces}" }
+        "400": { description: Ảnh không phải phòng hoặc không thuộc danh sách cho phép }
+        "403": { description: Chỉ dành cho thợ }
+        "409": { description: Hội thoại đã chốt hoặc chưa xác nhận danh sách }
+        "502": { description: Dịch vụ không đọc được ảnh }
+  /v1/assistant/conversations/{id}/retexture:
+    post:
+      summary: "C5 (thợ): xác nhận tuỳ chọn và vẽ lại phòng trong nền"
+      description: |
+        Chọn các bề mặt trong proposal của phòng và nội thất nhận diện từ đúng ảnh.
+        Chỉ keep_some nhận danh sách keep khác rỗng. Gọi lại để vẽ lại.
+        Theo dõi assistant.progress với scope chat, turnId bằng id tin ảnh, event.key retexture
+        và event.status generating, done hoặc failed. Khi có assistant.done, đọc lại hội thoại.
+        Tin done có photoId, image, sourceImage, caption, promptVersion nếu có. Tin failed có error.
+        Tin generating quá 5 phút hiển thị failed để thợ thử lại.
+      parameters: [{ name: id, in: path, required: true, schema: { type: string } }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [photoId, surfaces, furniture]
+              properties:
+                photoId: { type: string, minLength: 1 }
+                surfaces: { type: array, minItems: 1, maxItems: 3, uniqueItems: true, items: { type: string, enum: [floor, wall, ceiling] } }
+                furniture:
+                  type: object
+                  additionalProperties: false
+                  required: [mode]
+                  properties:
+                    mode: { type: string, enum: [keep_all, keep_some, remove_all] }
+                    keep: { type: array, maxItems: 12, uniqueItems: true, items: { type: string } }
+      responses:
+        "202": { description: "Conversation với tin image có status generating, sourcePhotoId, surfaces và furniture" }
+        "400": { description: Ảnh hoặc tuỳ chọn không hợp lệ }
+        "403": { description: Chỉ dành cho thợ }
+        "409": { description: Hội thoại đã chốt hoặc chưa xác nhận danh sách }
+  /v1/assistant/conversations/{id}/retexture/edit:
+    post:
+      summary: "C5 (thợ): xác nhận đúng thay đổi từ thẻ retexture_edit_confirm của ảnh gần nhất"
+      parameters: [{ name: id, in: path, required: true, schema: { type: string } }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [changes]
+              properties:
+                changes:
+                  type: array
+                  minItems: 1
+                  maxItems: 6
+                  items:
+                    type: object
+                    additionalProperties: false
+                    required: [target, action]
+                    properties:
+                      target: { type: string, enum: [floor, wall, ceiling, furniture, lighting, other_room_part] }
+                      action: { type: string, enum: [change, remove, keep, add_back] }
+                      object: { type: [string, "null"], maxLength: 300 }
+                      value: { type: [string, "null"], maxLength: 60 }
+      responses:
+        "202": { description: "Conversation với tin image generating, sourcePhotoId của ảnh gốc và baseImagePhotoId của ảnh vừa vẽ. Theo dõi như /retexture." }
+        "400": { description: Chỉ dẫn không hợp lệ hoặc không còn khớp ảnh và thẻ xác nhận }
+        "403": { description: Chỉ dành cho thợ }
+        "409": { description: Hội thoại đã chốt hoặc chưa xác nhận danh sách }
   /v1/assistant/conversations/{id}/finalize:
     post: { summary: "C5 (thợ): chốt gửi khách (khách xem được, không chat tiếp)", parameters: [{ name: id, in: path, required: true, schema: { type: string } }], responses: { "200": { description: Conversation } } }
   /v1/chats:

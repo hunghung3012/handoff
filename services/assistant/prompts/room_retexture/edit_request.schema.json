@@ -1,0 +1,25 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "scope": {"type": "string", "enum": ["in", "out"]},
+    "reason": {"type": "string"},
+    "changes": {
+      "type": "array",
+      "maxItems": 6,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "target": {"type": "string", "enum": ["floor", "wall", "ceiling", "furniture", "lighting", "other_room_part"]},
+          "action": {"type": "string", "enum": ["change", "remove", "keep", "add_back"]},
+          "object": {"type": ["string", "null"]},
+          "value": {"type": ["string", "null"], "maxLength": 60}
+        },
+        "required": ["target", "action", "object", "value"]
+      }
+    },
+    "summary_vi": {"type": "string"}
+  },
+  "required": ["scope", "reason", "changes", "summary_vi"]
+}

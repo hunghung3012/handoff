@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import base64
 from typing import Literal
 
 from pydantic import BaseModel, Field
@@ -112,11 +113,90 @@ class ChatResponse(BaseModel):
     tool_calls: int = 0
 
 
+class ImageData(BaseModel):
+    """C5 [2]: ảnh phòng hoặc mẫu vật liệu do gateway gửi trực tiếp."""
+
+    data_b64: str
+    mime: Literal["image/jpeg", "image/png", "image/webp"]
+
+    def decoded(self) -> bytes:
+        """C5 [3]: kiểm tra dữ liệu trước cả bước đọc và chỉnh ảnh."""
+        data = base64.b64decode(self.data_b64, validate=True)
+        if not data:
+            raise ValueError("Ảnh rỗng")
+        return data
+
+
+class ImageSurface(BaseModel):
+    """C5 [2]: vật liệu đã chọn cho một bề mặt."""
+
+    surface: Surface
+    material_name: str
+    description: str = ""
+    swatch: ImageData | None = None
+
+
+class FurnitureOptions(BaseModel):
+    """C5 [2]: cách xử lý đồ đạc trong ảnh phòng."""
+
+    mode: Literal["keep_all", "keep_some", "remove_all"] = "keep_all"
+    keep: list[str] = []
+
+
+class RoomInspectRequest(BaseModel):
+    """C5 [3]: ảnh do gateway lấy từ dự án."""
+
+    room_photo: ImageData
+
+
+class RoomInspection(BaseModel, extra="forbid", strict=True):
+    """C5 [3]: dữ liệu quan sát từ ảnh gốc, dùng lại khi kiểm tuỳ chọn."""
+
+    is_room: bool
+    room_kind: str | None = None
+    furniture: list[str] = Field(max_length=12)
+    visible_surfaces: list[Surface]
+
+
+class ImageChange(BaseModel, extra="forbid", strict=True):
+    """C5 [2]: cấu trúc chỉ dẫn chỉnh ảnh dành cho bước [3b]."""
+
+    target: Literal["floor", "wall", "ceiling", "furniture", "lighting", "other_room_part"]
+    action: Literal["change", "remove", "keep", "add_back"]
+    object: str | None = None
+    value: str | None = Field(default=None, max_length=60)
+
+
+class EditRequest(BaseModel):
+    """C5 [3b]: câu gõ chỉ được gửi cho bộ phân loại."""
+
+    text: str
+    inspect: RoomInspection
+    history: list[Turn] = []
+
+
+class EditDecision(BaseModel, extra="forbid", strict=True):
+    """C5 [3b]: chỉ dẫn có cấu trúc để thợ xác nhận."""
+
+    scope: Literal["in", "out"]
+    reason: str
+    changes: list[ImageChange] = Field(max_length=6)
+    summary_vi: str
+
+
 class ImageRequest(BaseModel):
+    """C5 [2]: giữ tương thích với yêu cầu tạo ảnh giữ chỗ."""
+
     context: ProjectContext
     proposal: list[ProposalItem]
     #: tên vật liệu để vẽ lên ảnh minh hoạ (gateway tra từ catalog)
     material_names: dict[str, str] = {}
+    room_photo: ImageData | None = None
+    inspect: RoomInspection | None = None
+    surfaces: list[ImageSurface] = []
+    furniture: FurnitureOptions = Field(default_factory=FurnitureOptions)
+    base_image: ImageData | None = None
+    changes: list[ImageChange] = Field(default_factory=list, max_length=6)
 
 
 class ImageResponse(BaseModel):
@@ -125,3 +205,4 @@ class ImageResponse(BaseModel):
     generator: str
     placeholder: bool
     caption: str
+    prompt_version: str | None = None

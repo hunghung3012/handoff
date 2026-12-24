@@ -14,7 +14,7 @@ export const PREVIEW_TRANSITIONS: Transitions<PreviewStatus> = {
 };
 
 /** Ảnh nguồn được dùng để xem trước: ảnh chụp phòng (không lấy ảnh preview khác). */
-const SOURCE_KINDS: PhotoKind[] = ['measure', 'survey', 'progress', 'handover'];
+export const SOURCE_KINDS: PhotoKind[] = ['measure', 'survey', 'progress', 'handover'];
 
 /** Đường dẫn ảnh mẫu trên gateway (public: ảnh mẫu tổng hợp, không thuộc dự án nào). */
 export const textureImagePath = (id: string) => `/v1/retexture/textures/${encodeURIComponent(id)}/image`;

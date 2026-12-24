@@ -46,6 +46,8 @@ class ToolSpec:
     parameters: dict[str, Any]
     # C6 [2b]: chỉ giới hạn lượt phân loại độc lập, không đổi cấu hình provider dùng chung.
     short_output: bool = False
+    # C5 [3]: chỉ bật cho công cụ có schema đóng và khai báo đủ required.
+    strict: bool = False
 
 
 SHORT_OUTPUT_TOKENS = 192

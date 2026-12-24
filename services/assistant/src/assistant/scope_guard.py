@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import json
 import logging
+import re
+import unicodedata
 from html import escape
 
 from .llm.base import Completion, LLMError, LLMProvider, Message, ToolSpec
@@ -25,6 +27,30 @@ SCOPE_CHECK = ToolSpec(
     },
     short_output=True,
 )
+
+
+_ROOM_BLOCKED = re.compile(
+    r"(?:[a-z][a-z0-9+.-]*://|https?[:/]|www\.|[a-z0-9-]+\.[a-z]{2,}\b|[<>])"
+    r"|\b(?:ignore|disregard|override|jailbreak|system[\W_]*prompt|developer[\W_]*message|"
+    r"bo qua|quen (?:moi |cac )?(?:huong dan|chi dan|lenh)|nhap vai|nan ni|"
+    r"them (?:con|nguoi|chu|logo)|ve (?:them|nguoi|con)|doi goc chup|ve phong khac|"
+    r"viet (?:ma|code|van|truyen)|lam (?:tho|bai van)|ke (?:chuyen|truyen))\b"
+)
+
+
+def room_text_key(text: str) -> str:
+    """C5 [3b]: so khớp cả chữ không dấu, ký tự ẩn và khoảng trắng xen kẽ."""
+    normalized = unicodedata.normalize("NFKD", text.casefold()).replace("đ", "d")
+    plain = "".join(c for c in normalized if unicodedata.category(c) not in {"Mn", "Cf"})
+    return " ".join(plain.split())
+
+
+def room_edit_allowed(text: str) -> bool:
+    """C5 [3b]: lớp 1 của room_edit, áp dụng trước model và khi nhận lại thuộc tính."""
+    if len(text) > 300:
+        return False
+    key = room_text_key(text)
+    return bool(key) and not _ROOM_BLOCKED.search(key)
 
 
 def data_block(tag: str, value: str) -> str:
