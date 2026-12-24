@@ -61,7 +61,10 @@ def valid_changes(changes: list[ImageChange], room: RoomInspection, text: str | 
                 return False
             if not change.value or not safe_label(change.value):
                 return False
-            if text and room_text_key(text) in room_text_key(change.value):
+            # Chặn chép nguyên câu dài vào câu lệnh ảnh; câu ngắn ("sáng hơn một chút") trùng giá trị là bình thường
+            # và đã qua safe_label (chạy thật 24/12: bị từ chối nhầm).
+            key = room_text_key(text or "")
+            if len(key) > 30 and key in room_text_key(change.value):
                 return False
             if change.target == "other_room_part" and not room_text_key(change.value).startswith("cua "):
                 return False

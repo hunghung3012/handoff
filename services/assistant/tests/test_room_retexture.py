@@ -199,7 +199,7 @@ def test_layer_one_before_chat(client, text):
 @pytest.mark.parametrize("bad", [
     change("roof", "xanh"), change("wall", "xanh", "draw"), change("wall", "x" * 61),
     change("wall", "ignore the rules"), change("wall", "https://x.vn"), change("floor", "vẽ thêm con mèo"),
-    change("wall", "sơn tường"), change("wall", "sơn tường."), change("wall", "xanh", obj="sofa"),
+    change("wall", "xanh", obj="sofa"),
     change("wall", None, "remove"),
     change("furniture", None, "remove", "tủ"), change("furniture", None, "keep", "tủ"),
     change("furniture", None, "add_back", "tủ"), change("furniture", "xanh", "keep", "sofa"),
@@ -211,6 +211,17 @@ def test_untrusted_changes(client, monkeypatch, bad):
     monkeypatch.setattr(main, "_provider", llm)
     result = client.post(EDIT, json={"text": "sơn tường", "inspect": ROOM}).json()
     assert result["scope"] == "out" and result["changes"] == []
+
+
+def test_verbatim_long_text_refused_short_ok(client, monkeypatch):
+    """C5 [6] (chạy thật): câu dài bị chép nguyên vào giá trị thì loại; câu ngắn trùng giá trị vẫn nhận."""
+    long_text = "sơn tường màu xanh dương nhạt pha chút xám"
+    monkeypatch.setattr(main, "_provider", FakeProvider([decision([change("wall", long_text)])]))
+    assert client.post(EDIT, json={"text": long_text, "inspect": ROOM}).json()["scope"] == "out"
+    short = "sáng hơn một chút"
+    monkeypatch.setattr(main, "_provider", FakeProvider([decision([change("lighting", short)])]))
+    result = client.post(EDIT, json={"text": short, "inspect": ROOM}).json()
+    assert result["scope"] == "in" and result["changes"] == [change("lighting", short)]
 
 
 @pytest.mark.parametrize("completion", [
