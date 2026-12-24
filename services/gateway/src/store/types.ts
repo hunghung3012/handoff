@@ -307,7 +307,51 @@ export interface PaymentPlanItem {
   retention?: boolean;
 }
 
+/** F1 [6]: gợi ý trong điều khoản, tách khỏi lịch thi công đã lưu. */
+export interface ScheduleOptions {
+  workers: number;
+  workSunday: boolean;
+  order?: string[];
+  days?: Record<string, number>;
+  workersByRef?: Record<string, number>;
+  freeTasks: { id: string; name: string; kind: 'work' | 'wait'; days: number }[];
+}
+
+/** F1 [6]: không sao chép % hoặc tình trạng vào lịch. */
+export interface ScheduleTask {
+  id: string;
+  scheduleId: string;
+  ref: string;
+  kind: 'line' | 'free' | 'change_order';
+  lineIndex?: number;
+  changeOrderId?: string;
+  name: string;
+  start: string;
+  end: string;
+  workers: number;
+  laborCong?: string;
+  basis: 'norm' | 'default' | 'manual';
+  dayKind: 'work' | 'wait';
+  doneAt?: string;
+  sort: number;
+  createdAt: string;
+}
+
+/** F1 [6]: mỗi dự án có tối đa một lịch. */
+export interface Schedule {
+  id: string;
+  projectId: string;
+  quoteId: string;
+  workSunday: boolean;
+  workers: number;
+  createdBy: string;
+  createdAt: string;
+  revision: number;
+  tasks: ScheduleTask[];
+}
+
 export interface QuoteTerms {
+  schedule?: ScheduleOptions;
   paymentPlan: PaymentPlanItem[];
   warrantyMonths: number;
   validDays: number;

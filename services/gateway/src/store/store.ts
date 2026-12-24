@@ -28,6 +28,7 @@ import type {
   BankTxMatch,
   Review,
   SavedShop,
+  Schedule,
   TransferRequest,
   WarrantyClaim,
 } from './types.js';
@@ -109,6 +110,12 @@ export interface Store {
   quotes: ProjectScoped<Quote> & StatusGuard<Quote>;
   milestones: ProjectScoped<Milestone> & StatusGuard<Milestone>;
   progressUpdates: ProjectScoped<ProgressUpdate>;
+  /** F1 [6]: đọc có khoá trong transaction trước khi sửa. Ghi nguyên thay đổi một lần. */
+  schedules: {
+    get(projectId: string, lock?: boolean): Promise<Schedule | undefined>;
+    locateTask(id: string): Promise<{ projectId: string; revision: number } | undefined>;
+    save(next: Schedule, previous?: Schedule): Promise<void>;
+  };
   changeOrders: ProjectScoped<ChangeOrder> & StatusGuard<ChangeOrder> & {
     /** G4 [2]: chỉ ghi nếu vẫn là nháp, tránh hai lần Xuất cùng tạo đợt thu. */
     updateDraft(id: string, patch: Partial<Omit<ChangeOrder, 'id' | 'projectId' | 'kind' | 'createdAt'>>): Promise<ChangeOrder>;

@@ -17,8 +17,15 @@ Ký hiệu dùng trong toàn bộ docs:
 ## Ví dụ định mức (CWICR, đối chiếu văn bản gốc trước khi dùng)
 AK.51240 lát nền, cho 1 m²: gạch 1,01 m²; vữa lót 0,025 m³; xi măng 0,8 kg; xi măng trắng 0,16 kg; VL khác 0,5%; nhân công 0,17 công; máy cắt 0,03 ca.
 
+## Lịch thi công (F1, OCE)
+
+Tham khảo OpenConstructionERP tại `b3cb6a9f`. Từ `GanttChart.tsx` học cách biểu diễn thanh
+tính cả ngày cuối, kéo thân và hai mép. Từ `schedule/service.py` học cách chia công theo
+số thợ, bỏ qua ngày nghỉ và xem trước khi lưu. `daily-diary` gợi ý nhật ký và ảnh theo ngày.
+Handoff tự triển khai trình tự sửa nhà, cộng phần ngày cùng bước và dời các việc nối sau.
+
 ## Không áp vào
 - LLM đoán đơn giá; key AI ở client; tiền `double`; tính tổng ở client (App cũ).
-- ERP 194 module, BIM/IFC, Gantt, kế toán (OCE).
+- ERP 194 module, BIM/IFC, kế toán (OCE).
 - Khái toán theo m² sàn cả nhà, dữ liệu giả (CAC2).
 - Cào giá sàn TMĐT.

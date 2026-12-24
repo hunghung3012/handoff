@@ -831,6 +831,45 @@ export const MIGRATIONS: { name: string; up: (s: string) => string }[] = [
       ALTER TABLE ${s}.projects ADD COLUMN handover_on_behalf jsonb;
     `,
   },
+  {
+    /** F1 [6]: ngày tính cả hai đầu, % đọc từ dự án. */
+    name: '0036_schedules',
+    up: (s) => `
+      CREATE TABLE ${s}.schedules (
+        id uuid PRIMARY KEY,
+        project_id uuid NOT NULL UNIQUE REFERENCES ${s}.projects(id) ON DELETE CASCADE,
+        quote_id uuid NOT NULL REFERENCES ${s}.quotes(id),
+        work_sunday boolean NOT NULL,
+        workers int NOT NULL CHECK (workers BETWEEN 1 AND 100),
+        created_by text NOT NULL,
+        created_at timestamptz NOT NULL DEFAULT now(),
+        revision int NOT NULL DEFAULT 1
+      );
+      CREATE TABLE ${s}.schedule_tasks (
+        id uuid PRIMARY KEY,
+        schedule_id uuid NOT NULL REFERENCES ${s}.schedules(id) ON DELETE CASCADE,
+        ref text NOT NULL,
+        kind text NOT NULL CHECK (kind IN ('line','free','change_order')),
+        line_index int CHECK (line_index >= 0),
+        change_order_id uuid REFERENCES ${s}.change_orders(id),
+        name text NOT NULL,
+        start_date date NOT NULL,
+        end_date date NOT NULL CHECK (end_date >= start_date),
+        workers int NOT NULL CHECK (workers BETWEEN 1 AND 100),
+        labor_cong numeric CHECK (labor_cong >= 0),
+        day_kind text NOT NULL CHECK (day_kind IN ('work','wait')),
+        basis text NOT NULL CHECK (basis IN ('norm','default','manual')),
+        done_at timestamptz,
+        sort int NOT NULL,
+        created_at timestamptz NOT NULL DEFAULT now(),
+        CHECK ((kind = 'line') = (line_index IS NOT NULL)),
+        CHECK ((kind = 'change_order') = (change_order_id IS NOT NULL)),
+        UNIQUE (schedule_id, ref),
+        UNIQUE (schedule_id, line_index),
+        UNIQUE (schedule_id, change_order_id)
+      );
+    `,
+  },
 ];
 
 /** Tạo schema nếu chưa có rồi chạy các migration chưa chạy, mỗi cái trong 1 transaction. */

@@ -33,6 +33,8 @@ import type {
   BankTransaction,
   Review,
   SavedShop,
+  Schedule,
+  ScheduleTask,
   TransferRequest,
   WarrantyClaim,
 } from './types.js';
@@ -132,6 +134,8 @@ export function createMemoryStore(file?: string): Store {
     return { ...t, listByProject: async (pid: string) => t.all().filter((r) => r.projectId === pid) };
   };
   const changeOrders = scoped<ChangeOrder>('changeOrders');
+  const schedules = (db.schedules ??= new Map()) as Map<string, Omit<Schedule, 'tasks'>>;
+  const scheduleTasks = (db.scheduleTasks ??= new Map()) as Map<string, ScheduleTask>;
   /** F1 [3]: không await giữa lúc đọc trạng thái và ghi vào Map. */
   function guard<T extends Row & { status: string }>(name: string): StatusGuard<T> {
     const rows = table<T>(db, name, save);
@@ -235,6 +239,37 @@ export function createMemoryStore(file?: string): Store {
     quotes: { ...scoped<Quote>('quotes'), ...guard<Quote>('quotes') },
     milestones: { ...scoped<Milestone>('milestones'), ...guard<Milestone>('milestones') },
     progressUpdates: scoped<ProgressUpdate>('progressUpdates'),
+    /** F1 [6]: so phiên bản và ghi đồng bộ, không để lọt lịch dở giữa các lần await. */
+    schedules: {
+      async get(projectId) {
+        const row = [...schedules.values()].find((s) => s.projectId === projectId);
+        if (!row) return undefined;
+        const tasks = [...scheduleTasks.values()].filter((t) => t.scheduleId === row.id).sort((a, b) => a.sort - b.sort);
+        return structuredClone({ ...row, tasks });
+      },
+      async locateTask(id) {
+        const task = scheduleTasks.get(id);
+        const schedule = task && schedules.get(task.scheduleId);
+        return schedule && { projectId: schedule.projectId, revision: schedule.revision };
+      },
+      async save(next, previous) {
+        const current = [...schedules.values()].find((s) => s.projectId === next.projectId);
+        if (current?.revision !== previous?.revision) throw new AppError('CONFLICT', 'Lịch đã thay đổi, hãy tải lại');
+        const { tasks, ...row } = structuredClone(next);
+        schedules.set(row.id, row);
+        for (const t of previous?.tasks ?? []) scheduleTasks.delete(t.id);
+        for (const t of tasks) scheduleTasks.set(t.id, t);
+        try {
+          save();
+        } catch (error) {
+          schedules.delete(row.id);
+          if (current) schedules.set(current.id, current);
+          for (const t of tasks) scheduleTasks.delete(t.id);
+          for (const t of previous?.tasks ?? []) scheduleTasks.set(t.id, t);
+          throw error;
+        }
+      },
+    },
     changeOrders: {
       ...changeOrders,
       ...guard<ChangeOrder>('changeOrders'),

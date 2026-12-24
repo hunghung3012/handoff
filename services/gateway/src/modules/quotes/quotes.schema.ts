@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { OnBehalfInput } from '../../shared/on-behalf.js';
 import type { QuoteTerms } from '../../store/types.js';
+import { ScheduleTerms } from '../schedule/schedule.schema.js';
 
 /** C2 [2.3]: thợ đã xem và đồng ý gửi các đơn giá ước tính. */
 export const SendQuoteBody = z.object({ acknowledgeEstimated: z.boolean().optional() });
@@ -29,6 +30,8 @@ const IsoDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Ngày dạng YYYY-MM-DD
 
 /** Điều khoản báo giá (không kèm kiểm chéo, để dùng .partial() khi sửa từng phần). */
 const TermsFields = z.object({
+  // F1 [6]: không thêm mặc định vào báo giá cũ. PATCH thiếu schedule giữ nguyên.
+  schedule: ScheduleTerms.optional(),
   paymentPlan: PaymentPlan,
   warrantyMonths: z.number().int().min(0).max(120),
   validDays: z.number().int().min(1).max(180),

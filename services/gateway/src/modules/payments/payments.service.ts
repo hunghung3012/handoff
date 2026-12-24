@@ -201,13 +201,17 @@ export function paymentsService(deps: Deps) {
     async getProgress(user: AuthUser, projectId: string) {
       const p = await projectForUser(store, user, projectId);
       const q = await approvedQuote(p);
+      // F1 [6]: ảnh vẫn nằm trong nhật ký khi việc bị xoá, bỏ liên kết lúc đọc.
+      const history = await store.progressUpdates.listByProject(p.id);
+      const schedule = history.some((u) => u.photoTags?.some((t) => t.taskId)) ? await store.schedules.get(p.id) : undefined;
+      const taskIds = new Set(schedule?.tasks.map((t) => t.id));
       const cur = new Map((p.progress?.lines ?? []).map((l) => [l.index, l.percent]));
       return {
         overallPct: p.progress?.overallPct ?? '0.00',
         updatedAt: p.progress?.updatedAt ?? null,
         lines: q.lines.map((l, index) => ({ index, ...l, percent: cur.get(index) ?? 0 })),
         history: await Promise.all(
-          (await store.progressUpdates.listByProject(p.id))
+          history
             .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
             .map(async ({ photoTags = [], ...u }) => {
               const photos = await photosService(deps).views(u.photoIds ?? []);
@@ -220,7 +224,7 @@ export function paymentsService(deps: Deps) {
                   return {
                     ...photo,
                     lineIndex: tag?.lineIndex ?? null,
-                    taskId: tag?.taskId ?? null,
+                    taskId: tag?.taskId && taskIds.has(tag.taskId) ? tag.taskId : null,
                     stage: tag?.stage ?? null,
                   };
                 }),
@@ -238,7 +242,11 @@ export function paymentsService(deps: Deps) {
         throw new AppError('CONFLICT', `Dự án đang '${p.status}', không cập nhật tiến độ`);
       }
       const q = await approvedQuote(p);
-      for (const { lineIndex } of body.photoTags) {
+      const schedule = body.photoTags.some((t) => t.taskId) ? await store.schedules.get(p.id) : undefined;
+      for (const { lineIndex, taskId } of body.photoTags) {
+        if (taskId && !schedule?.tasks.some((t) => t.id === taskId && t.kind !== 'line')) {
+          throw new AppError('VALIDATION_ERROR', 'Ảnh cần việc tự thêm hoặc phát sinh trong lịch dự án');
+        }
         if (lineIndex !== undefined && lineIndex >= q.lines.length) {
           throw new AppError('VALIDATION_ERROR', `Không có hạng mục số ${lineIndex}`);
         }

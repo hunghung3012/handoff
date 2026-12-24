@@ -4,8 +4,10 @@ import { requireUser } from '../../shared/auth.js';
 import { evidenceViews } from '../../shared/on-behalf.js';
 import { CreateProjectBody, UpdateProjectBody } from './projects.schema.js';
 import { projectsService } from './projects.service.js';
+import { scheduleRoutes } from '../schedule/schedule.routes.js';
 
 export async function projectsRoutes(app: FastifyInstance, deps: Deps) {
+  await app.register(scheduleRoutes, deps);
   const svc = projectsService(deps);
   const evidence = evidenceViews(deps);
 

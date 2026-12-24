@@ -84,6 +84,7 @@ components:
             approvedAt: { type: string, format: date-time }
             approvedBy: { type: string }
             snapshotHash: { type: string, description: "Không bao gồm onBehalf" }
+            terms: { $ref: '#/components/schemas/QuoteTerms' }
     ProgressLine:
       type: object
       required: [index, percent]
@@ -127,7 +128,7 @@ components:
                     url: { type: string, description: "URL ký 1 giờ" }
                     expiresAt: { type: [string, "null"], format: date-time }
                     lineIndex: { type: [integer, "null"], minimum: 0 }
-                    taskId: { type: "null" }
+                    taskId: { type: [string, "null"], description: "ID việc tự thêm hoặc phát sinh. Null nếu ảnh chung, theo dòng hoặc việc đã xoá." }
                     stage: { enum: [before, during, after, null] }
     Money3:
       type: object
@@ -445,9 +446,138 @@ components:
         confirmedBy: { type: string }
         confirmedAt: { type: string, format: date-time }
         createdAt: { type: string, format: date-time }
+    ScheduleWorkers: { type: integer, minimum: 1, maximum: 100 }
+    ScheduleDays: { type: integer, minimum: 1, maximum: 3650 }
+    ScheduleRef:
+      type: string
+      description: "line:<index> từ 0 hoặc free:<id>"
+      pattern: '^(line:(0|[1-9][0-9]*)|free:\S.*)$'
+      maxLength: 133
+    ScheduleOptions:
+      type: object
+      required: [workers, workSunday]
+      properties:
+        workers: { $ref: '#/components/schemas/ScheduleWorkers' }
+        workSunday: { type: boolean }
+        order:
+          type: array
+          uniqueItems: true
+          maxItems: 200
+          items: { $ref: '#/components/schemas/ScheduleRef' }
+        days:
+          type: object
+          maxProperties: 200
+          propertyNames: { $ref: '#/components/schemas/ScheduleRef' }
+          additionalProperties: { $ref: '#/components/schemas/ScheduleDays' }
+        workersByRef:
+          type: object
+          maxProperties: 200
+          propertyNames: { $ref: '#/components/schemas/ScheduleRef' }
+          additionalProperties: { $ref: '#/components/schemas/ScheduleWorkers' }
+        freeTasks:
+          type: array
+          maxItems: 50
+          default: []
+          items:
+            type: object
+            required: [id, name, days, kind]
+            properties:
+              id: { type: string, minLength: 1, maxLength: 128 }
+              name: { type: string, minLength: 1, maxLength: 300 }
+              days: { $ref: '#/components/schemas/ScheduleDays' }
+              kind: { enum: [work, wait] }
+    TaskDates:
+      type: object
+      description: "Tính cả ngày cuối. start không sau end."
+      required: [start, end, workers]
+      properties:
+        start: { type: string, format: date }
+        end: { type: string, format: date }
+        workers: { $ref: '#/components/schemas/ScheduleWorkers' }
+    DraftTask:
+      allOf:
+        - $ref: '#/components/schemas/TaskDates'
+        - type: object
+          required: [ref]
+          properties:
+            ref: { $ref: '#/components/schemas/ScheduleRef' }
+            name: { type: string, minLength: 1, maxLength: 300 }
+            kind: { enum: [work, wait] }
+          if: { properties: { ref: { pattern: '^free:' } } }
+          then: { required: [name, kind] }
+    SchedulePreview:
+      type: object
+      required: [tasks, endDate, removedRefs, addedRefs]
+      properties:
+        endDate: { type: string, format: date }
+        removedRefs: { type: array, items: { type: string }, description: "Ref thừa đã bỏ khỏi order, days hoặc workersByRef." }
+        addedRefs: { type: array, items: { type: string }, description: "Ref thiếu nối vào cuối order thợ đã gửi." }
+        tasks:
+          type: array
+          items:
+            allOf:
+              - $ref: '#/components/schemas/DraftTask'
+              - type: object
+                required: [name, kind, workDays, laborCong, basis]
+                properties:
+                  workDays: { type: integer, minimum: 1 }
+                  laborCong: { type: [string, "null"] }
+                  basis: { enum: [norm, default, manual] }
+    ScheduleTask:
+      allOf:
+        - $ref: '#/components/schemas/TaskDates'
+        - type: object
+          required: [id, scheduleId, ref, kind, name, dayKind, basis, sort, percent, done, status, createdAt]
+          properties:
+            id: { type: string, format: uuid }
+            scheduleId: { type: string, format: uuid }
+            ref: { type: string, description: "line:<index>, free:<id> hoặc change_order:<id>" }
+            kind: { enum: [line, free, change_order] }
+            name: { type: string }
+            lineIndex: { type: integer, minimum: 0 }
+            changeOrderId: { type: string }
+            dayKind: { enum: [work, wait] }
+            basis: { enum: [norm, default, manual] }
+            laborCong: { type: string }
+            sort: { type: integer }
+            percent: { type: number, minimum: 0, maximum: 100 }
+            done: { type: boolean }
+            doneAt: { type: string, format: date-time }
+            createdAt: { type: string, format: date-time }
+            status: { enum: [done, late, doing, todo], description: "Xét lần lượt theo % hoặc đánh dấu xong, ngày kết thúc, ngày bắt đầu và ngày hiện tại ở Asia/Ho_Chi_Minh." }
+    ScheduleView:
+      type: object
+      required: [schedule]
+      properties:
+        schedule:
+          type: [object, "null"]
+          required: [id, projectId, quoteId, workers, workSunday, revision, createdAt, createdBy, tasks]
+          properties:
+            id: { type: string }
+            projectId: { type: string }
+            quoteId: { type: string }
+            workers: { $ref: '#/components/schemas/ScheduleWorkers' }
+            workSunday: { type: boolean }
+            revision: { type: integer, minimum: 1 }
+            createdAt: { type: string, format: date-time }
+            createdBy: { type: string }
+            tasks: { type: array, maxItems: 200, items: { $ref: '#/components/schemas/ScheduleTask' } }
+        unscheduledChangeOrders:
+          type: array
+          description: "Khi có lịch, danh sách phát sinh tăng đã duyệt chưa gắn thanh."
+          items:
+            type: object
+            required: [id, seq, reason, deltaVnd]
+            properties:
+              id: { type: string }
+              seq: { type: integer }
+              title: { type: string }
+              reason: { type: string }
+              deltaVnd: { type: integer, minimum: 1 }
     QuoteTerms:
       type: object
       properties:
+        schedule: { $ref: '#/components/schemas/ScheduleOptions' }
         paymentPlan:
           type: array
           description: Tổng percent = 100
@@ -969,6 +1099,16 @@ paths:
             application/json: { schema: { $ref: '#/components/schemas/Quote' } }
     patch:
       summary: "Sửa nháp (priceTier, terms, estimateId). Không phải draft → 409 INVALID_TRANSITION"
+      description: "Không gửi terms.schedule thì giữ cấu hình cũ. Không tự thêm schedule vào báo giá cũ."
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                estimateId: { type: string }
+                priceTier: { enum: [min, median, max] }
+                terms: { $ref: '#/components/schemas/QuoteTerms' }
       responses: { "200": { description: Quote } }
   /v1/quotes/{id}/send:
     post:
@@ -1028,6 +1168,136 @@ paths:
     post: { summary: "E5: khách yêu cầu sửa (note)", parameters: [{ name: id, in: path, required: true, schema: { type: string } }], responses: { "200": { description: Quote } } }
   /v1/quotes/{id}/verify:
     get: { summary: "Kiểm tra bản đã duyệt còn nguyên (hash khớp)", parameters: [{ name: id, in: path, required: true, schema: { type: string } }], responses: { "200": { description: "{ snapshotHash, intact }" } } }
+  /v1/quotes/{id}/schedule-preview:
+    parameters: [{ name: id, in: path, required: true, schema: { type: string } }]
+    post:
+      summary: "F1 [6] Thợ chủ xem thử lịch báo giá draft hoặc approved, không ghi."
+      description: "Tối đa 200 việc. Nếu có order, bỏ ref thừa và nối ref mới. Nếu thiếu order, estimator xếp theo trình tự thi công."
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: '#/components/schemas/ScheduleOptions'
+                - type: object
+                  required: [startDate]
+                  properties:
+                    startDate: { type: string, format: date }
+      responses:
+        "200":
+          description: "Bản nháp theo thứ tự thực hiện"
+          content:
+            application/json: { schema: { $ref: '#/components/schemas/SchedulePreview' } }
+        "400": { description: "Dữ liệu không hợp lệ" }
+        "403": { description: "Chỉ thợ" }
+        "404": { description: "Không tìm thấy hoặc không phải chủ" }
+        "409": { description: "Không phải bản nháp hoặc đã duyệt" }
+  /v1/projects/{id}/schedule:
+    parameters: [{ name: id, in: path, required: true, schema: { type: string } }]
+    get:
+      summary: "F1 [6] Thợ chủ và khách đã liên kết đọc lịch, chưa có trả schedule null."
+      responses:
+        "200":
+          description: "Lịch hiện tại và phát sinh chưa xếp"
+          content:
+            application/json: { schema: { $ref: '#/components/schemas/ScheduleView' } }
+        "404": { description: "Không thấy dự án" }
+    post:
+      summary: "F1 [6] Thợ chủ lưu lịch từ báo giá đã ký."
+      description: "Chỉ ghi lịch ở contracted, in_progress hoặc acceptance. Mỗi dòng đúng một thanh, tối đa 50 việc tự thêm. Gateway lấy laborCong và basis từ estimator."
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [workers, workSunday, tasks]
+              properties:
+                workers: { $ref: '#/components/schemas/ScheduleWorkers' }
+                workSunday: { type: boolean }
+                quoteId: { type: string }
+                tasks: { type: array, minItems: 1, maxItems: 200, items: { $ref: '#/components/schemas/DraftTask' } }
+      responses:
+        "201":
+          description: "Lịch đã tạo"
+          content:
+            application/json: { schema: { $ref: '#/components/schemas/ScheduleView' } }
+        "400": { description: "Dòng thiếu, thừa, trùng hoặc dữ liệu sai" }
+        "403": { description: "Chỉ thợ" }
+        "404": { description: "Không thấy dự án" }
+        "409": { description: "Đã có lịch, sai hợp đồng hoặc trạng thái dự án" }
+  /v1/projects/{id}/schedule/tasks:
+    parameters: [{ name: id, in: path, required: true, schema: { type: string } }]
+    post:
+      summary: "F1 [6] Thợ chủ thêm việc hoặc phát sinh tăng đã duyệt."
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: '#/components/schemas/TaskDates'
+                - oneOf:
+                    - type: object
+                      required: [kind, name]
+                      properties:
+                        kind: { const: free }
+                        name: { type: string, minLength: 1, maxLength: 300 }
+                        dayKind: { enum: [work, wait], default: work }
+                    - type: object
+                      required: [kind, changeOrderId]
+                      properties:
+                        kind: { const: change_order }
+                        changeOrderId: { type: string }
+      responses:
+        "201":
+          description: "Toàn bộ lịch sau khi thêm"
+          content:
+            application/json: { schema: { $ref: '#/components/schemas/ScheduleView' } }
+        "400": { description: "Dữ liệu sai hoặc quá giới hạn" }
+        "403": { description: "Chỉ thợ" }
+        "404": { description: "Không thấy dự án hoặc phát sinh" }
+        "409": { description: "Chưa tạo lịch, trạng thái không cho phép, phát sinh không hợp lệ hoặc đã xếp" }
+  /v1/schedule-tasks/{id}:
+    parameters: [{ name: id, in: path, required: true, schema: { type: string } }]
+    patch:
+      summary: "F1 [6] Thợ chủ sửa thanh, có thể dời cả các việc nối sau trong một giao dịch."
+      description: "Dòng báo giá không đổi name hoặc done. Đổi workers và bỏ end thì tính lại từ công đã lưu nếu có. Chỉ dời theo khi kết thúc trễ hơn."
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              anyOf: [{ required: [start] }, { required: [end] }, { required: [workers] }, { required: [name] }, { required: [done] }]
+              properties:
+                start: { type: string, format: date }
+                end: { type: string, format: date }
+                workers: { $ref: '#/components/schemas/ScheduleWorkers' }
+                name: { type: string, minLength: 1, maxLength: 300 }
+                done: { type: boolean }
+                shiftFollowing: { type: boolean, default: false }
+      responses:
+        "200":
+          description: "Toàn bộ lịch sau khi sửa"
+          content:
+            application/json: { schema: { $ref: '#/components/schemas/ScheduleView' } }
+        "400": { description: "Dữ liệu hoặc thao tác sai" }
+        "403": { description: "Chỉ thợ" }
+        "404": { description: "Không thấy việc" }
+        "409": { description: "Lịch vừa thay đổi hoặc dự án không cho sửa" }
+    delete:
+      summary: "F1 [6] Thợ chủ xoá việc tự thêm, ảnh cũ trở thành ảnh chung."
+      responses:
+        "200":
+          description: "Toàn bộ lịch sau khi xoá"
+          content:
+            application/json: { schema: { $ref: '#/components/schemas/ScheduleView' } }
+        "403": { description: "Chỉ thợ" }
+        "404": { description: "Không thấy việc" }
+        "409": { description: "Không phải việc tự thêm, lịch vừa thay đổi hoặc dự án không cho sửa" }
   /v1/projects/{id}/milestones:
     get:
       summary: "G1: đợt thanh toán (sinh khi khách duyệt báo giá, số tiền do estimator chia). Đọc là mở đợt tới mốc / chuyển quá hạn"
@@ -1285,14 +1555,15 @@ paths:
                 photoTags:
                   type: array
                   maxItems: 10
-                  description: "Mỗi photoId có trong photoIds và có tối đa một nhãn. Bỏ lineIndex cho ảnh chung. Gửi taskId trả 400."
+                  description: "Mỗi photoId có trong photoIds và có tối đa một nhãn. Chọn lineIndex hoặc taskId, bỏ cả hai cho ảnh chung."
                   items:
                     type: object
                     required: [photoId, stage]
+                    not: { required: [lineIndex, taskId] }
                     properties:
                       photoId: { type: string, minLength: 1 }
                       lineIndex: { type: integer, minimum: 0 }
-                      taskId: false
+                      taskId: { type: string, description: "ID việc free hoặc change_order trong lịch cùng dự án. Sai trả 400." }
                       stage: { enum: [before, during, after] }
       responses:
         "200":

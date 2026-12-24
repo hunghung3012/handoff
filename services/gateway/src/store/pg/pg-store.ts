@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { isDeepStrictEqual } from 'node:util';
 import { CamelCasePlugin, Kysely, PostgresDialect, sql, type Transaction } from 'kysely';
 import pg from 'pg';
 import { AppError } from '../../shared/errors.js';
@@ -6,6 +7,7 @@ import { migrateProjectRegion } from '../../shared/region.js';
 import { MARKET_RECENT_MAX, type StatusGuard, type Store } from '../store.js';
 import type { ChangeOrder, ChatAttachment, ChatConversation, ChatMessage, MaterialImportFile, Milestone, Project, Quote, Room } from '../types.js';
 import { migrate } from './migrations.js';
+import type { Schedule, ScheduleTask } from '../types.js';
 
 // bigint (tiền, số nguyên đồng) → number (an toàn tới 9 triệu tỉ đồng).
 pg.types.setTypeParser(20, (v) => Number(v));
@@ -29,6 +31,10 @@ function toDb(def: TableDef, data: Record<string, unknown>) {
   const out: Record<string, unknown> = {};
   for (const [k, v] of Object.entries(data)) {
     if (v === undefined) continue;
+    if (def.table === 'schedule_tasks' && (k === 'start' || k === 'end')) {
+      out[k + 'Date'] = v;
+      continue;
+    }
     out[k] = def.json?.includes(k) && v !== null ? JSON.stringify(v) : v;
   }
   return out;
@@ -40,6 +46,10 @@ function fromDb<T>(def: TableDef, row: Record<string, unknown> | undefined): T |
   const out: Record<string, unknown> = {};
   for (const [k, v] of Object.entries(row)) {
     if (v === null) continue;
+    if (def.table === 'schedule_tasks' && (k === 'startDate' || k === 'endDate')) {
+      out[k.slice(0, -4)] = v;
+      continue;
+    }
     out[k] = def.numbers?.includes(k) ? Number(v) : v;
   }
   return out as T;
@@ -94,6 +104,8 @@ const DEFS = {
   quotes: { table: 'quotes', json: ['lines', 'totals', 'warnings', 'terms', 'onBehalf'] },
   milestones: { table: 'milestones', json: ['trigger', 'proofPhotoIds', 'legacyProofPhotos', 'adjustments', 'onBehalf'], numbers: ['percent'] },
   progressUpdates: { table: 'progress_updates', json: ['changes', 'photoIds', 'photoTags', 'legacyPhotos'] },
+  schedules: { table: 'schedules' },
+  scheduleTasks: { table: 'schedule_tasks' },
   changeOrders: { table: 'change_orders', json: ['lines', 'photoIds', 'legacyPhotos', 'delta', 'warnings', 'deduction', 'onBehalf'] },
   punchItems: { table: 'punch_items' },
   photos: { table: 'photos' },
@@ -291,6 +303,50 @@ function storeOn(db: Db, schema: string, root: Kysely<any>): Store {
     quotes: { ...scoped<Quote>(DEFS.quotes), ...guard<Quote>(DEFS.quotes) },
     milestones: { ...scoped<Milestone>(DEFS.milestones), ...guard<Milestone>(DEFS.milestones) },
     progressUpdates: scoped<any>(DEFS.progressUpdates),
+    /** F1 [6]: khoá lịch trước khi đọc thanh, ghi các thay đổi trên cùng executor. */
+    schedules: {
+      async get(projectId, lock = false) {
+        if (!isUuid(projectId)) return undefined;
+        let query = q().selectFrom('schedules').selectAll().where('projectId', '=', projectId);
+        if (lock) query = query.forUpdate();
+        const row = await query.executeTakeFirst() as Omit<Schedule, 'tasks'> | undefined;
+        if (!row) return undefined;
+        const tasks = await q().selectFrom('schedule_tasks').selectAll()
+          .where('scheduleId', '=', row.id).orderBy('sort').execute();
+        return { ...row, tasks: tasks.map((t) => fromDb<ScheduleTask>(DEFS.scheduleTasks, t)!) };
+      },
+      async locateTask(id) {
+        if (!isUuid(id)) return undefined;
+        const row = await q().selectFrom('schedule_tasks')
+          .innerJoin('schedules', 'schedules.id', 'schedule_tasks.scheduleId')
+          .select(['schedules.projectId', 'schedules.revision']).where('schedule_tasks.id', '=', id).executeTakeFirst();
+        return row;
+      },
+      async save(next, previous) {
+        const { tasks, ...header } = next;
+        const row = previous
+          ? await q().updateTable('schedules').set({ revision: next.revision })
+              .where('id', '=', header.id).where('revision', '=', previous.revision).returning('id').executeTakeFirst()
+          : await q().insertInto('schedules').values(header).onConflict((oc) => oc.column('projectId').doNothing())
+              .returning('id').executeTakeFirst();
+        if (!row) throw new AppError('CONFLICT', 'Lịch đã thay đổi, hãy tải lại');
+        const before = new Map(previous?.tasks.map((t) => [t.id, t]));
+        const added = tasks.filter((t) => !before.has(t.id));
+        if (added.length) {
+          await q().insertInto('schedule_tasks').values(added.map((t) => toDb(DEFS.scheduleTasks, { ...t }))).execute();
+        }
+        for (const task of tasks) {
+          const old = before.get(task.id);
+          before.delete(task.id);
+          if (!old || isDeepStrictEqual(task, old)) continue;
+          const { start, end, name, workers, doneAt } = task;
+          await q().updateTable('schedule_tasks').set({ startDate: start, endDate: end, name, workers, doneAt: doneAt ?? null })
+            .where('scheduleId', '=', header.id).where('id', '=', task.id).executeTakeFirstOrThrow();
+        }
+        if (before.size) await q().deleteFrom('schedule_tasks').where('scheduleId', '=', header.id)
+          .where('id', 'in', [...before.keys()]).execute();
+      },
+    },
     changeOrders: {
       ...scoped<ChangeOrder>(DEFS.changeOrders),
       ...guard<ChangeOrder>(DEFS.changeOrders),

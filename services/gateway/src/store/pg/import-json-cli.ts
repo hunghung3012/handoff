@@ -14,6 +14,8 @@ const ORDER = [
   'estimates',
   'quotes',
   'changeOrders',
+  'schedules',
+  'scheduleTasks',
   'milestones',
   'progressUpdates',
   'punchItems',

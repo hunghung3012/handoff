@@ -7,8 +7,31 @@ import { AppError } from '../shared/errors.js';
  */
 export type AssistantStreamEvent = { type: 'status' | 'thinking' | 'text' | 'pending' | 'blocked'; [k: string]: unknown };
 
+/** F1 [6]: công là chuỗi decimal, chỉ estimator cộng và đổi ra số ngày. */
+export interface PlanInput {
+  start_date: string;
+  workers: number;
+  work_sunday: boolean;
+  lines: { index: number; norm_code: string; labor: Record<string, unknown>[]; days?: number; workers?: number }[];
+  free_tasks: { id: string; name: string; kind: 'work' | 'wait'; days: number }[];
+  order?: string[];
+}
+export interface TaskDates { ref: string; start: string; end: string }
+export interface PlanOutput {
+  tasks: (TaskDates & { work_days: number; labor_cong: string | null; basis: 'norm' | 'default' | 'manual' })[];
+  end_date: string;
+}
+export interface ShiftInput {
+  tasks: (TaskDates & { kind: 'work' | 'wait'; done: boolean; percent: number })[];
+  changed_ref: string;
+  new_end: string;
+  work_sunday: boolean;
+}
+
 /** Gọi service Python nội bộ (ADR-0001). Thêm service mới: thêm 1 hàm ở đây. */
 export interface PythonServices {
+  schedulePlan(body: PlanInput): Promise<PlanOutput>;
+  scheduleShift(body: ShiftInput): Promise<{ tasks: TaskDates[] }>;
   estimatorHealth(): Promise<unknown>;
   visionHealth(): Promise<unknown>;
   quoteCalc(body: unknown): Promise<unknown>;
@@ -220,6 +243,10 @@ export function createPythonServices(config: Config, fetchImpl: typeof fetch = f
     quoteCalc: (body) => call(config.ESTIMATOR_URL, '/quote/calc', { method: 'POST', body: JSON.stringify(body) }),
     geometryAreas: (body) =>
       call(config.ESTIMATOR_URL, '/geometry/areas', { method: 'POST', body: JSON.stringify(body) }),
+    schedulePlan: (body) =>
+      call(config.ESTIMATOR_URL, '/schedule/plan', { method: 'POST', body: JSON.stringify(body) }) as Promise<PlanOutput>,
+    scheduleShift: (body) =>
+      call(config.ESTIMATOR_URL, '/schedule/shift', { method: 'POST', body: JSON.stringify(body) }) as Promise<{ tasks: TaskDates[] }>,
     paymentsSchedule: (body) =>
       call(config.ESTIMATOR_URL, '/payments/schedule', { method: 'POST', body: JSON.stringify(body) }) as Promise<{ amounts_vnd: number[] }>,
     paymentsDeduct: (body) =>

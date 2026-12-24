@@ -31,6 +31,21 @@ Code: `services/gateway/src/modules/projects/projects.transitions.ts`. Ai đổi
 | warranty → closed | thợ đóng dự án (không còn yêu cầu bảo hành đang xử lý) → đợt giữ lại bảo hành đến hạn |
 | surveying, quoted → cancelled | thợ huỷ |
 
+## Lịch thi công (F1 [6])
+
+Thợ chủ dự án tạo và sửa lịch khi `contracted`, `in_progress` hoặc `acceptance`. Khách đã liên kết
+xem lịch đã lưu. Mỗi lần đọc, xét theo thứ tự sau với ngày hiện tại ở `Asia/Ho_Chi_Minh`.
+
+| Tình trạng | Điều kiện |
+|---|---|
+| `done` | Dòng báo giá đạt 100% trong tiến độ dự án, hoặc thợ đánh dấu xong việc tự thêm / phát sinh |
+| `late` | Ngày kết thúc trước hôm nay |
+| `doing` | Tiến độ lớn hơn 0 hoặc đã tới ngày bắt đầu |
+| `todo` | Còn lại |
+
+Không lưu tình trạng hay % riêng trên thanh. Đánh dấu xong, bỏ đánh dấu, tạo hoặc đổi lịch
+đều giữ nguyên trạng thái dự án, % chung và các đợt thanh toán.
+
 ## Báo giá (`quote`)
 | Từ | Sang | Ai |
 |---|---|---|

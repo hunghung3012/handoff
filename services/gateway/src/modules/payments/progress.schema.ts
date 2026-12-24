@@ -8,9 +8,9 @@ export const workDay = new Intl.DateTimeFormat('en-CA', {
 const PhotoTag = z.object({
   photoId: z.string().min(1),
   lineIndex: z.number().int().nonnegative().optional(),
-  taskId: z.undefined({ error: 'Chưa hỗ trợ gắn ảnh theo taskId' }).optional(),
+  taskId: z.string().min(1).optional(),
   stage: z.enum(['before', 'during', 'after']),
-});
+}).refine((t) => t.taskId === undefined || t.lineIndex === undefined, 'Chỉ chọn một việc cho ảnh');
 
 /** F1 [1]: thợ có thể ghi nhật ký độc lập với cập nhật % từng dòng. */
 export const ProgressBody = z.object({
