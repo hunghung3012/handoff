@@ -153,7 +153,7 @@ class _Chat {
     rt.emit({'type': 'assistant.done', 'conversationId': 'c1', 'turnId': messages.last['id']});
   }
 
-  Future<void> open(WidgetTester t, {Size size = const Size(430, 960)}) async {
+  Future<void> open(WidgetTester t, {Size size = const Size(430, 960), bool settle = true}) async {
     await t.binding.setSurfaceSize(size);
     addTearDown(() => t.binding.setSurfaceSize(null));
     final api = await bootWithFakeApi({
@@ -210,7 +210,8 @@ class _Chat {
               ),
       ),
     );
-    await t.pumpAndSettle();
+    // Thẻ đang vẽ có hiệu ứng lấp lánh chạy mãi: không chờ settle.
+    settle ? await t.pumpAndSettle() : await t.pump(const Duration(milliseconds: 500));
   }
 }
 
@@ -289,6 +290,24 @@ void main() {
     await t.pumpAndSettle();
     await _tap(t, find.text('Đổi tuỳ chọn'));
     expect(find.byKey(const Key('pick-p2')), findsOneWidget);
+  });
+
+  testWidgets('C5 [5] mất socket lúc đang vẽ → 15 giây tự lấy lại hội thoại, ảnh hiện, rồi thôi hỏi', (t) async {
+    final c = _Chat()..setup(checked: true);
+    c.append(c.image('generating'));
+    await c.open(t, settle: false);
+    expect(find.text('Đang vẽ lại phòng…'), findsOneWidget);
+    final before = c.reads;
+    // Gateway vẽ xong nhưng sự kiện socket bị mất: không emit.
+    c.stage = 'done';
+    c.messages.last['contents'] = [c.image('done')];
+    await t.pump(const Duration(seconds: 16));
+    await t.pumpAndSettle();
+    expect(c.reads, before + 1);
+    expect(find.text('Đang vẽ lại phòng…'), findsNothing);
+    expect(find.byKey(const Key('compare-slider')), findsOneWidget);
+    await t.pump(const Duration(seconds: 40));
+    expect(c.reads, before + 1, reason: 'hết tin generating thì không hỏi nữa');
   });
 
   testWidgets('C5 [5] phòng chưa có ảnh → tải survey gắn roomId → inspect', (t) async {
