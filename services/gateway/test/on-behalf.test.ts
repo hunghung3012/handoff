@@ -7,6 +7,9 @@ const other = { 'x-dev-user': 'tho2:contractor' };
 const input = { confirmedOn: '2024-02-29', note: 'Khách gọi điện' };
 const evidence = { ...input, confirmedBy: 'tho1', confirmedAt: expect.any(String) };
 
+/** F1 [4]: cả hai phía xem được ảnh thu nhỏ và ảnh gốc. */
+const photoView = (id: string) => ({ id, thumbUrl: expect.any(String), url: expect.any(String), expiresAt: expect.any(String) });
+
 /** F1 [3]: cả hai yêu cầu phải đọc xong cùng trạng thái cũ trước khi được ghi. */
 function waitForBothReads<T>(read: (id: string) => Promise<T>) {
   let release!: () => void;
@@ -86,7 +89,8 @@ describe('F1 [3]: thợ xác nhận thay khách', () => {
   });
 
   it('E5: ghi đúng ai bấm, ngày hệ thống và ngày đồng ý, không đổi snapshot', async () => {
-    const app = await testApp();
+    const store = await testStore();
+    const app = await testApp({ store });
     const { url, pid } = await sentQuote(app);
     await checkRoles(app, url + '/approve');
     for (const onBehalf of [
@@ -105,6 +109,13 @@ describe('F1 [3]: thợ xác nhận thay khách', () => {
     expect(r.statusCode).toBe(200);
     const q = (await app.inject({ url, headers: KHACH })).json();
     expect(q).toMatchObject({ status: 'approved', approvedBy: 'tho1', onBehalf: { ...evidence, photoIds } });
+    expect(q.onBehalf.photos).toEqual(photoIds.map(photoView));
+    expect(r.json().onBehalf.photos).toEqual(photoIds.map(photoView));
+    expect((await store.quotes.get(q.id))!.onBehalf).not.toHaveProperty('photos');
+    for (const path of ['/v1/quotes', `/v1/projects/${pid}/quotes`]) {
+      const list = await app.inject({ url: path, headers: THO });
+      expect(list.json().items[0].onBehalf.photos).toEqual(photoIds.map(photoView));
+    }
     expect(q.approvedAt).toBe(q.onBehalf.confirmedAt);
     expect(q.approvedAt.slice(0, 10)).not.toBe(input.confirmedOn);
     const project = (await app.inject({ url: `/v1/projects/${pid}`, headers: KHACH })).json();
@@ -204,6 +215,8 @@ describe('F1 [3]: thợ xác nhận thay khách', () => {
     const request = await store.transferRequests.get(order.transferRequestId);
     const milestone = (await store.milestones.get(request!.milestoneId!))!;
     expect(milestone).toMatchObject({ status: 'due', changeOrderId: order.id });
+    const result = await app.inject({ url: `/v1/projects/${project.id}/milestones`, headers: THO });
+    expect(result.json().items).toContainEqual(expect.objectContaining({ id: milestone.id, hasTransferRequest: true }));
     const url = `/v1/milestones/${milestone.id}/pay`;
     await checkRoles(app, url);
     const blocked = await post(app, url, THO, { onBehalf: input });
@@ -236,9 +249,11 @@ describe('F1 [3]: thợ xác nhận thay khách', () => {
     expect((await post(app, path + '/approve', THO, payload(handover))).statusCode).toBe(200);
     const orders = (await app.inject({ url: base + '/change-orders', headers: KHACH })).json().items;
     expect(orders[0]).toMatchObject({ status: 'approved', onBehalf: { ...evidence, photoIds: [handover] } });
+    expect(orders[0].onBehalf.photos).toEqual([photoView(handover)]);
     const list = async () => (await app.inject({ url: base + '/milestones', headers: KHACH })).json().items;
     const ms = await list();
     expect(ms).toHaveLength(5);
+    expect(ms[4].hasTransferRequest).toBeUndefined();
     const pay = `/v1/milestones/${ms[0].id}/pay`;
     await checkRoles(app, pay);
     expect((await post(app, `/v1/milestones/${ms[1].id}/pay`, THO, payload(payment))).statusCode).toBe(409);
@@ -246,6 +261,7 @@ describe('F1 [3]: thợ xác nhận thay khách', () => {
     expect((await post(app, pay, THO, payload(payment))).statusCode).toBe(200);
     const paid = (await list())[0];
     expect(paid).toMatchObject({ status: 'confirmed', onBehalf: { ...evidence, photoIds: [payment] } });
+    expect(paid.onBehalf.photos).toEqual([photoView(payment)]);
     expect(paid.paidAt).toBe(paid.confirmedAt);
     expect(paid.confirmedAt).toBe(paid.onBehalf.confirmedAt);
     expect((await post(app, pay, KHACH)).statusCode).toBe(409);
@@ -277,6 +293,7 @@ describe('F1 [3]: thợ xác nhận thay khách', () => {
     expect((await post(app, url, THO, data)).statusCode).toBe(200);
     const p = (await app.inject({ url: base, headers: KHACH })).json();
     expect(p).toMatchObject({ status: 'warranty', handoverOnBehalf: { ...evidence, photoIds } });
+    expect(p.handoverOnBehalf.photos).toEqual(photoIds.map(photoView));
     expect(p.handedOverAt).toBe(p.handoverOnBehalf.confirmedAt);
     expect(p.warrantyUntil > p.handedOverAt).toBe(true);
     expect((await pdfBody(app, base + '/acceptance.pdf')).handover_on_behalf).toEqual({ confirmed_on: input.confirmedOn });

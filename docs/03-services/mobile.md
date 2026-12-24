@@ -108,6 +108,28 @@ chọn hoặc tải ảnh. `PhotoThumbs` mở ảnh gốc khi chạm. Ghi lỗi 
   Thợ và khách xem ngày làm, số thợ, ghi chú, tên việc và nhãn ảnh trong nhật ký. Ảnh cũ thiếu nhãn
   vẫn xem được.
 
+### F1 [4] Thợ xác nhận thay khách
+
+Trong `common/widgets/on_behalf_dialog.dart`, thợ chọn ngày khách đồng ý (mặc định hôm nay theo giờ
+Việt Nam, không chọn tương lai), nhập ghi chú và đính kèm tối đa 10 ảnh nếu cần. Hộp dùng chung
+`PhotoAttachField` và phần dò camera với tab Tiến độ. Phải tải xong hoặc bỏ ảnh lỗi trước khi gửi.
+
+| Màn hình và trạng thái | Nút của thợ | Loại ảnh |
+|---|---|---|
+| Chi tiết báo giá hoặc phát sinh theo hạng mục đang `sent` | Khách đã duyệt | `handover` |
+| Đợt thanh toán `due` hoặc `overdue` | Đã nhận tiền | `payment` |
+| Nghiệm thu `acceptance`, mọi lỗi đã đóng | Khách đã nhận bàn giao | `handover` |
+
+- App gửi `onBehalf` gồm `confirmedOn` (YYYY-MM-DD), `note` và `photoIds` nếu có, qua cùng API với
+  khách. Khách tự thao tác giữ nguyên cách gửi cũ. Đợt có `hasTransferRequest: true` chỉ dẫn thợ
+  sang thẻ thanh toán trong tab Phát sinh để tránh ghi tiền hai nơi.
+- Cả hai phía chạm nhãn **Thợ xác nhận thay, khách đồng ý ngày …** để xem ghi chú và ảnh.
+  Gateway trả ảnh thu nhỏ và ảnh gốc có URL ký 1 giờ trong `onBehalf.photos`, riêng bàn giao
+  trong `handoverOnBehalf.photos`. Ngày trên nhãn là ngày khách đồng ý, tách khỏi mốc hệ thống.
+- Với báo giá `sent`, thợ bấm **Sửa** và xác nhận bản cũ sẽ không còn duyệt được. App gọi
+  `POST /v1/quotes/{id}/revise` rồi mở phần chỉnh sửa bản nháp mới. Nếu trạng thái đã đổi (409),
+  app báo lỗi và tải lại dữ liệu ở màn tương ứng.
+
 ## Xem trước vật liệu (C3)
 `features/previews/`: `PreviewsRepository` (`/v1/retexture/textures`, `/v1/projects/{id}/previews`, `waitDone`),
 `PreviewScreen` mở từ thẻ khu vực ("Xem trước vật liệu", thợ và khách, khi khu vực có ảnh). Chọn 1 ảnh + mẫu cho

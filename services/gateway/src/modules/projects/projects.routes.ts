@@ -1,11 +1,13 @@
 import type { FastifyInstance } from 'fastify';
 import type { Deps } from '../../deps.js';
 import { requireUser } from '../../shared/auth.js';
+import { evidenceViews } from '../../shared/on-behalf.js';
 import { CreateProjectBody, UpdateProjectBody } from './projects.schema.js';
 import { projectsService } from './projects.service.js';
 
 export async function projectsRoutes(app: FastifyInstance, deps: Deps) {
   const svc = projectsService(deps);
+  const evidence = evidenceViews(deps);
 
   app.post('/v1/projects', async (req, reply) => {
     const u = requireUser(req, 'contractor');
@@ -15,7 +17,7 @@ export async function projectsRoutes(app: FastifyInstance, deps: Deps) {
 
   app.get('/v1/projects', async (req) => {
     const u = requireUser(req, 'contractor', 'client');
-    return { items: await svc.list(u) };
+    return { items: await evidence.list(await svc.list(u)) };
   });
 
   app.patch<{ Params: { id: string } }>('/v1/projects/:id', async (req) =>
@@ -24,6 +26,6 @@ export async function projectsRoutes(app: FastifyInstance, deps: Deps) {
 
   app.get<{ Params: { id: string } }>('/v1/projects/:id', async (req) => {
     const u = requireUser(req, 'contractor', 'client');
-    return svc.getForUser(u, req.params.id);
+    return evidence.one(await svc.getForUser(u, req.params.id));
   });
 }

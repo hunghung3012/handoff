@@ -39,6 +39,17 @@ components:
         confirmedAt: { type: string, format: date-time, description: "Thời điểm hệ thống ghi nhận" }
         note: { type: string }
         photoIds: { type: array, items: { type: string } }
+        photos:
+          type: array
+          description: "F1 [4] Ảnh bằng chứng còn tồn tại, URL ký 1 giờ. Chỉ có trong phản hồi."
+          items:
+            type: object
+            required: [id, thumbUrl, url, expiresAt]
+            properties:
+              id: { type: string }
+              thumbUrl: { type: string }
+              url: { type: string }
+              expiresAt: { type: string, format: date-time }
     ConfirmationBody:
       type: object
       properties:
@@ -1020,7 +1031,10 @@ paths:
   /v1/projects/{id}/milestones:
     get:
       summary: "G1: đợt thanh toán (sinh khi khách duyệt báo giá, số tiền do estimator chia). Đọc là mở đợt tới mốc / chuyển quá hạn"
-      description: "Nếu yêu cầu khác chuyển trạng thái trước, gateway đọc lại đợt mới nhất rồi tiếp tục kiểm tra các mốc."
+      description: |
+        Nếu yêu cầu khác chuyển trạng thái trước, gateway đọc lại đợt mới nhất rồi tiếp tục kiểm tra các mốc.
+        F1 [4] Đợt của phát sinh đã có yêu cầu thanh toán G4 trả thêm hasTransferRequest (boolean, true).
+        Thợ ghi tiền ở thẻ thanh toán phát sinh. Khách vẫn có thể báo đã trả.
       parameters: [{ name: id, in: path, required: true, schema: { type: string } }]
       responses: { "200": { description: "{ items: Milestone[] } (seq, name, percent, amountVnd, originalAmountVnd?, adjustments[{ changeOrderId, changeOrderSeq, amountVnd, at }]?, trigger, retention?, status (… | waived), dueAt?, paidAt?, paidNote?, confirmedAt?, onBehalf?)" } }
   /v1/milestones/{id}/pay:

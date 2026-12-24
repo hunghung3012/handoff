@@ -111,9 +111,14 @@ export function paymentsService(deps: Deps) {
     return { appliedVnd: -co.deltaVnd - r.remaining_vnd, refundVnd: r.remaining_vnd, milestones: touched };
   }
 
-  /** Kèm ảnh chuyển khoản để app hiện (thu nhỏ + gốc ký 1 giờ). */
+  /** F1 [4]: phân biệt đợt G4 với phát sinh thường để app hướng dẫn ghi tiền đúng chỗ. */
   async function withProof(m: Milestone) {
-    return { ...m, proofPhotos: await photosService(deps).views(m.proofPhotoIds ?? []) };
+    const order = m.changeOrderId ? await store.changeOrders.get(m.changeOrderId) : undefined;
+    return {
+      ...m,
+      ...(order?.projectId === m.projectId && order.transferRequestId ? { hasTransferRequest: true } : {}),
+      proofPhotos: await photosService(deps).views(m.proofPhotoIds ?? []),
+    };
   }
 
   return {

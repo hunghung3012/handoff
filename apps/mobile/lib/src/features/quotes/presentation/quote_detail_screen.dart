@@ -4,6 +4,7 @@ import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:pull_down_button/pull_down_button.dart';
 
 import '../../../common/common.dart';
+import '../../../common/widgets/on_behalf_dialog.dart';
 import '../../../core/di/injector.dart';
 import '../../../core/result/result.dart';
 import '../../estimates/presentation/work_labels.dart';
@@ -100,17 +101,28 @@ class _QuoteDetailScreenState extends State<QuoteDetailScreen> {
   }
 
   void _set(Json q) => setState(() {
+    final newVersion = _q['id'] != q['id'];
     _q = q;
     _fill();
-    if (!_canEdit) _preview = true;
+    if (newVersion || !_canEdit) _preview = !_canEdit;
   });
 
-  Future<bool> _run(Future<Result<Json>> call, String ok, {bool notify = true, bool review = false}) async {
+  Future<bool> _run(Future<Result<Json>> call, String? ok, {bool notify = true, bool review = false}) async {
     setState(() => _busy = true);
     final r = await call;
     if (!mounted) return false;
     final estimate = review ? await _estimatedSnapshot(r, _q) : null;
     if (!mounted) return false;
+    // F1 [4]: tranh chấp duyệt/sửa khác với yêu cầu xem lại giá ước tính.
+    if (estimate == null && r is Err<Json> && r.error.status == 409) {
+      context.toast(r.error.message);
+      final latest = await _repo.get(_q['id'] as String);
+      if (!mounted) return false;
+      setState(() => _busy = false);
+      latest.when(ok: _set, err: (e) => context.toast(e.message));
+      widget.onChanged?.call();
+      return false;
+    }
     setState(() => _busy = false);
     if (estimate != null) {
       final retry = await _reviewPrices(context, estimate);
@@ -120,7 +132,7 @@ class _QuoteDetailScreenState extends State<QuoteDetailScreen> {
     return r.when(
       ok: (q) {
         _set(q);
-        context.toast(ok);
+        if (ok != null) context.toast(ok);
         if (notify) widget.onChanged?.call();
         return true;
       },
@@ -158,13 +170,29 @@ class _QuoteDetailScreenState extends State<QuoteDetailScreen> {
       context: context,
       builder: (_) => AppCupertinoAlertDialog(
         title: 'Gửi báo giá cho khách?',
-        content: 'Khách xem và duyệt được. Đã gửi thì không sửa nữa (sửa = lập version mới khi khách yêu cầu).',
+        content: 'Khách có thể xem và duyệt. Nếu sửa trước khi khách duyệt, bạn sẽ tạo bản nháp mới.',
         submitButtonTitle: 'Gửi',
         onSubmit: () => ok = true,
       ),
     );
     if (!ok || !mounted) return;
     await _run(_repo.send(_q['id']), 'Đã gửi khách', review: true);
+  }
+
+  /// F1 [4]: chỉ thu hồi sau khi thợ đồng ý, mở ngay phần sửa của nháp mới.
+  Future<void> _reviseSent() async {
+    var confirmed = false;
+    await showDialog<void>(
+      context: context,
+      builder: (_) => AppCupertinoAlertDialog(
+        title: 'Sửa báo giá đã gửi?',
+        content: 'Bản đã gửi sẽ không duyệt được nữa.',
+        submitButtonTitle: 'Sửa',
+        onSubmit: () => confirmed = true,
+      ),
+    );
+    if (!mounted || !confirmed) return;
+    await _run(_repo.revise(_q['id'] as String), null);
   }
 
   Future<void> _respond(String action, String title, String ok) async {
@@ -422,6 +450,34 @@ class _QuoteDetailScreenState extends State<QuoteDetailScreen> {
 
   Widget _bottomBar(String st) {
     final buttons = <Widget>[
+      if (_q['onBehalf'] case final Json evidence) OnBehalfLabel(evidence),
+      if (widget.isContractor && st == 'sent')
+        Row(children: [
+          Expanded(
+            flex: 2,
+            child: OnBehalfButton(
+              key: const Key('quote-on-behalf'),
+              projectId: _q['projectId'] as String,
+              title: 'Khách đã duyệt',
+              subject: 'Báo giá v${_q['version']}',
+              disabled: _busy,
+              onConfirm: (input) async {
+                await _run(_repo.respond(_q['id'] as String, 'approve', onBehalf: input), 'Đã duyệt thay khách');
+              },
+            ),
+          ),
+          SizedBox(width: 8.w),
+          Expanded(
+            child: AppButton(
+              key: const Key('quote-edit-sent'),
+              title: 'Sửa',
+              height: 42,
+              buttonType: ButtonType.outline,
+              isButtonDisabled: _busy,
+              onPressed: _reviseSent,
+            ),
+          ),
+        ]),
       if (_canEdit)
         AppButton(
           key: const Key('quote-send'),

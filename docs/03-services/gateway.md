@@ -40,6 +40,9 @@ Người không thuộc dự án hoặc ảnh ngoài dự án trả 404.
 
 Gateway ghi thêm `confirmedBy` (uid thợ) và `confirmedAt` (giờ hệ thống) trong `onBehalf`.
 Riêng dự án trả trường `handoverOnBehalf`. Không đưa dữ liệu này vào `snapshotOf`.
+F1 [4] Khi đọc danh sách, chi tiết và khi xác nhận thay, gateway thêm `photos` gồm
+`id`, `thumbUrl`, `url`, `expiresAt` trong bằng chứng. URL ký 1 giờ, không lưu vào DB.
+Đợt gắn phát sinh đã có yêu cầu G4 trả thêm `hasTransferRequest: true` để thợ ghi tiền ở thẻ phát sinh.
 Thợ dùng `POST /v1/quotes/:id/revise` để sửa bản đã gửi, không cần xác nhận thay.
 Hai adapter kiểm tra trạng thái ngay lúc ghi. Trên PostgreSQL, thay đổi bản cũ và tạo bản nháp
 nằm trong cùng transaction. Tranh chấp với duyệt trả 409 cho thao tác đến sau.

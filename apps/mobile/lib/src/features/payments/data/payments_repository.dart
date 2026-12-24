@@ -11,10 +11,14 @@ class PaymentsRepository {
   Future<Result<List<Json>>> milestones(String projectId) =>
       _api.get('/v1/projects/$projectId/milestones', (j) => [for (final m in j['items'] as List) m as Json]);
 
-  /// Khách: báo đã chuyển tiền.
+  /// F1 [4]: khách báo đã chuyển tiền hoặc thợ xác nhận thay bằng onBehalf.
   /// [proofPhotoIds]: ảnh chuyển khoản đã tải (kind payment).
-  Future<Result<Json>> pay(String id, {String? note, List<String> proofPhotoIds = const []}) => _api.post(
-      '/v1/milestones/$id/pay', {'note': ?note, if (proofPhotoIds.isNotEmpty) 'proofPhotoIds': proofPhotoIds}, (j) => j as Json);
+  Future<Result<Json>> pay(String id, {String? note, List<String> proofPhotoIds = const [], Json? onBehalf}) =>
+      _api.post('/v1/milestones/$id/pay', {
+        'note': ?note,
+        if (proofPhotoIds.isNotEmpty) 'proofPhotoIds': proofPhotoIds,
+        'onBehalf': ?onBehalf,
+      }, (j) => j as Json);
 
   /// Thợ: xác nhận đã nhận.
   Future<Result<Json>> confirm(String id) => _api.post('/v1/milestones/$id/confirm', {}, (j) => j as Json);

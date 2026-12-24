@@ -2,7 +2,7 @@ import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import type { Deps } from '../../deps.js';
 import { requireUser } from '../../shared/auth.js';
-import { OnBehalfInput } from '../../shared/on-behalf.js';
+import { OnBehalfInput, evidenceViews } from '../../shared/on-behalf.js';
 import { paymentsService } from './payments.service.js';
 import { ProgressBody } from './progress.schema.js';
 
@@ -21,13 +21,14 @@ const PayBody = z.object({
 
 export async function paymentsRoutes(app: FastifyInstance, deps: Deps) {
   const svc = paymentsService(deps);
+  const evidence = evidenceViews(deps);
 
   app.get<P>('/v1/projects/:id/milestones', async (req) => ({
-    items: await svc.list(requireUser(req, 'contractor', 'client'), req.params.id),
+    items: await evidence.list(await svc.list(requireUser(req, 'contractor', 'client'), req.params.id)),
   }));
   /** F1 [3]: thợ chủ dự án ghi nhận đã nhận tiền. */
   app.post<P>('/v1/milestones/:id/pay', async (req) =>
-    svc.pay(requireUser(req, 'client', 'contractor'), req.params.id, PayBody.parse(req.body ?? {})),
+    evidence.one(await svc.pay(requireUser(req, 'client', 'contractor'), req.params.id, PayBody.parse(req.body ?? {}))),
   );
   app.post<P>('/v1/milestones/:id/confirm', async (req) =>
     svc.confirm(requireUser(req, 'contractor'), req.params.id),

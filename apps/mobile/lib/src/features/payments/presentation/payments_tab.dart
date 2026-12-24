@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../../../common/common.dart';
-import '../../../common/upload/camera_available.dart' if (dart.library.js_interop) '../../../common/upload/camera_available_web.dart';
+import '../../../common/widgets/on_behalf_dialog.dart';
 import '../../../core/di/injector.dart';
 import '../../../core/photos/project_photos_repository.dart';
 import '../../../core/result/result.dart';
@@ -105,6 +105,28 @@ class _PaymentsTabState extends State<PaymentsTab> {
                       ].join(', ')}',
                   ].join(' · ')),
                   PhotoThumbs(photos: AttachedPhoto.listFrom(m['proofPhotos'])),
+                  if (m['onBehalf'] case final Json evidence) OnBehalfLabel(evidence),
+                  // F1 [4]: phát sinh G4 đã theo dõi tiền riêng ở thẻ thanh toán.
+                  if (widget.isContractor && m['hasTransferRequest'] == true &&
+                      const ['due', 'overdue'].contains(m['status']))
+                    const AppText(
+                      'Vào tab Phát sinh để ghi tiền ở thẻ thanh toán phát sinh.',
+                      textColor: ColorName.gray55, textAlign: TextAlign.left,
+                    )
+                  else if (widget.isContractor && const ['due', 'overdue'].contains(m['status']))
+                    Padding(
+                      padding: const EdgeInsets.only(top: 8),
+                      child: OnBehalfButton(
+                        key: Key('pay-on-behalf-${m['id']}'),
+                        projectId: widget.projectId,
+                        title: 'Đã nhận tiền',
+                        subject: '${m['name']} · ${vnd(m['amountVnd'] as num)}',
+                        payment: true,
+                        onConfirm: (input) => _run(
+                          context, _repo.pay(m['id'] as String, onBehalf: input), 'Đã ghi nhận tiền', _load,
+                        ),
+                      ),
+                    ),
                 ]),
                 trailing: switch ((widget.isContractor, m['status'])) {
                   (false, 'due' || 'overdue') => FilledButton(onPressed: () => _pay(m), child: const Text('Đã trả')),
@@ -137,7 +159,7 @@ class ProgressTab extends StatefulWidget {
   State<ProgressTab> createState() => _ProgressTabState();
 }
 
-class _ProgressTabState extends State<ProgressTab> {
+class _ProgressTabState extends State<ProgressTab> with CameraAttachment {
   final _repo = getIt<PaymentsRepository>();
   /// Tiến độ; trước khi ký server trả 409 → không phải lỗi mà là "chưa có tiến độ" (hiện thông điệp của server).
   late final _loader = AsyncLoader<({Json? progress, String? notice})>(
@@ -155,7 +177,6 @@ class _ProgressTabState extends State<ProgressTab> {
   final _note = TextEditingController();
   final _workers = TextEditingController();
   DateTime? _workDate;
-  PickPhotos? _camera;
   bool _saving = false;
   ProgressTag? _batch;
   final _custom = <int, ProgressTag>{};
@@ -192,12 +213,7 @@ class _ProgressTabState extends State<ProgressTab> {
   void initState() {
     super.initState();
     _loader.load();
-    _camera = widget.camera;
-    if (widget.isContractor && _camera == null) _checkCamera();
-  }
-
-  Future<void> _checkCamera() async {
-    if (await cameraAvailable() && mounted) setState(() => _camera = pickWithCamera);
+    if (widget.isContractor) initCamera(widget.camera);
   }
 
   @override
@@ -250,14 +266,14 @@ class _ProgressTabState extends State<ProgressTab> {
         (photo) => photo['lineIndex'] == line.key && photo['stage'] == 'after',
       ));
       if (hasPhoto || _tags(batch).containsValue(tag)) continue;
-      final take = await askCompletionPhoto(context, jobs[line.key]!, hasCamera: _camera != null);
+      final take = await askCompletionPhoto(context, jobs[line.key]!, hasCamera: cameraPicker != null);
       if (!mounted || take == null) return false;
       if (!take) continue;
       if (_photos.full) {
         context.toast('Đã đủ 10 ảnh. Hãy bỏ bớt hoặc đổi nhãn một ảnh thành Xong.');
         return false;
       }
-      final id = await _photos.pickForAttachment(context, camera: _camera, single: true);
+      final id = await _photos.pickForAttachment(context, camera: cameraPicker, single: true);
       if (!mounted || id == null) return false;
       _custom[id] = tag;
       if (_photos.items.any((item) => item.status != UploadStatus.done)) return false;
@@ -393,7 +409,7 @@ class _ProgressTabState extends State<ProgressTab> {
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       PhotoAttachField(
         controller: _photos,
-        camera: _camera,
+        camera: cameraPicker,
         addLabel: 'Chọn ảnh',
         tileSize: 88,
         onPhotoTap: (id) => _editPhoto(id, jobs, batch),

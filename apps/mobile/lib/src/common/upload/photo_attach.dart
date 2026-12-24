@@ -5,11 +5,24 @@ import 'package:image_picker/image_picker.dart';
 import '../../core/photos/project_photos_repository.dart';
 import '../extension/context_x.dart';
 import '../task/background_tasks.dart';
+import 'camera_available.dart' if (dart.library.js_interop) 'camera_available_web.dart';
 import 'upload_controller.dart';
 import 'upload_widgets.dart';
 
 /// Chọn ảnh từ máy (mặc định image_picker). Test truyền hàm giả.
 typedef PickPhotos = Future<List<UploadFile>> Function(int limit);
+
+/// F1 [4]: dùng chung cách dò camera cho nhật ký và hộp xác nhận thay.
+mixin CameraAttachment<T extends StatefulWidget> on State<T> {
+  PickPhotos? cameraPicker;
+
+  Future<void> initCamera(PickPhotos? picker) async {
+    cameraPicker = picker;
+    if (picker == null && await cameraAvailable() && mounted) {
+      setState(() => cameraPicker = pickWithCamera);
+    }
+  }
+}
 
 Future<List<UploadFile>> pickWithImagePicker(int limit) async {
   final files = await ImagePicker().pickMultiImage(limit: limit, requestFullMetadata: true);

@@ -1,4 +1,6 @@
 import { z } from 'zod';
+import type { Deps } from '../deps.js';
+import { photosService } from '../modules/photos/photos.service.js';
 import type { Store } from '../store/store.js';
 import type { OnBehalf, Project } from '../store/types.js';
 import { clientProject, ownedProject } from './access.js';
@@ -20,6 +22,22 @@ export const OnBehalfInput = z.strictObject({
 });
 export type OnBehalfInput = z.infer<typeof OnBehalfInput>;
 export const ConfirmationBody = z.object({ onBehalf: OnBehalfInput.optional() });
+
+/** F1 [4]: chỉ ký URL khi trả dữ liệu đã kiểm quyền, không lưu URL vào bản ghi hay snapshot. */
+export function evidenceViews(deps: Deps) {
+  const photos = photosService(deps);
+  type RecordWithEvidence = { onBehalf?: OnBehalf; handoverOnBehalf?: OnBehalf };
+  async function one<T extends RecordWithEvidence>(record: T) {
+    const key = record.handoverOnBehalf ? 'handoverOnBehalf' : 'onBehalf';
+    const evidence = record[key];
+    if (!evidence) return record;
+    return { ...record, [key]: { ...evidence, photos: await photos.views(evidence.photoIds ?? []) } };
+  }
+  return {
+    one,
+    list: <T extends RecordWithEvidence>(items: T[]) => Promise.all(items.map(one)),
+  };
+}
 
 /** F1 [3]: kiểm quyền trước khi xét ai được xác nhận thay. Không tạo liên kết khách. */
 export async function resolveConfirmer(

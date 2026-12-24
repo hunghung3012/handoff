@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 
 import '../../common/common.dart';
+import '../../common/widgets/on_behalf_dialog.dart';
 import '../../core/di/injector.dart';
 import '../../core/network/api_exception.dart';
 import '../../core/photos/project_photos_repository.dart';
@@ -136,8 +137,8 @@ class ChangeOrdersTabState extends State<ChangeOrdersTab> {
     super.dispose();
   }
 
-  Future<void> _act(Json c, String action, String ok) async {
-    final r = await _repo.act(c['id'] as String, action);
+  Future<void> _act(Json c, String action, String ok, {Json? onBehalf}) async {
+    final r = await _repo.act(c['id'] as String, action, onBehalf: onBehalf);
     if (!mounted) return;
     context.toast(r.when(ok: (_) => ok, err: (e) => e.message));
     if (action == 'approve') widget.onChanged?.call();
@@ -313,6 +314,14 @@ class ChangeOrdersTabState extends State<ChangeOrdersTab> {
           height: 40,
           onPressed: () => _act(c, 'send', 'Đã gửi khách'),
         ),
+      if (widget.isContractor && st == 'sent')
+        OnBehalfButton(
+          key: Key('co-on-behalf-${c['id']}'),
+          projectId: widget.projectId,
+          title: 'Khách đã duyệt',
+          subject: 'Phát sinh #${c['seq']} · ${c['reason']}',
+          onConfirm: (input) => _act(c, 'approve', 'Đã duyệt thay khách', onBehalf: input),
+        ),
       if (widget.isContractor && const ['draft', 'sent'].contains(st))
         AppButton(
           key: Key('co-cancel-${c['id']}'),
@@ -377,6 +386,7 @@ class ChangeOrdersTabState extends State<ChangeOrdersTab> {
             label: '${d >= 0 ? '+' : '−'} VND ${d.abs().toDouble().formattedPrice}',
             color: d >= 0 ? Colors.red.shade700 : Colors.green.shade700,
           ),
+          if (c['onBehalf'] case final Json evidence) OnBehalfLabel(evidence),
           if (c['clientNote'] != null) ...[
             SizedBox(height: 12.h),
             DetailRow(icon: Icons.chat_bubble_outline_rounded, label: 'Khách ghi: ${c['clientNote']}'),
