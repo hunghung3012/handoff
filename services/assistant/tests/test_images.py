@@ -109,7 +109,7 @@ def test_image_edit(monkeypatch, settings, body, kind):
     assert response.status_code == 200
     data = response.json()
     assert data["image_b64"] == result and data["placeholder"] is False
-    assert data["prompt_version"] == "room-retexture/1.0.0"
+    assert data["prompt_version"] == "room-retexture/1.1.0"
     assert data["generator"] == kind and data["caption"]
 
 
