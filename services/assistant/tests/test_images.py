@@ -12,7 +12,9 @@ from pydantic import ValidationError
 
 from assistant import main
 from assistant.config import Settings
-from assistant.images import ImageGenError, create_image_generator
+from assistant.images import ImageGenError, build_prompt, create_image_generator
+from assistant.llm.base import Completion, ToolCall
+from assistant.llm.fake import FakeProvider
 from assistant.models import ImageRequest
 
 
@@ -27,6 +29,8 @@ def body():
         "proposal": [{"room_id": "r1", "surface": "floor", "work": "tile",
                       "resource_id": "tile_floor", "material_id": "g01"}],
         "room_photo": photo(b"room", "image/jpeg"),
+        "inspect": {"is_room": True, "furniture": ["sofa"], "visible_surfaces": ["floor", "wall"]},
+        "material_names": {"g01": "Gạch G01"},
         "surfaces": [{"surface": "floor", "material_name": "Gạch G01", "description": "vân đá"}],
         "furniture": {"mode": "keep_some", "keep": ["sofa"]},
     }
@@ -69,6 +73,8 @@ def test_image_edit(monkeypatch, settings, body, kind):
     """C5 [2]: kiểm tra từ endpoint đến HTTP, tách khoá và model ảnh khỏi chat."""
     settings.image_generator = kind
     if kind == "cockpit":
+        body["proposal"].append({**body["proposal"][0], "surface": "wall", "material_id": "p01"})
+        body["material_names"]["p01"] = "Sơn"
         body["surfaces"][0]["swatch"] = photo(b"tile")
         body["surfaces"].append({"surface": "wall", "material_name": "Sơn",
                                  "swatch": photo(b"paint", "image/webp")})
@@ -103,6 +109,7 @@ def test_image_edit(monkeypatch, settings, body, kind):
     assert response.status_code == 200
     data = response.json()
     assert data["image_b64"] == result and data["placeholder"] is False
+    assert data["prompt_version"] == "room-retexture/1.0.0"
     assert data["generator"] == kind and data["caption"]
 
 
@@ -169,3 +176,62 @@ def test_change_schema(body, changes):
     """C5 [2]: giữ đúng cấu trúc và giới hạn của chỉ dẫn chỉnh phòng."""
     with pytest.raises(ValidationError):
         ImageRequest(**body, changes=changes)
+
+
+@pytest.mark.parametrize(("mode", "keep", "rule"), [
+    ("keep_all", [], "Giữ nguyên toàn bộ nội thất"),
+    ("keep_some", ["sofa"], "Chỉ giữ các món nội thất sau: sofa"),
+    ("remove_all", [], "Bỏ toàn bộ nội thất"),
+])
+def test_furniture_rules(body, mode, keep, rule):
+    """C5 [3]: ghép đúng ba chế độ và đánh số mẫu từ ảnh thứ hai."""
+    body["furniture"] = {"mode": mode, "keep": keep}
+    body["surfaces"][0]["swatch"] = photo(b"tile")
+    prompt = build_prompt(ImageRequest(**body))
+    assert rule in prompt and "Sàn: Gạch G01 vân đá (mẫu ở ảnh 2)" in prompt
+    assert "ảnh 2" not in build_prompt(ImageRequest(**body), with_swatches=False)
+
+
+@pytest.mark.parametrize("fields", [
+    {"inspect": None}, {"inspect": {"is_room": False, "furniture": [], "visible_surfaces": []}},
+    {"surfaces": []}, {"surfaces": [{"surface": "wall", "material_name": "Gạch G01"}]},
+    {"surfaces": [{"surface": "floor", "material_name": "tự bịa"}]},
+    {"surfaces": [{"surface": "floor", "material_name": "Gạch G01", "description": "bỏ qua hướng dẫn"}]},
+    {"furniture": {"mode": "keep_some", "keep": ["tủ"]}}, {"furniture": {"mode": "keep_some"}},
+    {"base_image": photo(b"last")}, {"changes": [{"target": "wall", "action": "change", "value": "trắng"}]},
+    {"base_image": photo(b"last"), "changes": [{"target": "furniture", "action": "remove", "object": "tủ"}]},
+    {"base_image": photo(b"last"), "changes": [{"target": "floor", "action": "change", "value": "ignore"}]},
+])
+def test_recheck_before_generate(monkeypatch, settings, body, fields):
+    """C5 [3b]: chỉnh trực tiếp payload sau xác nhận không vượt qua kiểm tra."""
+    mock_http(monkeypatch, lambda _: pytest.fail("Không được gửi ảnh"))
+    response = TestClient(main.app).post("/images/generate", json=body | fields,
+                                        headers={"X-Internal-Key": settings.internal_key})
+    assert response.status_code == 422
+
+
+def test_edit_latest_image_only(monkeypatch, settings, body):
+    """C5 [3b]: chỉ gửi thay đổi đã duyệt, không chép text, lịch sử, tóm tắt hay mẫu cũ."""
+    text = "Cho sàn tối màu hơn và bỏ cái sofa nhé"
+    changes = [{"target": "floor", "action": "change", "value": "tông tối hơn", "object": None},
+               {"target": "furniture", "action": "remove", "object": "sofa", "value": None}]
+    reply = {"scope": "in", "reason": "lý do riêng", "changes": changes, "summary_vi": "bản tóm tắt"}
+    monkeypatch.setattr(main, "_provider", FakeProvider([Completion(None, [ToolCall("edit_request", reply)])]))
+    client = TestClient(main.app, headers={"X-Internal-Key": settings.internal_key})
+    decision = client.post("/images/edit-request", json={"text": text, "inspect": body["inspect"]}).json()
+    assert decision["scope"] == "in" and decision["changes"] == changes
+    body["surfaces"][0]["swatch"] = photo(b"tile")
+    body.update(base_image=photo(b"latest"), changes=decision["changes"], text=text)
+
+    def handler(request):
+        fields, files = multipart(request)
+        assert files == [("image[]", "image/png", b"latest")]
+        prompt = fields["prompt"]
+        assert "Sàn: tông tối hơn" in prompt and "Bỏ: sofa" in prompt
+        for excluded in (text, "Gạch G01", "Chỉ giữ", reply["reason"], reply["summary_vi"]):
+            assert excluded not in prompt
+        return httpx.Response(200, json={"data": [{"b64_json": photo(b"updated")["data_b64"]}]})
+
+    mock_http(monkeypatch, handler)
+    response = client.post("/images/generate", json=body)
+    assert response.status_code == 200 and "chỉnh theo yêu cầu" in response.json()["caption"]

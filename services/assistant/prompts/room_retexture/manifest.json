@@ -1,0 +1,16 @@
+{
+  "name": "room-retexture",
+  "version": "1.0.0",
+  "system": ["inspect.md"],
+  "reply_schema": "inspect.schema.json",
+  "scope_check": "scope_check.md",
+  "refusal": "Mình chỉ hỗ trợ chỉnh ảnh phòng này (bề mặt, màu, nội thất).",
+  "edit_prompt": "edit_prompt.md",
+  "furniture_rules": {
+    "keep_all": "Giữ nguyên toàn bộ nội thất.",
+    "keep_some": "Chỉ giữ các món nội thất sau: {keep}. Bỏ những món nội thất còn lại.",
+    "remove_all": "Bỏ toàn bộ nội thất để phòng trống."
+  },
+  "edit_request": "edit_request.md",
+  "edit_schema": "edit_request.schema.json"
+}

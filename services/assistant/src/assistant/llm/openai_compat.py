@@ -88,7 +88,10 @@ class OpenAICompatProvider(LLMProvider):
         body: dict[str, Any] = {"model": self.model, "messages": msgs, "stream": False}
         if tools:
             body["tools"] = [{"type": "function", "function": {
-                "name": t.name, "description": t.description, "parameters": clean_schema(t.parameters)}} for t in tools]
+                "name": t.name, "description": t.description, "parameters": clean_schema(t.parameters),
+                # strict chỉ gửi cho Cockpit / bridge (cờ tool_choice_required); cổng DeepSeek dự phòng có thể từ chối trường lạ.
+                **({"strict": True} if t.strict and self._tool_choice_required else {}),
+            }} for t in tools]
             body["tool_choice"] = "required" if require_tool and self._tool_choice_required else "auto"
         if self._reasoning_effort is not None:
             body["reasoning_effort"] = self._reasoning_effort

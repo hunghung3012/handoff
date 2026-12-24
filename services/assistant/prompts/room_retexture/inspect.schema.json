@@ -1,0 +1,14 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "is_room": {"type": "boolean"},
+    "room_kind": {"type": ["string", "null"]},
+    "furniture": {"type": "array", "maxItems": 12, "items": {"type": "string"}},
+    "visible_surfaces": {
+      "type": "array",
+      "items": {"type": "string", "enum": ["floor", "wall", "ceiling"]}
+    }
+  },
+  "required": ["is_room", "room_kind", "furniture", "visible_surfaces"]
+}
