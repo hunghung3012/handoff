@@ -258,7 +258,7 @@ void main() {
     expect(find.byKey(const Key('market-detail-save')), findsOneWidget);
     expect(MarketDetailScreen.googleUri(MarketItem.fromJson(_items[2])).queryParameters['q'],
         'Tấm nhựa ốp tường 1220x2440x2.6mm Trí Dũng');
-    await t.pageBack();
+    await t.tap(find.byTooltip('Quay lại'));
     await t.pumpAndSettle();
     expect(_count(t), '5 món');
     expect(api.writes, hasLength(1));

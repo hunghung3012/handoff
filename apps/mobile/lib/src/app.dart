@@ -31,6 +31,9 @@ class _HandoffAppState extends State<HandoffApp> {
         child: AppUiScope(
           builder: (context, theme) => MaterialApp.router(
             title: 'Handoff',
+            locale: AppUiScope.locale,
+            supportedLocales: AppUiScope.supportedLocales,
+            localizationsDelegates: AppUiScope.localizationsDelegates,
             debugShowCheckedModeBanner: false,
             theme: theme,
             scaffoldMessengerKey: HandoffApp.messengerKey,

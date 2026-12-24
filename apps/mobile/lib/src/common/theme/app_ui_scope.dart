@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 
 import 'app_theme.dart';
@@ -15,6 +16,10 @@ class AppUiScope extends StatelessWidget {
   const AppUiScope({super.key, required this.builder});
 
   final Widget Function(BuildContext context, ThemeData theme) builder;
+
+  static const locale = Locale('vi', 'VN');
+  static const supportedLocales = [locale];
+  static const localizationsDelegates = GlobalMaterialLocalizations.delegates;
 
   static const designSize = Size(393, 852);
 
