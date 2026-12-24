@@ -130,6 +130,31 @@ Việt Nam, không chọn tương lai), nhập ghi chú và đính kèm tối đ
   `POST /v1/quotes/{id}/revise` rồi mở phần chỉnh sửa bản nháp mới. Nếu trạng thái đã đổi (409),
   app báo lỗi và tải lại dữ liệu ở màn tương ứng.
 
+## F1 [7] Ngày làm trong báo giá nháp
+
+Trong **Thời gian thi công dự kiến**, thợ có thể chỉ điền hai mốc ngày như trước hoặc bỏ trống.
+Khi có **Bắt đầu** và **Số thợ** từ 1 đến 100, `QuoteScheduleDraft` chờ 400 ms sau lần sửa cuối
+rồi gọi `POST /v1/quotes/{id}/schedule-preview`. Đổi đầu vào hoặc mở phiên bản khác sẽ vô hiệu
+hoá kết quả chưa về. Nếu tính thử lỗi, thợ có thể bấm **Thử lại** ngay tại chỗ hoặc tiếp tục lưu, gửi.
+
+- `QuoteScheduleEditor` hiện ba việc đầu. Bấm **Xem tất cả** để mở danh sách dài. Dùng tay nắm
+  để đổi thứ tự và nút − / + để chỉnh số ngày. Công và số ngày gợi ý lấy từ gateway.
+- **Thêm việc** cho phép chèn việc không tính tiền vào đầu danh sách hoặc sau một việc đã chọn.
+  **Việc làm** theo công tắc **Làm cả Chủ nhật**. **Chờ** tính cả ngày nghỉ. Thợ có thể xoá
+  việc tự thêm. Giới hạn 50 việc tự thêm, 200 việc tổng cộng và 1 đến 3650 ngày mỗi việc nhập tay.
+- Chỉ **Dùng ngày này** mới chép ngày xong gợi ý vào **Kết thúc**, kể cả khi ô còn trống.
+  Khách chỉ thấy các mốc đã lưu. Khi có `terms.schedule` và đủ hai mốc, app cũng hiển thị số
+  ngày làm trong khoảng này, tính cả hai đầu và bỏ Chủ nhật nếu thợ không làm Chủ nhật.
+- Khi lưu, app gửi cấu hình trong `terms.schedule` nếu đủ ngày bắt đầu và số thợ. Nếu bỏ qua
+  trường này, gateway giữ cấu hình đã lưu trước đó nếu có. Khi gateway trả `removedRefs` hoặc
+  `addedRefs`, app báo dự toán đã đổi, bỏ ref thừa trong `days` và `workersByRef`, đồng thời
+  cập nhật `order` đã xếp theo danh sách mới.
+
+`features/schedule/` chứa model dùng chung và `ScheduleRepository` cho sáu API tính thử, đọc,
+tạo lịch và thêm, sửa, xoá việc. Sau khi xoá thành công, repository đọc lại lịch vì
+`ApiClient.delete` chỉ trả kết quả thành công hoặc lỗi. Màn báo giá chỉ dùng API tính thử,
+chưa tạo lịch dự án.
+
 ## Xem trước vật liệu (C3)
 `features/previews/`: `PreviewsRepository` (`/v1/retexture/textures`, `/v1/projects/{id}/previews`, `waitDone`),
 `PreviewScreen` mở từ thẻ khu vực ("Xem trước vật liệu", thợ và khách, khi khu vực có ảnh). Chọn 1 ảnh + mẫu cho

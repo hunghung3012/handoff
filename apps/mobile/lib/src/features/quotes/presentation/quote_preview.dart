@@ -11,6 +11,7 @@ class _QuotePreview extends StatelessWidget {
     final totals = (_q['totals'] as Json?) ?? const {};
     num m(String k) => ((totals[k] as Json?)?[tier] as num?) ?? 0;
     final start = dayVn(t['startDate'] as String?), end = dayVn(t['endDate'] as String?);
+    final workDays = quoteWorkDays(t);
     Widget title(String s) => Padding(
       padding: EdgeInsets.only(top: 16.h, bottom: 6.h),
       child: Column(
@@ -95,6 +96,7 @@ class _QuotePreview extends StatelessWidget {
                   textAlign: TextAlign.left,
                   padding: EdgeInsets.only(top: 4.h),
                 ),
+              if (workDays != null) AppText('$workDays ngày làm', fontSize: 12, textColor: ColorName.gray77),
               if (((t['intro'] as String?) ?? '').isNotEmpty) ...[title('Lời giới thiệu'), body(t['intro'] as String)],
               title('Phạm vi công việc'),
               _ScopeOfWork(lines: [for (final l in (_q['lines'] as List? ?? const [])) l as Json], compact: true),

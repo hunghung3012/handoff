@@ -6,10 +6,15 @@ import 'package:pull_down_button/pull_down_button.dart';
 import '../../../common/common.dart';
 import '../../../common/widgets/on_behalf_dialog.dart';
 import '../../../core/di/injector.dart';
+import '../../../core/network/api_client.dart';
 import '../../../core/result/result.dart';
 import '../../estimates/presentation/work_labels.dart';
 import '../../estimates/data/estimates_repository.dart' show EstimatesRepository;
 import '../../estimates/presentation/estimate_detail_screen.dart';
+import '../../schedule/data/schedule_repository.dart';
+import '../../schedule/domain/schedule.dart' show quoteWorkDays;
+import '../../schedule/presentation/quote_schedule_draft.dart';
+import '../../schedule/presentation/quote_schedule_editor.dart';
 import '../data/quotes_repository.dart';
 import 'quote_widgets.dart';
 
@@ -28,6 +33,7 @@ class QuoteDetailScreen extends StatefulWidget {
     required this.quote,
     required this.isContractor,
     this.repo,
+    this.scheduleRepo,
     this.onChanged,
     this.onCreateChangeOrder,
   });
@@ -35,6 +41,7 @@ class QuoteDetailScreen extends StatefulWidget {
   final Json quote;
   final bool isContractor;
   final QuotesRepository? repo;
+  final ScheduleRepository? scheduleRepo;
 
   /// Gọi sau mỗi lần đổi trạng thái (màn cha tải lại).
   final VoidCallback? onChanged;
@@ -48,6 +55,8 @@ class QuoteDetailScreen extends StatefulWidget {
 
 class _QuoteDetailScreenState extends State<QuoteDetailScreen> {
   late final _repo = widget.repo ?? getIt<QuotesRepository>();
+  late final _scheduleRepo = widget.scheduleRepo ?? ScheduleRepository(getIt<ApiClient>());
+  late final _schedule = QuoteScheduleDraft(() => _scheduleRepo, _markDirty);
   late Json _q = widget.quote;
   late bool _preview = !_canEdit;
   bool _busy = false;
@@ -76,6 +85,7 @@ class _QuoteDetailScreenState extends State<QuoteDetailScreen> {
 
   @override
   void dispose() {
+    _schedule.dispose();
     for (final c in [_title, _intro, _warranty, _valid, _exclusions, _notes]) {
       c.dispose();
     }
@@ -96,6 +106,7 @@ class _QuoteDetailScreenState extends State<QuoteDetailScreen> {
     _notes.text = (t['notes'] as String?) ?? '';
     _start = (t['startDate'] as String?) ?? '';
     _end = (t['endDate'] as String?) ?? '';
+    _schedule.reset(_q['id'] as String, _start, _canEdit ? t['schedule'] as Json? : null);
     _tier = (_q['priceTier'] as String?) ?? 'median';
     _dirty = false;
   }
@@ -143,6 +154,13 @@ class _QuoteDetailScreenState extends State<QuoteDetailScreen> {
     );
   }
 
+  /// F1 [7]: chỉ gửi cấu hình đủ thông tin. Ngày xong gợi ý không tự đi vào báo giá.
+  Json get _scheduleTerms => {
+    'startDate': _start,
+    'endDate': _end,
+    'schedule': ?_schedule.options?.toJson(),
+  };
+
   Future<bool> _save() => _run(
     _repo.update(
       _q['id'] as String,
@@ -150,8 +168,7 @@ class _QuoteDetailScreenState extends State<QuoteDetailScreen> {
       terms: {
         'title': _title.text.trim(),
         'intro': _intro.text.trim(),
-        'startDate': _start,
-        'endDate': _end,
+        ..._scheduleTerms,
         'warrantyMonths': int.tryParse(_warranty.text) ?? _terms['warrantyMonths'],
         'validDays': int.tryParse(_valid.text) ?? _terms['validDays'],
         'exclusions': _exclusions.text,
@@ -204,19 +221,22 @@ class _QuoteDetailScreenState extends State<QuoteDetailScreen> {
 
   Future<void> _pickDate(bool start) async {
     final cur = DateTime.tryParse(start ? _start : _end) ?? DateTime.tryParse(_start) ?? DateTime.now();
+    final first = DateTime.now().subtract(const Duration(days: 365));
+    final last = DateTime.now().add(const Duration(days: 365 * 3));
     final d = await showDatePicker(
       context: context,
       initialDate: cur,
-      firstDate: DateTime.now().subtract(const Duration(days: 365)),
-      lastDate: DateTime.now().add(const Duration(days: 365 * 3)),
+      firstDate: cur.isBefore(first) ? cur : first,
+      lastDate: cur.isAfter(last) ? cur : last,
     );
-    if (d == null) return;
+    if (d == null || !mounted) return;
     final iso =
         '${d.year.toString().padLeft(4, '0')}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
     setState(() {
       start ? _start = iso : _end = iso;
       _dirty = true;
     });
+    if (start) _schedule.startChanged(iso);
   }
 
   @override
@@ -288,7 +308,11 @@ class _QuoteDetailScreenState extends State<QuoteDetailScreen> {
                   padding: EdgeInsets.fromLTRB(UIConst.horizontalPadding.w, 8.h, UIConst.horizontalPadding.w, 4.h),
                   child: _TabHeader(preview: _preview, onChange: (v) => setState(() => _preview = v)),
                 ),
-              Expanded(child: _preview ? _QuotePreview(_q) : _editTab()),
+              Expanded(
+                child: _preview
+                    ? _QuotePreview(_canEdit ? {..._q, 'terms': {..._terms, ..._scheduleTerms}} : _q)
+                    : _editTab(),
+              ),
               _bottomBar(st),
             ],
           ),
@@ -370,6 +394,14 @@ class _QuoteDetailScreenState extends State<QuoteDetailScreen> {
             _date('Kết thúc', _end, () => _pickDate(false), const Key('quote-end')),
           ],
         ),
+        if (_canEdit)
+          QuoteScheduleEditor(
+            draft: _schedule,
+            onUseEnd: (date) => setState(() {
+              _end = date;
+              _dirty = true;
+            }),
+          ),
         _section('Phạm vi công việc'),
         _ScopeOfWork(lines: [for (final l in (_q['lines'] as List? ?? const [])) l as Json]),
         _section('Mức giá đưa khách'),
