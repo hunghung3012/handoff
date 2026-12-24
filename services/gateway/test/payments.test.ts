@@ -13,7 +13,7 @@ describe('G1–G3 + F1: đợt thanh toán + tiến độ', () => {
 
     const m1 = ms[0]!;
     expect((await post(app, `/v1/milestones/${m1.id}/confirm`, THO)).json().error.code).toBe('INVALID_TRANSITION');
-    expect((await post(app, `/v1/milestones/${m1.id}/pay`, THO)).statusCode).toBe(403);
+    expect((await post(app, `/v1/milestones/${m1.id}/pay`, THO)).statusCode).toBe(400);
     const paid = await post(app, `/v1/milestones/${m1.id}/pay`, KHACH, { note: 'CK Vietcombank' });
     expect(paid.json()).toMatchObject({ status: 'client_paid', paidNote: 'CK Vietcombank' });
     expect((await post(app, `/v1/milestones/${m1.id}/confirm`, KHACH)).statusCode).toBe(403);

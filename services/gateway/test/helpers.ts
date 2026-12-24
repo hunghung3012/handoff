@@ -402,9 +402,9 @@ export async function waitMeasurement(app: App, id: string) {
   throw new Error('job đo chưa xong');
 }
 
-/** Dự án có 1 phòng đã xác nhận số đo + 1 dự toán. */
-export async function setupEstimate(app: App) {
-  const { project } = await setupProject(app);
+/** F1 [3]: dự án có 1 phòng và dự toán, cho phép thử khi khách chưa liên kết. */
+export async function setupEstimate(app: App, options?: { accept?: boolean }) {
+  const { project } = await setupProject(app, options);
   const roomId = project.rooms[0]!.id;
   const m = await app.inject({
     method: 'POST', url: `/v1/projects/${project.id}/rooms/${roomId}/measurements`, headers: THO,

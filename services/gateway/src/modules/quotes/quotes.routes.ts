@@ -24,12 +24,14 @@ export async function quotesRoutes(app: FastifyInstance, opts: Deps & { onApprov
   app.post<P>('/v1/quotes/:id/send', async (req) =>
     svc.send(requireUser(req, 'contractor'), req.params.id, SendQuoteBody.parse(req.body ?? {})),
   );
+  /** F1 [3]: thợ có thể thu hồi bản sent để sửa. */
   app.post<P>('/v1/quotes/:id/revise', async (req, reply) => {
     reply.status(201);
     return svc.revise(requireUser(req, 'contractor'), req.params.id, UpdateQuoteBody.parse(req.body ?? {}));
   });
+  /** F1 [3]: thợ chủ dự án xác nhận thay khách. */
   app.post<P>('/v1/quotes/:id/approve', async (req) =>
-    svc.approve(requireUser(req, 'client'), req.params.id, RespondBody.parse(req.body ?? {})),
+    svc.approve(requireUser(req, 'client', 'contractor'), req.params.id, RespondBody.parse(req.body ?? {})),
   );
   app.post<P>('/v1/quotes/:id/reject', async (req) =>
     svc.reject(requireUser(req, 'client'), req.params.id, RespondBody.parse(req.body ?? {})),

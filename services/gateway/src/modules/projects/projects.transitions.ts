@@ -12,8 +12,8 @@ export const PROJECT_TRANSITIONS: Transitions<ProjectStatus> = {
   warranty: ['closed'],
 };
 
-/** Đổi trạng thái dự án (chỉ gateway, theo bảng). Trả bản mới. */
+/** F1 [3]: chỉ chuyển khi trạng thái dự án vẫn khớp lúc kiểm tra. */
 export async function moveProject(store: Deps['store'], p: Project, to: ProjectStatus): Promise<Project> {
   assertTransition(PROJECT_TRANSITIONS, p.status, to);
-  return store.projects.update(p.id, { status: to });
+  return store.projects.updateIfStatus(p.id, p.status, { status: to });
 }

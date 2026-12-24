@@ -1,5 +1,6 @@
 import type { Deps } from '../../deps.js';
-import { clientProject, ownedProject, projectForUser } from '../../shared/access.js';
+import { ownedProject, projectForUser } from '../../shared/access.js';
+import { resolveConfirmer, type OnBehalfInput } from '../../shared/on-behalf.js';
 import type { AuthUser } from '../../shared/auth.js';
 import { AppError } from '../../shared/errors.js';
 import { assertTransition, type Transitions } from '../../shared/state-machine.js';
@@ -39,7 +40,7 @@ function reached(t: MilestoneTrigger, p: Project): boolean {
 /** G1 (mở đợt), G2 (khách báo đã trả → thợ xác nhận), G3 (giữ lại bảo hành), F1 (tiến độ). */
 export function paymentsService(deps: Deps) {
   const { store, python } = deps;
-  /** Mở các đợt đã tới mốc; đợt quá hạn → overdue. Gọi sau mỗi lần dự án đổi tiến độ / trạng thái. */
+  /** F1 [3]: khi yêu cầu khác vừa chuyển đợt, xét tiếp trên bản mới nhất. */
   async function evaluate(projectId: string): Promise<Milestone[]> {
     const p = (await store.projects.get(projectId))!;
     const now = new Date();
@@ -48,14 +49,14 @@ export function paymentsService(deps: Deps) {
       let cur = m;
       if (cur.status === 'upcoming' && reached(cur.trigger, p)) {
         assertTransition(MILESTONE_TRANSITIONS, cur.status, 'due');
-        cur = await store.milestones.update(cur.id, {
+        cur = await store.milestones.updateIfStatus(cur.id, 'upcoming', {
           status: 'due',
           dueAt: new Date(now.getTime() + PAY_WITHIN_DAYS * 86_400_000).toISOString(),
-        });
+        }, 'reload');
       }
       if (cur.status === 'due' && cur.dueAt && cur.dueAt < now.toISOString()) {
         assertTransition(MILESTONE_TRANSITIONS, cur.status, 'overdue');
-        cur = await store.milestones.update(cur.id, { status: 'overdue' });
+        cur = await store.milestones.updateIfStatus(cur.id, 'due', { status: 'overdue' }, 'reload');
       }
       out.push(cur);
     }
@@ -148,20 +149,38 @@ export function paymentsService(deps: Deps) {
       return Promise.all((await evaluate(p.id)).map(withProof));
     },
 
-    /** G2: khách báo đã chuyển tiền (kèm ảnh chuyển khoản kind 'payment' / ghi chú). */
-    async pay(user: AuthUser, id: string, body: { note?: string; proofPhotoIds: string[] }) {
-      const m = await loadMilestone(id);
-      await clientProject(store, user, m.projectId);
-      assertTransition(MILESTONE_TRANSITIONS, m.status, 'client_paid');
-      const proofPhotoIds = await photosService(deps).attach(m.projectId, body.proofPhotoIds, ['payment']);
-      return withProof(
-        await store.milestones.update(m.id, {
+    /** F1 [3]: khách báo đã trả, hoặc thợ xác nhận thay và nhận tiền trong một transaction. */
+    async pay(user: AuthUser, id: string, body: { note?: string; proofPhotoIds: string[]; onBehalf?: OnBehalfInput }) {
+      const result = await store.transaction(async (s) => {
+        const current = await s.milestones.get(id);
+        if (!current) throw new AppError('NOT_FOUND', 'Không tìm thấy đợt thanh toán');
+        const { onBehalf } = await resolveConfirmer(s, user, current.projectId, body.onBehalf, 'payment');
+        if (onBehalf && current.changeOrderId) {
+          const order = await s.changeOrders.get(current.changeOrderId);
+          if (!order || order.projectId !== current.projectId) throw new AppError('NOT_FOUND', 'Không tìm thấy phát sinh');
+          if (order.transferRequestId) {
+            throw new AppError('CONFLICT', 'Phát sinh đã có yêu cầu thanh toán. Hãy ghi tiền ở thẻ thanh toán phát sinh.');
+          }
+        }
+        const scoped = { ...deps, store: s };
+        const milestones = await paymentsService(scoped).evaluate(current.projectId);
+        const m = milestones.find((item) => item.id === id)!;
+        assertTransition(MILESTONE_TRANSITIONS, m.status, 'client_paid');
+        const proofPhotoIds = await photosService(scoped).attach(m.projectId, body.proofPhotoIds, ['payment']);
+        const paid = await s.milestones.updateIfStatus(m.id, m.status, {
           status: 'client_paid',
-          paidAt: new Date().toISOString(),
+          paidAt: onBehalf?.confirmedAt ?? new Date().toISOString(),
           paidNote: body.note,
           proofPhotoIds,
-        }),
-      );
+          onBehalf,
+        });
+        if (!onBehalf) return paid;
+        assertTransition(MILESTONE_TRANSITIONS, paid.status, 'confirmed');
+        return s.milestones.updateIfStatus(paid.id, 'client_paid', {
+          status: 'confirmed', confirmedAt: onBehalf.confirmedAt,
+        });
+      });
+      return withProof(result);
     },
 
     /** G2, G4 [3]: xác nhận tay vẫn cần khách báo đã trả trước. */
@@ -170,7 +189,7 @@ export function paymentsService(deps: Deps) {
       await ownedProject(store, user, m.projectId);
       if (m.status !== 'client_paid') throw new AppError('INVALID_TRANSITION', 'Chỉ xác nhận tay khi khách đã báo trả tiền');
       assertTransition(MILESTONE_TRANSITIONS, m.status, 'confirmed');
-      return store.milestones.update(m.id, { status: 'confirmed', confirmedAt: new Date().toISOString() });
+      return store.milestones.updateIfStatus(m.id, 'client_paid', { status: 'confirmed', confirmedAt: new Date().toISOString() });
     },
 
     /** F1 [1]: trả nhãn theo id ảnh và suy ngày làm cho nhật ký trước migration 0034. */

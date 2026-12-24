@@ -1,6 +1,7 @@
 import type { z } from 'zod';
 import type { Deps } from '../../deps.js';
-import { clientProject, ownedProject, projectForUser } from '../../shared/access.js';
+import { ownedProject, projectForUser } from '../../shared/access.js';
+import { resolveConfirmer } from '../../shared/on-behalf.js';
 import type { AuthUser } from '../../shared/auth.js';
 import { AppError } from '../../shared/errors.js';
 import { sha256 } from '../../shared/hash.js';
@@ -86,16 +87,16 @@ export function quotesService({ store }: Deps, onApproved: OnApproved = async ()
     };
   }
 
-  async function nextVersion(projectId: string) {
-    const all = await store.quotes.listByProject(projectId);
+  async function nextVersion(projectId: string, s = store) {
+    const all = await s.quotes.listByProject(projectId);
     return all.reduce((m, q) => Math.max(m, q.version), 0) + 1;
   }
 
-  /** HT: hết hạn hiệu lực → expired (kiểm tra mỗi khi đọc/thao tác). */
+  /** F1 [3]: kiểm tra hết hạn khi đọc, giữ kết quả nếu yêu cầu khác đã chuyển trạng thái. */
   async function refresh(q: Quote): Promise<Quote> {
     if (q.status === 'sent' && q.validUntil && q.validUntil < new Date().toISOString()) {
       assertTransition(QUOTE_TRANSITIONS, q.status, 'expired');
-      return store.quotes.update(q.id, { status: 'expired' });
+      return store.quotes.updateIfStatus(q.id, 'sent', { status: 'expired' }, 'reload');
     }
     return q;
   }
@@ -120,13 +121,15 @@ export function quotesService({ store }: Deps, onApproved: OnApproved = async ()
     if (open) throw new AppError('CONFLICT', `Đang có báo giá v${open.version} (${open.status}) chưa xong`);
   }
 
+  /** F1 [3]: chỉ thao tác đầu tiên trên bản sent được ghi, kể cả khi thợ đang sửa. */
   async function respond(user: AuthUser, id: string, to: QuoteStatus, body: z.infer<typeof RespondBody>) {
     const q = await load(id);
-    const p = await clientProject(store, user, q.projectId);
+    const { project: p, onBehalf } = await resolveConfirmer(store, user, q.projectId, body.onBehalf);
     assertTransition(QUOTE_TRANSITIONS, q.status, to);
-    const now = new Date().toISOString();
+    const now = onBehalf?.confirmedAt ?? new Date().toISOString();
     if (to !== 'approved') {
-      return visibleQuote(user, await store.quotes.update(q.id, { status: to, respondedAt: now, clientNote: body.note }));
+      if (onBehalf) throw new AppError('VALIDATION_ERROR', 'Chỉ khách được từ chối hoặc yêu cầu sửa');
+      return visibleQuote(user, await store.quotes.updateIfStatus(q.id, 'sent', { status: to, respondedAt: now, clientNote: body.note }));
     }
     // Duyệt: khoá snapshot, bản duyệt trước (nếu có) → superseded, dự án → contracted, sinh đợt thanh toán.
     // Tất cả trong 1 transaction: lỗi ở bước nào (vd. estimator không chạy) thì không ghi gì.
@@ -137,12 +140,13 @@ export function quotesService({ store }: Deps, onApproved: OnApproved = async ()
           await s.quotes.update(other.id, { status: 'superseded' });
         }
       }
-      const approved = await s.quotes.update(q.id, {
+      const approved = await s.quotes.updateIfStatus(q.id, 'sent', {
         status: 'approved',
         respondedAt: now,
         approvedAt: now,
         approvedBy: user.uid,
-        clientNote: body.note,
+        clientNote: onBehalf ? undefined : body.note,
+        onBehalf,
         snapshotHash: sha256(snapshotOf(q)),
       });
       const moved = await moveProject(s, p, 'contracted');
@@ -211,7 +215,7 @@ export function quotesService({ store }: Deps, onApproved: OnApproved = async ()
       }
       const tier = body.priceTier ?? q.priceTier;
       const e = await estimateFor(p, body.estimateId ?? q.estimateId);
-      return store.quotes.update(q.id, { ...fromEstimate(e, tier), terms: mergeTerms(q.terms, body.terms) });
+      return store.quotes.updateIfStatus(q.id, 'draft', { ...fromEstimate(e, tier), terms: mergeTerms(q.terms, body.terms) });
     },
 
     /** C2 [2.3]: yêu cầu xác nhận trước mọi thay đổi trạng thái khi còn giá ước tính. */
@@ -227,28 +231,36 @@ export function quotesService({ store }: Deps, onApproved: OnApproved = async ()
       }
       const now = new Date();
       const validUntil = new Date(now.getTime() + q.terms.validDays * 86_400_000).toISOString();
-      const sent = await store.quotes.update(q.id, { status: 'sent', sentAt: now.toISOString(), validUntil });
+      const sent = await store.quotes.updateIfStatus(q.id, 'draft', { status: 'sent', sentAt: now.toISOString(), validUntil });
       if (p.status === 'surveying') await moveProject(store, p, 'quoted');
       return sent;
     },
 
-    /** Từ revision_requested / rejected / expired → version mới (nháp), bản cũ giữ nguyên. */
+    /** F1 [3]: thu hồi bản sent và tạo nháp kế tiếp trong cùng transaction. */
     async revise(user: AuthUser, id: string, body: z.infer<typeof UpdateQuoteBody>) {
       const q = await load(id);
       const p = await ownedProject(store, user, q.projectId);
-      if (!REVISABLE.includes(q.status)) {
+      if (q.status !== 'sent' && !REVISABLE.includes(q.status)) {
         throw new AppError('INVALID_TRANSITION', `Không thể sửa lại báo giá '${q.status}'`);
       }
-      await assertNoOpenOrApproved(p.id);
+      if (q.status !== 'sent') await assertNoOpenOrApproved(p.id);
       const e = await estimateFor(p, body.estimateId ?? q.estimateId);
-      return store.quotes.create({
+      const draft = {
         projectId: p.id,
-        version: await nextVersion(p.id),
-        status: 'draft',
+        status: 'draft' as const,
         ...fromEstimate(e, body.priceTier ?? q.priceTier),
         terms: mergeTerms(q.terms, body.terms),
         previousId: q.id,
         createdBy: user.uid,
+      };
+      return store.transaction(async (s) => {
+        if (q.status === 'sent') {
+          assertTransition(QUOTE_TRANSITIONS, q.status, 'revision_requested');
+          await s.quotes.updateIfStatus(q.id, 'sent', {
+            status: 'revision_requested', revisedBy: 'contractor', respondedAt: new Date().toISOString(),
+          });
+        }
+        return s.quotes.create({ ...draft, version: await nextVersion(p.id, s) });
       });
     },
 

@@ -33,21 +33,21 @@ Cột **Trạng thái code**: `todo` / `wip` / `done` / `stub`. Cập nhật khi
 | D3 | Hao hụt theo tối ưu cắt gạch | HT | PY | P2 | OCE | done (gạch sàn: số viên theo sơ đồ cắt khi biết D×R + kích thước viên; chưa tính vỡ, lát chéo, tường) |
 | D4 | Markup: chi phí chung, lợi nhuận, VAT | T | PY | P1 | OCE, App cũ | done |
 | D5 | Cảnh báo giá cũ | HT | PY | P2 | CAC2, OCE | done (cờ stale) |
-| E1 | Lập báo giá từ dự toán, override có lý do | T | N + PY | P1 | App cũ, CAC2 | done |
+| E1 | Lập báo giá từ dự toán, override có lý do. Sửa bản đã gửi tạo nháp mới và lưu bản cũ | T | N + PY | P1 | App cũ, CAC2 | Gateway hỗ trợ Sửa bản sent qua revise |
 | E2 | AI kiểm tra báo giá | HT | PY /quote/check + LLM | P2 | Mới | todo |
 | E3 | Gửi báo giá / version mới, sửa điều khoản nháp | T | N state machine | P1 | App cũ, OCE | done (như Proposal app cũ: tên, lời giới thiệu, thời gian thi công; tab Báo giá toàn cục GET /v1/quotes) |
 | E4 | Khách xem dự án | KH | N + rules | P1 | OCE | done (API) |
-| E5 | Duyệt / từ chối / yêu cầu sửa | KH | N khoá snapshot (sha256) | P1 | App cũ, OCE | done |
+| E5 | Duyệt báo giá. Chỉ khách từ chối hoặc yêu cầu sửa | KH hoặc T xác nhận duyệt thay | N khoá snapshot (sha256) | P1 | App cũ, OCE | Gateway lưu onBehalf ngoài snapshot, PDF ghi rõ nguồn xác nhận |
 | E6 | Báo giá + hợp đồng PDF (lịch thanh toán, phát sinh) | HT | N gom dữ liệu, PY /documents (reportlab) | P1 | App cũ, OCE | done (tải trên web) |
 | E7 | Nhắn tin thợ ↔ khách (chữ, ảnh, ghi âm, file) | T, KH | N + Postgres + WebSocket (ADR-0015) | P2 | App cũ | wip (chữ + ảnh, realtime, đã xem) |
 | F1 | Cập nhật % tiến độ hoặc ghi nhật ký ngày làm, số thợ, ghi chú và ảnh theo hạng mục | T | N, gọi PY /progress/overall khi cập nhật % | P1 | OCE | Gateway hỗ trợ ghi riêng nhật ký và gắn nhãn ảnh Trước / Đang làm / Xong. Khách xem được. |
 | F2 | Nhật ký thi công (giọng nói) | T | STT + LLM | P3 | OCE | todo |
-| F3 | Phát sinh: tạo → duyệt | T → KH | PY /quote/delta + /contract/value, N trạng thái | P1 | App cũ, OCE | done (giảm trừ vào đợt chưa trả, dư → thợ hoàn; thêm loại **nhập số tiền**: tiêu đề, nội dung, ảnh → Xuất → QR, không cần khách duyệt) |
+| F3 | Phát sinh theo hạng mục từ tạo tới duyệt | T → KH hoặc T xác nhận duyệt thay | PY /quote/delta + /contract/value, N trạng thái | P1 | App cũ, OCE | Giảm trừ vào đợt chưa trả, dư → thợ hoàn. Loại **nhập số tiền** vẫn Xuất → QR, không cần khách duyệt |
 | G1 | Mở đợt thanh toán khi đạt mốc (ký / % tiến độ / trạng thái) | HT | N + PY /payments/schedule | P1 | OCE | done |
-| G2 | Ghi nhận đã trả / đã nhận, quá hạn 7 ngày | KH, T | N | P1 | App cũ | done |
+| G2 | Ghi nhận đã trả / đã nhận, quá hạn 7 ngày | KH, T | N | P1 | App cũ | Thợ xác nhận thay qua pay khi đợt due hoặc overdue, trừ phát sinh đã có yêu cầu G4. Khách vẫn tự báo đã trả |
 | G4 | Thanh toán phát sinh nhập số tiền. Thợ và khách chọn VietQR toàn bộ hoặc một phần. Thợ ghi tiền mặt kèm ghi chú hoặc ảnh, địa điểm nhận tiền (tự lấy vị trí, bấm xem bản đồ, không bắt buộc). | T, KH, HT | N (VietQR EMVCo, webhook SePay, SSE, chat E7) + PY /payments/reconcile | P2 | Mới | wip (đối soát chung, đủ tiền → đợt tự "Đã nhận". Mỗi lần nhận có tin hệ thống và toast cho hai bên. Lịch sử và biên nhận PDF phân biệt hình thức. Chưa áp dụng cho đợt thường G1/G2. Trang test `/dev/bank-transfers`, [ADR-0011](../04-decisions/0011-vietqr-bank-transfer-webhook.md)) |
 | G3 | Giữ lại bảo hành (đợt 5%, đến hạn khi đóng dự án) | HT | PY | P2 | OCE | done |
-| H1 | Punch list + nhận bàn giao (→ bảo hành), đóng dự án | KH → T | N | P1 | OCE | done (ảnh lỗi / ảnh đã sửa trên Cloudinary) |
+| H1 | Punch list + nhận bàn giao (→ bảo hành), đóng dự án | KH, T | N | P1 | OCE | Ảnh lỗi và ảnh đã sửa trên Cloudinary. T có thể xác nhận bàn giao thay KH sau khi đóng hết lỗi |
 | H2 | Biên bản nghiệm thu PDF | KH, T | N + PY /documents/acceptance | P2 | OCE | done (chưa ký điện tử) |
 | H3 | Bảo hành | KH → T | N | P2 | OCE | done (khách báo trong hạn + ảnh, thợ nhận hẹn ngày / từ chối có lý do / xử lý, khách xác nhận; chặn đóng dự án) |
 | H4 | Đánh giá thợ | KH | N | P2 | Mới | done (khách chấm sao chung + 3 tiêu chí + nhận xét sau bàn giao, sửa được; thợ trả lời 1 lần; điểm trung bình trên thẻ thợ) |

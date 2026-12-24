@@ -22,6 +22,57 @@ components:
       in: query
       schema: { type: string, default: da-nang }
   schemas:
+    OnBehalfInput:
+      type: object
+      additionalProperties: false
+      required: [confirmedOn]
+      properties:
+        confirmedOn: { type: string, format: date, description: "Ngày khách đồng ý (YYYY-MM-DD), không sau hôm nay theo Asia/Ho_Chi_Minh." }
+        note: { type: string, maxLength: 2000 }
+        photoIds: { type: array, maxItems: 10, items: { type: string, minLength: 1 } }
+    OnBehalf:
+      type: object
+      required: [confirmedOn, confirmedBy, confirmedAt]
+      properties:
+        confirmedOn: { type: string, format: date }
+        confirmedBy: { type: string, description: "UID thợ thực hiện" }
+        confirmedAt: { type: string, format: date-time, description: "Thời điểm hệ thống ghi nhận" }
+        note: { type: string }
+        photoIds: { type: array, items: { type: string } }
+    ConfirmationBody:
+      type: object
+      properties:
+        onBehalf: { $ref: '#/components/schemas/OnBehalfInput' }
+    ApprovalBody:
+      allOf:
+        - $ref: '#/components/schemas/ConfirmationBody'
+        - type: object
+          properties:
+            note: { type: string, maxLength: 2000, description: "Ghi chú của khách" }
+    PaymentBody:
+      allOf:
+        - $ref: '#/components/schemas/ConfirmationBody'
+        - type: object
+          properties:
+            note: { type: string, maxLength: 1000 }
+            proofPhotoIds: { type: array, maxItems: 5, items: { type: string, minLength: 1 }, description: "Ảnh chuyển khoản đã tải (kind=payment)" }
+            proofPhotos: false
+    ConfirmationRecord:
+      type: object
+      properties:
+        id: { type: string }
+        status: { type: string }
+        onBehalf: { $ref: '#/components/schemas/OnBehalf' }
+    Quote:
+      allOf:
+        - $ref: '#/components/schemas/ConfirmationRecord'
+        - type: object
+          properties:
+            revisedBy: { const: contractor, description: "Bản sent do thợ thu hồi để sửa" }
+            previousId: { type: string }
+            approvedAt: { type: string, format: date-time }
+            approvedBy: { type: string }
+            snapshotHash: { type: string, description: "Không bao gồm onBehalf" }
     ProgressLine:
       type: object
       required: [index, percent]
@@ -331,6 +382,7 @@ components:
         contractorId: { type: string }
         clientId: { type: string }
         clientUid: { type: string, description: "Có sau khi khách chấp nhận lời mời" }
+        handoverOnBehalf: { $ref: '#/components/schemas/OnBehalf' }
         name: { type: string }
         address: { type: string }
         region: { type: string }
@@ -874,6 +926,7 @@ paths:
     parameters: [{ name: id, in: path, required: true, schema: { type: string } }]
     get:
       summary: "Báo giá của dự án, version mới nhất trước. Khách không thấy draft"
+      description: "Khi kiểm tra hết hạn, nếu trạng thái vừa đổi thì gateway đọc lại báo giá mới nhất và tiếp tục."
       responses: { "200": { description: "{ items: Quote[] }" } }
     post:
       summary: "E1: báo giá nháp từ 1 dự toán (snapshot dòng + tổng). Điều khoản mặc định: 30/40/25 + giữ 5% BH, 12 tháng, hiệu lực 15 ngày"
@@ -891,10 +944,18 @@ paths:
   /v1/quotes:
     get:
       summary: "Tab Báo giá: mọi báo giá của mọi dự án mình thấy (khách không thấy nháp), mới nhất trước"
+      description: "Kiểm tra hết hạn đồng thời trả trạng thái mới nhất của từng báo giá."
       responses: { "200": { description: "{ items: (Quote & { projectName, projectAddress, projectStatus })[] }" } }
   /v1/quotes/{id}:
     parameters: [{ name: id, in: path, required: true, schema: { type: string } }]
-    get: { summary: Một báo giá, responses: { "200": { description: Quote } } }
+    get:
+      summary: "Một báo giá, kèm revisedBy hoặc onBehalf nếu có"
+      description: "Nếu yêu cầu khác đã đổi trạng thái khi kiểm tra hết hạn, gateway trả bản mới nhất."
+      responses:
+        "200":
+          description: Quote
+          content:
+            application/json: { schema: { $ref: '#/components/schemas/Quote' } }
     patch:
       summary: "Sửa nháp (priceTier, terms, estimateId). Không phải draft → 409 INVALID_TRANSITION"
       responses: { "200": { description: Quote } }
@@ -910,9 +971,46 @@ paths:
         "200": { description: "Báo giá chuyển sang sent. Khách và tài liệu PDF không nhận cảnh báo hay nguồn giá nội bộ." }
         "409": { description: "CONFLICT với error.details.estimatedResources[{id,name,unit,unitPrice,lines}] nếu chưa xác nhận, hoặc INVALID_TRANSITION nếu sai trạng thái" }
   /v1/quotes/{id}/revise:
-    post: { summary: "E3: từ revision_requested|rejected|expired tạo version mới (draft)", parameters: [{ name: id, in: path, required: true, schema: { type: string } }], responses: { "201": { description: Quote } } }
+    post:
+      summary: "E1, E3: thợ tạo phiên bản nháp mới bằng Sửa"
+      description: |
+        Từ sent, chuyển bản cũ sang revision_requested với revisedBy=contractor và tạo nháp trong một giao dịch.
+        Không cần onBehalf. Nếu khách duyệt và thợ sửa đồng thời, chỉ một yêu cầu thành công.
+        Từ revision_requested, rejected hoặc expired, giữ nguyên bản cũ.
+      parameters: [{ name: id, in: path, required: true, schema: { type: string } }]
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                estimateId: { type: string, minLength: 1 }
+                priceTier: { enum: [min, median, max] }
+                terms: { type: object, description: "Các điều khoản muốn thay đổi" }
+      responses:
+        "201":
+          description: "Quote draft có previousId trỏ bản cũ"
+          content:
+            application/json: { schema: { $ref: '#/components/schemas/Quote' } }
+        "409": { description: "Bản đã duyệt, trạng thái không cho phép hoặc đã có bản mở" }
   /v1/quotes/{id}/approve:
-    post: { summary: "E5: khách duyệt → snapshotHash, dự án contracted, project.contract", parameters: [{ name: id, in: path, required: true, schema: { type: string } }], requestBody: { content: { application/json: { schema: { type: object, properties: { note: { type: string } } } } } }, responses: { "200": { description: Quote } } }
+    post:
+      summary: "E5: duyệt báo giá"
+      description: |
+        sent → approved, khóa snapshot, ký hợp đồng và sinh các đợt thanh toán.
+        Thợ chủ dự án phải gửi onBehalf với ảnh loại handover nếu có. Khách đã liên kết phải bỏ onBehalf.
+      parameters: [{ name: id, in: path, required: true, schema: { type: string } }]
+      requestBody:
+        content:
+          application/json: { schema: { $ref: '#/components/schemas/ApprovalBody' } }
+      responses:
+        "200":
+          description: "Báo giá đã duyệt kèm onBehalf nếu thợ xác nhận thay"
+          content:
+            application/json: { schema: { $ref: '#/components/schemas/Quote' } }
+        "400": { description: "Thiếu hoặc sai onBehalf, ngày tương lai, sai loại ảnh hoặc khách gửi onBehalf" }
+        "404": { description: "Không có quyền hoặc ảnh không thuộc dự án" }
+        "409": { description: "Trạng thái không hợp lệ hoặc đã đổi trong lúc xử lý" }
   /v1/quotes/{id}/reject:
     post: { summary: "E5: khách từ chối", parameters: [{ name: id, in: path, required: true, schema: { type: string } }], responses: { "200": { description: Quote } } }
   /v1/quotes/{id}/request-revision:
@@ -922,14 +1020,29 @@ paths:
   /v1/projects/{id}/milestones:
     get:
       summary: "G1: đợt thanh toán (sinh khi khách duyệt báo giá, số tiền do estimator chia). Đọc là mở đợt tới mốc / chuyển quá hạn"
+      description: "Nếu yêu cầu khác chuyển trạng thái trước, gateway đọc lại đợt mới nhất rồi tiếp tục kiểm tra các mốc."
       parameters: [{ name: id, in: path, required: true, schema: { type: string } }]
-      responses: { "200": { description: "{ items: Milestone[] } (seq, name, percent, amountVnd, originalAmountVnd?, adjustments[{ changeOrderId, changeOrderSeq, amountVnd, at }]?, trigger, retention?, status (… | waived), dueAt?, paidAt?, paidNote?, confirmedAt?)" } }
+      responses: { "200": { description: "{ items: Milestone[] } (seq, name, percent, amountVnd, originalAmountVnd?, adjustments[{ changeOrderId, changeOrderSeq, amountVnd, at }]?, trigger, retention?, status (… | waived), dueAt?, paidAt?, paidNote?, confirmedAt?, onBehalf?)" } }
   /v1/milestones/{id}/pay:
     post:
-      summary: "G2: khách báo đã trả (due|overdue → client_paid)"
+      summary: "G2: ghi nhận thanh toán đợt"
+      description: |
+        Từ due hoặc overdue, khách báo đã trả chuyển sang client_paid. Thợ xác nhận thay đi qua client_paid tới confirmed trong cùng giao dịch.
+        Thợ chủ dự án phải gửi onBehalf với ảnh loại payment nếu có. Khách đã liên kết phải bỏ onBehalf.
+        Nếu phát sinh gắn với đợt đã có transferRequestId (G4), thợ ghi tiền ở thẻ thanh toán phát sinh.
+        Khách vẫn có thể tự báo đã trả qua route này.
       parameters: [{ name: id, in: path, required: true, schema: { type: string } }]
-      requestBody: { content: { application/json: { schema: { type: object, properties: { note: { type: string }, proofPhotoIds: { type: array, maxItems: 5, items: { type: string }, description: "Ảnh chuyển khoản đã tải (kind=payment). proofPhotos (chuỗi, kiểu cũ) → 400" } } } } } }
-      responses: { "200": { description: Milestone } }
+      requestBody:
+        content:
+          application/json: { schema: { $ref: '#/components/schemas/PaymentBody' } }
+      responses:
+        "200":
+          description: "Milestone kèm onBehalf nếu thợ xác nhận thay"
+          content:
+            application/json: { schema: { $ref: '#/components/schemas/ConfirmationRecord' } }
+        "400": { description: "Thiếu hoặc sai onBehalf, ngày tương lai, sai loại ảnh hoặc khách gửi onBehalf" }
+        "404": { description: "Không có quyền hoặc ảnh không thuộc dự án" }
+        "409": { description: "Trạng thái không hợp lệ, đã đổi trong lúc xử lý hoặc thợ xác nhận thay cho đợt G4 đã có transferRequestId. Với G4, hãy ghi tiền ở thẻ thanh toán phát sinh." }
   /v1/milestones/{id}/confirm:
     post: { summary: "G2: thợ xác nhận đã nhận (client_paid → confirmed)", parameters: [{ name: id, in: path, required: true, schema: { type: string } }], responses: { "200": { description: Milestone } } }
   /v1/me/materials:
@@ -1183,6 +1296,7 @@ paths:
         "200":
           description: |
             { items: ChangeOrder[] } với kind items hoặc manual và title tuỳ chọn.
+            Phát sinh được thợ xác nhận thay có thêm onBehalf với confirmedBy, confirmedAt và confirmedOn.
             Phát sinh manual đã xuất có payment { requestId, code, status pending|partial|paid, amountVnd,
             receivedVnd, remainingVnd, overVnd, qrAmountVnd, bank, paidAt?, transactions }.
             transactions chỉ gồm giao dịch đã khớp, mỗi dòng có transactionAt, gateway, referenceCode nếu có,
@@ -1227,7 +1341,23 @@ paths:
   /v1/change-orders/{id}/cancel:
     post: { summary: "draft|sent → cancelled (thợ)", parameters: [{ name: id, in: path, required: true, schema: { type: string } }], responses: { "200": { description: ChangeOrder } } }
   /v1/change-orders/{id}/approve:
-    post: { summary: "sent → approved (khách): cập nhật project.contract.totalVnd; tăng → sinh đợt thu riêng; giảm → trừ vào đợt chưa trả (đợt sau trước, giữ BH sau cùng; về 0 → waived), ChangeOrder.deduction = { appliedVnd, refundVnd, milestones[{ milestoneId, seq, amountVnd }] }", parameters: [{ name: id, in: path, required: true, schema: { type: string } }], responses: { "200": { description: ChangeOrder } } }
+    post:
+      summary: "F3: duyệt phát sinh theo hạng mục"
+      description: |
+        sent → approved, cập nhật project.contract.totalVnd. Tăng sinh đợt riêng, giảm trừ đợt chưa trả và ghi deduction (appliedVnd, refundVnd, milestones).
+        Thợ chủ dự án phải gửi onBehalf với ảnh loại handover nếu có. Khách đã liên kết phải bỏ onBehalf.
+      parameters: [{ name: id, in: path, required: true, schema: { type: string } }]
+      requestBody:
+        content:
+          application/json: { schema: { $ref: '#/components/schemas/ApprovalBody' } }
+      responses:
+        "200":
+          description: "ChangeOrder đã duyệt kèm onBehalf nếu thợ xác nhận thay"
+          content:
+            application/json: { schema: { $ref: '#/components/schemas/ConfirmationRecord' } }
+        "400": { description: "Thiếu hoặc sai onBehalf, ngày tương lai, sai loại ảnh hoặc khách gửi onBehalf" }
+        "404": { description: "Không có quyền hoặc ảnh không thuộc dự án" }
+        "409": { description: "Trạng thái không hợp lệ hoặc đã đổi trong lúc xử lý" }
   /v1/change-orders/{id}/reject:
     post: { summary: "sent → rejected (khách)", parameters: [{ name: id, in: path, required: true, schema: { type: string } }], responses: { "200": { description: ChangeOrder } } }
   /v1/projects/{id}/punch-items:
@@ -1271,7 +1401,23 @@ paths:
   /v1/punch-items/{id}/reopen:
     post: { summary: "fixed → open (khách, reopenCount + 1)", parameters: [{ name: id, in: path, required: true, schema: { type: string } }], responses: { "200": { description: PunchItem } } }
   /v1/projects/{id}/handover:
-    post: { summary: "Khách nhận bàn giao: acceptance → warranty khi mọi lỗi đã đóng (409 kèm details.items nếu còn)", parameters: [{ name: id, in: path, required: true, schema: { type: string } }], responses: { "200": { description: Project } } }
+    post:
+      summary: "H1: nhận bàn giao"
+      description: |
+        acceptance → warranty khi mọi mục lỗi đã đóng. Mốc bảo hành tính từ handedOverAt.
+        Thợ chủ dự án phải gửi onBehalf với ảnh loại handover nếu có. Khách đã liên kết phải bỏ onBehalf.
+      parameters: [{ name: id, in: path, required: true, schema: { type: string } }]
+      requestBody:
+        content:
+          application/json: { schema: { $ref: '#/components/schemas/ConfirmationBody' } }
+      responses:
+        "200":
+          description: "Dự án kèm handoverOnBehalf nếu thợ xác nhận thay"
+          content:
+            application/json: { schema: { $ref: '#/components/schemas/Project' } }
+        "400": { description: "Thiếu hoặc sai onBehalf, ngày tương lai, sai loại ảnh hoặc khách gửi onBehalf" }
+        "404": { description: "Không có quyền hoặc ảnh không thuộc dự án" }
+        "409": { description: "Trạng thái không hợp lệ hoặc đã đổi trong lúc xử lý hoặc còn lỗi chưa đóng (details.items)" }
   /v1/projects/{id}/close:
     post: { summary: "Thợ đóng dự án: warranty → closed, đợt giữ lại bảo hành đến hạn", parameters: [{ name: id, in: path, required: true, schema: { type: string } }], responses: { "200": { description: Project } } }
   /v1/projects/{id}/cancel:
@@ -1279,16 +1425,19 @@ paths:
   /v1/quotes/{id}/pdf:
     get:
       summary: "E6: PDF báo giá (khách không tải bản nháp)"
+      description: "Ghi rõ thợ xác nhận thay và ngày khách đồng ý nếu có."
       parameters: [{ name: id, in: path, required: true, schema: { type: string } }]
       responses: { "200": { description: application/pdf, content: { application/pdf: { schema: { type: string, format: binary } } } } }
   /v1/projects/{id}/contract.pdf:
     get:
       summary: "E6: PDF hợp đồng (báo giá đã duyệt + lịch đợt thanh toán + phát sinh đã duyệt)"
+      description: "Ghi ngày khách đồng ý cạnh từng mục do thợ xác nhận thay."
       parameters: [{ name: id, in: path, required: true, schema: { type: string } }]
       responses: { "200": { description: application/pdf, content: { application/pdf: { schema: { type: string, format: binary } } } }, "409": { description: Chưa có hợp đồng } }
   /v1/projects/{id}/acceptance.pdf:
     get:
       summary: "H2: PDF biên bản nghiệm thu, bàn giao (punch list, hạn bảo hành)"
+      description: "Ghi rõ thợ xác nhận thay và ngày khách đồng ý cạnh ngày bàn giao nếu có."
       parameters: [{ name: id, in: path, required: true, schema: { type: string } }]
       responses: { "200": { description: application/pdf, content: { application/pdf: { schema: { type: string, format: binary } } } }, "409": { description: Chưa có hợp đồng } }
   /v1/projects/{id}/assistant/conversations:

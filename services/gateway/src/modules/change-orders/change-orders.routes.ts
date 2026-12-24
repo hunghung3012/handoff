@@ -22,8 +22,9 @@ export async function changeOrdersRoutes(app: FastifyInstance, deps: Deps) {
   app.post<P>('/v1/change-orders/:id/export', async (req) => svc.export(requireUser(req, 'contractor'), req.params.id));
   app.post<P>('/v1/change-orders/:id/send', async (req) => svc.send(requireUser(req, 'contractor'), req.params.id));
   app.post<P>('/v1/change-orders/:id/cancel', async (req) => svc.cancel(requireUser(req, 'contractor'), req.params.id));
+  /** F1 [3]: thợ chủ dự án xác nhận thay khách. */
   app.post<P>('/v1/change-orders/:id/approve', async (req) =>
-    svc.respond(requireUser(req, 'client'), req.params.id, 'approved', RespondBody.parse(req.body ?? {})),
+    svc.respond(requireUser(req, 'client', 'contractor'), req.params.id, 'approved', RespondBody.parse(req.body ?? {})),
   );
   app.post<P>('/v1/change-orders/:id/reject', async (req) =>
     svc.respond(requireUser(req, 'client'), req.params.id, 'rejected', RespondBody.parse(req.body ?? {})),

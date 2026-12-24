@@ -42,6 +42,16 @@ export interface ProjectScoped<T extends { id: string; projectId: string; create
   update(id: string, patch: Partial<T>): Promise<T>;
 }
 
+/** F1 [3]: mặc định trả 409 khi trạng thái đã đổi. Chuyển tự động có thể đọc lại bản mới. */
+export interface StatusGuard<T extends { status: string }> {
+  updateIfStatus(
+    id: string,
+    expected: T['status'],
+    patch: Partial<Omit<T, 'id' | 'projectId' | 'createdAt' | 'rooms'>>,
+    onConflict?: 'reject' | 'reload',
+  ): Promise<T>;
+}
+
 /**
  * Repository chung. Service chỉ biết interface này, không biết là RAM hay Firestore.
  * Thêm collection mới: thêm nhóm hàm ở đây + cài ở memory-store và pg-store (+ migration).
@@ -80,7 +90,7 @@ export interface Store {
     listByMessageIds(ids: string[]): Promise<ChatAttachment[]>;
     setMessage(ids: string[], messageId: string): Promise<void>;
   };
-  projects: {
+  projects: StatusGuard<Project> & {
     create(p: Omit<Project, 'id' | 'createdAt'>): Promise<Project>;
     get(id: string): Promise<Project | undefined>;
     listByContractor(contractorId: string): Promise<Project[]>;
@@ -96,10 +106,10 @@ export interface Store {
   };
   measurements: ProjectScoped<Measurement>;
   estimates: ProjectScoped<Estimate>;
-  quotes: ProjectScoped<Quote>;
-  milestones: ProjectScoped<Milestone>;
+  quotes: ProjectScoped<Quote> & StatusGuard<Quote>;
+  milestones: ProjectScoped<Milestone> & StatusGuard<Milestone>;
   progressUpdates: ProjectScoped<ProgressUpdate>;
-  changeOrders: ProjectScoped<ChangeOrder> & {
+  changeOrders: ProjectScoped<ChangeOrder> & StatusGuard<ChangeOrder> & {
     /** G4 [2]: chỉ ghi nếu vẫn là nháp, tránh hai lần Xuất cùng tạo đợt thu. */
     updateDraft(id: string, patch: Partial<Omit<ChangeOrder, 'id' | 'projectId' | 'kind' | 'createdAt'>>): Promise<ChangeOrder>;
   };

@@ -95,6 +95,15 @@ export type ProjectStatus =
   | 'closed'
   | 'cancelled';
 
+/** F1 [3]: ngày khách đồng ý tách khỏi người và thời điểm thực hiện trên hệ thống. */
+export interface OnBehalf {
+  confirmedOn: string;
+  confirmedBy: string;
+  confirmedAt: string;
+  note?: string;
+  photoIds?: string[];
+}
+
 export interface Project {
   id: string;
   contractorId: string;
@@ -121,6 +130,7 @@ export interface Project {
   progress?: ProgressState;
   /** H1/H3: khách nhận bàn giao → bảo hành tới warrantyUntil. */
   handedOverAt?: string;
+  handoverOnBehalf?: OnBehalf;
   warrantyUntil?: string;
   closedAt?: string;
   createdAt: string;
@@ -355,6 +365,8 @@ export interface Quote {
   clientNote?: string;
   approvedAt?: string;
   approvedBy?: string;
+  onBehalf?: OnBehalf;
+  revisedBy?: 'contractor';
   snapshotHash?: string;
   /** Bản trước (khi tạo bằng "sửa lại"). */
   previousId?: string;
@@ -376,6 +388,7 @@ export interface MilestoneAdjustment {
 /** G1–G3: đợt thanh toán sinh từ điều khoản báo giá đã duyệt. Số tiền do estimator chia. */
 export interface Milestone {
   id: string;
+  onBehalf?: OnBehalf;
   projectId: string;
   quoteId?: string;
   /** Đợt của phát sinh (F3) thay vì của hợp đồng gốc. */
@@ -448,6 +461,7 @@ export interface ChangeOrderLine {
 /** F3, G4 [1]: phát sinh sau ký theo hạng mục hoặc nhập số tiền. Chỉ approved cộng vào HĐ. */
 export interface ChangeOrder {
   id: string;
+  onBehalf?: OnBehalf;
   projectId: string;
   seq: number;
   status: ChangeOrderStatus;

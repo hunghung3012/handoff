@@ -43,6 +43,10 @@ flowchart TD
 
 ## Các bước
 
+Nếu khách đồng ý ngoài ứng dụng, thợ chủ dự án có thể xác nhận thay khi duyệt báo giá, duyệt phát sinh,
+ghi nhận thanh toán đợt hoặc nhận bàn giao ở các bước 8–11. Gateway lưu người thao tác, thời điểm ghi
+và ngày khách đồng ý theo [ADR-0026](../04-decisions/0026-on-behalf.md). Khách vẫn phải nhận lời mời để xem dự án.
+
 1. **Thêm khách hàng (thợ).** Tên, SĐT, email (ít nhất 1). Gateway chuẩn hoá SĐT về E.164 (+84…), email chữ thường, chặn trùng trong danh bạ của thợ. *(App cũ: module client; Mới: chuẩn hoá)*
 2. **Tạo dự án (thợ).** Gắn khách, thêm phòng. Gateway tạo lời mời `pending`. *(App cũ; Mới: lời mời)*
 3. **Khảo sát (thợ).** Marker A4, 2 ảnh vuông góc/phòng. Vision đo D×R×C + sai số. Thợ xác nhận/sửa. Không marker thì nhập 1 cạnh đo thước. *(Đo phòng; CAC2: người xác nhận)*
@@ -50,7 +54,7 @@ flowchart TD
 5. **Dự toán (hệ thống).** Khối lượng → mã định mức → VL/NC/máy → đơn giá vùng → khoảng giá min/median/max → markup. *(CWICR; OCE)*
 6. **Báo giá (thợ).** Từ dự toán, override có lý do, điều khoản, loại trừ, bảo hành, lịch thanh toán. AI kiểm tra. Gửi = version 1. *(App cũ: estimate → proposal; CAC2: override; Mới: AI kiểm tra)*
 7. **Khách vào dự án.** Đăng nhập OTP SĐT / email đã xác thực → thấy lời mời → chấp nhận thì vào, từ chối thì báo thợ. *(OCE: cổng khách; Mới)*
-8. **Duyệt (khách).** Sửa → version mới. Duyệt → khoá snapshot, sinh HĐ PDF + lịch thanh toán, bản khác `superseded`. *(App cũ; OCE)*
+8. **Duyệt báo giá.** Nếu thợ bấm Sửa bản đã gửi, khách vẫn xem được bản cũ nhưng không thể duyệt nữa. Thợ sửa trên nháp mới. Khi duyệt, hệ thống khoá snapshot, sinh HĐ PDF và lịch thanh toán. *(App cũ, OCE)*
 9. **Thi công (thợ).** Cập nhật % từng hạng mục. Thợ có thể ghi riêng nhật ký theo ngày gồm số thợ, ghi chú hoặc ảnh chung và ảnh theo hạng mục (Trước / Đang làm / Xong). Khách xem được cả ảnh và nhật ký. Phát sinh thêm/bớt dòng → khách duyệt. *(OCE; App cũ: change order)*
 10. **Thanh toán theo đợt.** Đạt mốc % → mở đợt → khách báo đã trả (ảnh) → thợ xác nhận. Giữ 5% bảo hành. *(OCE; App cũ: invoice)*
 11. **Nghiệm thu.** Khách ghi punch list, thợ sửa, đóng từng mục → biên bản, đợt cuối. *(OCE)*

@@ -179,4 +179,7 @@ Gộp cảnh báo theo nguồn từ `borrowed` đến `provisional`, đếm từ
 - `POST /documents/quote | contract | acceptance`: dữ liệu (đã kiểm quyền, đã có số tiền) → PDF A4 tiếng Việt
   (reportlab, font Be Vietnam Pro – OFL, `services/estimator/assets/fonts`). Chỉ trình bày, không tính tiền.
   Báo giá/hợp đồng in kèm mục "Lưu ý về nguồn giá và định mức" (giá tạm, định mức chưa đối chiếu).
+  F1 [3] in nhãn thợ xác nhận thay kèm ngày khách đồng ý khi có `quote.on_behalf.confirmed_on`,
+  `change_orders[].on_behalf.confirmed_on`, `milestones[].on_behalf.confirmed_on` hoặc
+  `handover_on_behalf.confirmed_on` trên biên bản bàn giao. Các trường này tùy chọn. Mốc hệ thống giữ nguyên.
 - (sau) `POST /quote/check`: so báo giá thợ với định mức.

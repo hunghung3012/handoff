@@ -3,6 +3,7 @@ import type { Deps } from '../../deps.js';
 import { clientProject, ownedProject, projectForUser } from '../../shared/access.js';
 import type { AuthUser } from '../../shared/auth.js';
 import { AppError } from '../../shared/errors.js';
+import { resolveConfirmer, type OnBehalfInput } from '../../shared/on-behalf.js';
 import { assertTransition, type Transitions } from '../../shared/state-machine.js';
 import type { PhotoKind, PunchItem, PunchStatus } from '../../store/types.js';
 import { paymentsService } from '../payments/payments.service.js';
@@ -110,19 +111,20 @@ export function acceptanceService(deps: Deps) {
       return view(await store.punchItems.update(it.id, { status: 'open', reopenCount: it.reopenCount + 1 }));
     },
 
-    /** Khách nhận bàn giao: dự án acceptance, mọi lỗi đã đóng → warranty (tính hạn bảo hành). */
-    async handover(user: AuthUser, projectId: string) {
-      const p = await clientProject(store, user, projectId);
-      const pending = (await store.punchItems.listByProject(p.id)).filter((i) => i.status !== 'closed');
-      if (pending.length) {
-        throw new AppError('CONFLICT', `Còn ${pending.length} mục lỗi chưa đóng`, { items: pending.map((i) => i.seq) });
-      }
+    /** F1 [3]: nhận bàn giao trực tiếp hoặc xác nhận thay đều cần đóng hết lỗi. */
+    async handover(user: AuthUser, projectId: string, input?: OnBehalfInput) {
       return store.transaction(async (s) => {
+        const { project: p, onBehalf } = await resolveConfirmer(s, user, projectId, input);
+        const pending = (await s.punchItems.listByProject(p.id)).filter((i) => i.status !== 'closed');
+        if (pending.length) {
+          throw new AppError('CONFLICT', `Còn ${pending.length} mục lỗi chưa đóng`, { items: pending.map((i) => i.seq) });
+        }
         const moved = await moveProject(s, p, 'warranty');
         const q = p.contract ? await s.quotes.get(p.contract.quoteId) : undefined;
-        const now = new Date().toISOString();
+        const now = onBehalf?.confirmedAt ?? new Date().toISOString();
         const done = await s.projects.update(moved.id, {
           handedOverAt: now,
+          handoverOnBehalf: onBehalf,
           warrantyUntil: addMonths(now, q?.terms.warrantyMonths ?? 12),
         });
         await paymentsService({ ...deps, store: s }).evaluate(p.id);

@@ -4,7 +4,7 @@ import { projectForUser } from '../../shared/access.js';
 import { requireUser, type AuthUser } from '../../shared/auth.js';
 import { snakeize } from '../../shared/case.js';
 import { AppError } from '../../shared/errors.js';
-import type { Project, Quote } from '../../store/types.js';
+import type { OnBehalf, Project, Quote } from '../../store/types.js';
 import { paymentsService } from '../payments/payments.service.js';
 import { quotesService } from '../quotes/quotes.service.js';
 
@@ -40,10 +40,16 @@ export async function documentsRoutes(app: FastifyInstance, deps: Deps) {
     };
   }
 
-  /** C2 [2.3]: PDF báo giá và hợp đồng có thể chuyển cho khách dù người tải là thợ. */
+  /** F1 [3]: PDF chỉ cần ngày đồng ý, không chuyển ghi chú, ảnh hay uid sang estimator. */
+  function confirmation(value?: OnBehalf) {
+    return value && { confirmedOn: value.confirmedOn };
+  }
+
+  /** C2 [2.3], F1 [3]: dữ liệu báo giá dùng chung cho PDF báo giá và hợp đồng. */
   function quoteInfo(q: Quote) {
     const { version, status, priceTier, amountVnd, totals, lines, terms, sentAt, validUntil, approvedAt, snapshotHash } = q;
-    return { version, status, priceTier, amountVnd, totals, lines, terms, warnings: [], sentAt, validUntil, approvedAt, snapshotHash };
+    return { version, status, priceTier, amountVnd, totals, lines, terms, warnings: [], sentAt, validUntil, approvedAt, snapshotHash,
+      onBehalf: confirmation(q.onBehalf) };
   }
 
   function send(reply: FastifyReply, pdf: Buffer, filename: string) {
@@ -74,15 +80,15 @@ export async function documentsRoutes(app: FastifyInstance, deps: Deps) {
     const milestones = await payments.list(user, p.id);
     const changeOrders = (await store.changeOrders.listByProject(p.id))
       .filter((c) => c.status === 'approved')
-      .map(({ seq, reason, deltaVnd }) => ({ seq, reason, deltaVnd }));
+      .map(({ seq, reason, deltaVnd, onBehalf }) => ({ seq, reason, deltaVnd, onBehalf: confirmation(onBehalf) }));
     const pdf = await python.renderDocument(
       'contract',
       snakeize({
         ...(await parties(p)),
         quote: quoteInfo(q),
         contract: p.contract,
-        milestones: milestones.map(({ seq, name, percent, amountVnd, status, dueAt }) => ({
-          seq, name, percent, amountVnd, status, dueAt,
+        milestones: milestones.map(({ seq, name, percent, amountVnd, status, dueAt, onBehalf }) => ({
+          seq, name, percent, amountVnd, status, dueAt, onBehalf: confirmation(onBehalf),
         })),
         changeOrders,
       }),
@@ -101,6 +107,7 @@ export async function documentsRoutes(app: FastifyInstance, deps: Deps) {
         status: p.status,
         progressPct: p.progress?.overallPct,
         handedOverAt: p.handedOverAt,
+        handoverOnBehalf: confirmation(p.handoverOnBehalf),
         warrantyUntil: p.warrantyUntil,
         contractTotalVnd: p.contract?.totalVnd ?? p.contract?.amountVnd,
         punchItems: items.map(({ seq, note, location, status, fixNote }) => ({ seq, note, location, status, fixNote })),

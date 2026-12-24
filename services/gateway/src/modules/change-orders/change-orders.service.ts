@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import type { Deps } from '../../deps.js';
-import { clientProject, ownedProject, projectForUser } from '../../shared/access.js';
+import { ownedProject, projectForUser } from '../../shared/access.js';
+import { OnBehalfInput, resolveConfirmer } from '../../shared/on-behalf.js';
 import type { AuthUser } from '../../shared/auth.js';
 import { camelize } from '../../shared/case.js';
 import { AppError } from '../../shared/errors.js';
@@ -60,7 +61,7 @@ type ChangeOrderInput = z.infer<typeof ChangeOrderInput>;
 
 const CO_PHOTO_KINDS: PhotoKind[] = ['survey', 'progress'];
 
-export const RespondBody = z.object({ note: z.string().trim().max(2000).optional() });
+export const RespondBody = z.object({ note: z.string().trim().max(2000).optional(), onBehalf: OnBehalfInput.optional() });
 
 /** F3, G4 [2]: khách duyệt phát sinh theo hạng mục, thợ xuất phát sinh nhập số tiền. */
 export function changeOrdersService(deps: Deps) {
@@ -243,7 +244,7 @@ export function changeOrdersService(deps: Deps) {
       await ownedProject(store, user, co.projectId);
       assertTransition(CHANGE_ORDER_TRANSITIONS, co.status, 'cancelled');
       if (co.status === 'draft') return store.changeOrders.updateDraft(co.id, { status: 'cancelled' });
-      return store.changeOrders.update(co.id, { status: 'cancelled' });
+      return store.changeOrders.updateIfStatus(co.id, 'sent', { status: 'cancelled' });
     },
 
     /** G4 [2], [3]: Xuất nháp nhập số tiền, chỉ báo yêu cầu thanh toán sau khi transaction thành công. */
@@ -276,19 +277,22 @@ export function changeOrdersService(deps: Deps) {
       return result.order;
     },
 
+    /** F1 [3]: thợ chỉ xác nhận duyệt thay, không từ chối thay. */
     async respond(user: AuthUser, id: string, to: 'approved' | 'rejected', body: z.infer<typeof RespondBody>) {
       const co = await load(id);
-      const p = await clientProject(store, user, co.projectId);
+      const { project: p, onBehalf } = await resolveConfirmer(store, user, co.projectId, body.onBehalf);
+      if (onBehalf && to !== 'approved') throw new AppError('VALIDATION_ERROR', 'Chỉ khách được từ chối');
       assertTransition(CHANGE_ORDER_TRANSITIONS, co.status, to);
       if (to === 'approved' && !ACTIVE.includes(p.status)) {
         throw new AppError('CONFLICT', `Dự án đang '${p.status}', không duyệt phát sinh`);
       }
       // Trạng thái + giá trị HĐ + đợt thu ghi trong 1 transaction.
       return store.transaction(async (s) => {
-        const done = await s.changeOrders.update(co.id, {
+        const done = await s.changeOrders.updateIfStatus(co.id, 'sent', {
           status: to,
-          respondedAt: new Date().toISOString(),
-          clientNote: body.note,
+          respondedAt: onBehalf?.confirmedAt ?? new Date().toISOString(),
+          clientNote: onBehalf ? undefined : body.note,
+          onBehalf,
         });
         const order = to === 'approved' ? (await applyApproved(s, p, done)).order : done;
         return { ...order, warnings: [] };

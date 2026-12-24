@@ -27,8 +27,8 @@ describe('E1, E3, E5: báo giá', () => {
     // Đã gửi thì không sửa được.
     const locked = await app.inject({ method: 'PATCH', url: `/v1/quotes/${q1.json().id}`, headers: THO, payload: { priceTier: 'min' } });
     expect(locked.json().error.code).toBe('INVALID_TRANSITION');
-    // Thợ không duyệt hộ khách; người lạ không thấy.
-    expect((await post(app, `/v1/quotes/${q1.json().id}/approve`, THO)).statusCode).toBe(403);
+    // F1 [3]: thợ cần onBehalf, người lạ không thấy.
+    expect((await post(app, `/v1/quotes/${q1.json().id}/approve`, THO)).statusCode).toBe(400);
     expect((await post(app, `/v1/quotes/${q1.json().id}/approve`, NGUOI_LA)).statusCode).toBe(404);
 
     const rr = await post(app, `/v1/quotes/${q1.json().id}/request-revision`, KHACH, { note: 'Giảm giá gạch' });

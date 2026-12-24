@@ -24,6 +24,26 @@ chưa ghi có giá trị `null`. Migration `0034_progress_day` thêm `work_date`
 vào `progress_updates`. Khi đọc bản cũ thiếu ngày hoặc `work_date IS NULL`, gateway lấy ngày
 của `created_at` theo giờ Việt Nam.
 
+## F1 [3] Thợ xác nhận thay khách và sửa báo giá đã gửi
+
+Theo [ADR-0026](../04-decisions/0026-on-behalf.md), các route POST dưới đây nhận cả khách
+đã liên kết và thợ chủ dự án. Thợ gửi `onBehalf: { confirmedOn, note?, photoIds? }`. Khách bỏ
+`onBehalf`. Sai quy tắc này hoặc ngày đồng ý sau hôm nay theo giờ Việt Nam trả 400.
+Người không thuộc dự án hoặc ảnh ngoài dự án trả 404.
+
+| Route | Điều kiện | Loại ảnh | Kết quả khi thợ xác nhận |
+|---|---|---|---|
+| `/v1/quotes/:id/approve` | `sent` | `handover` | Khóa báo giá, ký hợp đồng, sinh đợt |
+| `/v1/change-orders/:id/approve` | `sent` | `handover` | Duyệt phát sinh theo hạng mục |
+| `/v1/milestones/:id/pay` | `due` hoặc `overdue`, thợ không xác nhận thay cho phát sinh đã có `transferRequestId` | `payment` | Ghi `client_paid` rồi `confirmed` trong một giao dịch |
+| `/v1/projects/:id/handover` | `acceptance`, mọi mục lỗi đã đóng | `handover` | Bắt đầu bảo hành |
+
+Gateway ghi thêm `confirmedBy` (uid thợ) và `confirmedAt` (giờ hệ thống) trong `onBehalf`.
+Riêng dự án trả trường `handoverOnBehalf`. Không đưa dữ liệu này vào `snapshotOf`.
+Thợ dùng `POST /v1/quotes/:id/revise` để sửa bản đã gửi, không cần xác nhận thay.
+Hai adapter kiểm tra trạng thái ngay lúc ghi. Trên PostgreSQL, thay đổi bản cũ và tạo bản nháp
+nằm trong cùng transaction. Tranh chấp với duyệt trả 409 cho thao tác đến sau.
+
 ## Vùng giá và dự toán TT38
 
 ### B1 [2.1], [2.2]

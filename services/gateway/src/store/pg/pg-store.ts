@@ -3,8 +3,8 @@ import { CamelCasePlugin, Kysely, PostgresDialect, sql, type Transaction } from 
 import pg from 'pg';
 import { AppError } from '../../shared/errors.js';
 import { migrateProjectRegion } from '../../shared/region.js';
-import { MARKET_RECENT_MAX, type Store } from '../store.js';
-import type { ChangeOrder, ChatAttachment, ChatConversation, ChatMessage, MaterialImportFile, Project, Room } from '../types.js';
+import { MARKET_RECENT_MAX, type StatusGuard, type Store } from '../store.js';
+import type { ChangeOrder, ChatAttachment, ChatConversation, ChatMessage, MaterialImportFile, Milestone, Project, Quote, Room } from '../types.js';
 import { migrate } from './migrations.js';
 
 // bigint (tiền, số nguyên đồng) → number (an toàn tới 9 triệu tỉ đồng).
@@ -87,14 +87,14 @@ const DEFS = {
   chatConversations: { table: 'chat_conversations' },
   chatMessages: { table: 'chat_messages', json: ['system'] },
   chatAttachments: { table: 'chat_attachments' },
-  projects: { table: 'projects', json: ['contract', 'progress', 'location'] },
+  projects: { table: 'projects', json: ['contract', 'progress', 'location', 'handoverOnBehalf'] },
   invites: { table: 'invites' },
   measurements: { table: 'measurements', json: ['aiResult', 'notes', 'openings', 'areas', 'photoIds'] },
   estimates: { table: 'estimates', json: ['items', 'markup', 'result'] },
-  quotes: { table: 'quotes', json: ['lines', 'totals', 'warnings', 'terms'] },
-  milestones: { table: 'milestones', json: ['trigger', 'proofPhotoIds', 'legacyProofPhotos', 'adjustments'], numbers: ['percent'] },
+  quotes: { table: 'quotes', json: ['lines', 'totals', 'warnings', 'terms', 'onBehalf'] },
+  milestones: { table: 'milestones', json: ['trigger', 'proofPhotoIds', 'legacyProofPhotos', 'adjustments', 'onBehalf'], numbers: ['percent'] },
   progressUpdates: { table: 'progress_updates', json: ['changes', 'photoIds', 'photoTags', 'legacyPhotos'] },
-  changeOrders: { table: 'change_orders', json: ['lines', 'photoIds', 'legacyPhotos', 'delta', 'warnings', 'deduction'] },
+  changeOrders: { table: 'change_orders', json: ['lines', 'photoIds', 'legacyPhotos', 'delta', 'warnings', 'deduction', 'onBehalf'] },
   punchItems: { table: 'punch_items' },
   photos: { table: 'photos' },
   previews: { table: 'previews', json: ['surfaces', 'applied', 'notes'] },
@@ -125,6 +125,21 @@ function storeOn(db: Db, schema: string, root: Kysely<any>): Store {
   const invites = t<any>(DEFS.invites);
   const projectsT = t<any>(DEFS.projects);
   const q = () => db.withSchema(schema);
+
+  /** F1 [3]: PostgreSQL kiểm tra lại status sau khi chờ giao dịch đang giữ dòng. */
+  function guard<T extends Row & { status: string }>(def: TableDef): StatusGuard<T> {
+    return {
+      async updateIfStatus(id, expected, patch, onConflict = 'reject') {
+        const row = await q().updateTable(def.table).set(toDb(def, patch))
+          .where('id', '=', id).where('status', '=', expected).returningAll().executeTakeFirst();
+        if (row) return fromDb<T>(def, row)!;
+        if (onConflict !== 'reload') throw new AppError('INVALID_TRANSITION', 'Trạng thái đã thay đổi, hãy tải lại');
+        const latest = await t<T>(def).get(id);
+        if (!latest) throw new AppError('NOT_FOUND', 'Không tìm thấy');
+        return latest;
+      },
+    };
+  }
 
   /** Project.rooms nằm ở bảng rooms (theo position), ghép lại khi đọc. */
   async function withRooms(p: Record<string, unknown> | undefined): Promise<Project | undefined> {
@@ -237,6 +252,10 @@ function storeOn(db: Db, schema: string, root: Kysely<any>): Store {
       },
     },
     projects: {
+      async updateIfStatus(id, expected, patch, onConflict) {
+        const row = await guard<Project>(DEFS.projects).updateIfStatus(id, expected, patch, onConflict);
+        return (await withRooms({ ...row }))!;
+      },
       async create(data) {
         const { rooms, ...rest } = data;
         const p = await projectsT.create(rest);
@@ -269,11 +288,12 @@ function storeOn(db: Db, schema: string, root: Kysely<any>): Store {
     },
     measurements: scoped<any>(DEFS.measurements),
     estimates: scoped<any>(DEFS.estimates),
-    quotes: scoped<any>(DEFS.quotes),
-    milestones: scoped<any>(DEFS.milestones),
+    quotes: { ...scoped<Quote>(DEFS.quotes), ...guard<Quote>(DEFS.quotes) },
+    milestones: { ...scoped<Milestone>(DEFS.milestones), ...guard<Milestone>(DEFS.milestones) },
     progressUpdates: scoped<any>(DEFS.progressUpdates),
     changeOrders: {
       ...scoped<ChangeOrder>(DEFS.changeOrders),
+      ...guard<ChangeOrder>(DEFS.changeOrders),
       /** G4 [2]: kiểm tra trạng thái trong cùng lệnh UPDATE, kể cả khi hai yêu cầu đến đồng thời. */
       async updateDraft(id, patch) {
         const values = toDb(DEFS.changeOrders, patch);

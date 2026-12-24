@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { OnBehalfInput } from '../../shared/on-behalf.js';
 import type { QuoteTerms } from '../../store/types.js';
 
 /** C2 [2.3]: thợ đã xem và đồng ý gửi các đơn giá ước tính. */
@@ -78,4 +79,4 @@ export const UpdateQuoteBody = z.object({
 
 export const ReviseQuoteBody = UpdateQuoteBody;
 
-export const RespondBody = z.object({ note: z.string().trim().max(2000).optional() });
+export const RespondBody = z.object({ note: z.string().trim().max(2000).optional(), onBehalf: OnBehalfInput.optional() });

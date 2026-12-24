@@ -820,6 +820,17 @@ export const MIGRATIONS: { name: string; up: (s: string) => string }[] = [
         ADD COLUMN photo_tags jsonb NOT NULL DEFAULT '[]';
     `,
   },
+  {
+    /** F1 [3]: xác nhận thay và nguồn yêu cầu sửa báo giá đã gửi. */
+    name: '0035_on_behalf',
+    up: (s) => `
+      ALTER TABLE ${s}.quotes ADD COLUMN on_behalf jsonb,
+        ADD COLUMN revised_by text CHECK (revised_by = 'contractor');
+      ALTER TABLE ${s}.change_orders ADD COLUMN on_behalf jsonb;
+      ALTER TABLE ${s}.milestones ADD COLUMN on_behalf jsonb;
+      ALTER TABLE ${s}.projects ADD COLUMN handover_on_behalf jsonb;
+    `,
+  },
 ];
 
 /** Tạo schema nếu chưa có rồi chạy các migration chưa chạy, mỗi cái trong 1 transaction. */
