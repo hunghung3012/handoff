@@ -31,11 +31,11 @@ class ProgressTagFields extends StatelessWidget {
             isDense: false,
             value: jobs.containsKey(tag.job) ? tag.job : -1,
             items: [
-              const DropdownMenuItem(value: -1, child: AppText('Ảnh chung')),
+              const DropdownMenuItem(value: -1, child: AppText('Ảnh chung', textAlign: TextAlign.left)),
               for (final job in jobs.entries)
                 DropdownMenuItem(
                   value: job.key,
-                  child: AppText(job.value, maxLines: 1, overflow: TextOverflow.ellipsis),
+                  child: AppText(job.value, maxLines: 1, overflow: TextOverflow.ellipsis, textAlign: TextAlign.left),
                 ),
             ],
             onChanged: (value) => onChanged((job: value == -1 ? null : value, stage: tag.stage)),
@@ -147,8 +147,15 @@ class ProgressHistoryEntry extends StatelessWidget {
                 'Chung ${entry['overallPct']}%',
               ].join(' · '),
               fontWeight: FontWeight.w600,
+              textAlign: TextAlign.left,
             ),
-            if (details.isNotEmpty) AppText(details.join('\n'), padding: const EdgeInsets.only(top: 6), height: 1.35),
+            if (details.isNotEmpty)
+              AppText(
+                details.join('\n'),
+                padding: const EdgeInsets.only(top: 6),
+                height: 1.35,
+                textAlign: TextAlign.left,
+              ),
             for (final photo in (entry['photos'] as List? ?? const []).cast<Json>())
               Padding(
                 padding: const EdgeInsets.only(top: 6),
@@ -161,8 +168,17 @@ class ProgressHistoryEntry extends StatelessWidget {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           if (stageLabels[photo['stage']] case final stage?)
-                            AppText(stage, fontWeight: FontWeight.w600, textColor: ColorName.primary),
-                          AppText(jobs[photo['lineIndex'] ?? photo['taskId']] ?? 'Ảnh chung', height: 1.3),
+                            AppText(
+                              stage,
+                              fontWeight: FontWeight.w600,
+                              textColor: ColorName.primary,
+                              textAlign: TextAlign.left,
+                            ),
+                          AppText(
+                            jobs[photo['lineIndex'] ?? photo['taskId']] ?? 'Ảnh chung',
+                            height: 1.3,
+                            textAlign: TextAlign.left,
+                          ),
                         ],
                       ),
                     ),

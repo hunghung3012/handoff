@@ -284,13 +284,14 @@ class _ProgressJournalState extends State<ProgressJournal> with CameraAttachment
           if (widget.day == null)
             for (final line in lines) _line(line, jobs[line['index']]!)
           else ...[
-            if (widget.tasks.isEmpty) const AppText('Không có việc trong ngày này.'),
+            if (widget.tasks.isEmpty) const AppText('Không có việc trong ngày này.', textAlign: TextAlign.left),
             for (final (i, task) in widget.tasks.indexed) ...[
               if (i == widget.lateIndex)
                 const AppText(
                   'Việc đang chậm',
                   fontWeight: FontWeight.bold,
                   padding: EdgeInsets.symmetric(vertical: 10),
+                  textAlign: TextAlign.left,
                 ),
               if (task.kind == 'line' && byIndex.containsKey(task.lineIndex))
                 _line(byIndex[task.lineIndex]!, task.name)
@@ -390,7 +391,12 @@ class _ProgressJournalState extends State<ProgressJournal> with CameraAttachment
               labelText: 'Ngày làm',
               prefixIcon: Icon(Icons.calendar_today_outlined, size: 18),
             ),
-            child: AppText((_workDate ?? _today).localized, maxLines: 1, enableAutoResize: true),
+            child: AppText(
+              (_workDate ?? _today).localized,
+              maxLines: 1,
+              enableAutoResize: true,
+              textAlign: TextAlign.left,
+            ),
           ),
         ),
       ),
@@ -429,14 +435,20 @@ class _ProgressJournalState extends State<ProgressJournal> with CameraAttachment
           onPhotoTap: (id) => _editPhoto(id, jobs, batch),
           caption: (id) {
             final tag = _custom[id] ?? batch;
-            return AppText(
-              '${jobs[tag.job] ?? 'Chung'} · ${stageLabels[tag.stage]}',
-              fontSize: 12,
-              fontWeight: FontWeight.w600,
-              maxLines: 1,
-              enableAutoResize: true,
-              textAlign: TextAlign.center,
-              padding: const EdgeInsets.only(top: 5),
+            return Padding(
+              padding: const EdgeInsets.only(top: 4),
+              child: Column(
+                children: [
+                  AppText(stageLabels[tag.stage], fontSize: 12, fontWeight: FontWeight.w600),
+                  AppText(
+                    jobs[tag.job] ?? 'Ảnh chung',
+                    fontSize: 11,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    textColor: ColorName.gray55,
+                  ),
+                ],
+              ),
             );
           },
         ),
@@ -446,6 +458,7 @@ class _ProgressJournalState extends State<ProgressJournal> with CameraAttachment
             fontSize: 13,
             textColor: ColorName.gray55,
             padding: EdgeInsets.symmetric(vertical: 12),
+            textAlign: TextAlign.left,
           ),
           ProgressTagFields(
             jobs: jobs,
@@ -457,8 +470,8 @@ class _ProgressJournalState extends State<ProgressJournal> with CameraAttachment
           ),
         ],
         const SizedBox(height: 14),
-        if (_tooManyWorkers && widget.day != null) const AppText('Tối đa 100 thợ'),
-        if (_error != null) AppText(_error, textColor: Theme.of(context).colorScheme.error),
+        if (_tooManyWorkers && widget.day != null) const AppText('Tối đa 100 thợ', textAlign: TextAlign.left),
+        if (_error != null) AppText(_error, textColor: Theme.of(context).colorScheme.error, textAlign: TextAlign.left),
         AppButton(
           key: const Key('progress-save'),
           isButtonDisabled: !hasContent || _saving || _photos.busy || failed || _tooManyWorkers,
@@ -486,7 +499,11 @@ class _ProgressJournalState extends State<ProgressJournal> with CameraAttachment
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        AppText('$title (${line['quantity']} ${unitLabel(line['unit'])}) — ${v.round()}%', height: 1.35),
+        AppText(
+          '$title (${line['quantity']} ${unitLabel(line['unit'])}) — ${v.round()}%',
+          height: 1.35,
+          textAlign: TextAlign.left,
+        ),
         if (widget.editable && widget.canChangePercent)
           Slider(
             value: v,

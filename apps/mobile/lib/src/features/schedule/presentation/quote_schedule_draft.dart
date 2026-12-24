@@ -29,6 +29,7 @@ class QuoteScheduleDraft extends ChangeNotifier {
   int? get _count => int.tryParse(workers.text);
   bool get invalidWorkers => workers.text.isNotEmpty && (_count == null || _count! < 1 || _count! > 100);
   bool get ready => _start.isNotEmpty && workers.text.isNotEmpty && !invalidWorkers;
+  bool get needsStart => _start.isEmpty && workers.text.isNotEmpty && !invalidWorkers;
   bool get canAdd => tasks.length < 200 && _free.length < 50;
   int daysFor(ScheduleTask t) => _days[t.ref] ?? t.workDays!;
 

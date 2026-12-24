@@ -22,7 +22,7 @@ class ScheduleTeamFields extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Row(
     children: [
-      const AppText('Số thợ', fontSize: 13),
+      const AppText('Số thợ', fontSize: 13, textAlign: TextAlign.left),
       const SizedBox(width: 8),
       Expanded(
         child: AppTextField(
@@ -38,15 +38,58 @@ class ScheduleTeamFields extends StatelessWidget {
         ),
       ),
       const SizedBox(width: 14),
-      const Flexible(child: AppText('Làm cả Chủ nhật', fontSize: 13)),
+      const Flexible(child: AppText('Làm cả Chủ nhật', fontSize: 13, textAlign: TextAlign.left)),
       Switch(
         key: const Key('schedule-sunday'),
         value: sunday,
-        activeThumbColor: ColorName.primary,
+        activeThumbColor: Colors.white,
+        activeTrackColor: ColorName.primary,
+        inactiveThumbColor: Colors.white,
+        inactiveTrackColor: ColorName.grayAA,
+        trackOutlineColor: const WidgetStatePropertyAll(Colors.transparent),
         onChanged: onSunday,
       ),
     ],
   );
+}
+
+const taskKinds = {'work': 'Việc làm', 'wait': 'Chờ (tính cả ngày nghỉ)'};
+
+/// F1 [10]: ô chọn cùng viền, bo góc với AppTextField.
+class ScheduleChoice extends StatelessWidget {
+  const ScheduleChoice({
+    super.key,
+    required this.label,
+    required this.value,
+    required this.choices,
+    required this.onChanged,
+  });
+  final String label, value;
+  final Map<String, String> choices;
+  final ValueChanged<String> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final border = OutlineInputBorder(
+      borderRadius: BorderRadius.circular(12),
+      borderSide: const BorderSide(color: ColorName.grayE8),
+    );
+    return DropdownButtonFormField<String>(
+      decoration: InputDecoration(labelText: label, border: border, enabledBorder: border),
+      initialValue: value,
+      isExpanded: true,
+      items: [
+        for (final e in choices.entries)
+          DropdownMenuItem(
+            value: e.key,
+            child: Text(e.value, maxLines: 1, overflow: TextOverflow.ellipsis),
+          ),
+      ],
+      onChanged: (v) {
+        if (v != null) onChanged(v);
+      },
+    );
+  }
 }
 
 /// F1 [9]: hỏi trước khi bỏ chỉnh sửa hoặc xoá việc.
@@ -85,7 +128,7 @@ class ScheduleDateField extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          AppText(label, fontSize: 12, textColor: ColorName.gray55),
+          AppText(label, fontSize: 12, textColor: ColorName.gray55, textAlign: TextAlign.left),
           const SizedBox(height: 5),
           Row(
             children: [
@@ -96,6 +139,7 @@ class ScheduleDateField extends StatelessWidget {
                   date == null ? 'Chọn ngày' : ScheduleGeometry.label(date!),
                   maxLines: 1,
                   enableAutoResize: true,
+                  textAlign: TextAlign.left,
                 ),
               ),
             ],
@@ -204,19 +248,13 @@ class _TaskFormState extends State<TaskForm> {
               maxLength: 300,
               borderRadius: BorderRadius.circular(12),
             ),
-            DropdownButton<String>(
-              isExpanded: true,
-              value: kind,
-              items: const [
-                DropdownMenuItem(value: 'work', child: Text('Việc làm')),
-                DropdownMenuItem(value: 'wait', child: Text('Chờ (tính cả ngày nghỉ)')),
-              ],
-              onChanged: (v) => setState(() => kind = v!),
-            ),
+            const SizedBox(height: 12),
+            ScheduleChoice(label: 'Kiểu', value: kind, choices: taskKinds, onChanged: (v) => setState(() => kind = v)),
           ] else
             AppText(
               widget.task?.name ?? widget.changeOrder?['title'] ?? widget.changeOrder?['reason'],
               fontWeight: FontWeight.bold,
+              textAlign: TextAlign.left,
             ),
           const SizedBox(height: 12),
           Row(
@@ -244,7 +282,7 @@ class _TaskFormState extends State<TaskForm> {
           ),
           if (adding) number('Số ngày', days),
           number('Số thợ', workers),
-          if (error != null) AppText(error, textColor: Theme.of(context).colorScheme.error),
+          if (error != null) AppText(error, textColor: Theme.of(context).colorScheme.error, textAlign: TextAlign.left),
           const SizedBox(height: 14),
           AppButton(key: const Key('task-submit'), title: adding ? 'Thêm vào lịch' : 'Áp dụng', onPressed: submit),
         ],

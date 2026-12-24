@@ -4,14 +4,20 @@ import { ownedProject, projectForUser } from '../../shared/access.js';
 import type { AuthUser } from '../../shared/auth.js';
 import { AppError } from '../../shared/errors.js';
 import type { Store } from '../../store/store.js';
-import type { Project, Quote, Schedule, ScheduleTask } from '../../store/types.js';
+import type { Project, Quote, Schedule, ScheduleTask, WorkSurface } from '../../store/types.js';
 import { workDay } from '../payments/progress.schema.js';
 import type { AddInput, CreateInput, PatchInput, PreviewInput } from './schedule.schema.js';
 
 const invalid = (message: string) => new AppError('VALIDATION_ERROR', message);
 const conflict = (message: string) => new AppError('CONFLICT', message);
 const missingTask = () => new AppError('NOT_FOUND', 'Không tìm thấy việc trong lịch');
-const lineName = (line: Quote['lines'][number]) => [line.room, line.label || line.normName || line.work].filter(Boolean).join(' · ');
+const SURFACE_VI: Partial<Record<WorkSurface, string>> = { floor: 'Sàn', wall: 'Tường', ceiling: 'Trần' };
+/** F1 [10]: bề mặt đứng đầu để cột tên hẹp vẫn phân biệt được, vd. "Trần: Sơn nước · Phòng khách". */
+const lineName = (line: Quote['lines'][number]) => {
+  const surface = SURFACE_VI[line.surface];
+  const work = line.label || line.normName || line.work;
+  return [surface ? `${surface}: ${work}` : work, line.room].filter(Boolean).join(' · ');
+};
 
 /** F1 [6]: chỉ những trạng thái đang thi công mới được ghi lịch. */
 async function editable(s: Store, user: AuthUser, id: string) {

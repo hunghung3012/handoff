@@ -129,19 +129,25 @@ class _CreateScheduleScreenState extends State<CreateScheduleScreen> {
   }
 
   /// F1 [9]: cho dòng vừa đổi thợ đứng đầu để estimator tính riêng, không dùng phần ngày từ việc trước.
-  Future<DateTime?> _recalculate(ScheduleTask task,int workers)async{
-    setState(()=>_saving=true);
-    final result=await widget.repository.preview(_quoteId,task.start,ScheduleOptions(
-      workers:_count,workSunday:_sunday,workersByRef:{task.ref:workers},order:[task.ref]));
-    if(!mounted)return null;
-    setState(()=>_saving=false);
-    if(result case Err(:final error)){
+  Future<DateTime?> _recalculate(ScheduleTask task, int workers) async {
+    setState(() => _saving = true);
+    final result = await widget.repository.preview(
+      _quoteId,
+      task.start,
+      ScheduleOptions(workers: _count, workSunday: _sunday, workersByRef: {task.ref: workers}, order: [task.ref]),
+    );
+    if (!mounted) return null;
+    setState(() => _saving = false);
+    if (result case Err(:final error)) {
       context.toast(error.message);
       return null;
     }
-    final line=(result as Ok<SchedulePreview>).value.tasks.where((t)=>t.ref==task.ref).firstOrNull;
-    if(line==null){context.toast('Không tìm thấy việc trong báo giá.');return null;}
-    return line.basis=='default'?task.lastDay:line.lastDay;
+    final line = (result as Ok<SchedulePreview>).value.tasks.where((t) => t.ref == task.ref).firstOrNull;
+    if (line == null) {
+      context.toast('Không tìm thấy việc trong báo giá.');
+      return null;
+    }
+    return line.basis == 'default' ? task.lastDay : line.lastDay;
   }
 
   Future<void> _save() async {
@@ -157,9 +163,9 @@ class _CreateScheduleScreenState extends State<CreateScheduleScreen> {
     if (!mounted) return;
     if (result case Err(:final error)) {
       context.toast(error.message);
-      final existing=error.status==409?await widget.repository.get(widget.projectId):null;
-      if(!mounted)return;
-      if (existing is! Ok<ProjectSchedule?> || existing.value==null) {
+      final existing = error.status == 409 ? await widget.repository.get(widget.projectId) : null;
+      if (!mounted) return;
+      if (existing is! Ok<ProjectSchedule?> || existing.value == null) {
         setState(() => _saving = false);
         return;
       }
@@ -212,9 +218,15 @@ class _CreateScheduleScreenState extends State<CreateScheduleScreen> {
                       _changed();
                     },
                   ),
-                  if (!_ready) const AppText('Chọn ngày bắt đầu và nhập từ 1 đến 100 thợ.', fontSize: 13),
+                  if (!_ready)
+                    const AppText(
+                      'Chọn ngày bắt đầu và nhập từ 1 đến 100 thợ.',
+                      fontSize: 13,
+                      textAlign: TextAlign.left,
+                    ),
                   if (_loading) const LinearProgressIndicator(),
-                  if (_error != null) AppText(_error, textColor: Theme.of(context).colorScheme.error),
+                  if (_error != null)
+                    AppText(_error, textColor: Theme.of(context).colorScheme.error, textAlign: TextAlign.left),
                   if (_ready && !_loading && (_error != null || _edited && _different))
                     TextButton(onPressed: _plan, child: Text(_error != null ? 'Thử lại' : 'Xếp lại lịch')),
                   if (end != null && !_different) ...[
@@ -223,7 +235,7 @@ class _CreateScheduleScreenState extends State<CreateScheduleScreen> {
                       tasks: _tasks,
                       initialDay: _start,
                       workSunday: _sunday,
-                      recalculateDraft:_recalculate,
+                      recalculateDraft: _recalculate,
                       today: ScheduleGeometry.vietnamDay(DateTime.now()),
                       onTask: (t) => AppBottomSheet.show<void>(
                         context,
@@ -238,6 +250,7 @@ class _CreateScheduleScreenState extends State<CreateScheduleScreen> {
                       'Dự kiến xong: ${ScheduleGeometry.label(end)}',
                       fontWeight: FontWeight.w600,
                       padding: const EdgeInsets.symmetric(vertical: 12),
+                      textAlign: TextAlign.left,
                     ),
                     for (final t in _tasks.where((t) => t.basis == 'default'))
                       AppText(

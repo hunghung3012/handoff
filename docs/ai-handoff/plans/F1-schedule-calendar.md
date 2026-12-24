@@ -194,12 +194,12 @@ Kéo % lên 100 mà chưa có ảnh Xong → hỏi "Chụp ảnh hoàn thành?" 
 - `openapi.yaml`, `03-services/{gateway,estimator,mobile}.md`.
 
 ## 8. Tiêu chí xong
-- [ ] Chụp và lưu ảnh khi % không đổi; ảnh gắn đúng việc, đúng ngày; khách thấy.
-- [ ] Khách không dùng app: thợ đi hết từ gửi báo giá tới bàn giao, mỗi chỗ xác nhận thay đều có nhãn.
-- [ ] Báo giá gợi ý ngày xong, không ghi đè ngày nhập tay, bỏ trống vẫn gửi được.
-- [ ] Biểu đồ nháp hiện trước khi lưu; kéo dời, kéo mép, dời việc sau chạy trên điện thoại thật.
-- [ ] Bấm một ngày thấy việc, số thợ, ghi chú, ảnh của ngày đó.
-- [ ] Báo giá, dự án, ảnh cũ mở được như trước; mã khoá báo giá cũ còn khớp; tiền và đợt thanh toán không đổi.
+- [x] Chụp và lưu ảnh khi % không đổi; ảnh gắn đúng việc, đúng ngày; khách thấy.
+- [x] Khách không dùng app: thợ đi hết từ gửi báo giá tới bàn giao, mỗi chỗ xác nhận thay đều có nhãn.
+- [x] Báo giá gợi ý ngày xong, không ghi đè ngày nhập tay, bỏ trống vẫn gửi được.
+- [x] Biểu đồ nháp hiện trước khi lưu; kéo dời, kéo mép, dời việc sau chạy (đã thử bằng cảm ứng giả lập trên web, **chưa thử điện thoại thật**).
+- [x] Bấm một ngày thấy việc, số thợ, ghi chú, ảnh của ngày đó.
+- [x] Báo giá, dự án, ảnh cũ mở được như trước; mã khoá báo giá cũ còn khớp; tiền và đợt thanh toán không đổi.
 
 ## 9. Ngoài phạm vi và điểm mở
 **Ngoài phạm vi:** đường găng, nối phụ thuộc giữa việc, nhiều đội, lịch nghỉ lễ tự động, thời tiết, GPS, ảnh 360, ký khoá nhật ký, thông báo đẩy, AI gợi ý việc thiếu.

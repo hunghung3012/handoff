@@ -33,14 +33,14 @@ Cột **Trạng thái code**: `todo` / `wip` / `done` / `stub`. Cập nhật khi
 | D3 | Hao hụt theo tối ưu cắt gạch | HT | PY | P2 | OCE | done (gạch sàn: số viên theo sơ đồ cắt khi biết D×R + kích thước viên; chưa tính vỡ, lát chéo, tường) |
 | D4 | Markup: chi phí chung, lợi nhuận, VAT | T | PY | P1 | OCE, App cũ | done |
 | D5 | Cảnh báo giá cũ | HT | PY | P2 | CAC2, OCE | done (cờ stale) |
-| E1 | Lập báo giá từ dự toán, override có lý do. Sửa bản đã gửi tạo nháp mới và lưu bản cũ | T | N + PY | P1 | App cũ, CAC2 | Gateway hỗ trợ Sửa bản sent qua revise |
+| E1 | Lập báo giá từ dự toán, override có lý do. Sửa bản đã gửi tạo nháp mới và lưu bản cũ | T | N + PY | P1 | App cũ, CAC2 | done (nút Sửa trên bản đã gửi) |
 | E2 | AI kiểm tra báo giá | HT | PY /quote/check + LLM | P2 | Mới | todo |
 | E3 | Gửi báo giá / version mới, sửa điều khoản nháp | T | N state machine | P1 | App cũ, OCE | done (như Proposal app cũ: tên, lời giới thiệu, thời gian thi công; tab Báo giá toàn cục GET /v1/quotes) |
 | E4 | Khách xem dự án | KH | N + rules | P1 | OCE | done (API) |
-| E5 | Duyệt báo giá. Chỉ khách từ chối hoặc yêu cầu sửa | KH hoặc T xác nhận duyệt thay | N khoá snapshot (sha256) | P1 | App cũ, OCE | Gateway lưu onBehalf ngoài snapshot, PDF ghi rõ nguồn xác nhận |
+| E5 | Duyệt báo giá. Chỉ khách từ chối hoặc yêu cầu sửa | KH hoặc T xác nhận duyệt thay | N khoá snapshot (sha256) | P1 | App cũ, OCE | done (thợ xác nhận thay lưu ngoài snapshot, PDF ghi rõ, [ADR-0026](../04-decisions/0026-on-behalf.md)) |
 | E6 | Báo giá + hợp đồng PDF (lịch thanh toán, phát sinh) | HT | N gom dữ liệu, PY /documents (reportlab) | P1 | App cũ, OCE | done (tải trên web) |
 | E7 | Nhắn tin thợ ↔ khách (chữ, ảnh, ghi âm, file) | T, KH | N + Postgres + WebSocket (ADR-0015) | P2 | App cũ | wip (chữ + ảnh, realtime, đã xem) |
-| F1 | Lịch thi công, tiến độ và nhật ký ngày làm, số thợ, ghi chú, ảnh theo việc | T, KH xem | N + PY /schedule/plan, /schedule/shift, /progress/overall | P1 | OCE | Gateway hỗ trợ lịch tuỳ chọn sau ký, việc Chờ, phát sinh tăng đã duyệt và ảnh Trước / Đang làm / Xong. Chỉ cập nhật % dòng báo giá mới tính lại tiến độ chung. [ADR-0025](../04-decisions/0025-schedule-calendar.md) |
+| F1 | Lịch thi công, tiến độ và nhật ký ngày làm, số thợ, ghi chú, ảnh theo việc | T, KH xem | N + PY /schedule/plan, /schedule/shift, /progress/overall | P1 | OCE | done ([ADR-0025](../04-decisions/0025-schedule-calendar.md)). Lịch kéo được, tuỳ chọn sau ký, việc Chờ, phát sinh tăng đã duyệt và ảnh Trước / Đang làm / Xong. Chỉ cập nhật % dòng báo giá mới tính lại tiến độ chung. [ADR-0025](../04-decisions/0025-schedule-calendar.md) |
 | F2 | Nhật ký thi công (giọng nói) | T | STT + LLM | P3 | OCE | todo |
 | F3 | Phát sinh theo hạng mục từ tạo tới duyệt | T → KH hoặc T xác nhận duyệt thay | PY /quote/delta + /contract/value, N trạng thái | P1 | App cũ, OCE | Giảm trừ vào đợt chưa trả, dư → thợ hoàn. Loại **nhập số tiền** vẫn Xuất → QR, không cần khách duyệt |
 | G1 | Mở đợt thanh toán khi đạt mốc (ký / % tiến độ / trạng thái) | HT | N + PY /payments/schedule | P1 | OCE | done |

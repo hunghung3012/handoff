@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/cupertino.dart' show CupertinoDialogAction;
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:handoff_mobile/src/common/common.dart';
 import 'package:handoff_mobile/src/core/result/result.dart';
 import 'package:handoff_mobile/src/features/quotes/data/quotes_repository.dart';
 import 'package:handoff_mobile/src/features/quotes/presentation/quote_detail_screen.dart';
@@ -297,6 +298,18 @@ void main() {
     await _send(t);
     expect(s.saves.single.containsKey('schedule'), false);
     expect(s.api.writes, ['PATCH /v1/quotes/q1', 'POST /v1/quotes/q1/send']);
+  });
+
+  testWidgets('F1 [10] có số thợ mà thiếu ngày bắt đầu thì nhắc chọn ngày, công tắc tắt có nền xám', (t) async {
+    final s = _Screen();
+    await s.open(t, terms: {});
+    expect(find.text('Chọn ngày bắt đầu để tính ngày.'), findsNothing);
+    await t.enterText(_key('schedule-workers'), '2');
+    await t.pumpAndSettle();
+    expect(find.text('Chọn ngày bắt đầu để tính ngày.'), findsOneWidget);
+    final sunday = t.widget<Switch>(_key('schedule-sunday'));
+    expect(sunday.value, isFalse);
+    expect(sunday.inactiveTrackColor, ColorName.grayAA);
   });
 
   testWidgets('F1 [7] lỗi xem thử tại chỗ, thử lại được, không cản lưu và gửi', (t) async {

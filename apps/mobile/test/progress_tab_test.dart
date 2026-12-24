@@ -447,6 +447,9 @@ void main() {
     expect(t.getTopLeft(name), pos);
     expect(find.byType(AppBottomSheet), findsNothing);
     await _tap(t, find.text('Tuần'));
+    // F1 [10]: mức Tuần chỉ ghi ngày thứ Hai, không chen thứ của từng ngày.
+    expect(find.text('CN'), findsNothing);
+    expect(find.textContaining(RegExp(r'^\d+/\d+$')), findsWidgets);
     final header = t.getTopLeft(find.text('Hôm nay'));
     await t.drag(find.byKey(const Key('schedule-rows')), const Offset(0, -185));
     await t.pumpAndSettle();

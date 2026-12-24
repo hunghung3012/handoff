@@ -180,6 +180,19 @@ bộ soạn nhật ký và lịch sử theo quyền của người xem.
   Bấm thanh hoặc tên việc để xem ngày, số thợ, % và ảnh theo ngày làm rồi theo thời điểm ghi.
   `BeforeAfterSlider` ghép ảnh **Trước** cũ nhất với ảnh **Xong** mới nhất của cùng việc.
 
+## F1 [9] Tạo lịch và kéo thanh
+
+- **Tạo lịch** (`CreateScheduleScreen`): lấy `terms.startDate` và `terms.schedule` của báo giá đã duyệt, thiếu thì hỏi.
+  Biểu đồ nháp nằm trong bộ nhớ, chỉ **Dùng lịch này** mới gọi `POST`. Đổi số thợ hoặc ngày sau khi đã kéo thì hỏi trước
+  khi xếp lại. Nhận 409 vì đã có lịch thì mở lịch đó.
+- **Kéo** (`schedule_drag.dart`): bấm thanh để chọn, nhấn giữ thân thanh để dời, kéo hai tay nắm để đổi độ dài. Vuốt thường
+  vẫn cuộn. Kéo tới mép thì tự cuộn. Sửa bằng ô nhập qua **Sửa ngày**. Khách bấm thanh chỉ xem chi tiết.
+- **Dời việc sau** (`schedule_shift.dart`): cùng luật với estimator `/schedule/shift`, dùng để đếm việc bị dời và xếp nháp. Bộ ca
+  test lấy từ `services/estimator/tests/test_schedule.py`, sửa một bên phải sửa cả hai. Lịch đã lưu vẫn do gateway tính,
+  app gửi một `PATCH` kèm `shiftFollowing`, lỗi thì trả thanh về chỗ cũ.
+- Trang của hôm nay có thêm nhóm **Việc đang chậm**. Mức **Tuần** chỉ ghi ngày thứ Hai.
+- Tên việc bắt đầu bằng bề mặt ("Trần: Sơn … · Phòng khách") do gateway đặt.
+
 ## Xem trước vật liệu (C3)
 `features/previews/`: `PreviewsRepository` (`/v1/retexture/textures`, `/v1/projects/{id}/previews`, `waitDone`),
 `PreviewScreen` mở từ thẻ khu vực ("Xem trước vật liệu", thợ và khách, khi khu vực có ảnh). Chọn 1 ảnh + mẫu cho

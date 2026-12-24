@@ -4,7 +4,7 @@ enum _Part { body, start, end }
 
 /// F1 [9]: giữ mốc nhấc thanh trong toạ độ nội dung, kể cả phần cuộn ở mép.
 class _Drag {
-  _Drag(this.original, this.part, this.anchor,this.rowY) : current = original;
+  _Drag(this.original, this.part, this.anchor, this.rowY) : current = original;
   final double rowY;
   final ScheduleTask original;
   final _Part part;
@@ -57,8 +57,8 @@ extension _ScheduleDrag on _ScheduleChartState {
     HapticFeedback.lightImpact();
     _refreshDrag(() {
       _selection = task.ref;
-      final box=context.findRenderObject()! as RenderBox;
-      _drag = _Drag(task, part, position.dx + _scroll.offset,box.globalToLocal(position).dy);
+      final box = context.findRenderObject()! as RenderBox;
+      _drag = _Drag(task, part, position.dx + _scroll.offset, box.globalToLocal(position).dy);
     });
   }
 
@@ -72,10 +72,10 @@ extension _ScheduleDrag on _ScheduleChartState {
         : local > box.size.width - 24
         ? 1
         : 0;
-    final drag=_drag!;
-    drag.pointer=x;
-    if(direction==drag.direction)return;
-    drag.direction=direction;
+    final drag = _drag!;
+    drag.pointer = x;
+    if (direction == drag.direction) return;
+    drag.direction = direction;
     _auto?.cancel();
     if (direction == 0) return;
     _auto = Timer.periodic(const Duration(milliseconds: 40), (timer) {
@@ -163,13 +163,16 @@ extension _ScheduleDrag on _ScheduleChartState {
   Future<void> _editDates(ScheduleTask task) async {
     final input = await TaskForm(task: task, workers: task.workers, sunday: widget.workSunday).show(context);
     if (!mounted || input == null) return;
-    var end=input.last;
-    final calculate=widget.recalculateDraft;
-    if(calculate!=null && task.kind=='line' && input.workers!=task.workers &&
-        input.first==task.firstDay && input.last==task.lastDay){
-      final result=await calculate(task,input.workers);
-      if(!mounted || result==null)return;
-      end=result;
+    var end = input.last;
+    final calculate = widget.recalculateDraft;
+    if (calculate != null &&
+        task.kind == 'line' &&
+        input.workers != task.workers &&
+        input.first == task.firstDay &&
+        input.last == task.lastDay) {
+      final result = await calculate(task, input.workers);
+      if (!mounted || result == null) return;
+      end = result;
     }
     await _apply(task, task.reschedule(first: input.first, last: end, team: input.workers));
   }

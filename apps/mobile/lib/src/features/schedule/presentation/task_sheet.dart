@@ -48,16 +48,18 @@ class TaskSheet extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            AppText(task.name, fontWeight: FontWeight.bold),
+            AppText(task.name, fontWeight: FontWeight.bold, textAlign: TextAlign.left),
             AppText(
               '${ScheduleGeometry.label(DateTime.parse(task.start))} – ${ScheduleGeometry.label(DateTime.parse(task.end))}',
               padding: const EdgeInsets.symmetric(vertical: 8),
+              textAlign: TextAlign.left,
             ),
             AppText(
               task.kind == 'line'
                   ? '${task.workers} thợ · ${task.percent.round()}%'
                   : '${task.workers} thợ · ${task.done ? 'Xong' : 'Chưa xong'}',
               fontWeight: FontWeight.w600,
+              textAlign: TextAlign.left,
             ),
             const SizedBox(height: 12),
             if (first != null && last != null)
@@ -67,7 +69,7 @@ class TaskSheet extends StatelessWidget {
                 afterLabel: 'Xong',
                 aspectRatio: 4 / 3,
               ),
-            if (photos.isEmpty) const AppText('Chưa có ảnh của việc này.'),
+            if (photos.isEmpty) const AppText('Chưa có ảnh của việc này.', textAlign: TextAlign.left),
             for (final p in photos)
               Row(
                 children: [

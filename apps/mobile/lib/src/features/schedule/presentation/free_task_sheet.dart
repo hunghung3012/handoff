@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 
 import '../../../common/common.dart';
 import '../domain/schedule.dart';
+import 'schedule_forms.dart';
 
 /// F1 [7]: việc ngoài dự toán chỉ thay đổi thời gian dự kiến.
 class FreeTaskSheet extends StatefulWidget {
@@ -51,7 +52,12 @@ class _FreeTaskSheetState extends State<FreeTaskSheet> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const AppText('Việc có tính tiền thì thêm trong Dự toán.', fontSize: 12, textColor: ColorName.gray55),
+          const AppText(
+            'Việc có tính tiền thì thêm trong Dự toán.',
+            fontSize: 12,
+            textColor: ColorName.gray55,
+            textAlign: TextAlign.left,
+          ),
           const SizedBox(height: 12),
           AppTextField(
             key: const Key('free-name'),
@@ -61,7 +67,7 @@ class _FreeTaskSheetState extends State<FreeTaskSheet> {
             borderRadius: BorderRadius.circular(12),
           ),
           const SizedBox(height: 12),
-          const AppText('Số ngày', fontSize: 13),
+          const AppText('Số ngày', fontSize: 13, textAlign: TextAlign.left),
           AppTextField(
             key: const Key('free-days'),
             controller: _days,
@@ -70,33 +76,24 @@ class _FreeTaskSheetState extends State<FreeTaskSheet> {
             keyboardType: TextInputType.number,
             inputFormatters: [FilteringTextInputFormatter.digitsOnly],
           ),
-          _choice('Kiểu', _kind, const {'work': 'Việc làm', 'wait': 'Chờ (tính cả ngày nghỉ)'}, (v) => _kind = v),
-          _choice('Chèn sau', _after, {
-            '': 'Đầu danh sách',
-            for (final (i, task) in widget.tasks.indexed) task.ref: '${i + 1}. ${task.name}',
-          }, (v) => _after = v),
-          if (_error != null) AppText(_error, fontSize: 13, textColor: Theme.of(context).colorScheme.error),
+          const SizedBox(height: 12),
+          ScheduleChoice(label: 'Kiểu', value: _kind, choices: taskKinds, onChanged: (v) => _kind = v),
+          const SizedBox(height: 12),
+          ScheduleChoice(
+            label: 'Chèn sau',
+            value: _after,
+            choices: {
+              '': 'Đầu danh sách',
+              for (final (i, task) in widget.tasks.indexed) task.ref: '${i + 1}. ${task.name}',
+            },
+            onChanged: (v) => _after = v,
+          ),
+          if (_error != null)
+            AppText(_error, fontSize: 13, textColor: Theme.of(context).colorScheme.error, textAlign: TextAlign.left),
           const SizedBox(height: 16),
           AppButton(key: const Key('free-submit'), title: 'Thêm việc', onPressed: _submit),
         ],
       ),
     ),
   );
-
-  Widget _choice(String label, String value, Map<String, String> choices, ValueChanged<String> select) =>
-      DropdownButtonFormField<String>(
-        decoration: InputDecoration(labelText: label),
-        initialValue: value,
-        isExpanded: true,
-        items: [
-          for (final e in choices.entries)
-            DropdownMenuItem(
-              value: e.key,
-              child: Text(e.value, maxLines: 1, overflow: TextOverflow.ellipsis),
-            ),
-        ],
-        onChanged: (v) {
-          if (v != null) select(v);
-        },
-      );
 }

@@ -217,13 +217,22 @@ class _ProgressTabState extends State<ProgressTab> {
             child: Padding(
               padding: const EdgeInsets.all(12),
               child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  AppText('Phát sinh #${order['seq']} chưa có ngày làm', fontWeight: FontWeight.w600),
-                  AppText(order['title'] ?? order['reason']),
-                  TextButton(
+                  AppText(
+                    'Phát sinh #${order['seq']} chưa có ngày làm',
+                    fontWeight: FontWeight.w600,
+                    textAlign: TextAlign.left,
+                  ),
+                  AppText(order['title'] ?? order['reason'], textAlign: TextAlign.left),
+                  const SizedBox(height: 10),
+                  AppButton(
                     key: Key('add-order-${order['id']}'),
-                    onPressed: schedule.tasks.length < 200 ? () => _add(data, order) : null,
-                    child: const Text('Thêm vào lịch'),
+                    title: 'Thêm vào lịch',
+                    height: 40,
+                    buttonType: ButtonType.outline,
+                    isButtonDisabled: schedule.tasks.length >= 200,
+                    onPressed: () => _add(data, order),
                   ),
                 ],
               ),
@@ -262,7 +271,10 @@ class _ProgressTabState extends State<ProgressTab> {
                     padding: const EdgeInsets.all(10),
                     child: Column(
                       children: [
-                        AppText(schedule == null ? 'Không tải được lịch. ${data.error}' : data.error),
+                        AppText(
+                          schedule == null ? 'Không tải được lịch. ${data.error}' : data.error,
+                          textAlign: TextAlign.left,
+                        ),
                         TextButton(onPressed: _loader.load, child: const Text('Thử lại')),
                       ],
                     ),
@@ -290,17 +302,34 @@ class _ProgressTabState extends State<ProgressTab> {
                   child: Padding(
                     padding: const EdgeInsets.all(16),
                     child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        AppText(widget.isContractor ? 'Chưa có lịch thi công' : 'Thợ chưa tạo lịch'),
+                        AppText(
+                          widget.isContractor ? 'Chưa có lịch thi công' : 'Thợ chưa tạo lịch',
+                          textAlign: TextAlign.left,
+                        ),
                         if (editable)
-                          TextButton(onPressed: () => _create(lines, history), child: const Text('Tạo lịch')),
+                          Padding(
+                            padding: const EdgeInsets.only(top: 12),
+                            child: AppButton(
+                              key: const Key('create-schedule'),
+                              title: 'Tạo lịch',
+                              height: 42,
+                              onPressed: () => _create(lines, history),
+                            ),
+                          ),
                       ],
                     ),
                   ),
                 ),
               if (_saving) const LinearProgressIndicator(minHeight: 2),
               const SizedBox(height: 12),
-              AppText('Hoàn thành chung: ${p['overallPct']}%', fontSize: 20, fontWeight: FontWeight.w700),
+              AppText(
+                'Hoàn thành chung: ${p['overallPct']}%',
+                fontSize: 20,
+                fontWeight: FontWeight.w700,
+                textAlign: TextAlign.left,
+              ),
               const SizedBox(height: 6),
               LinearProgressIndicator(value: (double.tryParse('${p['overallPct']}') ?? 0) / 100, minHeight: 8),
               const SizedBox(height: 12),
@@ -317,7 +346,7 @@ class _ProgressTabState extends State<ProgressTab> {
                 onSaved: _changed,
               ),
               const Divider(height: 32),
-              const AppText('Nhật ký', fontSize: 18, fontWeight: FontWeight.w700),
+              const AppText('Nhật ký', fontSize: 18, fontWeight: FontWeight.w700, textAlign: TextAlign.left),
               const SizedBox(height: 8),
               for (final entry in history) ProgressHistoryEntry(entry: entry, jobs: jobs),
             ],

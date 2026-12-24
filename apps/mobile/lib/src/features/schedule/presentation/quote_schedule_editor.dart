@@ -46,7 +46,9 @@ class _QuoteScheduleEditorState extends State<QuoteScheduleEditor> {
           onChanged: draft.changed,
           onSunday: draft.toggleSunday,
         ),
-        if (draft.invalidWorkers) const AppText('Nhập từ 1 đến 100 thợ để tính ngày.', fontSize: 12),
+        if (draft.invalidWorkers)
+          const AppText('Nhập từ 1 đến 100 thợ để tính ngày.', fontSize: 12, textAlign: TextAlign.left),
+        if (draft.needsStart) const AppText('Chọn ngày bắt đầu để tính ngày.', fontSize: 12, textAlign: TextAlign.left),
         if (draft.ready) ...[
           const SizedBox(height: 8),
           if (draft.loading) const LinearProgressIndicator(minHeight: 2, color: ColorName.primary),
@@ -87,7 +89,12 @@ class _QuoteScheduleEditorState extends State<QuoteScheduleEditor> {
               crossAxisAlignment: WrapCrossAlignment.center,
               spacing: 8,
               children: [
-                AppText('Dự kiến xong: ${DateTime.parse(date).localized}', fontSize: 13, fontWeight: FontWeight.w600),
+                AppText(
+                  'Dự kiến xong: ${DateTime.parse(date).localized}',
+                  fontSize: 13,
+                  fontWeight: FontWeight.w600,
+                  textAlign: TextAlign.left,
+                ),
                 TextButton(onPressed: () => widget.onUseEnd(date), child: const Text('Dùng ngày này')),
               ],
             ),

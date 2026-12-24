@@ -66,6 +66,8 @@ describe('F1 [6] lịch thi công', () => {
     expect(r.json()).toMatchObject({ addedRefs: ['line:1'], removedRefs: ['line:4'],
       tasks: [{ ref: 'free:dry' }, { ref: 'line:0', workDays: 3 }, { ref: 'line:1', workers: 5 }] });
     expect(schedulePlan.mock.calls[0]![0].order).toEqual(['free:dry', 'line:0', 'line:1']);
+    // F1 [10]: bề mặt đứng đầu để sơn trần và sơn tường cùng phòng không trùng tên.
+    expect(r.json().tasks.map((t: { name: string }) => t.name)).toEqual(['Chờ khô', 'Sàn: test · Phòng ngủ', 'Tường: test · Phòng ngủ']);
     expect((await get(app, quote)).terms.schedule).toEqual(schedule);
     expect(await get(app, base + '/schedule')).toEqual({ schedule: null });
     expect((await post(app, url, KHACH, preview)).statusCode).toBe(403);

@@ -166,11 +166,15 @@ class _OnBehalfDialogState extends State<OnBehalfDialog> with CameraAttachment {
             minLines: 2,
             maxLines: 4,
             maxLength: 2000,
-            decoration: const InputDecoration(labelText: 'Ghi chú (không bắt buộc)'),
+            decoration: const InputDecoration(
+              labelText: 'Ghi chú (không bắt buộc)',
+              counterStyle: TextStyle(fontSize: 11, color: ColorName.gray99),
+            ),
           ),
           const AppText('Ảnh bằng chứng (không bắt buộc)', textColor: ColorName.gray55, textAlign: TextAlign.left),
+          const SizedBox(height: 8),
           PhotoAttachField(controller: _photos, camera: cameraPicker, addLabel: 'Chọn ảnh'),
-          const SizedBox(height: 12),
+          const SizedBox(height: 16),
           ListenableBuilder(
             listenable: _photos,
             builder: (_, _) {
