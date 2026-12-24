@@ -3,7 +3,8 @@
 - Mã nghiệp vụ: B4 (thêm nguồn số đo), B5 · Nhánh: `feature/B4-drawing-takeoff` · Người review: Claude (thread dự án)
 - Làm theo [`../PROTOCOL.md`](../PROTOCOL.md).
 - hung chốt 24/12/2026: chỉ PDF và DXF; đo bằng **chấm góc** và **chạm một lần**; DWG thì thợ tự lưu thành DXF;
-  được copy thẳng code trong `D:\GraduationProject\DATN\tham_khao\OpenConstructionERP` (dưới đây gọi là `OCE/`), không viết lại.
+  được copy thẳng code trong `D:\GraduationProject\DATN\tham_khao\OpenConstructionERP` (dưới đây gọi là `OCE/`), không viết lại;
+  **code copy tách riêng và không push lên git** (mục 2.1).
 
 ## 1. Mục tiêu (người dùng thấy gì)
 
@@ -43,6 +44,18 @@ server vẽ trang ra PNG.
 `apps/mobile/lib/src/features/{drawings,rooms}` + DI + route, `packages/api-contracts`, docs liên quan, `.env.example`.
 Không sửa: luồng đo ảnh, nhập tay, công thức tiền, assistant (trừ khi test cho thấy phòng không có dài × rộng làm hỏng), `OCE/` (chỉ đọc).
 Thư viện mới được phép: `pypdfium2`, `ezdxf`, `numpy`, `pillow` (vision). Không thêm thư viện cho gateway và Flutter.
+
+### 2.1 Code copy của OCE: chỉ ở máy, không vào git
+
+- Hai thư mục, cả hai nằm trong `.gitignore`: `services/vision/vendor/oce/` (Python) và `services/gateway/vendor/oneclick/` (TypeScript).
+- `scripts/setup-drawing-vendor.mjs` (có trong git) copy file từ `OCE/` vào hai thư mục đó và chỉ thay đường import, phần còn lại của file giữ nguyên.
+  Đường dẫn OCE mặc định `../tham_khao/OpenConstructionERP`, đổi bằng `OCE_DIR`. Chạy lại bao nhiêu lần cũng được;
+  script kiểm commit `b3cb6a9`, khác thì cảnh báo. Test của OCE copy cùng chỗ và cũng không vào git.
+- **Không chép đoạn code nào của OCE vào file có trong git.** File trong git chỉ gọi vendor qua interface của mình (`PlanReader`, `RoomDetector`), nạp động.
+- Thiếu vendor thì app vẫn chạy: PDF vẫn vẽ ra ảnh và chấm góc được, tỉ lệ thợ tự đặt; Chạm phòng trả lỗi `503` "Chưa cài phần chạm một lần (chạy scripts/setup-drawing-vendor.mjs)".
+  DXF không cần vendor để đọc nét, chỉ cần cho Chạm phòng.
+- Typecheck, build và test trong git phải xanh cả khi **không có** vendor (test cần vendor thì `skip` có ghi lý do).
+- File PDF mẫu cũng do script copy, không vào git. Test trong git dùng PDF tự tạo.
 
 ## 3. Hiện trạng code
 
@@ -94,17 +107,17 @@ Từ chối: < 3 điểm, tự cắt, diện tích 0, lỗ lớn hơn vòng ngo�
 ## 5. Các bước (mỗi bước 1 commit)
 
 ### [1] Vision: đọc PDF và DXF thành trang nét
-- [1.1] PDF. Copy vào `src/vision/drawings/oce/`: `OCE/backend/app/core/{pdf_reader,pdf_paint_scan}.py`,
-  `OCE/backend/app/modules/takeoff/vector/{extract,geometry,model,spatial}.py`, `takeoff/scale_detect.py`. Giữ nguyên dòng bản quyền đầu file,
-  chỉ sửa import. Viết mới `drawings/sheet.py` (đổi sang `Sheet`), `drawings/pdf.py`, route `/drawings/read`, `/drawings/render`.
-  Dùng toạ độ **đã xoay** (`drawings(displayed=True)`). Loại thư mục `oce` khỏi ruff.
+- [1.0] `.gitignore` và `scripts/setup-drawing-vendor.mjs` theo mục 2.1 (cả phần TypeScript dùng ở bước [2]).
+- [1.1] PDF. Script copy vào `vendor/oce/`: `OCE/backend/app/core/{pdf_reader,pdf_paint_scan}.py`,
+  `OCE/backend/app/modules/takeoff/vector/{extract,geometry,model,spatial}.py`, `takeoff/scale_detect.py`. Viết mới `drawings/sheet.py` (đổi sang `Sheet`), `drawings/pdf.py`, route `/drawings/read`, `/drawings/render`.
+  Dùng toạ độ **đã xoay** (`drawings(displayed=True)`). Loại `vendor` khỏi ruff.
 - [1.2] DXF bằng `ezdxf`: `recursive_decompose` để bung block, đổi đường cong thành đoạn, bỏ chữ, kích thước, lớp tắt / đóng băng. Đơn vị theo `$INSUNITS`;
   thiếu thì đoán như `infer_units_from_extents` của OCE và `needs_confirm = true`. Lật trục y. Bỏ nét lạc rất xa cụm chính.
-- File mẫu test: copy `OCE/backend/app/scripts/flagship_assets/grundriss_erdgeschoss.pdf`; DXF test tạo bằng `ezdxf` ngay trong test (mm, m, không đơn vị, có block).
+- File mẫu thật chỉ nằm trong vendor: `OCE/backend/app/scripts/flagship_assets/grundriss_erdgeschoss.pdf`; DXF test tạo bằng `ezdxf` ngay trong test (mm, m, không đơn vị, có block).
 
 ### [2] Gateway: engine chạm một lần
-- Copy `OCE/frontend/src/features/takeoff/lib/oneclick/{types,geom,planar,gaps,walls,arcs,hatch,analyze,engine}.ts` vào `src/drawings/oneclick/`
-  cùng test `planGen.ts`, `corpus.ts`, `corpus.eval.test.ts`. Chỉ thêm đuôi `.js` ở import và sửa tối thiểu cho `noUncheckedIndexedAccess`.
+- Script copy `OCE/frontend/src/features/takeoff/lib/oneclick/{types,geom,planar,gaps,walls,arcs,hatch,analyze,engine}.ts` vào `vendor/oneclick/`
+  cùng test `planGen.ts`, `corpus.ts`, `corpus.eval.test.ts`. Script chỉ thêm đuôi vào import nếu Node cần. Vendor không nằm trong `tsconfig` của gateway.
   Không copy `client.ts`, `convert.ts`, `oneclick.worker.ts`.
 - Chạy trong `worker_threads` để không chặn server: hàng đợi, giới hạn 15 giây, worker chết thì tạo lại. Cache engine theo trang (tối đa 8).
   Phải chạy được cả `tsx` (dev), `vitest` và `dist` (build).
@@ -134,12 +147,13 @@ App **không tự tính** m² hay chu vi. Đổi toạ độ màn hình ↔ tran
 
 ## 7. Docs
 ADR-0023, `docs/03-services/{vision,gateway,estimator,mobile}.md`, `business-table.md` (B4), `state-machines.md` nếu đổi, `docs/05-references/sources.md`
-(đường dẫn mới `tham_khao/OpenConstructionERP` + danh sách file đã copy).
+(đường dẫn mới `tham_khao/OpenConstructionERP`), `docs/setup/local-environment.md` (cách chạy script vendor).
 
 ## 8. Tiêu chí xong
 - [ ] Tải PDF mẫu trong app thật, chạm 10 phòng, số khớp bản vẽ, xác nhận, lập được dự toán từ phòng đó.
 - [ ] Tải một DXF, chạm phòng và chấm góc đều ra số đúng.
-- [ ] `scripts/test-all.ps1` xanh.
+- [ ] `scripts/test-all.ps1` xanh, cả khi có và không có vendor.
+- [ ] `git ls-files` không có file nào trong `vendor/`, không file nào trong git chép code OCE.
 
 ## 9. Ngoài phạm vi
 IFC, Revit, tự đổi DWG, OCR bản scan, AI đọc bản vẽ, đếm ký hiệu cửa, trừ cửa tự động từ bản vẽ.

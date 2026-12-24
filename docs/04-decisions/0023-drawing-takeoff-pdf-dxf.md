@@ -12,7 +12,9 @@ hung cho copy thẳng code đó để khỏi viết lại.
 3. Đọc file ở **vision** (Python). Engine tìm đường bao phòng ở **gateway** (TypeScript, chạy trong `worker_threads`), vì copy nguyên bản được.
    Đây là ngoại lệ hẹp của ADR-0001: engine chỉ trả đường bao gợi ý. m², chu vi, tường vẫn do **estimator** tính bằng Decimal.
 4. Thợ luôn xác nhận tỉ lệ (khi chưa chắc) và số đo trước khi dùng (AGENTS.md luật 5).
-5. File copy để riêng trong thư mục `oce/` hoặc `oneclick/`, giữ dòng bản quyền, sửa tối thiểu. Mã gốc theo giấy phép AGPL-3.0.
+5. Code copy **không vào git**: nằm ở `services/vision/vendor/oce/` và `services/gateway/vendor/oneclick/` (gitignore), do
+   `scripts/setup-drawing-vendor.mjs` copy từ `tham_khao`, file gốc giữ nguyên. Code trong git gọi qua interface
+   và chạy được khi thiếu vendor (chỉ mất phần chạm một lần).
 
 ## Phương án đã bỏ
 - Viết lại engine bằng Python: đúng ADR-0001 hơn nhưng tốn công và mất bộ test gốc.
@@ -22,4 +24,5 @@ hung cho copy thẳng code đó để khỏi viết lại.
 ## Hệ quả
 - Gateway có thêm việc nặng CPU, phải ở worker và có giới hạn thời gian.
 - Phòng đa giác không có dài × rộng: sơ đồ cắt gạch (D3) không chạy, dùng m² cộng hao hụt.
+- Máy mới phải có thư mục `tham_khao/OpenConstructionERP` và chạy script vendor thì mới có chạm một lần.
 - Bản scan chỉ đo được bằng chấm góc.
