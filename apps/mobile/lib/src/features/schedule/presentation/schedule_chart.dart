@@ -1,10 +1,18 @@
+import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/cupertino.dart' show CupertinoAlertDialog, CupertinoDialogAction;
+import 'package:flutter/services.dart';
+import 'package:flutter/gestures.dart' show DragStartBehavior;
 
 import '../../../common/common.dart';
 import '../domain/schedule.dart';
 import '../domain/schedule_geometry.dart';
+import '../domain/schedule_shift.dart';
+import 'schedule_forms.dart';
+
+part 'schedule_drag.dart';
 
 const _names = ScheduleGeometry.nameWidth;
 const _row = ScheduleGeometry.rowHeight;
@@ -23,13 +31,23 @@ class ScheduleChart extends StatefulWidget {
     super.key,
     required this.tasks,
     required this.today,
-    required this.onDay,
+    this.onDay,
+    this.initialDay,
+    this.onEdit,
+    this.recalculateDraft,
+    this.onDelete,
+    this.workSunday = false,
     required this.onTask,
     this.sequences = const {},
   });
   final List<ScheduleTask> tasks;
   final DateTime today;
-  final ValueChanged<DateTime> onDay;
+  final ValueChanged<DateTime>? onDay;
+  final DateTime? initialDay;
+  final Future<void> Function(ScheduleEdit)? onEdit;
+  final Future<DateTime?> Function(ScheduleTask,int)? recalculateDraft;
+  final ValueChanged<ScheduleTask>? onDelete;
+  final bool workSunday;
   final ValueChanged<ScheduleTask> onTask;
   final Map<String, int> sequences;
 
@@ -38,6 +56,13 @@ class ScheduleChart extends StatefulWidget {
 }
 
 class _ScheduleChartState extends State<ScheduleChart> with AutomaticKeepAliveClientMixin {
+  String? _selection;
+  _Drag? _drag;
+  Timer? _auto;
+  List<ScheduleTask>? _pending;
+  bool get _editable => widget.onEdit != null;
+  List<ScheduleTask> get _rows => _pending ?? widget.tasks;
+  void _refreshDrag(VoidCallback update) => setState(update);
   bool _week = false;
   late ScheduleGeometry _axis;
   late double _width;
@@ -49,16 +74,17 @@ class _ScheduleChartState extends State<ScheduleChart> with AutomaticKeepAliveCl
     var first = ScheduleGeometry.date(widget.today);
     var last = first;
     for (final t in widget.tasks) {
-      final start = ScheduleGeometry.date(DateTime.parse(t.start));
-      final end = ScheduleGeometry.date(DateTime.parse(t.end));
+      final start = t.firstDay;
+      final end = t.lastDay;
       if (start.isBefore(first)) first = start;
       if (end.isAfter(last)) last = end;
     }
-    _axis = ScheduleGeometry(first.subtract(const Duration(days: 3)), week: _week);
-    _width = _axis.x(last) + 14 * _axis.dayWidth;
+    final origin = first.subtract(Duration(days: _editable ? 3650 : 3));
+    _axis = ScheduleGeometry(origin.year < 1 ? DateTime.utc(1) : origin, week: _week);
+    _width = _axis.x(last) + (_editable ? 3650 : 14) * _axis.dayWidth;
   }
 
-  double get _todayX => _axis.x(widget.today) - 2 * _axis.dayWidth;
+  double get _todayX => math.max(0, _axis.x(widget.initialDay ?? widget.today) - 2 * _axis.dayWidth);
 
   @override
   void initState() {
@@ -84,6 +110,7 @@ class _ScheduleChartState extends State<ScheduleChart> with AutomaticKeepAliveCl
 
   @override
   void dispose() {
+    _auto?.cancel();
     _scroll.dispose();
     super.dispose();
   }
@@ -92,91 +119,107 @@ class _ScheduleChartState extends State<ScheduleChart> with AutomaticKeepAliveCl
   Widget build(BuildContext context) {
     super.build(context);
     final height = math.min(MediaQuery.sizeOf(context).height * .55, 48 + _header + _row * widget.tasks.length);
-    return SizedBox(
-      height: height,
+    final selected = _rows.where((t) => t.ref == _selection).firstOrNull;
+    return Stack(children:[AbsorbPointer(
+      absorbing: _pending != null,
       child: Column(
         children: [
           SizedBox(
-            height: 48,
-            child: Row(
+            height: height,
+            child: Column(
               children: [
-                const Expanded(
-                  child: AppText('Lịch thi công', textAlign: TextAlign.left, fontWeight: FontWeight.bold),
-                ),
-                for (final week in [false, true])
-                  TextButton(
-                    style: TextButton.styleFrom(
-                      backgroundColor: week == _week ? ColorName.grayF3 : null,
-                      foregroundColor: week == _week ? ColorName.primary : ColorName.gray55,
-                    ),
-                    onPressed: () {
-                      if (week != _week) setState(() => _resize(week));
-                    },
-                    child: Text(week ? 'Tuần' : 'Ngày'),
+                SizedBox(
+                  height: 48,
+                  child: Row(
+                    children: [
+                        const Expanded(
+                          child: AppText('Lịch thi công', textAlign: TextAlign.left, fontWeight: FontWeight.bold),
+                        ),
+                        for (final week in [false, true])
+                          TextButton(
+                            style: TextButton.styleFrom(
+                              backgroundColor: week == _week ? ColorName.grayF3 : null,
+                              foregroundColor: week == _week ? ColorName.primary : ColorName.gray55,
+                            ),
+                            onPressed: () {
+                              if (week != _week) setState(() => _resize(week));
+                            },
+                            child: Text(week ? 'Tuần' : 'Ngày'),
+                          ),
+                    ],
                   ),
-              ],
-            ),
-          ),
-          Expanded(
-            child: LayoutBuilder(
-              builder: (context, box) {
-                final width = box.maxWidth;
-                return SingleChildScrollView(
-                  key: const Key('schedule-horizontal'),
-                  controller: _scroll,
-                  scrollDirection: Axis.horizontal,
-                  physics: const ClampingScrollPhysics(),
-                  child: SizedBox(
-                    width: math.max(width, _names + _width),
-                    child: AnimatedBuilder(
-                      animation: _scroll,
-                      builder: (_, _) {
-                        final offset = _scroll.hasClients ? _scroll.offset : _scroll.initialScrollOffset;
-                        return Stack(
-                          children: [
-                            Positioned(
-                              left: offset,
-                              width: width,
-                              top: 0,
-                              bottom: 0,
-                              child: Column(
+                ),
+                Expanded(
+                  child: LayoutBuilder(
+                    builder: (context, box) {
+                      final width = box.maxWidth;
+                      return SingleChildScrollView(
+                        key: const Key('schedule-horizontal'),
+                        controller: _scroll,
+                        scrollDirection: Axis.horizontal,
+                        physics: const ClampingScrollPhysics(),
+                        child: SizedBox(
+                          width: math.max(width, _names + _width),
+                          child: AnimatedBuilder(
+                            animation: _scroll,
+                            builder: (_, _) {
+                              final offset = _scroll.hasClients ? _scroll.offset : _scroll.initialScrollOffset;
+                              return Stack(
                                 children: [
-                                  SizedBox(
-                                    height: _header,
-                                    child: _strip(
-                                      offset,
-                                      TextButton(
-                                        onPressed: () => widget.onDay(widget.today),
-                                        child: const Text('Hôm nay'),
-                                      ),
-                                      _days(offset, width - _names),
-                                    ),
-                                  ),
-                                  Expanded(
-                                    child: ListView.builder(
-                                      key: const Key('schedule-rows'),
-                                      primary: false,
-                                      padding: EdgeInsets.zero,
-                                      itemExtent: _row,
-                                      itemCount: widget.tasks.length,
-                                      itemBuilder: (_, i) => _task(widget.tasks[i], offset, width),
+                                  Positioned(
+                                    left: offset,
+                                    width: width,
+                                    top: 0,
+                                    bottom: 0,
+                                    child: Column(
+                                      children: [
+                                        SizedBox(
+                                          height: _header,
+                                          child: _strip(
+                                            offset,
+                                            TextButton(
+                                              onPressed: () => widget.onDay != null
+                                                  ? widget.onDay!(widget.today)
+                                                  : _scroll.jumpTo(_todayX),
+                                              child: Text(widget.onDay == null ? 'Bắt đầu' : 'Hôm nay'),
+                                            ),
+                                            _days(offset, width - _names),
+                                          ),
+                                        ),
+                                        Expanded(
+                                          child: ListView.builder(
+                                            key: const Key('schedule-rows'),
+                                            primary: false,
+                                            padding: EdgeInsets.zero,
+                                            itemExtent: _row,
+                                            itemCount: _rows.length,
+                                            itemBuilder: (_, i) => _task(_rows[i], offset, width),
+                                          ),
+                                        ),
+                                      ],
                                     ),
                                   ),
                                 ],
-                              ),
-                            ),
-                          ],
-                        );
-                      },
-                    ),
+                              );
+                            },
+                          ),
+                        ),
+                      );
+                    },
                   ),
-                );
-              },
+                ),
+              ],
             ),
           ),
+          if (_pending != null) const LinearProgressIndicator(minHeight: 2),
+          if (_editable && selected != null) _actions(selected),
         ],
       ),
-    );
+    ),
+    if(_drag case final drag?)
+      Positioned(left:8,right:8,top:math.max(0,drag.rowY-68),
+        child:IgnorePointer(child:Center(child:_dragLabel(drag.current)))),
+    ]);
   }
 
   Widget _strip(double offset, Widget name, List<Widget> cells) => Row(
@@ -226,10 +269,10 @@ class _ScheduleChartState extends State<ScheduleChart> with AutomaticKeepAliveCl
           height: 48,
           child: Semantics(
             label: '$weekday, ${ScheduleGeometry.label(d)}',
-            button: true,
+            button: widget.onDay != null,
             child: InkWell(
               key: Key('day-${ScheduleGeometry.iso(d)}'),
-              onTap: () => widget.onDay(d),
+              onTap: widget.onDay == null ? null : () => widget.onDay!(d),
               child: Column(
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
@@ -256,14 +299,22 @@ class _ScheduleChartState extends State<ScheduleChart> with AutomaticKeepAliveCl
   }
 
   Widget _task(ScheduleTask task, double offset, double width) {
-    final start = DateTime.parse(task.start);
-    final end = DateTime.parse(task.end);
+    if (_drag?.original.ref == task.ref) task = _drag!.current;
+    final start = task.firstDay;
+    final end = task.lastDay;
     final span = _axis.span(start, end);
-    final (status, color) = taskStatuses[task.status] ?? taskStatuses['todo']!;
+    final (status, color) = taskStatuses[task.stateOn(widget.today)]!;
     final seq = widget.sequences[task.changeOrderId];
     final name = task.kind == 'change_order' ? 'PS${seq == null ? '' : ' #$seq'} · ${task.name}' : task.name;
-    final info = '$status · ${task.percent.round()}%';
-    void open() => widget.onTask(task);
+    final info = task.kind == 'line' ? '$status · ${task.percent.round()}%' : status;
+    void open() {
+      if (_editable) {
+        setState(() => _selection = _selection == task.ref ? null : task.ref);
+      } else {
+        widget.onTask(task);
+      }
+    }
+
     final label = '$name, ${ScheduleGeometry.label(start)} đến ${ScheduleGeometry.label(end)}, $info';
     return Semantics(
       key: Key('task-${task.ref}'),
@@ -304,7 +355,8 @@ class _ScheduleChartState extends State<ScheduleChart> with AutomaticKeepAliveCl
           ),
         ),
         [
-          if (span.touchLeft + span.touchWidth > offset && span.touchLeft < offset + width - _names)
+          if (_drag?.original.ref == task.ref ||
+              (span.touchLeft + span.touchWidth > offset && span.touchLeft < offset + width - _names))
             Positioned(
               left: span.touchLeft - offset,
               width: span.touchWidth,
@@ -314,9 +366,17 @@ class _ScheduleChartState extends State<ScheduleChart> with AutomaticKeepAliveCl
                 key: Key('bar-${task.ref}'),
                 behavior: HitTestBehavior.opaque,
                 onTap: open,
+                onLongPressStart: _editable ? (d) => _begin(task, _Part.body, d.globalPosition) : null,
+                onLongPressMoveUpdate: _editable ? (d) => _move(d.globalPosition.dx) : null,
+                onLongPressEnd: _editable ? (_) => _finish() : null,
+                onLongPressCancel: _editable ? () => _cancel(_Part.body) : null,
                 child: Center(child: _bar(task, span.width, info, color)),
               ),
             ),
+          if (_editable && task.ref == _selection) ...[
+            _handle(task, _Part.start, span.left - offset),
+            _handle(task, _Part.end, span.right - offset),
+          ],
         ],
       ),
     );
@@ -324,7 +384,7 @@ class _ScheduleChartState extends State<ScheduleChart> with AutomaticKeepAliveCl
 
   Widget _bar(ScheduleTask task, double width, String info, Color color) {
     final free = task.kind == 'free';
-    final doing = task.status == 'doing';
+    final doing = task.kind == 'line' && task.stateOn(widget.today) == 'doing';
     return Container(
       width: width,
       height: 26,
@@ -352,7 +412,7 @@ class _ScheduleChartState extends State<ScheduleChart> with AutomaticKeepAliveCl
               child: FittedBox(
                 fit: BoxFit.scaleDown,
                 child: AppText(
-                  width >= 90 ? info : '${task.percent.round()}%',
+                  width >= 90 || task.kind != 'line' ? info : '${task.percent.round()}%',
                   fontSize: 11,
                   textColor: free || doing ? ColorName.black07 : Colors.white,
                   fontWeight: FontWeight.bold,

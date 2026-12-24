@@ -1,10 +1,10 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 
 import '../../../common/common.dart';
 import '../domain/schedule.dart';
 import 'quote_schedule_draft.dart';
 import 'free_task_sheet.dart';
+import 'schedule_forms.dart';
 
 /// F1 [7]: chỉ thợ sửa nháp thấy các điều khiển tính thử ngày thi công.
 class QuoteScheduleEditor extends StatefulWidget {
@@ -40,32 +40,11 @@ class _QuoteScheduleEditorState extends State<QuoteScheduleEditor> {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         const SizedBox(height: 12),
-        Row(
-          children: [
-            const AppText('Số thợ', fontSize: 13),
-            const SizedBox(width: 8),
-            Expanded(
-              child: AppTextField(
-                key: const Key('schedule-workers'),
-                hintText: '1–100',
-                contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 12),
-                controller: draft.workers,
-                keyboardType: TextInputType.number,
-                inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-                maxLength: 3,
-                borderRadius: BorderRadius.circular(12),
-                onChanged: (_) => draft.changed(),
-              ),
-            ),
-            const SizedBox(width: 14),
-            const Flexible(child: AppText('Làm cả Chủ nhật', fontSize: 13)),
-            Switch(
-              key: const Key('schedule-sunday'),
-              value: draft.workSunday,
-              activeThumbColor: ColorName.primary,
-              onChanged: draft.toggleSunday,
-            ),
-          ],
+        ScheduleTeamFields(
+          workers: draft.workers,
+          sunday: draft.workSunday,
+          onChanged: draft.changed,
+          onSunday: draft.toggleSunday,
         ),
         if (draft.invalidWorkers) const AppText('Nhập từ 1 đến 100 thợ để tính ngày.', fontSize: 12),
         if (draft.ready) ...[

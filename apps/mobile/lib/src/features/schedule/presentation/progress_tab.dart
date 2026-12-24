@@ -6,9 +6,12 @@ import '../../../core/network/api_client.dart';
 import '../../../core/result/result.dart';
 import '../../change_orders/change_orders_repository.dart' show ChangeOrdersRepository;
 import '../../payments/data/payments_repository.dart';
+import '../../quotes/data/quotes_repository.dart' show QuotesRepository;
 import '../data/schedule_repository.dart';
 import '../domain/schedule.dart';
 import '../domain/schedule_geometry.dart';
+import 'create_schedule_screen.dart';
+import 'schedule_forms.dart';
 import 'progress_journal.dart';
 import 'progress_photos.dart';
 import 'schedule_chart.dart';
@@ -18,7 +21,7 @@ import 'task_sheet.dart';
 class _Progress {
   _Progress({this.progress, this.schedule, this.notice, this.error, this.sequences = const {}});
   final Json? progress;
-  final ProjectSchedule? schedule;
+  ProjectSchedule? schedule;
   final String? notice, error;
   final Map<String, int> sequences;
 }
@@ -46,6 +49,7 @@ class ProgressTab extends StatefulWidget {
 }
 
 class _ProgressTabState extends State<ProgressTab> {
+  bool _saving = false;
   final _repo = getIt<PaymentsRepository>();
   final _schedule = ScheduleRepository(getIt<ApiClient>());
   bool get editable => widget.isContractor && widget.canEdit;
@@ -102,6 +106,133 @@ class _ProgressTabState extends State<ProgressTab> {
     widget.onChanged?.call();
   }
 
+  /// F1 [9]: tra báo giá đã duyệt khi thợ mở màn tạo lịch.
+  Future<void> _create(List<Json> lines, List<Json> history) async {
+    if (_saving) return;
+    setState(() => _saving = true);
+    final result = await QuotesRepository(getIt<ApiClient>()).list(widget.projectId);
+    if (!mounted) return;
+    setState(() => _saving = false);
+    if (result case Err(:final error)) {
+      context.toast(error.message);
+      return;
+    }
+    final quote = (result as Ok<List<Json>>).value.where((q) => q['status'] == 'approved').firstOrNull;
+    if (quote == null) {
+      context.toast('Chưa có báo giá đã duyệt.');
+      return;
+    }
+    final refresh = await Navigator.push<bool>(
+      context,
+      MaterialPageRoute(
+        builder: (_) => CreateScheduleScreen(
+          projectId: widget.projectId,
+          repository: _schedule,
+          quote: quote,
+          lines: lines,
+          history: history,
+        ),
+      ),
+    );
+    if (mounted && refresh == true) await _loader.load();
+  }
+
+  /// F1 [9]: chỉ thay bản đã lưu bằng phản hồi gateway, không ghi vị trí tạm vào cache.
+  Future<void> _write(_Progress data, Future<Result<ProjectSchedule?>> Function() send, {bool reload = false}) async {
+    if (_saving) return;
+    setState(() => _saving = true);
+    try {
+      final response = await send();
+      if (!mounted) return;
+      switch (response) {
+        case Err(:final error):
+          context.toast(error.message);
+          if (error.status == 409 || reload) await _loader.load();
+        case Ok(:final value):
+          if (data != _loader.data || value == null || reload) {
+            await _loader.load();
+          } else {
+            for (final order in data.schedule!.unscheduledChangeOrders) {
+              data.sequences[order['id']] = order['seq'];
+            }
+            data.schedule = value;
+          }
+      }
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
+  }
+
+  Future<void> _add(_Progress data, [Json? order]) async {
+    final schedule = data.schedule!;
+    final input = await TaskForm(
+      workers: schedule.workers,
+      sunday: schedule.workSunday,
+      changeOrder: order,
+    ).show(context);
+    if (!mounted || input == null) return;
+    await _write(
+      data,
+      () => _schedule.addTask(widget.projectId, {
+        'start': ScheduleGeometry.iso(input.first),
+        'end': ScheduleGeometry.iso(input.last),
+        'workers': input.workers,
+        if (order == null) ...{
+          'kind': 'free',
+          'name': input.name,
+          'dayKind': input.dayKind,
+        } else ...{
+          'kind': 'change_order',
+          'changeOrderId': order['id'],
+        },
+      }),
+    );
+  }
+
+  Future<void> _delete(_Progress data, ScheduleTask task) async {
+    final ok = await confirmSchedule(
+      context,
+      'Xoá việc tự thêm?',
+      'Xoá',
+      content: '${task.name}. Ảnh đã lưu sẽ trở thành ảnh chung.',
+    );
+    if (!mounted || !ok) return;
+    await _write(data, () => _schedule.deleteTask(widget.projectId, task.id!), reload: true);
+  }
+
+  Widget _actions(_Progress data) {
+    final schedule = data.schedule!;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (schedule.tasks.length < 200 && schedule.tasks.where((t) => t.kind == 'free').length < 50)
+          TextButton.icon(
+            key: const Key('add-free'),
+            onPressed: () => _add(data),
+            icon: const Icon(Icons.add),
+            label: const Text('Thêm việc'),
+          ),
+        for (final order in schedule.unscheduledChangeOrders)
+          Card(
+            child: Padding(
+              padding: const EdgeInsets.all(12),
+              child: Column(
+                children: [
+                  AppText('Phát sinh #${order['seq']} chưa có ngày làm', fontWeight: FontWeight.w600),
+                  AppText(order['title'] ?? order['reason']),
+                  TextButton(
+                    key: Key('add-order-${order['id']}'),
+                    onPressed: schedule.tasks.length < 200 ? () => _add(data, order) : null,
+                    child: const Text('Thêm vào lịch'),
+                  ),
+                ],
+              ),
+            ),
+          ),
+      ],
+    );
+  }
+
   @override
   Widget build(BuildContext context) => AsyncView(
     loader: _loader,
@@ -118,63 +249,79 @@ class _ProgressTabState extends State<ProgressTab> {
       final schedule = data.schedule;
       final jobs = journalJobs(lines, schedule?.tasks ?? []);
       final today = ScheduleGeometry.vietnamDay(DateTime.now());
-      return SingleChildScrollView(
-        padding: const EdgeInsets.all(12),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            if (data.error != null)
-              Card(
-                child: Padding(
-                  padding: const EdgeInsets.all(10),
-                  child: Column(
-                    children: [
-                      AppText(schedule == null ? 'Không tải được lịch. ${data.error}' : data.error),
-                      TextButton(onPressed: _loader.load, child: const Text('Thử lại')),
-                    ],
+      return AbsorbPointer(
+        absorbing: _saving,
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.all(12),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              if (data.error != null)
+                Card(
+                  child: Padding(
+                    padding: const EdgeInsets.all(10),
+                    child: Column(
+                      children: [
+                        AppText(schedule == null ? 'Không tải được lịch. ${data.error}' : data.error),
+                        TextButton(onPressed: _loader.load, child: const Text('Thử lại')),
+                      ],
+                    ),
                   ),
                 ),
-              ),
-            if (schedule != null)
-              ScheduleChart(
-                tasks: schedule.tasks,
-                today: today,
-                sequences: data.sequences,
-                onDay: (day) => _openDay(day, schedule, lines, history, jobs),
-                onTask: (task) => AppBottomSheet.show<void>(
-                  context,
-                  builder: (_) => TaskSheet(task: task, history: history),
+              if (schedule != null) ...[
+                ScheduleChart(
+                  tasks: schedule.tasks,
+                  workSunday: schedule.workSunday,
+                  onEdit: editable
+                      ? (edit) => _write(data, () => _schedule.updateTask(edit.before.id!, edit.toPatch()))
+                      : null,
+                  onDelete: editable ? (t) => _delete(data, t) : null,
+                  today: today,
+                  sequences: data.sequences,
+                  onDay: (day) => _openDay(day, schedule, lines, history, jobs),
+                  onTask: (task) => AppBottomSheet.show<void>(
+                    context,
+                    builder: (_) => TaskSheet(task: task, history: history),
+                  ),
                 ),
-              )
-            else if (data.error == null)
-              Card(
-                child: Padding(
-                  padding: const EdgeInsets.all(16),
-                  child: AppText(widget.isContractor ? 'Chưa có lịch thi công' : 'Thợ chưa tạo lịch'),
+                if (editable) _actions(data),
+              ] else if (data.error == null)
+                Card(
+                  child: Padding(
+                    padding: const EdgeInsets.all(16),
+                    child: Column(
+                      children: [
+                        AppText(widget.isContractor ? 'Chưa có lịch thi công' : 'Thợ chưa tạo lịch'),
+                        if (editable)
+                          TextButton(onPressed: () => _create(lines, history), child: const Text('Tạo lịch')),
+                      ],
+                    ),
+                  ),
                 ),
+              if (_saving) const LinearProgressIndicator(minHeight: 2),
+              const SizedBox(height: 12),
+              AppText('Hoàn thành chung: ${p['overallPct']}%', fontSize: 20, fontWeight: FontWeight.w700),
+              const SizedBox(height: 6),
+              LinearProgressIndicator(value: (double.tryParse('${p['overallPct']}') ?? 0) / 100, minHeight: 8),
+              const SizedBox(height: 12),
+              ProgressJournal(
+                key: const ValueKey('main-journal'),
+                projectId: widget.projectId,
+                repository: _schedule,
+                lines: lines,
+                history: history,
+                pick: widget.pick,
+                camera: widget.camera,
+                editable: editable && schedule == null,
+                canChangePercent: widget.canChangePercent,
+                onSaved: _changed,
               ),
-            const SizedBox(height: 12),
-            AppText('Hoàn thành chung: ${p['overallPct']}%', fontSize: 20, fontWeight: FontWeight.w700),
-            const SizedBox(height: 6),
-            LinearProgressIndicator(value: (double.tryParse('${p['overallPct']}') ?? 0) / 100, minHeight: 8),
-            const SizedBox(height: 12),
-            ProgressJournal(
-              key: const ValueKey('main-journal'),
-              projectId: widget.projectId,
-              repository: _schedule,
-              lines: lines,
-              history: history,
-              pick: widget.pick,
-              camera: widget.camera,
-              editable: editable && schedule == null,
-              canChangePercent: widget.canChangePercent,
-              onSaved: _changed,
-            ),
-            const Divider(height: 32),
-            const AppText('Nhật ký', fontSize: 18, fontWeight: FontWeight.w700),
-            const SizedBox(height: 8),
-            for (final entry in history) ProgressHistoryEntry(entry: entry, jobs: jobs),
-          ],
+              const Divider(height: 32),
+              const AppText('Nhật ký', fontSize: 18, fontWeight: FontWeight.w700),
+              const SizedBox(height: 8),
+              for (final entry in history) ProgressHistoryEntry(entry: entry, jobs: jobs),
+            ],
+          ),
         ),
       );
     },
@@ -191,6 +338,11 @@ class _ProgressTabState extends State<ProgressTab> {
     final iso = ScheduleGeometry.iso(day);
     final future = day.isAfter(ScheduleGeometry.vietnamDay(DateTime.now()));
     final tasks = schedule.tasks.where((t) => t.start.compareTo(iso) <= 0 && iso.compareTo(t.end) <= 0).toList();
+    // F1 [9]: ghi bù tiến độ việc chậm vào nhật ký hôm nay.
+    final lateIndex = tasks.length;
+    if (day == ScheduleGeometry.vietnamDay(DateTime.now())) {
+      tasks.addAll(schedule.tasks.where((t) => t.end.compareTo(iso) < 0 && !t.done && t.percent < 100));
+    }
     final indices = tasks.map((t) => t.lineIndex).toSet();
     bool changed = false;
     await AppBottomSheet.show<void>(
@@ -208,6 +360,7 @@ class _ProgressTabState extends State<ProgressTab> {
                 lines: lines.where((l) => indices.contains(l['index'])).toList(),
                 history: history,
                 day: day,
+                lateIndex: lateIndex,
                 tasks: tasks,
                 pick: widget.pick,
                 camera: widget.camera,

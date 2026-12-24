@@ -26,6 +26,7 @@ class ProgressJournal extends StatefulWidget {
     required this.onSaved,
     required this.repository,
     this.day,
+    this.lateIndex,
     this.tasks = const [],
     this.onPartial,
   });
@@ -38,6 +39,7 @@ class ProgressJournal extends StatefulWidget {
   final VoidCallback? onPartial;
   final ScheduleRepository repository;
   final DateTime? day;
+  final int? lateIndex;
   final List<ScheduleTask> tasks;
   @override
   State<ProgressJournal> createState() => _ProgressJournalState();
@@ -283,11 +285,18 @@ class _ProgressJournalState extends State<ProgressJournal> with CameraAttachment
             for (final line in lines) _line(line, jobs[line['index']]!)
           else ...[
             if (widget.tasks.isEmpty) const AppText('Không có việc trong ngày này.'),
-            for (final task in widget.tasks)
+            for (final (i, task) in widget.tasks.indexed) ...[
+              if (i == widget.lateIndex)
+                const AppText(
+                  'Việc đang chậm',
+                  fontWeight: FontWeight.bold,
+                  padding: EdgeInsets.symmetric(vertical: 10),
+                ),
               if (task.kind == 'line' && byIndex.containsKey(task.lineIndex))
                 _line(byIndex[task.lineIndex]!, task.name)
               else
                 _extra(task),
+            ],
           ],
           if (widget.editable) ...[
             const SizedBox(height: 8),

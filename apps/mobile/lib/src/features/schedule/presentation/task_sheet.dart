@@ -53,7 +53,12 @@ class TaskSheet extends StatelessWidget {
               '${ScheduleGeometry.label(DateTime.parse(task.start))} – ${ScheduleGeometry.label(DateTime.parse(task.end))}',
               padding: const EdgeInsets.symmetric(vertical: 8),
             ),
-            AppText('${task.workers} thợ · ${task.percent.round()}%', fontWeight: FontWeight.w600),
+            AppText(
+              task.kind == 'line'
+                  ? '${task.workers} thợ · ${task.percent.round()}%'
+                  : '${task.workers} thợ · ${task.done ? 'Xong' : 'Chưa xong'}',
+              fontWeight: FontWeight.w600,
+            ),
             const SizedBox(height: 12),
             if (first != null && last != null)
               BeforeAfterSlider(
