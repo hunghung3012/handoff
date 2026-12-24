@@ -1,6 +1,6 @@
 # C8: mục "Thị trường" (tab Vật tư, app Handoff)
 
-> Trạng thái: đã code xong ngày 24/12/2026 (ADR-0022). Khác thiết kế 1 chỗ, chờ hung xác nhận: gạch, sàn, đá không ghi rõ giá theo viên hay m² thì coi là chưa rõ, không chia ra đ/m². Kế hoạch code: phần [5] của `docs/ai-handoff/plans/C2-norms-tt38-3-cities.md`.
+> Trạng thái: đã code xong ngày 24/12/2026 (ADR-0022). Khác thiết kế 1 chỗ, hung đồng ý ngày 24/12/2026: gạch, sàn, đá không ghi rõ giá theo viên hay m² thì coi là chưa rõ, không chia ra đ/m². Kế hoạch code: phần [5] của `docs/ai-handoff/plans/C2-norms-tt38-3-cities.md`.
 > Hai ý "(đề xuất)": món chưa rõ đơn vị để trống ô giá khi lưu (làm theo); nút "Tìm giá thị trường" ở màn Chọn vật liệu (KHÔNG làm đợt này).
 
 ## 1. Vai trò và mục tiêu

@@ -12,7 +12,7 @@ link trang bán, không cho biết tiệm ở tỉnh nào.
 - Đơn vị, quy cách, giá m² và khoảng giá tính ở estimator `/market/analyze` bằng quy tắc, không dùng AI. **Không đoán**: đọc không ra
   thì xếp cuối danh sách và không vào khoảng giá.
 - Gạch, sàn, đá có cỡ nhưng tên không ghi giá theo viên hay m² cũng coi là chưa rõ: phần lớn shop ghi giá m², chia cho diện tích
-  viên sẽ ra số sai gần 3 lần (gạch 60x60 giá 200.000 đ thành 556.000 đ/m²). Cách này đã báo hung ngày 24/12/2026, chờ hung xác nhận.
+  viên sẽ ra số sai gần 3 lần (gạch 60x60 giá 200.000 đ thành 556.000 đ/m²). hung đồng ý ngày 24/12/2026.
 - Khoảng giá: nhóm cùng đơn vị, cùng quy cách (không xét độ dày) có nhiều nơi bán nhất; mỗi nơi 1 giá; bỏ giá ≤ 1.000 đ và giá lệch
   quá 4 lần trung vị; dưới 3 nơi bán thì ẩn.
 - Giá không có đường vào dự toán. Thợ phải bấm Lưu, kiểm form rồi mới thành vật liệu Của tôi (`via = market`). Form nhận giá theo

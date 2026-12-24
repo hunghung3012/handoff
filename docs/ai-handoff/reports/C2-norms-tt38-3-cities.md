@@ -34,7 +34,7 @@ Test tự động lần cuối: gateway 253 đạt (3 bỏ qua), gateway trên P
 - 3 dòng Sở XD Đà Nẵng đọc nhầm số trong tên thành giá (vd. "Cửa đi bằng nhôm kính 200 đ/m²"): bỏ hàng tính theo m², m³ có giá dưới 1.000 đ.
 - "Sàn gỗ cốt đen" bị gợi ý vào nhóm Đèn; "2,143 m²/hộp (12 tấm)" bị hiểu là giá một bộ.
 
-## Khác kế hoạch, chờ hung xác nhận
+## Khác kế hoạch, hung đồng ý ngày 24/12/2026
 - Gạch, sàn, đá có cỡ mà tên không ghi giá theo viên hay m² thì xếp vào nhóm chưa rõ, không chia ra đ/m². Vì vậy bấm nhóm Gạch, Sàn gỗ
   thường không có khung giá tham khảo.
 
