@@ -26,3 +26,4 @@ Mỗi quyết định lớn một file `NNNN-ten-ngan.md` theo [mẫu](../templa
 | [0020](0020-ai-chat-kit-import-sessions-scope-guard.md) | Bộ khung chat AI dùng chung; phiên nhập nhiều file, bản gốc Cloudinary; chặn phạm vi 2 lớp cho mọi AI | Đã chốt |
 | [0021](0021-tt38-city-prices-basis.md) | Định mức TT 38/2026, giá theo 3 thành phố, ghi rõ nguồn từng đơn giá | Đã chốt |
 | [0022](0022-market-prices-serper-no-cache.md) | Giá thị trường qua Serper Shopping, mỗi lần tìm là giá mới, chỉ để tham khảo | Đã chốt |
+| [0024](0024-room-retexture-cockpit-image.md) | Ảnh phòng thật được AI lát lại bằng Cockpit gpt-image, câu lệnh ảnh do code ghép, bộ lọc phạm vi phòng | Đã chốt |

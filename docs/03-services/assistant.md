@@ -170,9 +170,15 @@ Test giả lập nằm ở `tests/test_scope_guard.py`. Chạy riêng các ca d�
 - `POST /material-import/chat/stream` (C6): như `/material-import/chat`, NDJSON cùng kiểu sự kiện; bước "Đang đọc
   file", tra giá (công cụ), `pending: import_table` ngay đầu lượt khi file có bảng (lượt nào cũng ghép cột), lời nhắn
   chạy dần từ `message` của `reply`.
-- `POST /images/generate` `{context, proposal[], material_names}` → `{image_b64, generator, placeholder, caption}`.
-  Interface `ImageGenerator`; **tạm** `PlaceholderImageGenerator` (ảnh tổng hợp liệt kê vật liệu) để thử luồng gửi ảnh
-  (hung chốt 2026-12-16). Sau: retexture C3 / AI sinh ảnh, cùng interface.
+- Ảnh phòng lát lại (C5, [ADR-0024](../04-decisions/0024-room-retexture-cockpit-image.md)), bộ prompt `prompts/room_retexture/`:
+  - `POST /images/inspect` `{room_photo{data_b64, mime}}` → `{is_room, room_kind, furniture[≤12], visible_surfaces[]}` (chuỗi chat
+    Cockpit → DeepSeek, JSON strict); không phải phòng → `422`.
+  - `POST /images/edit-request` `{text, inspect, history[]}` → `{scope, reason, changes[{target, action, object, value}], summary_vi}`.
+    Lọc 2 lớp (code rồi model), code kiểm lại `changes`; ngoài phạm vi trả câu từ chối của manifest. Không vẽ.
+  - `POST /images/generate` `{context, proposal[], material_names, room_photo, surfaces[{surface, material_name, description, swatch?}],
+    furniture{mode, keep[]}, inspect, base_image?, changes[]}` → `{image_b64, generator, placeholder, caption, prompt_version}`.
+    `IMAGE_GENERATOR=placeholder | cockpit | bridge` (`COCKPIT_IMAGE_MODEL` mặc định `gpt-image-2.5`, `IMAGE_TIMEOUT_S` 180).
+    Lỗi: `503` không có dịch vụ / hết lượt, `504` quá giờ, `422` bị từ chối hoặc dữ liệu sai. Không chuyển DeepSeek.
 
 ## Đo thực tế (2026-12-16, catalog Hà Nội Q3/2026)
 - `gemini-3.5-flash`: lượt hỏi ~30 s, lượt gợi ý 60–150 s (giờ cao điểm). Key free tier: **20 request/ngày** cho

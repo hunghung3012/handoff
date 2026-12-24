@@ -89,6 +89,10 @@ Code: `services/gateway/src/modules/bank-transfers/bank-transfers.service.ts`.
 Nhập tay tạo thẳng ở `awaiting_confirmation` (vẫn phải xác nhận). Chỉ sửa phòng/số đo khi dự án `surveying` | `quoted`.
 Code: `services/gateway/src/modules/rooms/rooms.service.ts`.
 
+## Ảnh phòng lát lại trong chat (tin `image`, C5)
+`generating → done | failed`. Gateway vẽ nền qua assistant `/images/generate`, đẩy trạng thái qua socket của thợ. `generating` quá 5 phút hiển thị
+như `failed`. "Vẽ lại" / "Thử lại" / chỉnh bằng chữ tạo **tin mới** `generating` (không sửa tin cũ). Code: `services/gateway/src/modules/assistant/retexture.ts`.
+
 ## Xem trước vật liệu (`preview`, C3)
 `processing → done | failed`. Job nền gọi vision `/retexture`; `done` có ảnh trước/sau (ảnh dự án kind `preview`).
 Thợ chủ hoặc khách đã chấp nhận tạo được. Chỉ để xem: không đổi dự toán, báo giá.
